@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca menu (HOME held): its rows in tabs (1.0.5: DISPLAY CONTROL AUDIO SYSTEM; 1.2: MIDI before SYSTEM; SELECT
+/* L/RRY menu (HOME held): its rows in tabs (1.0.5: DISPLAY CONTROL AUDIO SYSTEM; 1.2: MIDI before SYSTEM; SELECT
  * walks the rows across the tabs, SPEC 1.1a; no scrolling), the rows in menu_items.c (the settings, shared with the editor's
  * MENU_DESC / MENU_SET; 1.2: TUNE and MIDI IN, the project's). No BACK row: HOME closes it (ui_input.c). The two-valued
  * rows are bits of ui_prefs (MENU_FLAGS). In ABOUT KNOB 1 scrolls through all credits and SELECT jumps between its sections (0.2.9;
@@ -127,29 +127,13 @@ static uint32_t about_step(void)                       /* the animation's step (
 enum { MC_TEXT, MC_TITLE, MC_URL };
 typedef struct { const char *text; uint8_t kind; } menu_credit_t;
 static const menu_credit_t MENU_CREDITS[] = {
-    {"DUELL", MC_TITLE},                     /* the origin of L/RRY: the one credit that keeps the old name */
     {"OSCILL/R / GPL-3.0", MC_TEXT},
     {"https://github.com/oscillr/LRRY", MC_URL},
     {"", MC_TEXT},
-    {"H\xFCgelton Instruments", MC_TITLE},  /* Felucca's own: above; these are ours too */
+    {"H\xFCgelton Instruments", MC_TITLE},  /* the original firmware's own: above; these are ours too */
     {"Leo Kuroshita", MC_TEXT},
-    {"CrispyZebra (PHASE waveforms): GPL-3.0", MC_TEXT},
     {"Fukiai icon font: MIT", MC_TEXT},
     {"https://github.com/hugelton", MC_URL},
-    {"", MC_TEXT},
-    {"KLATTSCH", MC_TITLE},
-    {"Tony Gies / MIT", MC_TEXT},
-    {"https://github.com/tgies/klattsch", MC_URL},
-    {"", MC_TEXT},
-    {"DAISYSP", MC_TITLE},
-    {"Electrosmith, Emilie Gillet", MC_TEXT},
-    {"MIT", MC_TEXT},
-    {"https://github.com/electro-smith/DaisySP", MC_URL},
-    {"", MC_TEXT},
-    {"DEXED + MSFA", MC_TITLE},
-    {"Pascal Gauthier, Google Inc.", MC_TEXT},
-    {"msfa: Apache-2.0, Dexed: GPL-3.0", MC_TEXT},
-    {"https://github.com/asb2m10/dexed", MC_URL},
     {"", MC_TEXT},
     {"RINGS", MC_TITLE},
     {"Emilie Gillet / MIT", MC_TEXT},
@@ -170,18 +154,12 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"Hillenbrand, Getty, Clark and Wheeler (1995)", MC_TEXT},
     {"https://doi.org/10.1121/1.411872", MC_URL},
     {"", MC_TEXT},
-    {"WAVE USER TABLES", MC_TITLE},                /* L/RRY 0.2.14: the editor's WAV converter (web/editor/wavetable.js); ideas, no code */
-    {"Cooley and Tukey (1965): the FFT", MC_TEXT},
-    {"https://doi.org/10.1090/S0025-5718-1965-0178586-1", MC_URL},
-    {"Xfer Serum: wavetable WAV files", MC_TEXT},
-    {"of 2048 sample frames (Vital, Surge)", MC_TEXT},
-    {"", MC_TEXT},
-    {"FM VOICE", MC_TITLE},                        /* L/RRY 0.2.17: FM BASS 2 (FM6 factory patch F9), a DX7 voice import */
-    {"One FM voice: aquanodemusic (Aquanode Soundscapes), CC0 1.0 Universal", MC_TEXT},
-    {"https://github.com/aquanodemusic/aquanode-soundscapes", MC_URL},
+    {"FM-1 SCREEN READER", MC_TITLE},              /* announce.c and tools/gen_words.py, MPL-2.0 */
+    {"Charles Vestal / MPL-2.0", MC_TEXT},
+    {"https://github.com/charlesvestal/fm1-reader", MC_URL},
 #if LRRY_VELO
     {"", MC_TEXT},
-    {"VELO", MC_TITLE},                            /* KEY VELOCITY and aftertouch (sense.c): the method of Velo, built on Felucca; in builds with KEY SENSE, where the method is */
+    {"VELO", MC_TITLE},                            /* KEY VELOCITY and aftertouch (sense.c): the method of Velo, built on the original firmware; in builds with KEY SENSE, where the method is */
     {"Charles Vestal: key velocity and aftertouch from the keys (method)", MC_TEXT},
     {"GPL-3.0-only", MC_TEXT},
     {"https://github.com/charlesvestal/fm1-velocity", MC_URL},
@@ -275,7 +253,7 @@ static int32_t menu_document(int32_t y, int draw)
             ver = vb;
         }
         about_word_draw(6, y0 + ABOUT_AIR);             /* the L/RRY word of the logo, air above and below it */
-        cv_text(6, y0 + ABOUT_AIR + 28 + ABOUT_GAP, &AF_M, "MultiMorphing Bitimbral Synthesizer", T_TEXT);
+        cv_text(6, y0 + ABOUT_AIR + 28 + ABOUT_GAP, &AF_M, "Stereo-Field Morphing Synthesizer", T_TEXT);   /* (2026-11-16, owner: L/RRY's own descriptor, was another synth's) */
         cv_text(6, y0 + ABOUT_AIR + 28 + ABOUT_GAP + 20, &AF_M, "by OSCILL/R", T_TEXT);
         cv_text_grad(6, y0 + ABOUT_AIR + 28 + ABOUT_GAP + 44, &AF_M, ver, 6);
         cv_text_r(222, y0 + ABOUT_AIR + 28 + ABOUT_GAP + 47, &AF_S, __DATE__, T_MID, T_BG);
@@ -302,8 +280,7 @@ static int32_t menu_document(int32_t y, int draw)
         }
         y += 18 * about_cores_lines();                  /* (the lines below: one row down for each line of it) */
 #if LRRY_RAMPLACE
-        {   /* two-core stage 1a: part 2's voice code in RAM (ramplace.c): OK and its size, or FAIL and the range that differs from the
-             * flash image (checked once a second here, about_sig); BOOT COPY n: the start needed n more copies */
+        {   /*             * flash image (checked once a second here, about_sig); BOOT COPY n: the start needed n more copies */
             cv_text(6, y + 136, &AF_S, "RAM CODE", T_MID);
             if (!rp_state) {
                 fmt_int(b, (int32_t)((ramplace_bytes() + 512u) / 1024u));
@@ -376,41 +353,58 @@ static int32_t about_section(int32_t cur, int32_t s)
     return cur;
 }
 
-/* the menu's header (0..24): the page title, the same function as every page's (ui_draw.c head_title_draw: Bold 15, white, centred, no colour, no line; item 119) */
+/* the menu's header (0..24): the page title, the same face as every page's (ui_draw.c head_title_draw: Bold 15, white, no colour, no line; item 119).
+ * SETTINGS, and inside it the whole path, SETTINGS > CONTROL, SETTINGS > SYSTEM > ABOUT,
+ * the arrow the rows' chevron; left at the global title's place (L/RRY's titles are left aligned) */
+#define MENU_WORD "SETTINGS"                            /* (was MENU; the editor's word already) */
+static uint32_t menu_tab(void) { return MI_TAB[ui.menu_sel % MI_COUNT]; }
+static uint32_t menu_sec(void) { return menu_tab(); }   /* the section of the list the selected row is in */
+static uint32_t menu_page(void);
 static void menu_head(void)
 {
+    const char *w[3] = {MENU_WORD, 0, 0};
     cv_begin(240, H_HEAD, T_BG);
-    head_title_draw(ui.menu == 2 ? "ABOUT" : "MENU", 1);
+    if (ui.menu == 1 && menu_tab() < MTAB_COUNT) {
+        w[1] = MTAB_NAME[menu_tab()];
+    } else if (ui.menu == 2) {
+        w[1] = MTAB_NAME[MTAB_SYSTEM];
+        w[2] = "ABOUT";
+    } else if (ui.menu == 4) {
+        w[1] = MTAB_NAME[MTAB_MIDI];
+        w[2] = "MIDI LEARN";
+    }
+    if (ui.msg_t && ui.msg[0]) {                       /* a message (PRESETS / ALGORITHM turned: HOME CLOSES SETTINGS) where the title stands */
+        head_title_draw(ui.msg, 1);
+    } else if (w[1]) {
+        uint32_t i, n = w[2] ? 3u : 2u;
+        int32_t x = UT_CAP_X, y = UT_TITLE_BASE - AF_T_CAP_Y - AF_T_CAP_H + 1 - Y_HEAD;
+        GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
+        for (i = 0; i < n; i++) {
+            if (i) {
+                cv_icon_in(x + 6, y + AF_T_CAP_Y, 0, AF_T_CAP_H, 12, ICON_X_RIGHT, T_TEXT, T_BG);   /* (its ink 9 px from each word) */
+                x += 22;
+            }
+            x = cv_text_on(x, y, &AF_T, w[i], T_TEXT, T_BG);
+        }
+        if (ui.menu == 1 && mtab_pages(menu_tab()) > 1u) {   /* (the page counter on the title row, right; the footer holds OCT- BACK) */
+            char pc[8] = "1/2";
+            pc[0] = (char)('0' + menu_page() + 1u);
+            pc[2] = (char)('0' + mtab_pages(menu_tab()));
+            cv_text_r(232, y + AF_T_CAP_Y + AF_T_CAP_H - AF_S_CAP_Y - AF_S_CAP_H, &AF_S, pc, T_MID, T_BG);   /* (its capitals on the title's baseline) */
+        }
+    } else
+        head_title_draw(MENU_WORD, 1);
     cv_blit(0, Y_HEAD);
 }
 
-/* The page (1.0.5): the tabs across the top, the rows of the one shown below, the key hints at the bottom.
- *   header   0..24  the cog and MENU, the REC mark, the tabs as dots at the right (the one shown a THEME
- *                   pill)
- *   tabs    29..53  a 24 px cushion per tab: its icon alone (SURF, MID); the one shown wider, with its name (ACCENT,
- *                   INK; S), MT_GAP between any two. With ANIM ON the cushions grow and shrink into place
- *                   (mt_follow), the gaps kept
- *   rows    59..    one SURF panel, a row a label and its value, 1 px rules
- *                   between them; the selected row THEME with INK, as the browser's. A value THEME (M) at the right,
- *                   ON / OFF as a switch, COLOR its palette's five colours, BUTTON MAP, TEST, ABOUT and ERASE DATA a
- *                   chevron (OCT+ opens them); the labels in M too (a list's rows). 0.2.14: rows of one or two units
- *                   (a two-line label), at most MPAGE_UNITS a page; a tab with more has pages ("CONTROL 1/2" in its pill)
- *   keys   224      SELECT ROW and, on a row with a value, KNOB 1 VALUE (SPEC 1.1a: no OCT / HOME keycap; OCT+ still opens
- *                   BUTTON MAP / TEST / ABOUT, OCT- goes back, HOME closes, unadvertised)
- * Drawn in two bands (the canvas holds 124 rows) split in a gap between two rows; while the tabs slide only their
- * strip (24..58) is drawn again */
-#define MT_Y 29                                        /* the tab bar */
-#define MT_H 24
-#define MT_IW 26                                       /* a cushion with its icon alone (the icon centred in it; 1.2, five
-                                                        * tabs: 26, up to 1.1.5 32) */
-#define MT_NX 24                                       /* the name's pen in the one shown; 10 px after it */
-#define MT_X0 4                                        /* the tab bar: the panel's own width (x 4 .. 235) */
-#define MT_X1 236
-#define MT_PAD 4                                       /* a tab's air each side of its name (S 15: the four names are 196 px, with 8 px of air each 228 of the 232) */
-#define MT_GAP 5                                       /* between two tabs, always (the bar centred in MT_X0..MT_X1; 1.2, five
-                                                        * tabs: 5, up to 1.1.5 8) */
-#define MT_ONE 64                                      /* mt.pos per tab */
-#define MP_Y 59                                        /* the rows' panel */
+/* The page (1.0.5; owner 2026-11-16): the list of the sections (ui.menu 6) or one section's rows (ui.menu 1) under the title, the key hints at the bottom.
+ *   header   0..24  SETTINGS, or SETTINGS > <SECTION>, the page counter "1/2" at its right
+ *   rows    29..    a row a label and its value (the list: the section's name and a chevron), no rules; the selected row a neutral lift
+ *                   (M_SEL, L/RRY 1.1's look). A value (M) at the right, ON / OFF as a switch, COLOR its palette's five colours, TEST, ABOUT
+ *                   and ERASE DATA a chevron (OCT+ opens them). Rows of one or two units (a two-line label), at most MPAGE_UNITS a page
+ *   keys   224      the list: OCT- BACK, SELECT ROW, OCT+ OPEN; a section: OCT- BACK, SELECT ROW and KNOB 1 VALUE or OCT+ OPEN
+ * Drawn in two bands (the canvas holds 124 rows) split in a gap between two rows */
+#define MP_Y 29                                        /* the rows' panel (right under the title, the tab bar is gone) */
 #define MP_PAD 3
 #define MR_X 8                                         /* a row */
 #define MR_W 224
@@ -418,69 +412,14 @@ static void menu_head(void)
 #define MR_VR 224                                      /* its value's right edge */
 #define MENU_VAL_GAP 8                                 /* (L/RRY phase 56: at least this much between a label and its value, as tests/ui_test.c MENU_FIT_GAP) */
 #define MK_Y 224                                       /* the key hints: the footer's row 2 band (its keycaps centred on its names) */
-static uint32_t menu_tab(void) { return MI_TAB[ui.menu_sel % MI_COUNT]; }
-/* L/RRY 0.2.14: the rows in units (menu_items.c menu_units, menu_place): a unit is 21 px and a 1 px rule (1.2's 7-row look), a two-line
- * row two units (43 px); MPAGE_UNITS (7) units a page, the panel then ends 4 px lower than a 6-row tab did and 6 px above the key
- * hints. The page shown is the selected row's (SELECT walks every row, so it turns the pages too) */
+/* L/RRY 0.2.14: the rows in units (menu_items.c menu_units, menu_place): a unit is 21 px and a 1 px gap, a two-line
+ * row two units (43 px); MPAGE_UNITS units a page. The page shown is the selected row's (SELECT walks the section's rows, so it turns the pages too) */
 #define MU_H 21                                        /* a unit's height */
 #define MU_P 22                                        /* .. and its pitch (the rule between two rows is the gap row) */
 static int32_t mu_y(uint32_t u) { return MP_Y + MP_PAD + (int32_t)u * MU_P; }
 static uint32_t menu_page(void) { return menu_place(ui.menu_sel % MI_COUNT, 0); }   /* the page shown (0 ..) */
-static void mtab_label(uint32_t t, char *b)            /* the tab's name (b: 16; its page "1/2" is in the footer) */
-{
-    str_cpy(b, MTAB_NAME[t % MTAB_COUNT], 16);
-}
+#define M_SEL ux_mix(T_BASE, T_TEXT, 22)                /* the picked row: a neutral lift of the card */
 
-/* the tab bar's place: the tab shown at pos tab * MT_ONE; with ANIM ON it follows in halving steps, a frame each
- * (a frame missed, as when the menu opens: it snaps, as ui_graph.c pr_follow) */
-static struct { int16_t pos; uint32_t frame; } mt;
-static void mt_follow(void)
-{
-    int32_t want = (int32_t)menu_tab() * MT_ONE, d = want - mt.pos;
-    if (ui.frame != mt.frame + 1u || (ui_prefs & PREF_ANIM_OFF) || (d < 3 && d > -3))
-        mt.pos = (int16_t)want;
-    else
-        mt.pos = (int16_t)(mt.pos + d / 2);
-    mt.frame = ui.frame;
-}
-#define M_SEL ux_mix(T_BASE, T_TEXT, 22)                /* the picked row / tab: a neutral lift of the card */
-/* L/RRY 1.1 (PAGES_V2_menu.png): four text tabs, no icons, the shown one lifted; x, width of each (a[k]: always whole) */
-static void mt_layout(int32_t *a, int32_t *x, int32_t *w)
-{
-    uint32_t k;
-    int32_t tot = 0, cum, gap;
-    for (k = 0; k < MTAB_COUNT; k++) {
-        char b[16];
-        a[k] = MT_ONE;
-        mtab_label(k, b);
-        w[k] = text_w(&AF_S, b) + 2 * MT_PAD;
-        tot += w[k];
-    }
-    gap = (MT_X1 - MT_X0 - tot) / (int32_t)(MTAB_COUNT - 1u);
-    if (gap > 8) gap = 8;
-    if (gap < 0) gap = 0;
-    cum = MT_X0 + HALF_UP(MT_X1 - MT_X0 - tot - (int32_t)(MTAB_COUNT - 1u) * gap);
-    for (k = 0; k < MTAB_COUNT; k++) {
-        x[k] = cum;
-        cum += w[k] + gap;
-    }
-}
-static void menu_tabs(void)                            /* (in screen rows: cv_oy set by the caller) */
-{
-    int32_t a[MTAB_COUNT], x[MTAB_COUNT], w[MTAB_COUNT];
-    uint32_t k;
-    mt_layout(a, x, w);
-    for (k = 0; k < MTAB_COUNT; k++) {
-        int on = k == menu_tab();
-        uint16_t bg = on ? M_SEL : T_BG;
-        char b[16];
-        if (on)
-            cv_rrect(x[k], MT_Y, w[k], MT_H, -8, bg, T_BG);
-        mtab_label(k, b);
-        GFX_HOOK_ALIGN(0, MT_Y, 0, MT_Y + MT_H, AL_V, "menu tab name centred up/down");
-        cv_text_on(x[k] + MT_PAD, MT_Y + CAP_IN(S, MT_H), &AF_S, b, on ? T_TEXT : T_MID, bg);
-    }
-}
 /* a two-valued row whose values are ON and OFF: a switch (a 26 x 14 cushion, its knob at the right when ON) */
 static void menu_switch(int32_t xr, int32_t y, int32_t h, int on, int sel)
 {
@@ -493,6 +432,14 @@ static void menu_switch(int32_t xr, int32_t y, int32_t h, int on, int sel)
 }
 /* a row (menu_items.c row `row`) of the page shown: its units' place, the label at the left (a two-line label: its first line in M,
  * the second small (S, MID), the pair centred in the row), the value at the right centred on the whole row */
+/* : the line under a row that says what its chosen value does (rows whose MI_LABEL ends in a bare '\n') */
+static const char *menu_help(uint32_t row)
+{
+    uint32_t v = menu_get(row);
+    if (row == MI_RESTORE)
+        return v ? "Power-on: a fresh start" : "Power-on: your last music";
+    return "";
+}
 static void menu_row(uint32_t row)
 {
     uint32_t u;
@@ -519,7 +466,7 @@ static void menu_row(uint32_t row)
         cv_text_on(MR_LX, top - AF_M_CAP_Y, &AF_M, l1, fg, bg);
         top += AF_M_CAP_H + 6;
         GFX_HOOK_ALIGN(0, top, 0, top + AF_S_CAP_H, AL_V, "menu row name's second line");
-        cv_text_on(MR_LX, top - AF_S_CAP_Y, &AF_S, l + n + 1, T_MID, bg);
+        cv_text_on(MR_LX, top - AF_S_CAP_Y, &AF_S, l[n + 1] ? l + n + 1 : menu_help(row), T_MID, bg);
     } else {
         GFX_HOOK_ALIGN(0, y, 0, y + h, AL_V, "menu row name centred up/down");
         cv_text_on(MR_LX, vy, &AF_M, l1, fg, bg);
@@ -564,9 +511,9 @@ static void menu_row(uint32_t row)
         cv_text_r(MR_VR, vy, &AF_M, v, val, bg);
         return;
     }
-    {   /* COLOR: the palette's name and its five colours (BG SURF TEXT, part 1's and part 2's colour), live */
+    {   /* COLOR: the palette's name and its five colours, live */
         uint32_t c;
-        const uint16_t tok[5] = {T_BG, T_BG, T_TEXT, T_PTHEME(0), T_PTHEME(1)};   /* BG SURF TEXT and each part's colour */
+        const uint16_t tok[5] = {T_BG, T_BG, T_TEXT, T_PTHEME, T_HUE2};   /* BG SURF TEXT and the theme's two colours */
         int32_t x0 = MR_VR - 74, sy = y + HALF_UP(h - 12);
         cv_text_r(x0 - 6, vy, &AF_M, v, val, bg);
         for (c = 0; c < 5u; c++) {
@@ -595,8 +542,8 @@ static uint32_t about_sig(void)
     return cpu_sig() + info_usb() * 131u + ovl_lite * 977u + CORES_SIG;
 }
 #if LRRY_TEST_MODE                                    /* the CPU test screen is a developer build (LRRY_TEST_MODE); the release leaves it out down to #endif (TEST screen) */
-/* MENU > SYSTEM > TEST (the CPU test screen, beta; ui.menu 3, drawn as the page TEST_PAGE, params.c): what is loaded and how hard the audio works. The multi (slot + name), per part the ENGINE
- * and the PATCH (the stored patch's name or the factory sound's), then the CPU meter: the 1 s AVERAGE with a bar (a mark at 80 %,
+/* MENU > SYSTEM > TEST (the CPU test screen, beta; ui.menu 3, drawn as the page TEST_PAGE, params.c): what is loaded and how hard the audio works. The PATCH (the stored patch's name or
+ * the sound's), then the CPU meter: the 1 s AVERAGE with a bar (a mark at 80 %,
  * a tick at the held peak), PEAK HOLD, MISSED blocks, and a word for the state (OK, NEAR THE LIMIT, AT THE LIMIT, BLOCKS MISSED
  * JUST NOW; the same flat colours as before: cpu_col). Drawn on the graph panel (cv_oy 0, panel rows). The meter reads the
  * audio's counters only while this page is up: a gap of more than 0.5 s between two looks (another page, the screen dark) opens a
@@ -615,32 +562,7 @@ static void test_reset(void)                           /* K4: peak hold, missed 
     cpum.base = cpu_miss;
     test_t = fm1_ms ? fm1_ms : 1u;
 }
-static uint8_t test_pick = 0xFFu;                      /* K3's multi (0..15): the last one stepped to or loaded */
-static uint32_t test_slot(void)                        /* the multi K3 shows: the pick, else the one the music came from, else the first used */
-{
-    uint32_t k;
-    if (test_pick < MU_SLOTS && project_used(test_pick))
-        return test_pick;
-    k = project_cur_slot();
-    if (k < MU_SLOTS && project_used(k))
-        return k;
-    for (k = 0; k < MU_SLOTS; k++)
-        if (project_used(k))
-            return k;
-    return MU_SLOTS;                                   /* no multi at all */
-}
 static uint32_t test_missed(void) { return cpum.miss - cpum.base; }
-static void test_multi_name(char *b)                   /* "M05 NAME", or "NO MULTI" when the music did not come from one */
-{
-    uint32_t k = project_cur_slot();
-    if (k >= MU_SLOTS) {
-        str_cpy(b, "NO MULTI", 24);
-        return;
-    }
-    mu_label(b, k);
-    str_cpy(b + str_len(b), " ", 2);
-    project_cur_name(b + str_len(b));
-}
 static uint32_t test_sig(void)                         /* what the panel shows */
 {
     char b[24];
@@ -648,12 +570,10 @@ static uint32_t test_sig(void)                         /* what the panel shows *
     test_sync();
     h = (h ^ cpu_sig()) * 16777619u;
     h = (h ^ lrry_dbg.erase_max_us / 1000u) * 16777619u;
-    h = (h ^ (vcap_shown(0) * 16u + vcap_shown(1))) * 16777619u;
-    test_multi_name(b);
-    h = str_hash(h, b);
-    for (k = 0; k < NSHOWN; k++) {
-        sound_name(&trk[k], b);
-        h = str_hash(h + trk[k].eng_req * 31u, b);
+    h = (h ^ trk_nvoice_shown(&trk)) * 16777619u;
+    {
+        sound_name(&trk, b);
+        h = str_hash(h, b);
     }
     return h;
 }
@@ -661,19 +581,13 @@ static void test_pct(char *d, uint32_t v) { cpu_pct(d, v); }
 static void graph_test(void)
 {
     char b[24], v[16];
-    uint32_t lvl = cpu_level(), plv = cpum.hold >= 100u ? 2u : cpum.hold >= CPU_WARN ? 1u : 0u, k;
+    uint32_t lvl = cpu_level(), plv = cpum.hold >= 100u ? 2u : cpum.hold >= CPU_WARN ? 1u : 0u;
     uint16_t col = cpu_col(lvl, T_BG);
     int32_t fill = (int32_t)(cpum.avg > 100u ? 100u : cpum.avg) * 224 / 100, tick = (int32_t)(cpum.hold > 100u ? 100u : cpum.hold) * 224 / 100, x;
-    cv_text_on(10, 3, &AF_S, "MULTI", T_MID, T_BG);
-    test_multi_name(b);
-    cv_text_r(230, 3, &AF_S, b, project_cur_slot() < MU_SLOTS ? T_TEXT : T_DIM, T_BG);
-    for (k = 0; k < NSHOWN; k++) {                         /* the parts: engine at the left, the patch at the right */
-        int32_t y = 17 + 13 * (int32_t)k;
-        v[0] = (char)('1' + k);
-        v[1] = 0;
-        cv_text_on(10, y, &AF_S, v, song.sel == k ? T_ACCENT : T_DIM, T_BG);
-        cv_text_on(22, y, &AF_S, eng_shown(ENGINES[trk[k].eng_req % NENGINES]->name), T_MID, T_BG);
-        sound_name(&trk[k], b);
+    {                                /* the patch */
+        int32_t y = 17;
+        cv_text_on(10, y, &AF_S, "PATCH", T_MID, T_BG);
+        sound_name(&trk, b);
         cv_text_r(230, y, &AF_S, b, T_TEXT, T_BG);
     }
     cv_text_on(10, 47, &AF_S, "AVERAGE 1 S", T_MID, T_BG);
@@ -693,27 +607,27 @@ static void graph_test(void)
 #ifdef LRRY_METER_EST
     cv_text_r(230, 93, &AF_S, "EMULATOR ESTIMATE", T_DIM, T_BG);
 #endif
-    x = cv_text_on(10, 107, &AF_S, "ERASE", T_MID, T_BG);   /* L/RRY 0.2.11: the longest flash erase since boot (storage_hw.c: the driver's own time) */
+    x = cv_text_on(10, 106, &AF_S, "ERASE", T_MID, T_BG);   /* (row 106, owner 2026-11-28: on 107 the round letters' last row fell off the panel) L/RRY 0.2.11: the longest flash erase since boot (storage_hw.c: the driver's own time) */
     if (lrry_dbg.erase_max_us) {
         fmt_int(v, (int32_t)((lrry_dbg.erase_max_us + 500u) / 1000u));
         str_cpy(v + str_len(v), "MS", 3);
     } else
         str_cpy(v, "--", 3);
-    cv_text_on(x + 6, 107, &AF_S, v, T_TEXT, T_BG);
-    v[0] = (char)('0' + vcap_shown(0));          /* L/RRY 0.2.11: the VOICE CAP of part 1 / part 2 (voice.c vcap; the engine's own cap included) */
-    str_cpy(v + 1, " / ", 4);
-    v[4] = (char)('0' + vcap_shown(1));
-    v[5] = 0;
-    x = cv_text_r(230, 107, &AF_S, v, T_TEXT, T_BG);
-    cv_text_r(x - 6, 107, &AF_S, "VOICES", T_MID, T_BG);
+    cv_text_on(x + 6, 106, &AF_S, v, T_TEXT, T_BG);
+    fmt_int(v, (int32_t)trk_nvoice_shown(&trk));   /* the voices the part may use now (voice.c, the NOTES budget) */
+    x = cv_text_r(230, 106, &AF_S, v, T_TEXT, T_BG);
+    cv_text_r(x - 6, 106, &AF_S, "VOICES", T_MID, T_BG);
 }
 /* The TEST screen (ui.menu 3): the page TEST_PAGE drawn by the page code (header with its name TEST in the top middle, the K1..K4 cards, the
  * panel graph_test, the footer), page_over making it the current page; the LAYER state is put aside while it draws */
-static void draw_test_screen(void)
+#endif                                                 /* (TEST screen) */
+/* a page shown as a SETTINGS screen (ui.menu 3 TEST, 4 MIDI LEARN, ): the page p drawn by the page code (header, the K1..K4 cards, the panel, the footer),
+ * page_over making it the current page; the LAYER state is put aside while it draws */
+static void draw_page_screen(const page_t *p)
 {
     uint8_t layer = ui.layer;
     ui.layer = 0;
-    page_over = &TEST_PAGE;
+    page_over = p;
     if (ui.force)
         draw_frame();
     draw_head();
@@ -730,16 +644,15 @@ static void draw_test_screen(void)
     page_over = 0;
     ui.layer = layer;
 }
-static void edit_param(uint32_t slot, int32_t steps);   /* ui_input.c: the TEST screen's knobs */
-#endif                                                 /* (TEST screen) */
+static void edit_param(uint32_t slot, int32_t steps);   /* ui_input.c: the TEST and MIDI LEARN screens' knobs */
 
 /* the rows' two bands meet at `split`: in the gap above a row of the page (or below its last, at unit `end`), each band at most 124 rows */
-static uint32_t menu_split(uint32_t first, uint32_t n, uint32_t pg, uint32_t end)
+static uint32_t menu_split(uint32_t first, uint32_t last, uint32_t pg, uint32_t end)
 {
     int32_t s = mu_y(end) - 1, y;
     uint32_t k, u;
-    for (k = 0; k < n; k++)                            /* (the lowest row top that keeps the upper band within 124) */
-        if (menu_place(first + k, &u) == pg && (y = mu_y(u) - 1) <= H_HEAD + 124 && (s > H_HEAD + 124 || y > s))
+    for (k = first; k < last; k++)                     /* (the lowest row top that keeps the upper band within 124) */
+        if (menu_shown(k) && menu_place(k, &u) == pg && (y = mu_y(u) - 1) <= H_HEAD + 124 && (s > H_HEAD + 124 || y > s))
             s = y;
     return (uint32_t)(s < 240 - 124 ? 240 - 124 : s);
 }
@@ -748,27 +661,42 @@ static uint32_t menu_split(uint32_t first, uint32_t n, uint32_t pg, uint32_t end
 #else
 #define SENSE_SIG 0u
 #endif
+/* the list's row k (a section): its name and a chevron (L/RRY's row look) */
+static void menu_sec_row(uint32_t k)
+{
+    int32_t y = mu_y(k);
+    int on = k == menu_sec();
+    uint16_t bg = on ? M_SEL : T_BG;
+    if (on)
+        { CV_HL(MR_X, y, MR_W, MU_H); cv_rrect(MR_X, y, MR_W, MU_H, 6, M_SEL, T_BG); }
+    GFX_HOOK_ALIGN(0, y, 0, y + MU_H, AL_V, "menu row name centred up/down");
+    cv_text_on(MR_LX, y + CAP_IN(M, MU_H), &AF_M, MTAB_NAME[k], T_TEXT, bg);
+    cv_icon_in(MR_VR - 12, y, 0, MU_H, 12, ICON_X_RIGHT, T_MID, bg);
+}
 static void draw_menu(void)
 {
-    /* SPEC 1.1a: SELECT picks the row (across the tabs), KNOB 1 the value (an action row has none: SELECT alone;
-     * no OCT+ OPEN / CLEAR hint) */
-    static const khint_t KEYS[3] = {{KC_SELECT, "ROW"}, {KC_K1, "VALUE"}, {KC_K1, "OPEN"}};
-    uint32_t pass, k, first, n, split, sig, pg, end, u;
-    int32_t pos0 = mt.pos;
+    /* SPEC 1.1a: SELECT picks the row, KNOB 1 the value; one rule on every
+     * page, OCT- BACK at the left, SELECT ROW, then KNOB 1 VALUE on a row with a value or OCT+ OPEN on a row that opens something and in the list */
+    static const khint_t KEYS[4] = {{KC_SELECT, "ROW"}, {KC_K1, "VALUE"}, {KC_OCTUP, "OPEN"}, {KC_OCTDN, "BACK"}};
+    uint32_t pass, k, first, last, split, sig, pg, end, u, list = ui.menu == 6;
 #if LRRY_TEST_MODE
     if (ui.menu == 3) {                                /* TEST: the page code draws it, whole each frame (it checks its own signatures) */
-        draw_test_screen();
+        draw_page_screen(&TEST_PAGE);
         return;
     }
 #endif
+    if (ui.menu == 4) {                                /* MIDI LEARN (was GLO's page): the same, titled SETTINGS > MIDI > MIDI LEARN */
+        draw_page_screen(&MLEARN_PAGE);
+        if (!ui.msg_t)
+            menu_head();
+        return;
+    }
 #if LRRY_BENCH
     if (ui.menu == 5) {                                /* BENCH (bench builds): src/bench.c draws it */
         bench_draw();
         return;
     }
 #endif
-    if (ui.menu == 1)
-        mt_follow();
     {   /* L/RRY 1.1 general rule: every row's value, whatever variable it lives in */
         uint32_t r;
         sig = 2166136261u;
@@ -776,22 +704,20 @@ static void draw_menu(void)
             sig = (sig ^ menu_get(r)) * 16777619u;
     }
     sig += ui.menu * 7u + ui.menu_sel * 131u + settings.palette * 1009u + settings_hold * 3511u +
-          settings_leds * 6151u + ui_prefs * 4099u + song.rec * 65537u + song.sel * 13u +
+          settings_leds * 6151u + ui_prefs * 4099u + song.rec * 65537u +
           ui_rec_prefs * 92821u + ui_scr * 131071u +          /* (#157: SCREEN OFF's value redraws its row) */
           ui_prefs2 * 524287u + ui_idle * 1048573u +      /* (1.2: ANIM IDLE's value redraws its row) */
           SENSE_SIG + (uint32_t)ui_notes_off * 40503u +   /* (L/RRY 1.1: KEY VELOCITY and AFTERTOUCH keep their curve here, NOTES LEFT its bit: the card was stale until the page was left, test3) */
           (uint32_t)(song.g[G_TUNE] + 64) * 8191u + ui_home_pg * 27449u +   /* (1.2: the project's row; L/RRY: HOME OPENS) */
           (ui.menu == 2 ? ui.menu_scroll * 48611u + about_sig() * 40507u + about_step() * 6007u : 0u);
-    if (!ui.force && sig == ui.menu_sig) {
-        if (ui.menu == 1 && mt.pos != pos0) {          /* only the tabs slid: their strip */
-            cv_begin(240, MP_Y - H_HEAD, T_BG);
-            cv_oy = -H_HEAD;
-            menu_tabs();
-            cv_oy = 0;
-            cv_blit(0, H_HEAD);
-        }
-        return;
+    if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {       /* (a message shows in the title row here too, as on every page) */
+        str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
+        ui.msg2[0] = 0;
+        ui.msg_t = 60;
     }
+    sig += ui.msg_t ? 0x9E3779B9u + (uint32_t)ui.msg[0] * 977u : 0u;
+    if (!ui.force && sig == ui.menu_sig)
+        return;
     ui.menu_sig = sig;
     if (ui.menu == 2 && !ui.menu_scroll) {             /* ABOUT's first view: the splash drawing, endless (the footer hint on it) */
         splash_frame(about_step(), ABOUT_KY);
@@ -820,35 +746,29 @@ static void draw_menu(void)
         return;
     }
     first = mtab_first(menu_tab());
-    n = mtab_rows(menu_tab());
+    last = mtab_end(menu_tab());
     pg = menu_page();
-    for (k = 0, end = 0; k < n; k++)                   /* (the page's last unit: the panel's end) */
-        if (menu_place(first + k, &u) == pg && u + menu_units(first + k) > end)
-            end = u + menu_units(first + k);
-    split = menu_split(first, n, pg, end);
+    end = list ? MTAB_LIST : 0u;
+    for (k = first; !list && k < last; k++)            /* (the page's last unit: the panel's end) */
+        if (menu_shown(k) && menu_place(k, &u) == pg && u + menu_units(k) > end)
+            end = u + menu_units(k);
+    split = list ? (uint32_t)mu_y(MTAB_LIST) - 1u : menu_split(first, last, pg, end);
     for (pass = 0; pass < 2u; pass++) {
         int32_t top_y = pass ? (int32_t)split : H_HEAD;
         cv_begin(240, pass ? 240u - split : split - H_HEAD, T_BG);
         cv_oy = -top_y;                               /* drawn in screen rows */
-        if (!pass)
-            menu_tabs();
-        for (k = 0; k < n; k++)
-            if (menu_place(first + k, &u) == pg && mu_y(u) + (int32_t)menu_units(first + k) * MU_P - 1 > top_y && mu_y(u) - 1 < top_y + (int32_t)cv_h)
-                menu_row(first + k);
-        if (pass) {
-            {
-                int32_t xe = mtab_pages(menu_tab()) > 1u ? 196 : 232;
-                if (MI_READONLY(ui.menu_sel))                 /* TEST, ABOUT: SELECT picks the row, KNOB 1 right opens it */
-                    cv_key_row(8, xe, MK_Y, (const khint_t[2]){KEYS[0], KEYS[2]}, 2u, 3u, T_BG);
-                else
-                    cv_key_row(8, xe, MK_Y, KEYS, menu_valued(ui.menu_sel) ? 2u : 1u, 3u, T_BG);
-                if (xe < 232) {                               /* the page, as every page's counter: "1/2" */
-                    char pc[8] = "1/2";
-                    pc[0] = (char)('0' + menu_page() + 1u);
-                    pc[2] = (char)('0' + mtab_pages(menu_tab()));
-                    cv_text_r(232, MK_Y - 3, &AF_S, pc, T_MID, T_BG);   /* item 138: on the hint words' line (gfx.c cv_key_hint: y - 3); MK_Y + 3 put its capitals on rows 231 .. 242, past the screen's last row */
-                }
-            }
+        if (list) {
+            for (k = 0; !pass && k < MTAB_LIST; k++)  /* (four sections: all in the upper band) */
+                menu_sec_row(k);
+        } else
+            for (k = first; k < last; k++)
+                if (menu_shown(k) && menu_place(k, &u) == pg && mu_y(u) + (int32_t)menu_units(k) * MU_P - 1 > top_y && mu_y(u) - 1 < top_y + (int32_t)cv_h)
+                    menu_row(k);
+        if (pass) {                                    /* (the page counter is in the title row, menu_head: the footer has room for OCT- BACK) */
+            if (list || !menu_valued(ui.menu_sel))     /* the list; TEST, ABOUT, ERASE DATA, MIDI LEARN: SELECT picks the row, OCT+ opens it */
+                cv_key_row(8, 232, MK_Y, (const khint_t[3]){KEYS[3], KEYS[0], KEYS[2]}, 3u, 7u, T_BG);
+            else
+                cv_key_row(8, 232, MK_Y, (const khint_t[3]){KEYS[3], KEYS[0], KEYS[1]}, 3u, 7u, T_BG);
         }
         cv_oy = 0;
         cv_blit(0, (uint32_t)top_y);
@@ -871,38 +791,60 @@ static void menu_close(void)
     go_main();
 }
 
-/* menu (SPEC 1.1a): SELECT is the one way round it: it walks the rows continuously across the tabs (a tab's last row,
- * then the next tab's first; stopping at the first and the last row of the whole menu, no wrap), in ABOUT it jumps between sections
- * (KNOB 1 scrolls there);
- * KNOB 1..4 (any of them) change the selected row's value (menu_items.c menu_step), OCT+ / OCT- step it too (and OCT+
- * opens CALIBRATION / TEST / ABOUT, OCT- nothing there; OCT- in TEST and ABOUT goes back to the tabs) but no hint
- * names them. ALGORITHM and PRESETS do nothing here. HOME closes it, from them too (ui_input.c) */
-static void menu_move(int32_t s)                       /* SELECT: the next / previous row, across the tabs, clamped; a row without a tab (the retired CPU METER) is passed by */
+/* open section t of the list at the row last picked there */
+static void menu_open_sec(uint32_t t)
 {
-    int32_t dir = s < 0 ? -1 : 1;
-    int32_t r = (int32_t)ui.menu_sel + clamp(s, -(int32_t)MI_COUNT, (int32_t)MI_COUNT);
-    int32_t last = (int32_t)ui.menu_sel;                /* (the row the walk started on: always a row with a tab) */
-    uint32_t t;
-    r = clamp(r, 0, (int32_t)MI_COUNT - 1);
-    while (r >= 0 && r < (int32_t)MI_COUNT && MI_TAB[r] >= MTAB_COUNT)   /* a row without a tab: on in the same direction ... */
-        r += dir;
-    if (r < 0 || r >= (int32_t)MI_COUNT)                /* ... and none left that way: stay */
-        r = last;
+    uint32_t r = mtab_first(t) + ui.menu_row[t];
+    if (r >= mtab_end(t) || !menu_shown(r))
+        for (r = mtab_first(t); r + 1u < mtab_end(t) && !menu_shown(r); r++)
+            ;
     ui.menu_sel = (uint8_t)r;
-    t = menu_tab();
+    ui.menu = 1;
+    ui.force = 1;
+}
+
+/* menu (SPEC 1.1a; owner 2026-11-16 "copy the menu navigations"): in the list SELECT picks a section and OCT+ opens it, OCT- leaves
+ * SETTINGS; in a section SELECT walks its rows (stopping at its first and last row, no wrap), KNOB 1..4 (any of them) change the selected row's value
+ * (menu_items.c menu_step), OCT+ opens the rows that open something (TEST, ABOUT, ERASE DATA), OCT- goes back to the list; in ABOUT SELECT jumps
+ * between sections (KNOB 1 scrolls there) and OCT- goes back to SYSTEM, as from TEST. The knobs only change values, never open. ALGORITHM and
+ * PRESETS do nothing here but say HOME CLOSES SETTINGS. HOME closes it, from everywhere (ui_input.c) */
+static void menu_move(int32_t s)                       /* SELECT: the next / previous row of the section, clamped; a row without a place is passed by */
+{
+    int32_t dir = s < 0 ? -1 : 1, r = (int32_t)ui.menu_sel, n = s < 0 ? -s : s;
+    uint32_t t = menu_tab(), f = mtab_first(t), e = mtab_end(t);
+    for (; n > 0; n--) {
+        int32_t q = r + dir;
+        while (q >= (int32_t)f && q < (int32_t)e && !menu_shown((uint32_t)q))
+            q += dir;
+        if (q < (int32_t)f || q >= (int32_t)e)
+            break;
+        r = q;
+    }
+    ui.menu_sel = (uint8_t)r;
     if (t < MTAB_COUNT)                                 /* (bounds-safe: menu_row[] has MTAB_COUNT places) */
-        ui.menu_row[t] = (uint8_t)(ui.menu_sel - mtab_first(t));
+        ui.menu_row[t] = (uint8_t)(ui.menu_sel - f);
 }
 static int32_t accel(uint32_t role, int32_t s, int32_t range);   /* (ui_input.c, KNOB ACCEL) */
 static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_taps */
 {
     int32_t s;
     uint32_t k, up = (oct >> 1) & 1u, dn = oct & 1u;
-    panel_enc(EN_PRESET);                              /* PRESETS, ALGORITHM: nothing in the menu (SPEC 1.1a) */
-    panel_enc(EN_ALGO);
-#if LRRY_TEST_MODE
-    if (ui.menu == 3) {                                /* TEST: KNOB 1..4 are its own (K1 MORPH both ways: not a way back); OCT- goes back to the
-                                                        * tabs, HOME and a page button close the menu; SELECT and OCT+ do nothing here */
+    if (panel_enc(EN_PRESET) | panel_enc(EN_ALGO))     /* PRESETS, ALGORITHM: nothing here (SPEC 1.1a); the title says why */
+        ui_message("HOME CLOSES SETTINGS");
+    if (ui.menu == 6) {                                /* the list of the sections */
+        if ((s = panel_enc(EN_SELECT)) != 0) {
+            k = (uint32_t)clamp((int32_t)menu_sec() + clamp(s, -8, 8), 0, MTAB_LIST - 1);
+            ui.menu_sel = (uint8_t)(mtab_first(k) + ui.menu_row[k]);
+        }
+        if (up)
+            menu_open_sec(menu_sec());
+        else if (dn)                                    /* (one rule: OCT- one level back; from the list that is out of SETTINGS) */
+            menu_close();
+        enc_drop();
+        return;
+    }
+    if (ui.menu == 3 || ui.menu == 4) {                /* TEST, MIDI LEARN: KNOB 1..4 are its own (TEST: K1 MORPH both ways: not a way back); OCT- goes back to the
+                                                        * section, HOME and a page button close the menu; SELECT and OCT+ do nothing here */
         uint8_t layer = ui.layer;
         if (dn) {
             ui.menu = 1, ui.force = 1;
@@ -910,7 +852,11 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             return;
         }
         ui.layer = 0;
-        page_over = &TEST_PAGE;
+#if LRRY_TEST_MODE
+        page_over = ui.menu == 3 ? &TEST_PAGE : &MLEARN_PAGE;
+#else
+        page_over = &MLEARN_PAGE;
+#endif
         for (k = 0; k < 4u; k++)
             if ((s = panel_enc(EN_K1 + k)) != 0) {
                 ui.hot_col = (uint8_t)k;
@@ -922,9 +868,8 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         enc_drop();
         return;
     }
-#endif
     if (ui.menu == 2) {                                /* ABOUT (0.2.9, the owner): KNOB 1 scrolls (right down, left up; bounded), SELECT
-                                                        * jumps to the next / previous section (about_section); OCT- back to the tabs,
+                                                        * jumps to the next / previous section (about_section); OCT- back to SYSTEM,
                                                         * HOME closes; KNOB 2..4, PRESETS, ALGORITHM nothing */
         if (dn) {
             ui.menu = 1, ui.force = 1;
@@ -938,16 +883,21 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
         enc_drop();
         return;
     }
+    if (dn) {                                          /* OCT- back: a section to the list */
+        ui.menu = 6;
+        ui.force = 1;
+        enc_drop();
+        return;
+    }
     if ((s = panel_enc(EN_SELECT)) != 0)
         menu_move(s);
     for (s = 0, k = 0; k < 4u; k++) {                  /* KNOB 1..4, any of them */
         int32_t e = panel_enc(EN_K1 + k);
-        s += ui.menu_sel == MI_TUNE ? accel(EN_K1 + k, e, (int32_t)TUNE_N) : e;   /* (0.2.22: TUNE has 510 steps: with KNOB ACCEL ON a fast turn goes x2 .. x8, ui_input.c accel; the other rows as ever) */
+        s += ui.menu_sel == MI_TUNE ? accel(EN_K1 + k, e, (int32_t)TUNE_N) :
+             e;   /* (0.2.22: TUNE has 510 steps: with KNOB ACCEL ON a fast turn goes x2 .. x8, ui_input.c accel; the other rows as ever) */
     }
     if (menu_valued(ui.menu_sel)) {
-        /* a step (OCT+ the next value, OCT- the previous); COLOR previews the palette */
-        s += (int32_t)up - (int32_t)dn;
-        if (s) {
+        if (s) {                                       /* a step (the knobs only, OCT- is BACK); COLOR previews the palette */
             uint32_t was = menu_get(ui.menu_sel);
             menu_put(ui.menu_sel, menu_step(ui.menu_sel, s));
             if (menu_get(ui.menu_sel) != was && !MI_PROJECT(ui.menu_sel)) {   /* L/RRY 0.2.2: a changed setting is saved now, not when the */
@@ -959,8 +909,11 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
                 }
             }
         }
-    } else if (up || (s > 0 && MI_READONLY(ui.menu_sel))) {   /* OCT+ opens BUTTON MAP, ERASE DATA and the two; a knob right too TEST and ABOUT */
-        if (ui.menu_sel == MI_PANEL) {
+    } else if (up) {                                   /* OCT+ opens ERASE DATA, TEST, ABOUT, MIDI LEARN (the knobs only change values, never open) */
+        if (ui.menu_sel == MI_MLEARN) {          /* the MIDI LEARN screen, as GLO's page was */
+            ui.menu = 4;
+            ui.force = 1;
+        } else if (ui.menu_sel == MI_PANEL) {
             panel_setup();
             scrn.idle = fm1_ms;                         /* (SCREEN OFF: its own loop had the input) */
             ui.force = 1;

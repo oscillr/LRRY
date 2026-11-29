@@ -3,9 +3,6 @@
 /* The reverb bus's models (src/fx.c: REVERB TYPE, G_RTYPE: ROOM, SPRING, 1.2's HALL; SHIM, RESO and PLATE have their own tests: mode_test.c, plate_test.c) on the Mac, through
  * hostsim.c as regress.c.
  *   build/host/reverb_test [DEMODIR [DEMODIR2]]          (run_tests.sh: build/fx_demo build/reverb_demo)
- * 1. ROOM bit-identical: fx_buses against a copy of the buses as they were before SPRING (chorus, delay and the
- *    4-comb room in one loop), on noise sends with SIZE / DAMP / the delay and chorus settings changing, sample
- *    for sample. (The goldens of regress.c, all rendered with ROOM, say the same for the whole mix.)
  * 2. SPRING decay: the impulse response's RT60 (Schroeder integral, -5 .. -35 dB) rises with SIZE, within
  *    0.15 .. 1 s at SIZE 0 and 2 .. 6 s at 127.
  * 3. SPRING dispersion: the group delay of the first arrival rises with frequency (1 .. 5 kHz, each band later
@@ -20,15 +17,14 @@
  * 7. cost: host instructions per sample of the reverb alone (rev_room, rev_spring, rev_hall): SPRING and HALL at
  *    most ROOM + 30 %; and of the whole bus stage (fx_buses), with the device estimate (1.7 % per 100,
  *    drum_test's ratio).
- * HALL (1.2): SPRING (and ROOM <-> SPRING) bit for bit as before HALL (a hash of the old firmware's renders);
- *    RT60 against SIZE; DAMP: the decay at 500 Hz and 3 kHz; the corners (as SPRING's) and 27 SIZE x DAMP x
+ * HALL (1.2): RT60 against SIZE; DAMP: the decay at 500 Hz and 3 kHz; the corners (as SPRING's) and 27 SIZE x DAMP x
  *    level runs end in exact silence (left and side); no offset after a loud burst; level against ROOM;
  *    stereo (the tail's left / right correlation); echo density, the tail's ringing (resonances that stand out
  *    of the averaged spectrum: the metallic tone) and flutter (echoes at a fixed period) against ROOM, SPRING
  *    and COMB8 (8 combs + 4 allpasses, of which ROOM is the first half: a host-only reference, over twice ROOM's
  *    memory); model changes ROOM / SPRING / HALL both ways.
- * Demos (WAV) into DEMODIR: a drum pattern and a pluck through SPRING, the drums through ROOM to compare; into
- * DEMODIR2 the listening set: drums, pluck, piano, dry and through ROOM, SPRING, HALL and COMB8 at SIZE 40,
+ * Demos (WAV) into DEMODIR: a pluck line through SPRING and through ROOM to compare; into
+ * DEMODIR2 the listening set: a pluck line, dry and through ROOM, SPRING, HALL and COMB8 at SIZE 40,
  * 90, 127. */
 #define main hostsim_main
 #include "hostsim.c"
@@ -60,97 +56,6 @@ static int32_t noise(int32_t amp)
     xs ^= xs >> 17;
     xs ^= xs << 5;
     return (int32_t)(((int64_t)(int32_t)xs * amp) >> 31);
-}
-
-/* ------------------------------------------------- the buses before SPRING --- */
-static int16_t ref_dly[DLY_LEN], ref_cho[CHO_LEN], ref_comb[1116 + 1188 + 1277 + 1356], ref_ap[556 + 441];
-static struct {
-    uint32_t dly_w, cho_w, cho_ph;
-    int32_t dly_lp;
-    uint16_t comb_i[4], ap_i[2];
-    int32_t comb_lp[4];
-} rf;
-static void ref_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet, uint32_t n)
-{
-    uint32_t i, k, dl = delay_samples();
-    int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240;
-    int32_t dmix = song.g[G_DMIX] * 258;
-    int32_t size = 25000 + song.g[G_RSIZE] * 50, damp = 32767 - song.g[G_RDAMP] * 200;
-    int32_t cdepth = song.g[G_CDEPTH] * 6;
-    uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL;
-    for (i = 0; i < n; i++) {
-        int32_t y = 0, x, r, a;
-        ref_cho[rf.cho_w & (CHO_LEN - 1u)] = (int16_t)clamp(cho_in[i] >> 1, -32768, 32767);
-        rf.cho_ph += cinc;
-        r = (400 << 8) + ((osc_sine(rf.cho_ph) + 32768) * cdepth >> 8);
-        {
-            uint32_t ri = (uint32_t)r >> 8;
-            int32_t f = r & 255, c0 = ref_cho[(rf.cho_w - ri) & (CHO_LEN - 1u)];
-            int32_t c1 = ref_cho[(rf.cho_w - ri - 1u) & (CHO_LEN - 1u)];
-            y += (c0 + (((c1 - c0) * f) >> 8)) << 1;
-        }
-        rf.cho_w++;
-        x = ref_dly[(rf.dly_w - dl) & (DLY_LEN - 1u)];
-        rf.dly_lp += mulq15(x - rf.dly_lp, col);
-        ref_dly[rf.dly_w & (DLY_LEN - 1u)] = (int16_t)clamp((dly_in[i] >> 1) + mulq15(rf.dly_lp, fb), -32768, 32767);
-        rf.dly_w++;
-        y += mulq15(x << 1, dmix);
-        a = 0;
-        {
-            int16_t *c = ref_comb;
-            int32_t in = mulq15(rev_in[i], 2580);
-            for (k = 0; k < 4u; k++) {
-                int32_t o = c[rf.comb_i[k]];
-                rf.comb_lp[k] = o + mulq15(rf.comb_lp[k] - o, 32767 - damp);
-                c[rf.comb_i[k]] = (int16_t)clamp(in + mulq15(rf.comb_lp[k], size), -32768, 32767);
-                if (++rf.comb_i[k] >= REV_COMB[k])
-                    rf.comb_i[k] = 0;
-                a += o;
-                c += REV_COMB[k];
-            }
-            c = ref_ap;
-            for (k = 0; k < 2u; k++) {
-                int32_t o = c[rf.ap_i[k]];
-                int32_t v = a + (o >> 1);
-                c[rf.ap_i[k]] = (int16_t)clamp(v, -32768, 32767);
-                a = o - a;
-                if (++rf.ap_i[k] >= REV_AP[k])
-                    rf.ap_i[k] = 0;
-                c += REV_AP[k];
-            }
-        }
-        y += a;
-        wet[i] = y;
-    }
-}
-
-static void test_room_identical(void)
-{
-    static int32_t c[CTL], d[CTL], r[CTL], w0[CTL], w1[CTL];
-    uint32_t b, i, diff = 0, nb = 30u * FS / CTL;
-    host_tracks_init(), song.g[G_RLOCUT] = 0;   /* (0.2.14: these tests are of the models; the low cut is locut_test.c) */
-    song.g[G_RTYPE] = 0;                                        /* (HALL is the default since 1.2) */
-    for (b = 0; b < nb; b++) {
-        if (b % 700u == 0u) {                                   /* the settings move now and then */
-            song.g[G_RSIZE] = (int16_t)((uint32_t)noise(1 << 30) % 128u);
-            song.g[G_RDAMP] = (int16_t)((uint32_t)noise(1 << 30) % 128u);
-            song.g[G_DTIME] = (int16_t)((uint32_t)noise(1 << 30) % 6u);
-            song.g[G_DFDBK] = (int16_t)((uint32_t)noise(1 << 30) % 121u);
-            if (!b)                                             /* (the chorus depth once: since 0.2.9 it glides over a block when it moves, cho_glide; the */
-                song.g[G_CDEPTH] = (int16_t)((uint32_t)noise(1 << 30) % 128u);   /* reference below keeps the old jump. A depth that holds is bit for bit) */
-        }
-        for (i = 0; i < CTL; i++) {
-            int32_t on = (b / 300u) % 3u != 2u;                 /* bursts and silences: the tails too */
-            c[i] = on ? noise(60000) : 0;
-            d[i] = on ? noise(60000) : 0;
-            r[i] = on ? noise(b % 2000u < 1000u ? 90000 : 4000) : 0;
-        }
-        fx_buses_m(DLY_LEN - 1u, delay_samples(), c, d, r, w0, CTL, 0u, 0);   /* (0.2.21: the chorus of a bus without a side, DUEL's: the one tap, as it was; STEREO's is stereochorus_test.c) */
-        ref_buses(c, d, r, w1, CTL);
-        for (i = 0; i < CTL; i++)
-            diff += w0[i] != w1[i];
-    }
-    check("ROOM: the buses bit for bit as before SPRING (30 s of noise sends, settings changing)", !diff && !fx.rtype);
 }
 
 /* ------------------------------------------------------------- SPRING --- */
@@ -293,45 +198,6 @@ static void test_spring(void)
         check(what, fabs(10 * log10(es / er)) <= 6.0);
         rev_clear();
     }
-}
-
-/* ---------------------------------------------------- SPRING unchanged --- */
-/* fx_buses with SPRING (and ROOM in between: two model changes each way) on noise sends, SIZE / DAMP changing:
- * the hash of the wet bus as the firmware before HALL rendered it */
-static void test_spring_identical(void)
-{
-    static int32_t c[CTL], d[CTL], r[CTL], w[CTL];
-    uint32_t b, i, h = 2166136261u, nb = 20u * FS / CTL, x0 = xs;
-    char what[200];
-    host_tracks_init(), song.g[G_RLOCUT] = 0;   /* (0.2.14: these tests are of the models; the low cut is locut_test.c) */
-    memset(&fx, 0, sizeof fx);                                  /* (as a fresh start) */
-    memset(dly_buf, 0, sizeof dly_buf);
-    memset(cho_buf, 0, sizeof cho_buf);
-    rev_clear();
-    xs = 0x2468ACEu;
-    for (b = 0; b < nb; b++) {
-        if (b % 700u == 0u) {
-            song.g[G_RSIZE] = (int16_t)((uint32_t)noise(1 << 30) % 128u);
-            song.g[G_RDAMP] = (int16_t)((uint32_t)noise(1 << 30) % 128u);
-        }
-        song.g[G_RTYPE] = (int16_t)((b / 5000u) % 3u == 1u ? 0 : 1);   /* SPRING, ROOM, SPRING .. */
-        for (i = 0; i < CTL; i++) {
-            int32_t on = (b / 300u) % 3u != 2u;
-            c[i] = d[i] = 0;
-            r[i] = on ? noise(b % 2000u < 1000u ? 90000 : 4000) : 0;
-        }
-        fx_buses(c, d, r, w, CTL);
-        for (i = 0; i < CTL; i++)
-            h = (h ^ (uint32_t)w[i]) * 16777619u;
-    }
-    xs = x0;
-    snprintf(what, sizeof what, "SPRING (and ROOM <-> SPRING) bit for bit as before HALL: 20 s of sends, hash 0x%08x", h);
-    /* (0.2.14: the golden was 0xdd93d2f8 until SPRING's SIZE began to glide in 0.2.9, spring_glide: the settings change here every 700
-     * blocks, so the render changed on purpose. Re-baselined 2026-10-15 at 0.2.14, with PLATE added: ROOM <-> SPRING unchanged by it) */
-    check(what, h == 0x6490249au);
-    song.g[G_RTYPE] = 0;
-    rev_clear();
-    fx.rtype = 0;
 }
 
 /* --------------------------------------------------------------- HALL --- */
@@ -864,34 +730,23 @@ static void test_cost(void)
 }
 
 /* ------------------------------------------------------------- demos --- */
-static void demo(const char *dir, const char *name, int rtype, int pluck)
+static void demo(const char *dir, const char *name, int rtype)
 {
     static const uint8_t PL[16] = {64, 0, 67, 0, 71, 0, 0, 74, 72, 0, 67, 0, 64, 0, 62, 0};
     char path[512];
     FILE *f;
     uint32_t t, i, frames = 8u * FS;
     int32_t o[2 * CTL];
-    track_t *tr = &trk[0];
-    memset(trk, 0, sizeof trk);
+    track_t *tr = &trk;
+    memset(&trk, 0, sizeof trk);
     host_tracks_init(), song.g[G_RLOCUT] = 0;   /* (0.2.14: these tests are of the models; the low cut is locut_test.c) */
     rev_clear();
     fx.rtype = (uint8_t)rtype;
     song.g[G_RTYPE] = (int16_t)rtype;
     song.g[G_BPM] = 100;
-    if (pluck) {
-        host_preset(tr, 0, 8);                                     /* ANALOG PLUCK */
-        for (i = 0; i < 16u; i++)
-            put_step(tr, i, PL[i] ? 1u : 0u, &PL[i], PL[i] ? ST_NOTE : ST_REST, 0);
-    } else {
-        host_drums(tr);                                            /* the GM map: DRUM KIT (SAMPLE PERC until 1.0.2) */
-        for (i = 0; i < 16u; i++) {
-            uint8_t dn[3], k = 0;
-            if (i % 4u == 0u || i == 10u) dn[k++] = 36;
-            if (i == 4u || i == 12u) dn[k++] = 38;
-            if (i % 2u == 0u) dn[k++] = 42;
-            put_step(tr, i, k, dn, k ? ST_NOTE : ST_REST, 0);
-        }
-    }
+    host_ds_load(tr, 8);
+    for (i = 0; i < 16u; i++)
+        put_step(tr, i, PL[i] ? 1u : 0u, &PL[i], PL[i] ? ST_NOTE : ST_REST, 0);
     tr->p[P_REV] = 90;
     tr->p[P_DLY] = tr->p[P_CHOR] = 0;
     snprintf(path, sizeof path, "%s/%s.wav", dir, name);
@@ -910,7 +765,7 @@ static void demo(const char *dir, const char *name, int rtype, int pluck)
     printf("reverb: demo %s\n", path);
 }
 
-/* the listening set (DIR2, run_tests.sh: build/reverb_demo): a drum loop, a pluck line and piano chords, dry and
+/* the listening set (DIR2, run_tests.sh: build/reverb_demo): a pluck line, dry and
  * through ROOM, SPRING, HALL and COMB8 (the host-only reference above) at SIZE 40, 90 and 127 (DAMP 60): 6 s of
  * the pattern, then 2 s of the tail. Through the real mix (mix_block's path: the part, its REV send at 90, the
  * buses, HALL's side, the master); COMB8 in the reverb's place. <src>_dry.wav, <src>_<model>_<size>.wav */
@@ -920,9 +775,8 @@ static void demo_block(int32_t *out, uint32_t n, int comb8_on)
     int32_t mg = (int32_t)song.master_q12;
     blockstate_t bs;
     events_block(n);
-    blk_snap(&bs, sp_tap);
-    for (i = 0; i < NLIVE; i++)
-        mix_part(&trk[i], n, &bs);
+    blk_snap(&bs);
+    mix_part(&trk, n, &bs);
     mix_gather(n, &bs);
     if (comb8_on) {
         for (i = 0; i < n; i++)
@@ -941,51 +795,27 @@ static void demo_block(int32_t *out, uint32_t n, int comb8_on)
         out[2u * i + 1u] = r;
     }
 }
-static void demo2(const char *dir, int src, int m, int size)
+static void demo2(const char *dir, int m, int size)
 {
-    static const char *const SRC[3] = {"drums", "pluck", "piano"};
     static const uint8_t PL[16] = {64, 0, 67, 0, 71, 0, 0, 74, 72, 0, 67, 0, 64, 0, 62, 0};
-    static const uint8_t CH[4][3] = {{60, 64, 67}, {57, 60, 64}, {53, 57, 60}, {55, 59, 62}};
-    static const uint8_t ME[4] = {72, 71, 69, 67};
     char path[512];
     FILE *f;
     uint32_t t, i, frames = 8u * FS;
     int32_t o[2 * CTL];
-    track_t *tr = &trk[0];
-    memset(trk, 0, sizeof trk);
+    track_t *tr = &trk;
+    memset(&trk, 0, sizeof trk);
     host_tracks_init(), song.g[G_RLOCUT] = 0;   /* (0.2.14: these tests are of the models; the low cut is locut_test.c) */
     model_reset(m < 0 ? M_ROOM : m, size, 60);
     song.g[G_BPM] = 100;
-    if (src == 1) {
-        host_preset(tr, 0, 8);                                     /* ANALOG PLUCK */
-        for (i = 0; i < 16u; i++)
-            put_step(tr, i, PL[i] ? 1u : 0u, &PL[i], PL[i] ? ST_NOTE : ST_REST, 0);
-    } else if (src == 2) {
-        host_preset(tr, ENGI_FM6, 0);                              /* FM6 TINE EP (SAMPLE PIANO until L/RRY 0.2.9) */
-        for (i = 0; i < 16u; i++) {
-            if (i % 4u == 0u)
-                put_step(tr, i, 3, CH[i / 4u], ST_NOTE, 0);
-            else if (i % 4u == 2u)
-                put_step(tr, i, 1, &ME[i / 4u], ST_NOTE, 0);
-            else
-                put_step(tr, i, 0, &ME[0], ST_REST, 0);
-        }
-    } else {
-        host_drums(tr);                                            /* DRUM KIT */
-        for (i = 0; i < 16u; i++) {
-            uint8_t dn[3], k = 0;
-            if (i % 4u == 0u || i == 10u) dn[k++] = 36;
-            if (i == 4u || i == 12u) dn[k++] = 38;
-            if (i % 2u == 0u) dn[k++] = 42;
-            put_step(tr, i, k, dn, k ? ST_NOTE : ST_REST, 0);
-        }
-    }
+    host_ds_load(tr, 8);
+    for (i = 0; i < 16u; i++)
+        put_step(tr, i, PL[i] ? 1u : 0u, &PL[i], PL[i] ? ST_NOTE : ST_REST, 0);
     tr->p[P_REV] = m < 0 ? 0 : 90;
     tr->p[P_DLY] = tr->p[P_CHOR] = 0;
     if (m < 0)
-        snprintf(path, sizeof path, "%s/%s_dry.wav", dir, SRC[src]);
+        snprintf(path, sizeof path, "%s/pluck_dry.wav", dir);
     else
-        snprintf(path, sizeof path, "%s/%s_%s_%d.wav", dir, SRC[src], m == M_ROOM ? "room" : m == M_SPRING ? "spring" :
+        snprintf(path, sizeof path, "%s/pluck_%s_%d.wav", dir, m == M_ROOM ? "room" : m == M_SPRING ? "spring" :
                  m == M_HALL ? "hall" : "comb8", size);
     if (!(f = fopen(path, "wb")))
         return;
@@ -1004,27 +834,22 @@ static void demo2(const char *dir, int src, int m, int size)
 
 int main(int argc, char **argv)
 {
-    test_room_identical();
     test_spring();
-    test_spring_identical();
     test_hall();
     test_clear();
     test_switch();
     test_cost();
     if (argc > 1) {
-        demo(argv[1], "spring_drums", 1, 0);
-        demo(argv[1], "spring_pluck", 1, 1);
-        demo(argv[1], "room_drums", 0, 0);
+        demo(argv[1], "spring_pluck", 1);
+        demo(argv[1], "room_pluck", 0);
     }
     if (argc > 2) {
         static const int SZ[3] = {40, 90, 127};
-        int src, m, k;
-        for (src = 0; src < 3; src++) {
-            demo2(argv[2], src, -1, 90);
-            for (m = 0; m < 4; m++)
-                for (k = 0; k < 3; k++)
-                    demo2(argv[2], src, m, SZ[k]);
-        }
+        int m, k;
+        demo2(argv[2], -1, 90);
+        for (m = 0; m < 4; m++)
+            for (k = 0; k < 3; k++)
+                demo2(argv[2], m, SZ[k]);
     }
     printf("%s\n", bad ? "REVERB TEST FAILED" : "reverb test passed");
     return bad != 0;

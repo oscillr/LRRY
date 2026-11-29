@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// L/RRY editor (0.2.25): the unit's stored MULTIS and PATTERN SLOTS as the editor reaches them, through the backup objects (EDITOR_PROTOCOL.md
+// L/RRY editor (0.2.25): the unit's stored PATTERN SLOTS as the editor reaches them, through the backup objects (EDITOR_PROTOCOL.md
 // "v7: full backup": BACKUP_LIST / GET / PUT; there is no command of their own). A LIST stops playback on the unit; a PUT is checked by the unit
-// (shape, version, CRC) and written power-cut safe; the partner records of an object are copied unchanged.
-//   multis: ids 13..20, two to an object (magic MUL1, u16 lengths, record 1, record 2; multi.c). A record is the whole multi (both parts, steps,
-//           effects, End B seeds, mode, name at byte 8); its first byte is its version (the firmware loads only its own: 6 in 0.2.22 .. 0.2.25).
+// (shape, version, CRC) and written power-cut safe.
 //   patterns: ids 21..23, 11 + 11 + 10 slots (magic PTS3: compact objects of the unit's own, patslot.js; patslot.c). The editor's record of one slot is 596 bytes: used 0xA7, version 2,
 //           LEN DIV SWING GATE QUANTIZE, flags, name 12, 64 x 9-byte steps
-// Files on the computer: "lrry-multis" (records whole, base64) and "lrry-patterns" (records whole). No DOM.
+// Files on the computer: "lrry-patterns" (records whole). No DOM.
 import { BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc } from "../fm1backup.js";
 import { CMD, v14, parseStep, stepBytes } from "./proto.js";
 import { ID } from "./layout.js";
 import { UnitError } from "./unit.js";
-import { checkObject, MULTI_VERSION } from "./lrrybackup.js";
+import { checkObject } from "./lrrybackup.js";
 import { PS as PSF, parsePatObject, buildPatObject, nslotOf, recordProblem } from "./patslot.js";
 
-const u16 = (b, o) => b[o] | b[o + 1] << 8;
 const text = (b, from, n) => { let s = ""; for (let i = 0; i < n && b[from + i]; i++) s += String.fromCharCode(b[from + i]); return s; };
 const b64 = (bytes) => { let s = ""; for (const x of bytes) s += String.fromCharCode(x); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-export const M_LABEL = (s) => `M${String(s + 1).padStart(2, "0")}`, P_LABEL = (s) => `P${String(s + 1).padStart(2, "0")}`;
+export const P_LABEL = (s) => `P${String(s + 1).padStart(2, "0")}`;
 
 // ---- the backup objects
 export async function listObjects(u) {
@@ -49,59 +46,6 @@ export async function writeObject(u, id, b) {
     for (let off = 0; off < b.length; off += 256) await put([1, id, ...bkU32(off), ...bkPack(b.subarray(off, off + 256))]);
     await put([2, id]);
   } catch (e) { await u.req(BACKUP_CMD.PUT, [3, id]).catch(() => {}); throw e; }
-}
-
-// ---- multis
-export function multiRecord(obj, slot) {                    // slot 0..15 -> the record's bytes, or null (not stored: an empty or factory slot)
-  if (!obj || obj.length < 8) return null;
-  const l = [u16(obj, 4), u16(obj, 6)], h = slot & 1;
-  return l[h] ? obj.slice(8 + (h ? l[0] : 0), 8 + (h ? l[0] : 0) + l[h]) : null;
-}
-export function withMultiRecord(obj, slot, rec) {           // the object with record `slot & 1` replaced (rec null: emptied)
-  const recs = [0, 1].map((h) => multiRecord(obj, (slot & ~1) | h) ?? new Uint8Array(0));
-  recs[slot & 1] = rec ?? new Uint8Array(0);
-  if (!recs[0].length && !recs[1].length) return new Uint8Array(0);
-  const b = new Uint8Array(8 + recs[0].length + recs[1].length);
-  b.set([0x4D, 0x55, 0x4C, 0x31, recs[0].length & 255, recs[0].length >> 8, recs[1].length & 255, recs[1].length >> 8]); b.set(recs[0], 8); b.set(recs[1], 8 + recs[0].length);
-  return b;
-}
-export const multiName = (rec) => text(rec, 8, 12);
-export function setMultiName(rec, name) { const r = rec.slice(); for (let i = 0; i < 12; i++) r[8 + i] = i < name.length ? name.charCodeAt(i) & 127 : 0; return r; }
-// why a record cannot go into this unit (null: it can)
-export function multiProblem(rec) {
-  if (!rec || rec.length < 20 || rec.length > 1916) return "it is not a multi record";
-  if (rec[0] !== MULTI_VERSION) return `it was stored by a firmware with multi version ${rec[0]}; this firmware loads version ${MULTI_VERSION} only`;
-  if (rec[1] !== 127) return "it was stored by a firmware with another number of parameters";
-  for (let i = 0; i < 12; i++) if (rec[8 + i] && (rec[8 + i] < 32 || rec[8 + i] > 126)) return "its name is damaged";
-  return null;
-}
-export async function readMultis(u) {                       // -> { objs: Map id -> bytes, records: [rec | null] x16 }
-  const objs = await readObjects(u, [13, 14, 15, 16, 17, 18, 19, 20]);
-  return { objs, records: Array.from({ length: 16 }, (_, s) => multiRecord(objs.get(13 + (s >> 1)), s)) };
-}
-// a record into slot (the object read again first: the partner multi as the unit holds it now)
-export async function importMulti(u, slot, rec, name = null) {
-  const why = multiProblem(rec); if (why) throw new UnitError(`This multi cannot go into this unit: ${why}.`);
-  if (name) rec = setMultiName(rec, name);
-  const { objs } = await readMultis(u), id = 13 + (slot >> 1);
-  await writeObject(u, id, withMultiRecord(objs.get(id), slot, rec));
-}
-export const MULTI_FORMAT = "lrry-multis";
-export function multiFile(list, firmware = "") {           // list: [{slot, bytes}]
-  return { format: MULTI_FORMAT, version: 1, firmware, created: new Date().toISOString(),
-    multis: list.map(({ slot, bytes }) => ({ slot: slot + 1, label: M_LABEL(slot), name: multiName(bytes), version: bytes[0], size: bytes.length, crc: bkCrc(bytes), data: b64(bytes) })) };
-}
-export function parseMultiFile(text) {                      // -> { ok, error | multis: [{slot (0-based, from the file), name, bytes, problem}] }
-  let f; try { f = typeof text === "string" ? JSON.parse(text) : text; } catch { return { ok: false, error: "This is not a multi file (it is not valid JSON)." }; }
-  if (!f || f.format !== MULTI_FORMAT || !Array.isArray(f.multis)) return { ok: false, error: "This is not a L/RRY multi file." };
-  if (f.version !== 1) return { ok: false, error: `This multi file is version ${f.version}; this editor reads version 1.` };
-  const multis = [];
-  for (const m of f.multis) {
-    let bytes; try { bytes = unb64(String(m.data)); } catch { multis.push({ slot: null, name: String(m.name || "?"), bytes: null, problem: "damaged in the file" }); continue; }
-    if (bytes.length !== m.size || bkCrc(bytes) !== m.crc) { multis.push({ slot: null, name: String(m.name || "?"), bytes: null, problem: "damaged in the file (checksum)" }); continue; }
-    multis.push({ slot: Number.isInteger(m.slot) ? m.slot - 1 : null, name: multiName(bytes), bytes, problem: multiProblem(bytes) });
-  }
-  return { ok: true, firmware: String(f.firmware || ""), multis };
 }
 
 // ---- pattern slots (P01..P32): ONE list for the whole device (owner A8: 32 slots, none empty, nothing protected). The unit holds them in the backup objects 21..23 (11, 11 and 10 slots,

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* The USB descriptors of Felucca 1.0 / 1.0.1 (src/usb.c as released), as a host read them: the reference
+/* The USB descriptors of the 1.0 / 1.0.1 base release (src/usb.c as released), as a host read them: the reference
  * the default build must still send byte for byte (tests/usb_desc_test.c). CDC = LRRY_CDC=1, NOCDC = LRRY_CDC=0,
  * both with LRRY_UAC=1; CDC_NOUAC and MIDI without the audio input (MIDI = the update loader's layout). */
 static const uint8_t V10_CDC_DEV[18] = {

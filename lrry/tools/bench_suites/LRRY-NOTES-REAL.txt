@@ -1,0 +1,1227 @@
+# LRRY-NOTES-REAL (2026-11-27, owner: "do the refit counter ... as many voices as possible"): 12 POLY patches, 2 to 7 keys, MORPH and six knobs turning (octopus, as LRRY-CRACKLE part A).
+# Run on a LRRY_NOLIMIT bench build: no note is cut, so each row shows what the unit really carries (missed halves, peak, clicks). Read: the most keys with no missed half and no click.
+suite LRRY-NOTES-REAL
+
+test N001_2  #1 BABEL VINE: 2 keys, MORPH and six knobs turning
+load patch 1 #01 "BABEL VINE"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N001_3  #1 BABEL VINE: 3 keys, MORPH and six knobs turning
+load patch 1 #01 "BABEL VINE"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N001_4  #1 BABEL VINE: 4 keys, MORPH and six knobs turning
+load patch 1 #01 "BABEL VINE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N001_5  #1 BABEL VINE: 5 keys, MORPH and six knobs turning
+load patch 1 #01 "BABEL VINE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N001_6  #1 BABEL VINE: 6 keys, MORPH and six knobs turning
+load patch 1 #01 "BABEL VINE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N001_7  #1 BABEL VINE: 7 keys, MORPH and six knobs turning
+load patch 1 #01 "BABEL VINE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N003_2  #3 SUNDIAL: 2 keys, MORPH and six knobs turning
+load patch 1 #03 "SUNDIAL"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N003_3  #3 SUNDIAL: 3 keys, MORPH and six knobs turning
+load patch 1 #03 "SUNDIAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N003_4  #3 SUNDIAL: 4 keys, MORPH and six knobs turning
+load patch 1 #03 "SUNDIAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N003_5  #3 SUNDIAL: 5 keys, MORPH and six knobs turning
+load patch 1 #03 "SUNDIAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N003_6  #3 SUNDIAL: 6 keys, MORPH and six knobs turning
+load patch 1 #03 "SUNDIAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N003_7  #3 SUNDIAL: 7 keys, MORPH and six knobs turning
+load patch 1 #03 "SUNDIAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N035_2  #35 BLOOD MARKET: 2 keys, MORPH and six knobs turning
+load patch 1 #35 "BLOOD MARKET"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N035_3  #35 BLOOD MARKET: 3 keys, MORPH and six knobs turning
+load patch 1 #35 "BLOOD MARKET"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N035_4  #35 BLOOD MARKET: 4 keys, MORPH and six knobs turning
+load patch 1 #35 "BLOOD MARKET"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N035_5  #35 BLOOD MARKET: 5 keys, MORPH and six knobs turning
+load patch 1 #35 "BLOOD MARKET"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N035_6  #35 BLOOD MARKET: 6 keys, MORPH and six knobs turning
+load patch 1 #35 "BLOOD MARKET"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N035_7  #35 BLOOD MARKET: 7 keys, MORPH and six knobs turning
+load patch 1 #35 "BLOOD MARKET"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N077_2  #77 MIND EATER: 2 keys, MORPH and six knobs turning
+load patch 1 #77 "MIND EATER"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N077_3  #77 MIND EATER: 3 keys, MORPH and six knobs turning
+load patch 1 #77 "MIND EATER"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N077_4  #77 MIND EATER: 4 keys, MORPH and six knobs turning
+load patch 1 #77 "MIND EATER"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N077_5  #77 MIND EATER: 5 keys, MORPH and six knobs turning
+load patch 1 #77 "MIND EATER"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N077_6  #77 MIND EATER: 6 keys, MORPH and six knobs turning
+load patch 1 #77 "MIND EATER"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N077_7  #77 MIND EATER: 7 keys, MORPH and six knobs turning
+load patch 1 #77 "MIND EATER"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N126_2  #126 NIGHTSHADE: 2 keys, MORPH and six knobs turning
+load patch 1 #126 "NIGHTSHADE"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N126_3  #126 NIGHTSHADE: 3 keys, MORPH and six knobs turning
+load patch 1 #126 "NIGHTSHADE"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N126_4  #126 NIGHTSHADE: 4 keys, MORPH and six knobs turning
+load patch 1 #126 "NIGHTSHADE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N126_5  #126 NIGHTSHADE: 5 keys, MORPH and six knobs turning
+load patch 1 #126 "NIGHTSHADE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N126_6  #126 NIGHTSHADE: 6 keys, MORPH and six knobs turning
+load patch 1 #126 "NIGHTSHADE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N126_7  #126 NIGHTSHADE: 7 keys, MORPH and six knobs turning
+load patch 1 #126 "NIGHTSHADE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N017_2  #17 PANOPTICON: 2 keys, MORPH and six knobs turning
+load patch 1 #17 "PANOPTICON"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N017_3  #17 PANOPTICON: 3 keys, MORPH and six knobs turning
+load patch 1 #17 "PANOPTICON"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N017_4  #17 PANOPTICON: 4 keys, MORPH and six knobs turning
+load patch 1 #17 "PANOPTICON"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N017_5  #17 PANOPTICON: 5 keys, MORPH and six knobs turning
+load patch 1 #17 "PANOPTICON"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N017_6  #17 PANOPTICON: 6 keys, MORPH and six knobs turning
+load patch 1 #17 "PANOPTICON"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N017_7  #17 PANOPTICON: 7 keys, MORPH and six knobs turning
+load patch 1 #17 "PANOPTICON"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N027_2  #27 MOTH FUNERAL: 2 keys, MORPH and six knobs turning
+load patch 1 #27 "MOTH FUNERAL"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N027_3  #27 MOTH FUNERAL: 3 keys, MORPH and six knobs turning
+load patch 1 #27 "MOTH FUNERAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N027_4  #27 MOTH FUNERAL: 4 keys, MORPH and six knobs turning
+load patch 1 #27 "MOTH FUNERAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N027_5  #27 MOTH FUNERAL: 5 keys, MORPH and six knobs turning
+load patch 1 #27 "MOTH FUNERAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N027_6  #27 MOTH FUNERAL: 6 keys, MORPH and six knobs turning
+load patch 1 #27 "MOTH FUNERAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N027_7  #27 MOTH FUNERAL: 7 keys, MORPH and six knobs turning
+load patch 1 #27 "MOTH FUNERAL"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N062_2  #62 UNDERTOW: 2 keys, MORPH and six knobs turning
+load patch 1 #62 "UNDERTOW"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N062_3  #62 UNDERTOW: 3 keys, MORPH and six knobs turning
+load patch 1 #62 "UNDERTOW"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N062_4  #62 UNDERTOW: 4 keys, MORPH and six knobs turning
+load patch 1 #62 "UNDERTOW"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N062_5  #62 UNDERTOW: 5 keys, MORPH and six knobs turning
+load patch 1 #62 "UNDERTOW"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N062_6  #62 UNDERTOW: 6 keys, MORPH and six knobs turning
+load patch 1 #62 "UNDERTOW"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N062_7  #62 UNDERTOW: 7 keys, MORPH and six knobs turning
+load patch 1 #62 "UNDERTOW"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N080_2  #80 GRID FAILURE: 2 keys, MORPH and six knobs turning
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N080_3  #80 GRID FAILURE: 3 keys, MORPH and six knobs turning
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N080_4  #80 GRID FAILURE: 4 keys, MORPH and six knobs turning
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N080_5  #80 GRID FAILURE: 5 keys, MORPH and six knobs turning
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N080_6  #80 GRID FAILURE: 6 keys, MORPH and six knobs turning
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N080_7  #80 GRID FAILURE: 7 keys, MORPH and six knobs turning
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N096_2  #96 POCKET FROG: 2 keys, MORPH and six knobs turning
+load patch 1 #96 "POCKET FROG"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N096_3  #96 POCKET FROG: 3 keys, MORPH and six knobs turning
+load patch 1 #96 "POCKET FROG"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N096_4  #96 POCKET FROG: 4 keys, MORPH and six knobs turning
+load patch 1 #96 "POCKET FROG"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N096_5  #96 POCKET FROG: 5 keys, MORPH and six knobs turning
+load patch 1 #96 "POCKET FROG"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N096_6  #96 POCKET FROG: 6 keys, MORPH and six knobs turning
+load patch 1 #96 "POCKET FROG"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N096_7  #96 POCKET FROG: 7 keys, MORPH and six knobs turning
+load patch 1 #96 "POCKET FROG"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N113_2  #113 BAILOUT: 2 keys, MORPH and six knobs turning
+load patch 1 #113 "BAILOUT"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N113_3  #113 BAILOUT: 3 keys, MORPH and six knobs turning
+load patch 1 #113 "BAILOUT"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N113_4  #113 BAILOUT: 4 keys, MORPH and six knobs turning
+load patch 1 #113 "BAILOUT"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N113_5  #113 BAILOUT: 5 keys, MORPH and six knobs turning
+load patch 1 #113 "BAILOUT"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N113_6  #113 BAILOUT: 6 keys, MORPH and six knobs turning
+load patch 1 #113 "BAILOUT"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N113_7  #113 BAILOUT: 7 keys, MORPH and six knobs turning
+load patch 1 #113 "BAILOUT"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N127_2  #127 COMPANY TOWN: 2 keys, MORPH and six knobs turning
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+at 0.0  chord C3 E3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N127_3  #127 COMPANY TOWN: 3 keys, MORPH and six knobs turning
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+at 0.0  chord C3 E3 G3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N127_4  #127 COMPANY TOWN: 4 keys, MORPH and six knobs turning
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N127_5  #127 COMPANY TOWN: 5 keys, MORPH and six knobs turning
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N127_6  #127 COMPANY TOWN: 6 keys, MORPH and six knobs turning
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report
+
+test N127_7  #127 COMPANY TOWN: 7 keys, MORPH and six knobs turning
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
+at 0.3  cc 70 0 127 over 1.2
+at 1.5  cc 70 127 0 over 1.2
+at 0.3  cc 74 20 120 over 2.4
+at 0.3  cc 71 10 110 over 2.4
+at 0.3  cc 21 100 20 over 2.4
+at 0.3  cc 26 0 127 over 2.4
+at 0.3  cc 10 0 127 over 2.4
+at 0.3  cc 94 0 90 over 2.4
+at 3.0  release
+tail 1
+measure 0.0 4.0
+expect report

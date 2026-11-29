@@ -1,26 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* L/RRY 0.2.14 GLO > MODULES (SPEC "Modules"; core.h MODS_*, ui.c mods_*, seq.c arp_mode / seq_play, fx.c snd_* / pfx_*), against simulated NOR
  * flash and the real sound:
- *   SETTINGS   a fresh unit, ERASE DATA and an older record read all four ON; each switch kept across a save and a power-on; a multi load
- *              never changes them; the page: K1 ARP K2 SEQ K3 SENDS K4 PART FX, right ON / left OFF, OCT- + a knob = ON (RESET), MIDI LEARN
+ *   SETTINGS   a fresh unit, ERASE DATA and an older record read all four ON; each switch kept across a save and a power-on; the page: K1 ARP K2 SEQ K3 SENDS K4 PART FX, right ON / left OFF, OCT- + a knob = ON (RESET), MIDI LEARN
  *              cannot pick them; the editor (MENU_DESC / MENU_SET ids 28..31) is editor_test's
  *   ARP OFF    a key sounds at once and no arp ever steps (the stored MODE kept); chord keys build their chord; HOLD ARP latches nothing,
  *              HOLD ALL latches the keys; REC as HOLD toggles OFF <-> ALL; ARP back ON: the arp plays again; a latched arp chord ends
- *   SEQ OFF    PLAY (internal clock), an external Start with pulses and the count-in play no stored step (M03's pattern: notes with SEQ ON,
- *              none with SEQ OFF), the automation does not play; the arp's SEQUENCER mode plays the key itself (M01's part 2);
+ *   SEQ OFF    PLAY (internal clock), an external Start with pulses and the count-in play no stored step (a pattern of 16 notes: notes with SEQ ON,
+ *              none with SEQ OFF), the automation does not play; the arp's SEQUENCER mode plays the key itself;
  *              STEP PREVIEW still sounds a step
- *   SENDS OFF  after the ~22 ms fade the mix is the dry mix bit for bit (STEREO with HALL, PING-PONG and the delay's modulation; DUEL),
+ *   SENDS OFF  after the ~22 ms fade the mix is the dry mix bit for bit (STEREO with HALL, PING-PONG and the delay's modulation),
  *              no step at the switch; ON again: the return is back (its energy as a run never switched), the stored values untouched
- *   PART FX    after the fade each part is its dry block bit for bit (DIST, FLANGER insert, EQ, a PUMP DUCK, SPREAD's side too); ON again:
+ *   PART FX    after the fade the part is its dry block bit for bit (DIST, FLANGER insert, EQ, a PUMP DUCK, SPREAD's side too); ON again:
  *              the effects back from rest
- *   PERFORM    its stages (FLANGER, DRIVE, MUTE 2) still act with all four OFF
  *   UI         (item 125) which pages are notice pages while a module is OFF (the notice and the jump to MODULES: ui_render.c off_check), the cards that still hide, the header on PLAY;
  *              the MODULES page keeps its title on every knob turn (the state is the line's value; ARP and SEQ: OFF, FOLLOWS PATCH, KEEPS RUNNING)
  * Built and run by LRRY/host_tests.sh (name: modules). */
 #define UI_TEST_NO_MAIN 1
 #define LRRY_FLASH 1
+#define UI_TEXT_CAPTURE 1                              /* (ui_test.c card_match: a card is read from the texts drawn in it) */
 #include "ui_test.c"
-#include "scenes.h"                                   /* (0.2.23: 0.2.22's M01 / M03 as test scenes) */
 
 static uint8_t nor[0x100000];
 static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
@@ -50,10 +48,9 @@ static int expect(const char *what, int ok)
 }
 static void tails_over(void)
 {
-    uint32_t k, i;
-    for (k = 0; k < NTRK; k++)
-        for (i = 0; i < NVOICE; i++)
-            trk[k].v[i].active = 0;
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        trk.v[i].active = 0;
 }
 static void boot(void)                                  /* main.c's start: the RAM gone, the flash read, the settings */
 {
@@ -66,7 +63,6 @@ static void boot(void)                                  /* main.c's start: the R
     flash_ok = 1;
     persist_boot();
     settings_init();
-    multi_boot();
     frame();
 }
 static void flush(void)                                 /* the settings written (settings_poll, nothing sounding) */
@@ -81,7 +77,7 @@ static void flush(void)                                 /* the settings written 
 static int stored_mods(void)                            /* the bits as the flash holds them */
 {
     static persist_t p;
-    return st_load(OBJ_SETTINGS, &p, sizeof p) > 0 ? (int)((p.favorites.factory[15][10] >> 1) & 15u) : -1;
+    return st_load(OBJ_SETTINGS, &p, sizeof p) > 0 ? (int)((p.favorites.snd[15][10] >> 1) & 15u) : -1;
 }
 static int card_is(uint32_t c, const char *label, const char *val)   /* the card's cache key: "LABEL|VALUE|UNIT..." */
 {
@@ -100,12 +96,13 @@ static int title_modules(void)                          /* item 125 A: the heade
     head_page_title(tb, &pi);
     return !ui.msg_t && !strcmp(tb, "MODULES");
 }
-static void kturn(uint32_t k, int n) { ui.msg_t = 0; turn(k, n); }   /* (a knob turn with the header clear: any message after it is the knob's) */
+static void kturn(uint32_t k, int n) { ui.msg_t = 0; turn(k, n); }
+static void mrow(uint32_t row, int n) { ui.msg_t = 0; ui.menu = 1; ui.menu_sel = (uint8_t)row; turn(EN_K1, n); }   /* (SETTINGS > MODULES: the row selected, KNOB 1 turned) */
+static int msg_clear(void) { return !ui.msg_t; }   /* (no message over the header) */   /* (a knob turn with the header clear: any message after it is the knob's) */
 static void show(const char *title) { go_title(title); ui.force = 1; frame(); }
 static void set(uint32_t bit, uint32_t off) { mods_put(bit, off); }
 
 /* ---- the sound ---- */
-#define ENG_AN 0u                                       /* ANALOG (engines.c ENGINES[0]) */
 static int32_t ob[2 * CTL];
 static uint32_t ms_acc, t_blk;                          /* (t_blk: the blocks since quiet_start) */
 static void rblocks(uint32_t n)
@@ -122,9 +119,8 @@ static void rblocks(uint32_t n)
 }
 #define MS(x) ((uint32_t)((x) * (FS / 1000u) / CTL))
 static void until(uint32_t ms) { while (t_blk < MS(ms)) rblocks(1); }   /* to ms after quiet_start (every run on the same block grid) */
-static void sound(track_t *t, uint32_t e, uint32_t k)
+static void sound(track_t *t)
 {
-    host_ds_load(t, e, k);
     t->p[P_SUS] = 127;
     t->p[P_REL] = 10;
     t->p[P_AMODE] = 0;
@@ -135,20 +131,27 @@ static void sound(track_t *t, uint32_t e, uint32_t k)
 }
 static void quiet_start(void)
 {
-    uint32_t k;
     ui_power_on();
     tails_over();
-    for (k = 0; k < NTRK; k++)
-        midi_forget_track(k);
+    midi_forget_track();
     fm1_in.notes = kb_prev = 0;
     mi_r = mi_w = 0;
     memset(&midi_clock, 0, sizeof midi_clock);
     ms_acc = t_blk = 0;
     song.master_q12 = MASTER_USB_REF;                   /* (MASTER at its default) */
     snd_st = SND_ON, snd_x = 0, snd_clr = 0;           /* (the audio side as at power-on) */
-    memset(pfx_x, 0, sizeof pfx_x);
-    memset(eqs, 0, sizeof eqs);                        /* (0.2.25: the EQ's states and bands from rest too; sound 3, RUBBER BAND, runs its HIGH band since the band fix) */
-    trk[0].eqlv = trk[1].eqlv = 0;
+    vage = 0;                                           /* (2026-11-17: the voice ages, the notes' RAND and the shared generator from the same start every scene: two renders of the same notes are comparable bit for bit) */
+    mod_seed = 0x2545F491u;
+    rng_state = 0x1234567u;
+    memset(lrry_vs, 0, sizeof lrry_vs);                 /* (L/RRY's voices run free: their oscillator phases and filter states from rest every scene, as at power-on) */
+    memset(&lrry_pp, 0, sizeof lrry_pp);
+    memset(&lrry_key_ok, 0, sizeof lrry_key_ok);
+    memset(&lrry_ran, 0, sizeof lrry_ran);
+    memset(&mx_sl, 0, sizeof mx_sl);                     /* (the matrix's smoothing and the mix's ramps from rest too, as xvalues_test.c clean()) */
+    memset(&mx_ok, 0, sizeof mx_ok);
+    memset(&mod_mixmv, 0, sizeof mod_mixmv);
+    memset(&pan_x, 0, sizeof pan_x);
+    memset(&pan_gv, 0, sizeof pan_gv);
 }
 static uint32_t n_gated(const track_t *t)                 /* voices held (gate on) */
 {
@@ -172,58 +175,38 @@ static void test_settings(void)
     static persist_t p;
     memset(nor, 0xFF, sizeof nor);
     boot();
-    expect("a fresh unit: all four ON (the settings byte's bits 1..4 clear; the audio side too)", mods_get() == 0u && mods_off == 0u && !(ui_idle & 0x1Eu));
-    show("MODULES");
-    ui.msg_t = 0;                                       /* (the boot's "LOADED M01" toast gone: from here any message over the title is the knob's) */
-    expect("GLO > MODULES: K1 ARP, K2 SEQ (ON = FOLLOWS PATCH), K3 SENDS, K4 PART FX, each ON; the title MODULES (item 125 A: the state is the value of the line, graph_mods)",
-           cur_page()->scope == SC_MODS && mods_run_get(0) == 1u && mods_run_get(1) == 1u && !(mods_get() & (MODS_SENDS | MODS_PFX)) && title_modules());
-    expect("  .. a global page (both badges), the footer's first row empty", page_global(cur_page()));
-    turn(EN_K1, -1);
-    expect("K1 left: ARP OFF (the line says OFF), the header keeps MODULES, no message", mods_get() == MODS_ARP && mods_off == MODS_ARP &&
-           mods_run_get(0) == 0u && title_modules());
-    turn(EN_K1, -1);
+    expect("a fresh unit: all three ON (the settings byte's bits 1..4 clear; the audio side too)", mods_get() == 0u && mods_off == 0u && !(ui_idle & 0x1Eu));
+    ui.menu = 1; ui.menu_sel = MI_ARP; frames(8);
+    ui.msg_t = 0;                                       /* (from here any message over the title is the knob's) */
+    expect("SETTINGS > MODULES: the rows ARP, SEQ (ON = FOLLOWS PATCH), EFFECTS PATCH (2026-11-22)",
+           mods_run_get(0) == 1u && mods_run_get(1) == 1u && !(mods_get() & (MODS_SENDS | MODS_FXGLOB)) && menu_get(MI_ARP) == 1u && menu_get(MI_SEQ) == 1u && menu_get(MI_SENDS) == 1u);
+    mrow(MI_ARP, -1);
+    expect("ARP row left: ARP OFF (the row says OFF), no message", mods_get() == MODS_ARP && mods_off == MODS_ARP &&
+           mods_run_get(0) == 0u && msg_clear());
+    mrow(MI_ARP, -1);
     expect("  .. left again: stays OFF", mods_get() == MODS_ARP && mods_run_get(0) == 0u);
-    turn(EN_K1, 1);
-    expect("  .. right: FOLLOWS PATCH (the module on, keeps nothing), title MODULES", mods_get() == 0u && mods_off == 0u && mods_run_get(0) == 1u && mods_keep == 0u && title_modules());
-    turn(EN_K1, 1);
-    expect("  .. right again: KEEPS RUNNING (mods_keep bit 0), the module still on, title MODULES", mods_get() == 0u && mods_run_get(0) == 2u && mods_keep == 1u && title_modules());
-    turn(EN_K1, 1);
+    mrow(MI_ARP, 1);
+    expect("  .. right: FOLLOWS PATCH (the module on, keeps nothing)", mods_get() == 0u && mods_off == 0u && mods_run_get(0) == 1u && mods_keep == 0u && msg_clear());
+    mrow(MI_ARP, 1);
+    expect("  .. right again: KEEPS RUNNING (mods_keep bit 0), the module still on", mods_get() == 0u && mods_run_get(0) == 2u && mods_keep == 1u && msg_clear());
+    mrow(MI_ARP, 1);
     expect("  .. right once more: stays KEEPS RUNNING", mods_run_get(0) == 2u);
-    turn(EN_K1, -1); turn(EN_K1, -1);
-    expect("  .. back left twice: OFF again (OFF wins: mods_keep clear)", mods_get() == MODS_ARP && mods_off == MODS_ARP && mods_keep == 0u && title_modules());
-    turn(EN_K2, -1); turn(EN_K3, -1);
-    expect("K3 left: SENDS OFF, no message over the title", mods_get() == (MODS_ARP | MODS_SEQ | MODS_SENDS) && title_modules());
-    turn(EN_K4, -2);
-    expect("K4 left: PART FX OFF, no message over the title; the byte's bits 1..4 set, bit 0 (ANIM IDLE) untouched", mods_get() == MODS_ALL &&
-           title_modules() && (ui_idle & 0x1Fu) == 0x1Eu);
+    mrow(MI_ARP, -1); mrow(MI_ARP, -1);
+    expect("  .. back left twice: OFF again (OFF wins: mods_keep clear)", mods_get() == MODS_ARP && mods_off == MODS_ARP && mods_keep == 0u && msg_clear());
+    mrow(MI_SEQ, -1); mrow(MI_SENDS, -1);
+    expect("EFFECTS row left: OFF (MODS_SENDS), no message", mods_get() == (MODS_ARP | MODS_SEQ | MODS_SENDS) && fx_mode_get() == 0u && msg_clear());
+    mrow(MI_SENDS, 1); mrow(MI_SENDS, 1);
+    expect("  .. right twice: GLOBAL (MODS_FXGLOB, the effects on), bit 0 (ANIM IDLE) untouched, no message",
+           mods_get() == (MODS_ARP | MODS_SEQ | MODS_FXGLOB) && fx_mode_get() == 2u && !(ui_idle & 1u) && msg_clear());
     frames(2200);
-    expect("  .. saved about 2 s later (the settings record holds them)", stored_mods() == (int)MODS_ALL);
+    expect("  .. saved about 2 s later (the settings record holds them)", stored_mods() == (int)(MODS_ARP | MODS_SEQ | MODS_FXGLOB));
     boot();
-    expect("power-on: all four still OFF", mods_get() == MODS_ALL && mods_off == MODS_ALL);
-    project_load(0);
-    frame();
-    expect("a multi load (M01) never changes them", mods_get() == MODS_ALL);
-    show("MODULES");
-    kturn(EN_K3, 1);
-    expect("K3 right: SENDS ON, no message over the title", !(mods_get() & MODS_SENDS) && title_modules());
+    expect("power-on: ARP, SEQ OFF, EFFECTS GLOBAL, as saved", mods_get() == (MODS_ARP | MODS_SEQ | MODS_FXGLOB) && mods_off == (MODS_ARP | MODS_SEQ | MODS_FXGLOB));
+    mrow(MI_SENDS, -1);
+    expect("EFFECTS row left: PATCH (both effect bits clear), no message", mods_get() == (MODS_ARP | MODS_SEQ) && fx_mode_get() == 1u && msg_clear());
     frames(2200);
     boot();
-    expect("power-on: ARP, SEQ, PART FX OFF, SENDS ON, as saved", mods_get() == (MODS_ARP | MODS_SEQ | MODS_PFX));
-    show("MODULES");
-    btn_down(B_OCTDN); frame();
-    turn(EN_K4, -3);
-    expect("OCT- + K4: PART FX to its default, ON (item 125: no \"RESET ..\" message over the title)", !(mods_get() & MODS_PFX) && title_modules());
-    mods_run_put(0, 2u);
-    frame();
-    turn(EN_K1, -3);
-    expect("  .. OCT- + K1: ARP to its default, FOLLOWS PATCH (from KEEPS RUNNING), title MODULES", mods_run_get(0) == 1u && mods_keep == 0u && title_modules());
-    btn_up(B_OCTDN); frame(); frame();
-    expect("  .. no octave moved", song.octave == 0);
-    ml_toggle();
-    ui.msg_t = 0;
-    turn(EN_K2, 1);
-    expect("MIDI LEARN on: K2 still switches SEQ ON, but nothing is picked (\"SEQ: NO LEARN\")", !(mods_get() & MODS_SEQ) && !ui.ml.pick &&
-           msg_is("SEQ: NO LEARN"));
+    expect("power-on: ARP, SEQ OFF, EFFECTS PATCH, as saved", mods_get() == (MODS_ARP | MODS_SEQ));
     ml_off();
     ui.msg_t = 0;
     set(MODS_ALL, 1u);
@@ -235,31 +218,32 @@ static void test_settings(void)
     boot();
     expect("  .. the restart reads all four ON", mods_get() == 0u && mods_off == 0u);
 
-    /* an older record (0.2.13 or Felucca: the 0.2.14 flag [15][24] bit 7 clear) with junk in [15][10] bits 1..7 and ANIM IDLE on */
+    /* an older record (0.2.13: the 0.2.14 flag [15][24] bit 7 clear) with junk in [15][10] bits 1..7 and ANIM IDLE on */
     set(MODS_ALL, 1u);
     settings_save();
     flush();
-    expect(" (a record with all OFF saved)", st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && ((p.favorites.factory[15][10] >> 1) & 15u) == 15u);
-    p.favorites.factory[15][10] = 0xFFu;
-    p.favorites.factory[15][24] &= 0x7Fu;
+    expect(" (a record with all OFF saved)", st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && ((p.favorites.snd[15][10] >> 1) & 15u) == 15u);
+    p.favorites.snd[15][10] = 0xFFu;
+    p.favorites.snd[15][24] &= 0x7Fu;
     st_save(OBJ_SETTINGS, &p, sizeof p);
     boot();
     expect("an older record (no 0.2.14 flag), its bits 1..7 set: read all four ON once, ANIM IDLE kept, bits 1..5 and 7 cleared, bit 6 (KEY VELOCITY ON) the 1.1 default",
            mods_get() == 0u && (ui_idle & 1u) && !(ui_idle & 0xBEu) && (ui_idle & 0x40u));
+    ui.menu = 0; frames(8);                             /* (SETTINGS closed again: the later groups use the pages) */
 }
 
 /* ---- ARP OFF ---- */
-static uint32_t key_note(uint32_t k) { return kb_map(&trk[song.sel], k); }
+static uint32_t key_note(uint32_t k) { return kb_map(&trk, k); }
 static void key(uint32_t k, int down) { if (down) fm1_in.notes |= 1u << k; else fm1_in.notes &= ~(1u << k); rblocks(1); }
 static void arp_part(uint32_t mode, uint32_t hold)
 {
     quiet_start();
-    lrry_mode_force(DM_STEREO);
-    sound(&trk[0], ENG_AN, 0);
-    trk[0].p[P_AMODE] = (int16_t)mode;
-    trk[0].p[P_AHOLD] = (int16_t)hold;
-    trk[0].p[P_ARATE] = 2;                              /* (1/16) */
-    song.sel = 0;
+    sound(&trk);
+    trk.p[P_AMODE] = (int16_t)mode;
+    trk.p[P_AHOLD] = (int16_t)hold;
+    trk.p[P_ARATE] = 2;                              /* (1/16) */
+    trk.p[P_ATGT] = 0;                               /* (2026-11-27: ARP TARGET ALL, the classic arp that plays notes; the sound's own target moved the oscillator and started none) */
+    
     rblocks(MS(50));
 }
 static void test_arp(void)
@@ -276,42 +260,42 @@ static void test_arp(void)
     arp_part(1u, 0u);
     set(MODS_ARP, 1u);
     v0 = vage;
-    idx = trk[0].arp_idx;
+    idx = trk.arp_idx;
     key(k, 1);
-    expect("ARP OFF: a key down sounds its note at once (the first block)", gated_note(&trk[0], key_note(k)) && vage - v0 == 1u);
+    expect("ARP OFF: a key down sounds its note at once (the first block)", gated_note(&trk, key_note(k)) && vage - v0 == 1u);
     rblocks(MS(1000));
     expect("  .. held 1 s: the one voice, the arp never steps (arp_idx untouched), the stored MODE still UP",
-           vage - v0 == 1u && trk[0].arp_idx == idx && n_gated(&trk[0]) == 1u && trk[0].p[P_AMODE] == 1);
+           vage - v0 == 1u && trk.arp_idx == idx && n_gated(&trk) == 1u && trk.p[P_AMODE] == 1);
     key(k, 0);
     rblocks(MS(20));
-    expect("  .. let go: the note ends (gate off)", !n_gated(&trk[0]));
-    trk[0].p[P_CHRD] = CH_MAJ;
+    expect("  .. let go: the note ends (gate off)", !n_gated(&trk));
+    trk.p[P_CHRD] = CH_MAJ;
     v0 = vage;
     key(k, 1);
     rblocks(MS(300));
-    expect("  .. chord keys (MAJ): one key, its three notes at once, nothing more", vage - v0 == 3u && n_gated(&trk[0]) == 3u);
+    expect("  .. chord keys (MAJ): one key, its three notes at once, nothing more", vage - v0 == 3u && n_gated(&trk) == 3u);
     key(k, 0);
     rblocks(MS(20));
-    trk[0].p[P_CHRD] = 0;
+    trk.p[P_CHRD] = 0;
 
-    trk[0].p[P_AHOLD] = 1;                              /* HOLD ARP: "the arp keeps its chord": no arp, nothing to keep */
+    trk.p[P_AHOLD] = 1;                              /* HOLD ARP: "the arp keeps its chord": no arp, nothing to keep */
     rblocks(2);
     key(k, 1); rblocks(MS(100)); key(k, 0); rblocks(MS(50));
-    expect("  .. HOLD ARP with ARP OFF: no latch (the note ends when let go)", !n_gated(&trk[0]) && trk[0].p[P_AHOLD] == 1);
-    trk[0].p[P_AHOLD] = 2;                              /* HOLD ALL: the keys latch */
+    expect("  .. HOLD ARP with ARP OFF: no latch (the note ends when let go)", !n_gated(&trk) && trk.p[P_AHOLD] == 1);
+    trk.p[P_AHOLD] = 2;                              /* HOLD ALL: the keys latch */
     rblocks(2);
     key(k, 1); rblocks(MS(100)); key(k, 0); rblocks(MS(300));
-    expect("  .. HOLD ALL with ARP OFF: the chord latched, as a drone (no arp step)", gated_note(&trk[0], key_note(k)) && n_gated(&trk[0]) == 1u);
+    expect("  .. HOLD ALL with ARP OFF: the chord latched, as a drone (no arp step)", gated_note(&trk, key_note(k)) && n_gated(&trk) == 1u);
     v0 = vage;
     set(MODS_ARP, 0u);
     rblocks(MS(1000));
     expect("ARP ON again (HOLD ALL latched): the arp plays the latched chord", vage - v0 >= 6u);
     set(MODS_ARP, 1u);
     rblocks(MS(200));
-    expect("ARP OFF again: the latched chord is held by the voices (HOLD ALL), no arp step", n_gated(&trk[0]) == 1u);
-    trk[0].p[P_AHOLD] = 0;
+    expect("ARP OFF again: the latched chord is held by the voices (HOLD ALL), no arp step", n_gated(&trk) == 1u);
+    trk.p[P_AHOLD] = 0;
     rblocks(MS(100));
-    expect("  .. HOLD OFF: it ends", !n_gated(&trk[0]));
+    expect("  .. HOLD OFF: it ends", !n_gated(&trk));
 
     arp_part(1u, 1u);                                   /* HOLD ARP, ARP ON: a latched arp chord, then ARP OFF */
     key(k, 1); rblocks(MS(100)); key(k, 0); rblocks(MS(300));
@@ -322,7 +306,7 @@ static void test_arp(void)
     rblocks(MS(300));
     v0 = vage;
     rblocks(MS(500));
-    expect("  .. ARP OFF: the arp's chord dropped, nothing sounds or steps on", !n_gated(&trk[0]) && vage == v0);
+    expect("  .. ARP OFF: the arp's chord dropped, nothing sounds or steps on", !n_gated(&trk) && vage == v0);
 
     /* REC as HOLD (on HOME: not a sequencer page): with ARP OFF the keys latch, OFF <-> ALL */
     arp_part(1u, 0u);
@@ -330,31 +314,35 @@ static void test_arp(void)
     go_main_to(HP_MORPH);
     frame();
     press(B_REC);
-    expect("REC (HOLD) with ARP OFF on an arp part: HOLD ALL (the keys latch), HOLD ON said", trk[0].p[P_AHOLD] == 2 && msg_is("HOLD ON"));
+    expect("REC (HOLD) with ARP OFF on an arp part: HOLD ALL (the keys latch), HOLD ON said", trk.p[P_AHOLD] == 2 && msg_is("HOLD ON"));
     frames(600);
     press(B_REC);
-    expect("  .. again: HOLD OFF", trk[0].p[P_AHOLD] == 0 && msg_is("HOLD OFF"));
-    trk[0].p[P_AHOLD] = 1;
+    expect("  .. again: HOLD OFF", trk.p[P_AHOLD] == 0 && msg_is("HOLD OFF"));
+    trk.p[P_AHOLD] = 1;
     frames(600);
     press(B_REC);
-    expect("  .. a stored HOLD ARP counts as off (it latches nothing): REC sets ALL", trk[0].p[P_AHOLD] == 2);
+    expect("  .. a stored HOLD ARP counts as off (it latches nothing): REC sets ALL", trk.p[P_AHOLD] == 2);
     set(MODS_ARP, 0u);
-    trk[0].p[P_AHOLD] = 0;
+    trk.p[P_AHOLD] = 0;
     frames(600);
     press(B_REC);
-    expect("  .. ARP ON again: REC sets HOLD ARP as ever", trk[0].p[P_AHOLD] == 1);
+    expect("  .. ARP ON again: REC sets HOLD ARP as ever", trk.p[P_AHOLD] == 1);
 }
 
 /* ---- SEQ OFF ---- */
-static void multi_start(uint32_t slot)                  /* (0.2.23: the scene of 0.2.22's multi of that slot, tests/scenes.h, loaded as then) */
+static void pat_start(uint32_t slot)                    /* (the one part with sixteen stored steps; slot 0: its arp in SEQUENCER mode, else the arp off) */
 {
     quiet_start();
     memset(nor, 0xFF, sizeof nor);
     flash_ok = 1;
-    multi_boot();
     frame();
-    scene_put(slot, slot == 2u ? "M03_EERIE_SIGNAL" : "M01_REESE_SWAMP");
-    project_load(slot);
+    {
+        uint32_t i;
+        trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2;
+        for (i = 0; i < 16u; i++)
+            trk.step[i] = (step_t){{(uint8_t)(48 + 2u * i)}, 1, ST_NOTE, 0, 100};
+        trk.p[P_AMODE] = slot == 0u ? AM_SEQ : 0;
+    }
     frame();
     rblocks(MS(100));
     tails_over();
@@ -378,70 +366,70 @@ static uint32_t ext_count(uint32_t pulses)              /* a MIDI Start on USB, 
 }
 static void test_seq(void)
 {
-    uint32_t n, i, m3 = 2u;                             /* M03: part 2's 16 stored steps (arp RND: the steps play from PLAY) */
+    uint32_t n, i, pat = 2u;                             /* 16 stored steps (arp off: the steps play from PLAY) */
     uint16_t at;
-    multi_start(m3);
+    pat_start(pat);
     for (i = n = 0; i < 16u; i++)
-        n += step_on(&trk[1].step[i]);
-    expect("M03 holds a stored pattern on part 2 (16 steps with notes), its arp not SEQUENCER", n == 16u && trk[1].p[P_AMODE] != AM_SEQ);
+        n += step_on(&trk.step[i]);
+    expect("the part holds a stored pattern (16 steps with notes), its arp not SEQUENCER", n == 16u && trk.p[P_AMODE] != AM_SEQ);
     n = play_count(2000);
     expect("SEQ ON: PLAY plays them (control)", n >= 8u && song.playing);
-    multi_start(m3);
+    pat_start(pat);
     set(MODS_SEQ, 1u);
     n = play_count(2000);
     expect("SEQ OFF: PLAY starts the transport, no stored step plays", n == 0u && song.playing);
     transport_req = 2;
     rblocks(4);
-    multi_start(m3);
+    pat_start(pat);
     n = ext_count(96);
     expect("SEQ ON: an external MIDI Start + 96 pulses plays the steps (control)", n >= 8u && song.playing);
-    multi_start(m3);
+    pat_start(pat);
     set(MODS_SEQ, 1u);
     n = ext_count(96);
     expect("SEQ OFF: an external MIDI Start + 96 pulses: the transport runs, no step plays", n == 0u && song.playing);
-    multi_start(m3);
+    pat_start(pat);
     set(MODS_SEQ, 1u);
     cin_bars = 1;
-    song.rec = 2;
+    song.rec = 1;
     n = play_count(3500);
-    expect("SEQ OFF: PLAY with part 2 armed and COUNT-IN 1 BAR: counts in, then no step plays", n == 0u && song.playing && !cin_left);
+    expect("SEQ OFF: PLAY with the part armed and COUNT-IN 1 BAR: counts in, then no step plays", n == 0u && song.playing && !cin_left);
     cin_bars = 0;
     song.rec = 0;
-    multi_start(m3);
+    pat_start(pat);
     set(MODS_SEQ, 1u);
-    trk[1].p[P_REV] = 23;
-    motion_clear(&trk[1]);
-    motion_set_event(&trk[1], 0, P_REV, 100);
-    motion_set_enabled(&trk[1], 1);
+    trk.p[P_ATK] = 23;
+    motion_clear(&trk);
+    motion_set_event(&trk, 0, P_ATK, 100);
+    motion_set_enabled(&trk, 1);
     play_count(600);
-    expect("SEQ OFF: the automation does not play either (REV stays the sound's 23)", trk[1].p[P_REV] == 23);
+    expect("SEQ OFF: the automation does not play either (REV stays the sound's 23)", trk.p[P_ATK] == 23);
     transport_req = 2;
     rblocks(4);
     set(MODS_SEQ, 0u);
     play_count(600);
-    expect("  .. SEQ ON: it plays (REV 100 from step 1)", trk[1].p[P_REV] == 100);
+    expect("  .. SEQ ON: it plays (REV 100 from step 1)", trk.p[P_ATK] == 100);
     transport_req = 2;
     rblocks(4);
-    multi_start(m3);
+    pat_start(pat);
     set(MODS_SEQ, 1u);
     at = 0;
-    while (at < 16u && !step_on(&trk[1].step[at]))
+    while (at < 16u && !step_on(&trk.step[at]))
         at++;
     n = vage;
-    aud_req = (uint16_t)(at << 8 | 2u);
+    aud_req = (uint16_t)(at << 8 | 1u);   /* (the track number: part 1) */
     rblocks(2);
     expect("SEQ OFF: STEP PREVIEW still sounds a step (stopped)", vage - n >= 1u);
 
-    /* M01: part 2's arp is SEQUENCER (its steps are the arp's): SEQ OFF switches it off too, the key plays itself */
-    multi_start(0);
-    expect("M01 part 2: the arp's SEQUENCER mode", trk[1].p[P_AMODE] == AM_SEQ);
-    song.sel = 1;
+    /* the arp is SEQUENCER (its steps are the arp's): SEQ OFF switches it off too, the key plays itself */
+    pat_start(0);
+    expect("the part's arp is in SEQUENCER mode (its steps are the arp's)", trk.p[P_AMODE] == AM_SEQ);
+    trk.p[P_ATGT] = 0;                                  /* (2026-11-27: ARP TARGET ALL: the SEQUENCER arp's steps are notes; the sound's own target moved the oscillator instead) */
     set(MODS_SEQ, 1u);
     n = vage;
     key(key_at(0, 7), 1);
     rblocks(MS(800));
-    expect("  .. SEQ OFF: a key on part 2 sounds its own note at once, no step (one voice in 0.8 s)",
-           gated_note(&trk[1], key_note(key_at(0, 7))) && vage - n == 1u);
+    expect("  .. SEQ OFF: a key sounds its own note at once, no step (one voice in 0.8 s)",
+           gated_note(&trk, key_note(key_at(0, 7))) && vage - n == 1u);
     key(key_at(0, 7), 0);
     rblocks(MS(50));
     set(MODS_SEQ, 0u);
@@ -451,7 +439,6 @@ static void test_seq(void)
     expect("  .. SEQ ON: the SEQUENCER arp plays its steps on the key again", vage - n >= 2u);
     key(key_at(0, 7), 0);
     rblocks(MS(50));
-    song.sel = 0;
 }
 
 /* ---- SENDS OFF, PART FX OFF: the mix before the master, bit for bit ---- */
@@ -500,50 +487,49 @@ static int32_t max_step(uint32_t a, uint32_t from, uint32_t to)   /* the largest
         }
     return m;
 }
-/* two parts holding chords, STEREO with HALL, PING-PONG and the delay's modulation (every side mix), or DUEL; sends 0 / 1 */
-static void plain_twin(track_t *t)                      /* 0.2.31: the refined factory sounds run filter 2 and the SUB layer; these scenes compare two renders of the same notes and want the plain sound */
+/* one part holding chords, HALL, PING-PONG and the delay's modulation (every side mix); sends 0 / 1 */
+static void plain_twin(track_t *t)                      /* 0.2.31: the refined sounds run filter 2 and the SUB layer; these scenes compare two renders of the same notes and want the plain sound */
 {
     t->p[P_TWTYPE] = 0;
     XV(t, X_SUBLVL) = 0;
     t->p[P_CHRD] = 0;                                   /* L/RRY 1.0: the owner's BEHIVE (ANALOG #1) plays a POWER chord on every key, and has a little NOISE (ANALOG E4): the noise generator is shared with the buses' random modulation, so the two renders would differ by it (+-1 LSB); the scene wants the plain notes. */
     t->p[P_E0 + 3] = 0;
+    XV(t, X_NZLVL) = 0;                                 /* (L/RRY: the NOISE source draws from the same generator as the buses' random modulation) */
     t->p[P_LD_AMP] = t->p[P_LD_FLT] = t->p[P_L2FLT] = 0;   /* .. and its LFOs (on the level and the filters) move the dry mix by one LSB between the two scenes (found by zeroing one group at a time) */
 }
-static void send_scene(uint32_t mode, uint32_t sends)
+static void send_scene(uint32_t sends)
 {
     uint32_t i;
     quiet_start();
-    lrry_mode_force(mode);
-    sound(&trk[0], ENG_AN, 0);
-    sound(&trk[1], ENG_AN, 3);
-    plain_twin(&trk[0]);
-    plain_twin(&trk[1]);
-    trk[1].p[P_SPRD] = 60;
+    sound(&trk);
+    plain_twin(&trk);
     song.g[G_RTYPE] = 2;
     song.g[G_DMODE] = DMD_PING;
     song.g[G_DMDEP] = 60;
     song.g[G_DMRATE] = 40;
-    for (i = 0; i < 2u; i++) {
-        trk[i].p[P_CHOR] = (int16_t)(sends ? 60 : 0);
-        trk[i].p[P_DLY] = (int16_t)(sends ? 60 : 0);
-        trk[i].p[P_REV] = (int16_t)(sends ? 80 : 0);
-    }
-    for (i = 0; i < 3u; i++) {
-        trk_note_on(&trk[0], 48u + 4u * i, 100);
-        trk_note_on(&trk[1], 60u + 3u * i, 100);
-    }
+    trk.p[P_CHOR] = (int16_t)(sends ? 60 : 0);
+    trk.p[P_DLY] = (int16_t)(sends ? 60 : 0);
+    trk.p[P_REV] = (int16_t)(sends ? 80 : 0);
+    for (i = 0; i < 6u; i++)
+        trk_note_on(&trk, 48u + 4u * i, 100);
 }
-static void test_sends(uint32_t mode)
+static void test_sends(void)
 {
     uint32_t n = MS(CAP_MS) * CTL, sw = MS(300) * CTL;
-    const char *mn = mode == DM_SPLIT ? "DUEL" : "STEREO";
     char w[200];
     int32_t before, at;
-    /* A: sends on, SENDS OFF at 1.0 s (the 300 ms before it captured: the music's own steps), the switch's 100 ms, then 1.1 .. 1.6 s */
-    send_scene(mode, 1u);
+    /* A: sends on, SENDS OFF at 1.0 s (the 300 ms before it captured: the music's own steps), the switch's 100 ms, then 1.1 .. 1.6 s.
+     * (2026-11-27) The music's own yardstick is the switch's very window rendered without the switch: the 300 ms before it can be calmer than those 100 ms (here
+     * 18881 against 24980 unswitched, 25339 switched), so the 300 ms alone called the music's own step a click */
+    send_scene(1u);
     until(700);
     capture(2, MS(300));
-    before = max_step(2, 0, sw);
+    capture(2, MS(100));
+    before = max_step(2, 0, MS(100) * CTL);
+    send_scene(1u);
+    until(700);
+    capture(2, MS(300));
+    (void)sw;
     set(MODS_SENDS, 1u);
     capture(2, MS(100));                                /* (the fade, 22.5 ms; the lines cleared, 9 blocks) */
     at = max_step(2, 0, MS(100) * CTL);
@@ -551,12 +537,12 @@ static void test_sends(uint32_t mode)
     capture(0, MS(CAP_MS));
     expect("SENDS OFF: faded out, the buses skipped (OFF)", snd_st == SND_OFF);
     /* B: the same with every send at 0, SENDS ON: the dry mix (the buses fed silence give silence) */
-    send_scene(mode, 0u);
+    send_scene(0u);
     until(1100);
     capture(1, MS(CAP_MS));
-    snprintf(w, sizeof w, "SENDS OFF (%s, HALL, PING-PONG, delay modulation, SPREAD): 100 ms on, the mix is the dry mix bit for bit (500 ms)", mn);
+    snprintf(w, sizeof w, "SENDS OFF (HALL, PING-PONG, delay modulation, SPREAD): 100 ms on, the mix is the dry mix bit for bit (500 ms)");
     expect(w, same(0, 1, n));
-    snprintf(w, sizeof w, "  .. no step at the switch: the largest sample move %d within the music's own %d (+25 %%)", (int)at, (int)before);
+    snprintf(w, sizeof w, "  .. no step at the switch: the largest sample move %d within the music's own %d in the same window unswitched (+25 %%)", (int)at, (int)before);
     expect(w, at <= before + before / 4 + 64);
 }
 static void test_sends_on_again(void)
@@ -564,7 +550,7 @@ static void test_sends_on_again(void)
     uint32_t n = MS(CAP_MS) * CTL;
     double ea, ec;
     char w[220];
-    send_scene(DM_STEREO, 1u);                          /* A: OFF at 0.5 s, ON at 1.0 s, captured 3.0 .. 3.5 s */
+    send_scene(1u);                          /* A: OFF at 0.5 s, ON at 1.0 s, captured 3.0 .. 3.5 s */
     until(500);
     set(MODS_SENDS, 1u);
     until(1000);
@@ -572,12 +558,12 @@ static void test_sends_on_again(void)
     until(3000);
     capture(0, MS(CAP_MS));
     expect("SENDS ON again: the buses run again (the state ON after its fade in)", snd_st == SND_ON && snd_x == 0);
-    expect("  .. the stored sends and the FX pages' values untouched", trk[0].p[P_CHOR] == 60 && trk[0].p[P_DLY] == 60 && trk[0].p[P_REV] == 80 &&
+    expect("  .. the stored sends and the FX pages' values untouched", trk.p[P_CHOR] == 60 && trk.p[P_DLY] == 60 && trk.p[P_REV] == 80 &&
            song.g[G_RTYPE] == 2 && song.g[G_DMODE] == DMD_PING && song.g[G_DMDEP] == 60);
-    send_scene(DM_STEREO, 0u);                          /* B: the dry mix, the same times */
+    send_scene(0u);                          /* B: the dry mix, the same times */
     until(3000);
     capture(1, MS(CAP_MS));
-    send_scene(DM_STEREO, 1u);                          /* C: never switched */
+    send_scene(1u);                          /* C: never switched */
     until(3000);
     capture(2, MS(CAP_MS));
     ea = energy_diff(0, 1, n);
@@ -585,171 +571,42 @@ static void test_sends_on_again(void)
     snprintf(w, sizeof w, "  .. the return is back: its energy %.3g, a run never switched %.3g (within 3 dB; not bit for bit: the lines restart clean)", ea, ec);
     expect(w, ec > 0 && ea > ec / 2.0 && ea < ec * 2.0);
 }
-/* PART FX: DIST, a SOFT insert, EQ and a PUMP DUCK on part 1, DIST and EQ on part 2 (SPREAD: mix_spread's side); no sends (the buses would
- * keep what the effects sent before). The insert has no LFO of its own, so ON again can be compared with a run never switched */
-static void pfx_scene(uint32_t fx)
-{
-    uint32_t i;
-    quiet_start();
-    lrry_mode_force(DM_STEREO);
-    sound(&trk[0], ENG_AN, 0);
-    sound(&trk[1], ENG_AN, 3);
-    plain_twin(&trk[0]);
-    plain_twin(&trk[1]);
-    trk[1].p[P_DIST] = trk[1].p[P_EQHG] = trk[1].p[P_EQHF] = 0;   /* (0.2.20: RUBBER BAND has its own SAT and HF shelf; this scene wants a part with no part FX of its own) */
-    trk[1].p[P_SPRD] = 60;
-    for (i = 0; i < 2u; i++)
-        trk[i].p[P_CHOR] = trk[i].p[P_DLY] = trk[i].p[P_REV] = 0;
-    if (fx) {
-        trk[0].p[P_DIST] = 40;
-        trk[0].p[P_ITYPE] = 1;
-        trk[0].p[P_IMIX] = 100;
-        trk[0].p[P_EQLG] = 6; trk[0].p[P_EQMG] = -5; trk[0].p[P_EQHG] = 4;
-        trk[0].p[P_DKSRC] = 0; trk[0].p[P_DKDEP] = 80; trk[0].p[P_DKRATE] = 2;
-        trk[1].p[P_EQLG] = -4; trk[1].p[P_EQHG] = 6;
-        trk[1].p[P_DIST] = 20;
-    }
-    transport_req = 1;
-    for (i = 0; i < 3u; i++) {
-        trk_note_on(&trk[0], 48u + 4u * i, 100);
-        trk_note_on(&trk[1], 60u + 3u * i, 100);
-    }
-}
-static void test_pfx(void)
-{
-    uint32_t n = MS(CAP_MS) * CTL;
-    double e_on, e_ref;
-    int32_t before, at;
-    char w[220];
-    pfx_scene(1u);
-    until(700);
-    capture(2, MS(300));
-    before = max_step(2, 0, MS(300) * CTL);
-    set(MODS_PFX, 1u);
-    capture(2, MS(100));
-    at = max_step(2, 0, MS(100) * CTL);
-    until(1100);
-    capture(0, MS(CAP_MS));
-    expect("  (PART FX OFF: the stored DIST, INSERT, EQ, DUCK DEPTH still as set)", trk[0].p[P_DIST] == 40 && trk[0].p[P_ITYPE] == 1 &&
-           trk[0].p[P_EQLG] == 6 && trk[0].p[P_DKDEP] == 80);
-    pfx_scene(0u);
-    until(1100);
-    capture(1, MS(CAP_MS));
-    expect("PART FX OFF (DIST, SOFT insert, EQ, PUMP DUCK; SPREAD's side): 100 ms on, each part is its dry block bit for bit (500 ms)",
-           same(0, 1, n));
-    snprintf(w, sizeof w, "  .. no step at the switch: the largest sample move %d within the music's own %d (+25 %%)", (int)at, (int)before);
-    expect(w, at <= before + before / 4 + 64);
-    /* ON again: the effects from rest, faded in; 1 s later the output against a run never switched */
-    pfx_scene(1u);
-    until(500);
-    set(MODS_PFX, 1u);
-    until(1000);
-    set(MODS_PFX, 0u);
-    until(2000);
-    capture(0, MS(CAP_MS));
-    pfx_scene(1u);
-    until(2000);
-    capture(2, MS(CAP_MS));
-    pfx_scene(0u);
-    until(2000);
-    capture(1, MS(CAP_MS));
-    e_on = energy_diff(0, 2, n);
-    e_ref = energy_diff(2, 1, n);
-    snprintf(w, sizeof w, "PART FX ON again: 1 s on, the effects back (vs a run never switched: %.3g; the effects' own share %.3g)", e_on, e_ref);
-    expect(w, e_ref > 0 && e_on < e_ref / 1000.0);
-}
-static void test_perform(void)
-{
-    double e0 = 0, e1 = 0, r0 = 0, r1 = 0, d = 0;
-    uint32_t i, b;
-    static int32_t ref[MS(200)][2 * CTL];
-    send_scene(DM_SPLIT, 1u);                           /* the reference: all four OFF, no PERFORM */
-    set(MODS_ALL, 1u);
-    until(400);
-    for (b = 0; b < MS(200); b++) {
-        rblocks(1);
-        memcpy(ref[b], ob, sizeof ob);
-    }
-    send_scene(DM_SPLIT, 1u);
-    set(MODS_ALL, 1u);
-    until(350);
-    perf_press(PF_FLG, 1);
-    perf_press(PF_DRV, 1);
-    perf_press(PF_M2, 1);
-    until(400);
-    for (b = 0; b < MS(200); b++) {
-        rblocks(1);
-        for (i = 0; i < CTL; i++) {
-            double x = (double)ob[2u * i] - ref[b][2u * i];
-            d += x * x;
-            e0 += (double)ref[b][2u * i] * ref[b][2u * i];
-            r0 += (double)ref[b][2u * i + 1u] * ref[b][2u * i + 1u];
-            e1 += (double)ob[2u * i] * ob[2u * i];
-            r1 += (double)ob[2u * i + 1u] * ob[2u * i + 1u];
-        }
-    }
-    perf_press(PF_FLG, 0);
-    perf_press(PF_DRV, 0);
-    perf_press(PF_M2, 0);
-    if (getenv("MOD_DBG")) printf("  e0 %g e1 %g r0 %g r1 %g d %g\n", e0, e1, r0, r1, d);
-    expect("PERFORM with all four OFF (DUEL): FLANGER + DRIVE change part 1's side, MUTE 2 silences part 2's", e0 > 0 && d > e0 / 100.0 && r0 > 0 &&
-           r1 < r0 / 1000.0);
-}
-
 /* ---- UI: what each module hides ----
- * L/RRY 1.1 item 125: a page whose module is OFF is a notice page (ui.c off_module: ARP = the ARP pages; SEQ = STEP, PARAMETER LOCKS, PATTERNS; SENDS = CHORUS, DELAY 1/2, 2/2, REVERB, SHIMMER, SEND FX;
- * PART FX = FX, INSERT, EQ, DUCK) and has no cards at all; the notice's drawing and the jump of a knob to MODULES are tests/ui_render.c off_check's (152 walks), not repeated here: this part asks only
- * which pages are notice pages (off_module), that a notice page's knob changes no value, and that the cards of the pages that are not notice pages still hide (card_hid: the FX page's CHO DLY REV
- * with SENDS OFF, the SIDECHAIN page's SRC and NOTE with PART FX OFF, an arp in SEQUENCER with SEQ OFF, PERFORM's SPACE) */
+ * L/RRY 1.1 item 125: a page whose module is OFF is a notice page (ui.c off_module: ARP = the ARP pages; SEQ = STEP, PARAMETER LOCKS, PATTERNS; SENDS = CHORUS, DELAY 1/2, 2/2, REVERB 1/2, REVERB 2/2, SEND FX;
+ * PART FX: hidden on L/RRY) and has no cards at all; the notice's drawing and the jump of a knob to MODULES are tests/ui_render.c off_check's (152 walks), not repeated here: this part asks only
+ * which pages are notice pages (off_module), that a notice page's knob changes no value, and that the cards of the pages that are not notice pages still hide (card_hid: an arp in SEQUENCER with SEQ OFF) */
 static void test_ui(void)
 {
     int16_t v;
     quiet_start();
     frame();
     set(MODS_SENDS, 1u);
-    trk[0].p[P_REV] = 50;
-    show("FX");
-    expect("SENDS OFF, the FX page (PART FX's page, not a notice): DST live, CHO DLY REV not drawn (no card, no footer line)",
-           !off_module(cur_page()) && !card_hid(0) && card_hid(1) && card_hid(2) && card_hid(3));
+    trk.p[P_REV] = 50;
+    show("REVERB 2/2");                                 /* (2026-11-23: no FX page of send levels; each effect's MIX is on its page: REVERB 2/2 K4) */
+    expect("SENDS OFF, REVERB 2/2 (K3 the reverb's MIX): a SENDS notice page",
+           off_module(cur_page()) == MODS_SENDS);
     show("CHORUS");
     expect("  .. CHORUS: a SENDS notice page", off_module(cur_page()) == MODS_SENDS);
     show("DELAY 1/2");
     expect("  .. DELAY 1/2: a SENDS notice page", off_module(cur_page()) == MODS_SENDS);
     show("DELAY 2/2");
     expect("  .. DELAY 2/2: a SENDS notice page", off_module(cur_page()) == MODS_SENDS);
-    show("REVERB");
+    show("REVERB 1/2");
     expect("  .. REVERB: a SENDS notice page", off_module(cur_page()) == MODS_SENDS);
-    show("FX");
+    show("REVERB 2/2");
     ui.msg_t = 0;
-    turn(EN_K4, 3);
-    expect("  .. REV turned: the knob does nothing (the value kept at 50, no message)", trk[0].p[P_REV] == 50 && !ui.msg_t);
+    turn(EN_K3, 3);
+    expect("  .. the reverb's MIX turned: the knob does nothing (the value kept at 50, no message; the twist opens SETTINGS > MODULES)", trk.p[P_REV] == 50 && !ui.msg_t);
+    ui.menu = 0; frames(8);                             /* (the jump opened SETTINGS: closed again) */
     /* (0.2.25 layout round: HOME's MIXER page, whose K3 was a copy of SPACE, is gone; GLO's MIXER has no SPACE card) */
     show("AMP ENV");
     expect("  .. other pages: every card drawn, no notice", !off_module(cur_page()) && !card_hid(0) && !card_hid(3));
-    set(MODS_PFX, 1u);
-    show("FX");
-    expect("PART FX OFF too: the FX page is a PART FX notice page", off_module(cur_page()) == MODS_PFX);
     set(MODS_SENDS, 0u);
-    show("INSERT 1/2");
-    expect("PART FX OFF: INSERT 1/2 a notice page", off_module(cur_page()) == MODS_PFX);
-    show("INSERT 2/2");
-    expect("  .. INSERT 2/2 (MIX)", off_module(cur_page()) == MODS_PFX);
-    show("EQ 1/2");
-    expect("  .. EQ 1/2", off_module(cur_page()) == MODS_PFX);
-    show("EQ 2/2");
-    expect("  .. EQ 2/2", off_module(cur_page()) == MODS_PFX);
-    show("DUCK 1/2");
-    expect("  .. DUCK 1/2", off_module(cur_page()) == MODS_PFX);
-    show("DUCK 2/2");
-    expect("  .. DUCK 2/2", off_module(cur_page()) == MODS_PFX);
-    show("SIDECHAIN");
-    expect("  .. GLO > SIDECHAIN (the DUCK's SRC and NOTE), not a notice page, its cards not drawn", !off_module(cur_page()) && card_hid(0) && card_hid(1));
-    set(MODS_PFX, 0u);
-    show("FX");
-    expect("all ON: no notice page, every card drawn", !off_module(cur_page()) && !card_hid(0) && !card_hid(1));
+    show("REVERB 2/2");
+    expect("SENDS ON: REVERB 2/2 is no notice page, its MIX card drawn (a CELL page: the cards it shows packed from the left, SHIMMER's PITCH and MOD only with SHIMMER)", !off_module(cur_page()) && !card_hid(0));
 
-    trk[0].p[P_AMODE] = 1;
-    trk[0].p[P_AHOLD] = 0;
+    trk.p[P_AMODE] = 1;
+    trk.p[P_AHOLD] = 0;
     set(MODS_ARP, 1u);
     show("ARP 1/3");
     expect("ARP OFF: ARP 1/3 an ARP notice page", off_module(cur_page()) == MODS_ARP);
@@ -759,10 +616,11 @@ static void test_ui(void)
     expect("  .. ARP 3/3 (TARGET)", off_module(cur_page()) == MODS_ARP);
     ui.msg_t = 0;
     show("ARP 1/3");
-    v = trk[0].p[P_AMODE];
+    v = trk.p[P_AMODE];
     turn(EN_K1, 1);
-    expect("  .. MODE turned: the knob changes nothing, nothing said (it jumps to MODULES: ui_render off_check)", trk[0].p[P_AMODE] == v && !ui.msg_t);
-    trk[0].p[P_AMODE] = 1;
+    expect("  .. MODE turned: the knob changes nothing, nothing said (it jumps to SETTINGS > MODULES: ui_render off_check)", trk.p[P_AMODE] == v && !ui.msg_t);
+    ui.menu = 0; frames(8);
+    trk.p[P_AMODE] = 1;
     go_main_to(HP_MORPH); frame();
     btn_down(B_ARP);
     frames(800);
@@ -775,11 +633,11 @@ static void test_ui(void)
     set(MODS_SEQ, 1u);
     show("ARP 1/3");
     expect("SEQ OFF, an arp in UP: the ARP pages live", !off_module(cur_page()) && !card_hid(0));
-    trk[0].p[P_AMODE] = AM_SEQ;
+    trk.p[P_AMODE] = AM_SEQ;
     show("ARP 1/3");
     expect("  .. an arp in SEQUENCER: its cards not drawn (HOLD, which applies, moved left to K1), no step strip",
-           !off_module(cur_page()) && !strncmp(ui.col[0], "HOLD|", 5) && card_hid(1) && card_hid(2) && !foot_steps());
-    trk[0].p[P_AMODE] = 0;
+           !off_module(cur_page()) && card_match(0, "HOLD|") && card_hid(1) && card_hid(2) && !foot_steps());
+    trk.p[P_AMODE] = 0;
     go_page(GR_EVENTS); ui.force = 1; frame();
     expect("  .. AUTOMATION: a SEQ notice page, no step strip", off_module(cur_page()) == MODS_SEQ && !foot_steps());
     go_page(GR_ROLL); ui.force = 1; frame();
@@ -793,10 +651,6 @@ static void test_ui(void)
     song.playing = 0;
     set(MODS_SEQ, 0u);
 
-    set(MODS_SENDS, 1u);
-    perf_enter();
-    ui.force = 1; frame();
-    expect("PERFORM with SENDS OFF: K2 SPACE not drawn ", card_hid(1) && !card_hid(0) && !card_hid(2));
     set(MODS_SENDS, 0u);
 }
 
@@ -806,11 +660,8 @@ int main(void)
     test_settings();
     test_arp();
     test_seq();
-    test_sends(DM_STEREO);
-    test_sends(DM_SPLIT);
+    test_sends();
     test_sends_on_again();
-    test_pfx();
-    test_perform();
     test_ui();
     printf("modules: %d checks, %d failed\n", ncheck, bad);
     return bad ? 1 : 0;

@@ -15,6 +15,7 @@
   cheatsheet/                 the printable one-page cheat sheet (web/cheatsheet/index.html)
   editor/                     the editor (web/editor/: index.html the sound editor, backup.html the Backup page, layout.json from the firmware tables, the modules; ?mock=1 needs mockunit.js); it imports ../fm1backup.js
                               and ../installer_state.js
+  words/                      the screen reader's words files (web/words/<id>.json from tools/gen_words.py; every one kept: a unit points at its own)
   .nojekyll
 
   web/make_site.py [--pkg FILE.fwsc] [--emu DIR] [OUT_DIR]
@@ -25,7 +26,7 @@
   --emu    default: build/emu if it exists.
            Without it, /emu/ is a short page that says the emulator is not attached yet.
 
-The package must be one made by tools/fm1pkg_make.py (Felucca's own loader, no vendor files).
+The package must be one made by tools/fm1pkg_make.py (L/RRY's own loader, no vendor files).
 Its identity (FM-1_9xx) is read from the package.
 """
 import argparse
@@ -46,7 +47,7 @@ def product_of(raw):
     return "".join(chr((m - i - 1) & 0xFF) for i in range(BLOCKS) if (m := raw[i * BLK + KEEP]) != 0x7D)
 
 
-PKG_NAME = re.compile(r"lrry-(\d+(?:\.\d+)+)(?:-beta|(-test\d+|-bench\d+|-BENCHV\d+))?\.fwsc")   # (L/RRY 4.8: lrry-0.1.0-test1.fwsc)
+PKG_NAME = re.compile(r"lrry-(\d+(?:\.\d+)+)(?:-beta|(-test\d+|-bench\d+|-BENCHV\d+|-(?:test|bench)-\d{4}-\d{2}-\d{2}(?:-[b-z])?))?\.fwsc")   # (L/RRY 4.8: lrry-0.1.0-test1.fwsc)
 
 
 def version_of(name):
@@ -64,9 +65,9 @@ def check_package(pkg):
     raw = pkg.read_bytes()
     product = product_of(raw)
     if not re.fullmatch(r"FM-1_9\d{2,3}", product):
-        raise SystemExit(f"{pkg}: identity {product!r} is not a Felucca or L/RRY package (FM-1_9xx or FM-1_9xxx; L/RRY is FM-1_9177 from 2026-11-13)")
-    if b"L/RRY LOADER 1.0" not in raw and b"FELUCCA-LOADER-1" not in raw:   # never publish a package with vendor files (the second marker: builds before 2026-11-07)
-        raise SystemExit(f"{pkg}: no Felucca loader in it; the site ships only fm1pkg_make.py packages "
+        raise SystemExit(f"{pkg}: identity {product!r} is not a L/RRY package (FM-1_9xx or FM-1_9xxx; L/RRY is FM-1_9177 from 2026-11-13)")
+    if b"L/RRY LOADER 1.0" not in raw:   # never publish a package with vendor files
+        raise SystemExit(f"{pkg}: no L/RRY loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")
     return raw, product
 
@@ -92,11 +93,11 @@ def main():
     inst.mkdir(parents=True)
     (out / ".nojekyll").write_text("", encoding="utf-8")
     shutil.copy(HERE / "landing.html", out / "index.html")
-    for js in ("fm1pkg.js", "fm1ota.js", "fm1backup.js", "installer_state.js"):
+    for js in ("fm1pkg.js", "fm1ota.js", "fm1backup.js", "installer_state.js", "brand.css"):   # (brand.css: the public pages' look, owner 2026-11-22)
         shutil.copy(HERE / js, out / js)
 
     shutil.copytree(HERE / "editor", out / "editor", ignore=shutil.ignore_patterns(".DS_Store"))
-    shutil.copytree(HERE / "cheatsheet", out / "cheatsheet", ignore=shutil.ignore_patterns(".DS_Store"))   # the printable one-page cheat sheet (as DUELL's)
+    shutil.copytree(HERE / "cheatsheet", out / "cheatsheet", ignore=shutil.ignore_patterns(".DS_Store"))   # the printable one-page cheat sheet
 
     # installer page (+ the package, when there is one)
     html = (HERE / "install" / "index.html").read_text(encoding="utf-8")
@@ -119,12 +120,20 @@ def main():
     for n in names:
         shutil.copy(lic / n, inst / "LICENSES" / n)
     (inst / "LICENSES" / "index.html").write_text(     # Pages lists no folders
-        '<!doctype html><meta charset="utf-8"><title>L/RRY licences</title><h1>Licence texts</h1><ul>'
+        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>L/RRY licences</title>'
+        '<style>main { max-width: 600px; margin: 0 auto; padding: 0 16px 64px; }</style><link rel="stylesheet" href="../../brand.css">'
+        '<header class="brandhead"><img class="logo" src="../../editor/img/lrry-logo-white.png" alt="L/RRY">'
+        '<img class="desc" src="../../editor/img/stereo-field-morphing-white.png" alt="Stereo-Field Morphing Synthesizer by OSCILL/R"></header>'
+        '<main><h1>Licence texts</h1><ul>'
         + "".join(f'<li><a href="{n}">{n}</a></li>' for n in names)
         + '</ul><p><a href="../LICENSING.md">LICENSING.md</a> · <a href="../LICENSE">LICENSE (GPL-3.0)</a> · '
-          '<a href="https://github.com/oscillr/LRRY">Source code</a></p>\n', encoding="utf-8")
+          '<a href="https://github.com/oscillr/LRRY">Source code</a></p></main>\n', encoding="utf-8")
     for doc, src in (("LICENSE", ROOT / "LICENSE"), ("LICENSING.md", BASE / "LICENSING.md")):
         shutil.copy(src, inst / doc)
+
+    # the screen reader's words files (the link a unit's HELLO gives, https://oscillr.github.io/LRRY/words/<id>.json; the emulator reads ../words/)
+    if (BASE / "web" / "words").is_dir():
+        shutil.copytree(BASE / "web" / "words", out / "words")
 
     # emulator
     if (emu / "index.html").is_file():

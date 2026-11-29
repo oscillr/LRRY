@@ -4,7 +4,7 @@
  * checks equality sample for sample; tests/lrry_split.sh compares the two programs' lists (and, with a checkout of the 4.3a tree, that tree's list: the control / render split changed nothing).
  * Also: the dynamic split (voice.c lrry_split_choose: which voices go to core 1 each block) on its own: random masks and weights against a brute force, stability, and on the scenes the modelled load of the
  * longer core with the split chosen each block against the fixed split (voices 0..3 / 4..7) and against everything on one core.
- * Build (from lrry): ../onepart.sh 1 1 lrry_split */
+ * Build (from lrry): ../onepart.sh lrry_split */
 #include <stdint.h>
 #ifndef LRRY_OLD_TREE                                    /* (-DLRRY_OLD_TREE=1: built against the 4.3a tree, which has no split: only the scene hashes) */
 static void split_probe(uint32_t mask, const uint16_t *w, uint32_t c1);
@@ -197,7 +197,9 @@ int main(void)
         }
         ck("rule: the split's costs are budget.c's rows (BD_LR_HO0, BD_LR_HO1, the plain voice less its control share)",
            LRRY_SP.ho0 == BD_LR_HO0 && LRRY_SP.ho1 == BD_LR_HO1 && LRRY_SP.base == BD_LR_T(BD_LR_BASE - BD_LR_CTL) &&
-           LRRY_SP.fa24 == BD_LR_T(BD_LR_FA24) && LRRY_SP.fb_lad == BD_LR_T(BD_LR_FB_LAD) && LRRY_SP.dirt == BD_LR_T(140u));   /* (BD_LR_DIRT is a per-type table: the chooser has one dirt weight, the mean 14.0 us) */
+           LRRY_SP.fa24 == BD_LR_T(BD_LR_FA24) && LRRY_SP.fb_lad == BD_LR_T(BD_LR_FB_LAD) && LRRY_SP.fa12 == BD_LR_T(BD_LR_FA12) && LRRY_SP.fb_comb == BD_LR_T(BD_LR_FB_COMB) &&
+           LRRY_SP.osc2 == BD_LR_T(BD_LR_OSC2) && LRRY_SP.noise == BD_LR_T(BD_LR_NOISE) && LRRY_SP.ring == BD_LR_T(BD_LR_RING) && LRRY_SP.sub == BD_LR_T(BD_LR_SUB) && LRRY_SP.ms == BD_LR_T(BD_LR_MS) &&
+           LRRY_SP.dirt == BD_LR_T((BD_LR_DIRT[1] + BD_LR_DIRT[2] + BD_LR_DIRT[3] + BD_LR_DIRT[4] + BD_LR_DIRT[5] + 2u) / 5u));   /* (BD_LR_DIRT is a per-type table: the chooser has one dirt weight, the mean of the five) */
         (void)nsplit;
     }
 #endif
@@ -206,12 +208,12 @@ int main(void)
         scn_setup(SC_PLAIN);
         for (n = 0; n < 40u; n++) {
             int32_t o[2 * CTL];
-            trk_note_on(&trk[0], 30u + n, 100);
+            trk_note_on(&trk, 30u + n, 100);
             mix_block(o, CTL);
         }
         c0 = 0;
         for (i = 0; i < NVOICE; i++)
-            c0 += trk[0].v[i].active;
+            c0 += trk.v[i].active;
         ck("allocator: after 40 notes (steals) all 8 voices sound, none doubled or lost", c0 == NVOICE);
     }
     printf("lrry_split: %d checks, %d FAIL\n", ncheck, nfail);

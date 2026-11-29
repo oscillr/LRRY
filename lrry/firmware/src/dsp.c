@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Shared DSP building blocks for the Felucca engines (all fixed point).
+/* Shared DSP building blocks  (all fixed point).
  * Voice output convention: add sample * amp to out[], where a full-scale
  * oscillator at amp = 1.0 (Q15 32767) contributes VOICE_FS. */
 #define VOICE_FS 24000           /* per-voice level: one voice peaks near -6 dBFS before the master */
@@ -13,6 +13,22 @@ static inline int32_t mulq16(int32_t a, uint32_t k)
     return (int32_t)(((a >> 16) * (int32_t)k) + (int32_t)(((uint32_t)(a & 0xFFFF) * k) >> 16));
 }
 static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+static uint64_t isqrt64(uint64_t v)                     /* floor(sqrt(v)), bit by bit (cycle.c's CURVE) */
+{
+    uint64_t r = 0, b = (uint64_t)1 << 62;
+    while (b > v)
+        b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return r;
+}
 
 /* sine, linearly interpolated between the 1024 table points (plain lookup: THD -55 dB) */
 static inline int32_t sine_i(uint32_t ph)
@@ -80,14 +96,12 @@ static inline uint32_t noise32(int32_t *st)
     return s;
 }
 
-/* Random draws of the VOICE stage (job 3: the two parts' stages must not touch the same state). Part 1 draws from the shared generator (libc.c rng(), the one the
- * events, the arp and the note-on seeds use: its sequence is what it always was while part 1 alone draws in the voice stage); the other parts (part 2, hidden 3 and 4)
- * have a generator of their own and do not touch rng(). LFO_SHARED_RNG parts draw shared. Before, parts 1..3 all drew from rng() in whatever order they ran */
+/* Random draws of the VOICE stage. LFO_SHARED_RNG: the part draws from the shared generator (libc.c rng()) */
 #define LFO_SHARED_RNG 1u
 static uint32_t part_rand(track_t *t, uint32_t *st)
 {
     uint32_t s = *st ? *st : 0x9E3779B9u;
-    if ((uint32_t)(t - trk) < LFO_SHARED_RNG)
+    if (0u < LFO_SHARED_RNG)
         return rng();
     s ^= s << 13;
     s ^= s >> 17;

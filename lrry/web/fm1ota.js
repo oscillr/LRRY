@@ -3,7 +3,7 @@
 //
 // The FM-1 USB-MIDI update protocol over WebMIDI (after tools/fm1_install.py).
 // Step 1: the running firmware (official
-// or Felucca) reads parts of the package and stages the update loader. Step 2:
+// or L/RRY) reads parts of the package and stages the update loader. Step 2:
 // the loader reads the whole image and writes it. Both steps are "the device
 // asks, we answer": cmd 0x30 read requests on the logical image.
 
@@ -60,7 +60,7 @@ function parseRequest(pkt) {
 function parseIdentity(pkt) {
   const d = unpack7(pkt.slice(1, -1));
   if (d.length !== 34 || d[0] !== 0 || d[1] !== 0x59 || d[2] !== 0x11) return null;
-  const txt = String.fromCharCode(...d.slice(6, 33)).split("\0")[0];   // (2026-11-10, as DUELL 1.2 and Felucca's installers: the name up to its first 0; firmwares put the flash chip's ID after it)
+  const txt = String.fromCharCode(...d.slice(6, 33)).split("\0")[0];   // (2026-11-10: the name up to its first 0; firmwares put the flash chip's ID after it)
   const m = /^([^_]+)_(\d+)$/.exec(txt);
   return m ? { text: txt, model: m[1], version: parseInt(m[2], 10) } : null;
 }
@@ -119,7 +119,7 @@ export class Updater {
     const outs = [...this.access.outputs.values()];
     for (const input of this.access.inputs.values()) {
       if (input.state === "disconnected") continue;
-      if (!/fm-1|felucca|l\/?rry|larry|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
+      if (!/fm-1|l\/?rry|larry|duell|ota|felucca update|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear (felucca update: macOS may keep an older name for the loader port, e.g. "Felucca Update", 2026-11-20; duell: "DUELL" and "DUELL Update", the DUELL card, 2026-11-29)
       const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
       if (!output) continue;
       try { await input.open(); await output.open(); } catch (_) { continue; }
@@ -143,7 +143,8 @@ export class Updater {
 
   // serve read requests until the device asks for one of the finish addresses; stops early
   // when the port disappears (lost: true) instead of waiting out idleMs
-  async serve(link, image, finishAddr, idleMs, onProgress) {
+  // eraseFirst (owner 2026-11-21): the running L/RRY's confirm (0xE0000000) gets "success" + 1: it erases the saved data before update mode (INFO 42 01 bit 6)
+  async serve(link, image, finishAddr, idleMs, onProgress, eraseFirst = false) {
     let served = 0, last = Date.now();
     for (;;) {
       const pkt = await link.read(1000);
@@ -156,7 +157,7 @@ export class Updater {
       if (!r) continue;
       last = Date.now();
       if (r.addr === 0xE0000000 || r.addr === 0xF0000000) {
-        link.send(response(r.addr, [...new TextEncoder().encode("success"), 0]));
+        link.send(response(r.addr, [...new TextEncoder().encode("success"), eraseFirst && r.addr === 0xE0000000 ? 1 : 0]));
         if (r.addr === finishAddr) return { served, finished: true };
         continue;
       }
@@ -171,7 +172,7 @@ export class Updater {
   }
 
   // full install: running firmware -> loader -> new firmware
-  async install(image, product, onStep) {
+  async install(image, product, onStep, opts = {}) {
     const step = onStep || (() => {});
     const dev = await this.find((id) => !IS_OTA(id));
     if (!dev) throw fail("notfound", "FM-1 not found (USB cable, and no other app using it?)");
@@ -180,12 +181,13 @@ export class Updater {
     step("start", dev.id.text);
     dev.link.send(UPGRADE);
     await sleep(2000);
-    const s1 = await this.serve(dev.link, image, 0xE0000000, 8000, (n) => step("verify", n));
+    const s1 = await this.serve(dev.link, image, 0xE0000000, 8000, (n) => step("verify", n), !!opts.eraseFirst);
     dev.link.close();
     if (!s1.finished) throw fail(s1.lost ? "lost" : "stopped", `the device ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
     step("loader");
     await sleep(3000);
     const ota = await this.waitFor((id) => id.model === "ota-" + model, 30000);
+    if (!ota && opts.eraseFirst) throw fail("erasefail", "nothing was installed: the unit did not erase its saved data (stop playback, then press Install again). Your data and the firmware are as they were.");
     if (!ota) throw fail("noloader", "the update loader did not appear. Replug the USB cable and press Install again: the device stays in update mode until it is finished.");
     const s2 = await this.write(ota, image, step);
     if (!s2.finished) throw fail(s2.lost ? "lost" : "stopped", `the loader ${s2.lost ? "was disconnected" : "stopped"} after ${s2.served} requests. Replug and press Install again to resume.`);

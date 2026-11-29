@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only. L/RRY editor: a fixed full-window layout of three columns (PART 1, PART 2, GLOBAL on the right). T0229 (owner): the page never scrolls,
+/* SPDX-License-Identifier: GPL-3.0-only. L/RRY editor: a fixed full-window layout of two columns (PART 1, GLOBAL on the right). T0229 (owner): the page never scrolls,
    sideways or down: it fits 1920 x 1080, 1440 x 900 and 1280 x 720 (the room inside the browser: about 1920 x 940, 1440 x 780, 1280 x 600); below 1260 x 600 app.js fitPage
    draws the whole page smaller. One font size smaller than before, more space between texts (4 px at least, a label never touches its control), titles as tinted tabs.
    Below 1500 px the GLOBAL column is a view of its own (the PARTS / GLOBAL switch). The colours are the defaults; a connected unit's COLOR setting overrides them (theme.js). */
@@ -38,15 +38,13 @@ a { color: inherit; }
 html:not([data-scheme=dark]) #top .hdr { filter: invert(1); }
 .unit { font-size: var(--ctlfs); font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .unit.good { color: var(--ok); } .unit.warn { color: var(--warn); white-space: normal; line-height: 1.15; max-height: calc(var(--top) - 4px); }
 .btnlink { border: 1px solid var(--line); padding: 1px 8px; font-size: var(--ctlfs); text-decoration: none; border-radius: 2px; }
-.viewsw { display: none; gap: 0; } .viewsw button[aria-pressed=true] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
 #foot { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--line); height: var(--foot, 22px); flex: none; overflow: hidden; white-space: nowrap; }
 .msg { font-weight: 600; font-size: var(--ctlfs); overflow: hidden; text-overflow: ellipsis; } .msg.warn { color: var(--warn); } .msg.good { color: var(--ok); } .right { margin-left: auto; }
 .mockbar { margin-left: auto; background: #ffb347; color: #000; font-weight: 600; padding: 0 6px; font-size: 10px; border-radius: 3px; display: flex; gap: 4px; align-items: center; } .mockbar button { background: #fff; color: #000; border-color: #000; padding: 0 5px; font-size: 10px; }
 
-/* the three columns */
-#main { flex: 1; min-height: 0; padding: 6px 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr); background: var(--page, var(--bg)); overflow: hidden; }
+/* the two columns: PART 1 | GLOBAL */
+#main { flex: 1; min-height: 0; padding: 6px 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 420px; background: var(--page, var(--bg)); overflow: hidden; }
 #main.empty { display: block; }
-#main.onepart { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }   /* L/RRY: one part (INFO NTRK 1): PART 1 | GLOBAL, the same column widths */
 .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 3px; background: var(--panel); overflow: hidden; }
 .colhead { padding: 3px 8px 0; flex: none; }
 .rowhead { display: flex; align-items: center; gap: 8px; margin-bottom: var(--cgap); }
@@ -54,7 +52,7 @@ html:not([data-scheme=dark]) #top .hdr { filter: invert(1); }
 .rowhead b { letter-spacing: .06em; font-size: var(--namefs); }
 .seldot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--fg); } .seldot.on { background: var(--fg); }
 .colbody { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px; }
-.gbody { height: 100%; display: flex; flex-direction: column; } .gbody > .patches, .gbody > .multiswrap { flex: 1; min-height: 0; }
+.gbody { height: 100%; display: flex; flex-direction: column; } .gbody > .patches, .gbody > .patwrap { flex: 1; min-height: 0; }
 
 /* the tab strip of one column: one line, never scrolled (the overflow test checks it) */
 .tabs { display: flex; gap: 2px; padding: 3px 6px 0; border-bottom: 1px solid var(--line); flex: none; overflow: hidden; align-items: flex-end; }
@@ -76,7 +74,7 @@ html:not([data-scheme=dark]) #top .hdr { filter: invert(1); }
 .grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--rg) var(--cg); }
 .card.five .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }   /* CYCLE ENV: five controls in one row (cloud job F) */
 .card .flow { margin-top: var(--cpb); font-size: var(--ctlfs); color: var(--dim); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* TWIN CHAIN's flow line (plain text) */
-.col.glob { --cols: 4; }
+.col.glob { --cols: 3; }   /* (2026-11-23, owner: the right column half as wide: three controls a row) */
 
 /* one control: its label (regular) and value (bold) on the first line, the control under it; a long label breaks at a space into two lines, the value stays on the first */
 .cell { min-width: 0; position: relative; display: flex; flex-direction: column; }
@@ -118,27 +116,22 @@ html:not([data-scheme=dark]) #top .hdr { filter: invert(1); }
 .block .pname { align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--namefs); font-weight: 400; letter-spacing: .03em; color: var(--fg); }
 .block .pcat { align-self: center; flex: none; font-size: var(--labfs); font-weight: 400; letter-spacing: .04em; color: var(--dim); padding-top: 2px; }
 .hgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--rg) var(--cg); align-items: end; }
-.cell.btncell, .cell.engcell { justify-content: flex-end; }
+.cell.btncell { justify-content: flex-end; }
 .btncell .prow { display: flex; gap: 6px; align-items: center; height: var(--ch); }
 .btncell .prow button { flex: none; white-space: nowrap; height: var(--ch); }
-.engcell select { width: 100%; height: var(--ch); padding: 0 2px; font-size: var(--ctlfs); }
 button.mute { height: var(--ch); padding: 0 10px; font-size: var(--ctlfs); font-weight: 700; letter-spacing: .06em; background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 2px; }
 button.mute.on { background: var(--acc); color: var(--accfg); border-color: var(--acc); }   /* lit in the part's colour: muted / soloed */
 
 /* the GLOBAL view (below 1500 px: the whole width): the cards two to a line */
 @media (max-width: 1499px) {
-  .viewsw { display: inline-flex; }
-  #main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  #main[data-view=parts] .col.glob { display: none; }
-  #main[data-view=global] .col.part { display: none; }
   #main[data-view=global] { grid-template-columns: minmax(0, 1fr); }
-  #main.onepart[data-view=parts] { grid-template-columns: minmax(0, 1fr); }
+  #main[data-view=parts] { grid-template-columns: minmax(0, 1fr); }
   #main[data-view=global] .col.glob { display: flex; }
   #main[data-view=global] .tabbody { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   #main[data-view=global] .tabbody > * { grid-column: span 4; }
   #main[data-view=global] .card .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  #main[data-view=global] .multis { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(8, auto); }
-  #main[data-view=global] .multis.pats { grid-template-rows: repeat(16, auto); }
+  #main[data-view=global] .patlist { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(8, auto); }
+  #main[data-view=global] .patlist.pats { grid-template-rows: repeat(16, auto); }
 }
 
 /* the GLOBAL column's other tabs */
@@ -146,15 +139,15 @@ button.mute.on { background: var(--acc); color: var(--accfg); border-color: var(
 .pleft { display: flex; flex-direction: column; min-height: 0; } .pright { overflow: hidden; }
 .pleft .row input[type=search] { flex: 1; }
 .plist { list-style: none; margin: 4px 0 0; padding: 0; overflow: auto; flex: 1; min-height: 80px; border: 1px solid var(--line); background: var(--bg); }   /* (the 128 slots: the one list with its own scroll, the list's (?) 4.11-1 A) */
-.plist li { display: grid; grid-template-columns: 16px 40px minmax(0, 1fr) 56px 74px; gap: 6px; align-items: center; padding: 2px 8px; cursor: pointer; border-bottom: 1px solid var(--line); font-size: var(--ctlfs); }
-.plist li .n, .plist li .e, .plist li .c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plist li input[type=checkbox] { margin: 0; }
-.plist li.sel { background: var(--acc); color: var(--accfg); } .plist li .k, .plist li .e, .plist li .c { font-size: 10px; opacity: .7; }
+.plist li { display: grid; grid-template-columns: 16px 40px minmax(0, 1fr) 74px; gap: 6px; align-items: center; padding: 2px 8px; cursor: pointer; border-bottom: 1px solid var(--line); font-size: var(--ctlfs); }
+.plist li .n, .plist li .c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plist li input[type=checkbox] { margin: 0; }
+.plist li.sel { background: var(--acc); color: var(--accfg); } .plist li .k, .plist li .c { font-size: 10px; opacity: .7; }
 .pdetail h3 { margin: 4px 0 2px; font-size: var(--namefs); }
 .pdetail .row { margin: 3px 0; }
 .pdetail input[type=text] { flex: 1; }
-.multiswrap { display: flex; flex-direction: column; gap: 4px; } .multiswrap > .multis { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); background: var(--bg); align-content: start; }
-.multis { display: grid; gap: 0 12px; }
-.multiswrap > .multis.pats { overflow: auto; }   /* (32 rows: the list scrolls inside, like the PATCHES list) */
+.patwrap { display: flex; flex-direction: column; gap: 4px; } .patwrap > .patlist { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); background: var(--bg); align-content: start; }
+.patlist { display: grid; gap: 0 12px; }
+.patwrap > .patlist.pats { overflow: auto; }   /* (32 rows: the list scrolls inside, like the PATCHES list) */
 .mrow2 { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 1px 6px; border-bottom: 1px solid var(--line); min-height: 24px; font-size: var(--ctlfs); }
 .mrow2 .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .mrow2 .acts { display: flex; gap: 4px; flex-wrap: nowrap; } .mrow2 .acts button { padding: 0 6px; }
@@ -170,23 +163,15 @@ button.mute.on { background: var(--acc); color: var(--accfg); border-color: var(
 dialog.ask { background: var(--bg); color: var(--fg); border: 1px solid var(--fg); max-width: 520px; padding: 16px 20px; } dialog.ask.wide { max-width: 760px; max-height: 80vh; overflow: auto; }
 dialog.ask::backdrop { background: rgba(0, 0, 0, .5); } dialog.ask h2 { margin: 0 0 8px; font-size: 16px; } dialog.ask input { width: 100%; margin: 6px 0; }
 
-/* the FM6 voice editor (the OPERATORS button of the ENGINE tab opens it below the cards; the tab scrolls while it is open, the one exception) */
-.fm6ed { display: flex; flex-direction: column; gap: var(--cgap); width: 100%; }
-.opgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cgap); }   /* (owner A7: one operator per line) */
-.opsbar { grid-column: 1 / -1; }
-.opsbtn.on { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
-.fm6ed .cell .top { flex-wrap: wrap; } .fm6ed .cell .lab { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
-.card.carrier { border-color: var(--acc); }
 .card h4.sub { margin: 8px 0 4px; font-size: var(--ttlfs); letter-spacing: .08em; color: var(--dim); }
-.card > h3 .state, .card > h3 .opfreq { align-self: center; }
+.card > h3 .state { align-self: center; }
 .state { font-size: 10px; font-weight: 700; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; letter-spacing: .05em; } .state:empty { display: none; }
-.algrow { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 6px; } .algrow select { height: var(--ch); margin-top: 4px; } .algrow .lab { display: block; font-size: var(--labfs); }
 
 /* the library (patches_ui.js, dropzone.js): drop targets, the wide view, the import preview */
 .dropping { outline: 2px dashed var(--fg); outline-offset: -3px; }
 body.dragfiles .col.part, body.dragfiles .col.glob { outline: 2px dashed var(--line); outline-offset: -3px; }
 .plist li.dropok, .tile.dropok { outline: 2px solid var(--fg); outline-offset: -2px; } .plist li.dragging, .tile.dragging { opacity: .45; }
-.plist li.sel .n, .plist li.sel .k, .plist li.sel .e, .plist li.sel .c { color: var(--accfg); }
+.plist li.sel .n, .plist li.sel .k, .plist li.sel .c { color: var(--accfg); }
 .hint { margin: 2px 2px 4px; } .pleft .row { margin: 3px 0; gap: 6px; }
 .grow { flex: 1; }
 .pwide { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 20; background: var(--bg); color: var(--fg); border: 1px solid var(--fg); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
@@ -194,14 +179,14 @@ body.dragfiles .col.part, body.dragfiles .col.glob { outline: 2px dashed var(--l
 @media (max-width: 1500px) { .pgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 800px) { .pgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tile { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 0 4px; padding: 3px 5px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: 12px; min-width: 0; min-height: 42px; }
-.tile .k { grid-column: 1; font-size: 10px; opacity: .65; } .tile .e { grid-column: 2; grid-row: 1; font-size: 10px; opacity: .65; }
+.tile .k { grid-column: 1; font-size: 10px; opacity: .65; }
 .tile .n { grid-column: 1 / 3; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 
 .tile.sel { background: var(--acc); color: var(--accfg); border-color: var(--acc); } .tile.miss { opacity: .3; }
 .segs .seg.ghost { background: transparent; color: var(--fg); } .segs .seg.ghost.on { background: var(--acc); color: var(--accfg); }
 dialog.ask.imp { width: min(920px, 94vw); max-width: 94vw; max-height: 88vh; overflow: auto; }
 .imptable { border: 1px solid var(--line); max-height: 44vh; overflow: auto; margin: 6px 0; }
-.imphead, .improw { display: grid; grid-template-columns: 22px minmax(120px, 1.4fr) 70px 90px 64px minmax(120px, 1.6fr); gap: 8px; align-items: center; padding: 2px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.imphead, .improw { display: grid; grid-template-columns: 22px minmax(120px, 1.4fr) 90px 64px minmax(120px, 1.6fr); gap: 8px; align-items: center; padding: 2px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .imphead { position: sticky; top: 0; background: var(--panel); font-weight: 700; letter-spacing: .04em; } .improw.off { opacity: .45; } .improw .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .improw input[type=number] { width: 100%; padding: 1px 3px; } .imphead input, .improw input[type=checkbox] { margin: 0; }
 .rep.lose { color: var(--warn); font-weight: 600; } .sum { font-weight: 600; margin: 4px 0; } .chk { display: flex; gap: 6px; align-items: center; font-size: 13px; } .chk input { width: auto; margin: 0; }
@@ -298,14 +283,931 @@ dialog.ask .row > label.row { margin: 0; }
 .hgrid .cell .right { order: 2; min-width: 50px; text-align: right; }
 .hgrid .cell.btncell { display: flex; }
 .hgrid .cell.btncell .top { display: none; }
-.hgrid .cell.engcell { grid-template-columns: auto minmax(60px, 1fr); }
 .patchblock .hgrid { grid-template-columns: auto minmax(0, 1fr); }   /* (owner 2026-10-21: name, Browse... Init..., PATCH LEVEL; the ENGINE selector is on the ENGINE tab) */
-.engline { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; padding: 10px 4px 8px; }   /* (the ENGINE selector's own full-width line, the tab's first element) */
-.engline .lab { white-space: nowrap; font-weight: 700; letter-spacing: .06em; }
-.engline select { width: 100%; min-width: 0; font-size: 1.15em; padding: 6px 10px; }
 .col.glob .tab { padding: 3px 7px; letter-spacing: .02em; }
 .hgrid .cell .lab { min-width: max-content; }
 .seg { padding: 0 2px; letter-spacing: 0; }
 /* (from 700 px high the MIXER line has a row of its own under PART n and Undo; at 720 they share one row: the tabs need the room) */
 @media (min-height: 700px) { .rowhead { flex-wrap: wrap; row-gap: 5px; } .rowhead > .block { order: 3; flex-basis: 100%; } .rowhead > .grow-u { margin-left: auto; } }
 .hgrid .cell .right { min-width: 40px; }
+/* 2026-11-22 (the new layout): MOD's sub-tabs ENV, LFO, MATRIX on a line of their own above the cards; the PARAMETER LOCKS under the SEQ tab's roll */
+.subtabs { grid-column: 1 / -1; display: flex; gap: 4px; margin: 0 0 var(--cgap); }
+.tab.sub { border: 1px solid var(--line); border-radius: 3px; }
+.tabbody.rolltab, .tabbody.rolltab.withlocks { display: flex; flex-direction: column; }
+.tabbody.rolltab > .subtabs { flex: none; }
+.tabbody.rolltab > :not(.subtabs):not(.seqlocks) { flex: 2 1 0; min-height: 0; }
+.seqlocks { flex: 1 1 0; min-height: 0; overflow: auto; margin-top: var(--cgap); border-top: 1px solid var(--line); padding-top: var(--cgap); }
+
+/* the Force arrangement (2026-11-23, owner; forcepages.js, viz.js): a page fills the column's height; on a module page the picture is top left (two columns, two rows),
+   what shapes the module under it, where it goes in the third column, the stereo field in the fourth. A control is a tile, as the Force's cards. */
+:root { --frow: calc(var(--ch) + 30px); }
+.colbody:has(> .tabbody.force) { display: flex; flex-direction: column; }
+.tabbody.force { flex: 1 0 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--cgap); }
+.tabbody.force > .subtabs { flex: none; margin: 0; }
+.tabbody.force > .card, .tabbody.force > .fpair, .tabbody.force > .fgroups { flex: 1 0 auto; min-height: 0; }
+.tabbody.force > .card { display: flex; flex-direction: column; }
+.tabbody.force.matrix > .card { flex-grow: 0; }
+.tabbody.force.rolltab { flex: 1 1 0; }   /* SEQUENCE: the roll at least 55 % of the height, the PARAMETER LOCKS as tall as their list in the rest (they scroll only on the smallest screens) */
+.tabbody.force.rolltab > :not(.subtabs):not(.seqlocks) { flex: 1 0 0; min-height: 55%; }
+.tabbody.force.rolltab > .seqlocks { flex: 0 1 auto; }
+@media (max-height: 879px) { .tabbody.force.rolltab > :not(.subtabs):not(.seqlocks) { min-height: calc(100% - 32px); } .tabbody.force.rolltab > .seqlocks { flex: none; } }   /* (smaller screens: the roll keeps the column's height, the lock list is under it: the column scrolls to it) */
+.fgrid { flex: 1 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(var(--frow), 1fr)); gap: var(--cgap); }
+.fgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fgrid.one { grid-template-columns: minmax(0, 1fr); }
+.fgrid > .cell .top { flex: none; margin-bottom: 10px; }
+.fgrid > .cell { background: color-mix(in srgb, var(--fg) 5%, var(--bg)); border: 1px solid color-mix(in srgb, var(--fg) 9%, var(--bg)); border-radius: 4px; padding: 6px 9px; justify-content: center; }
+.fpic, .ffield { position: relative; min-height: 0; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--fg) 3%, var(--bg)); }
+.fpic > svg.vz, .ffield > svg.vz { position: absolute; inset: 6px 6px 6px 6px; width: calc(100% - 12px); height: calc(100% - 12px); display: block; }
+.ffield > svg.vz { top: 20px; height: calc(100% - 26px); }
+.ffield .fttl, .fpicbox .fpicname { position: absolute; left: 8px; top: 4px; font-size: var(--ttlfs); font-weight: 700; letter-spacing: .08em; color: var(--dim); z-index: 1; }
+.fpair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr); gap: var(--cgap); }
+.fpair > .card { display: flex; flex-direction: column; min-width: 0; }
+.fpairpics { display: grid; grid-template-rows: 1fr 1fr; gap: var(--cgap); min-height: 0; }
+.fpicbox { position: relative; min-height: 0; display: flex; }
+.fpicbox > .fpic { flex: 1; }
+.fpic .fpicname { position: absolute; left: 8px; font-size: var(--ttlfs); font-weight: 700; letter-spacing: .08em; color: var(--dim); z-index: 1; } .fpicbox > .fpic > svg.vz { top: 22px; height: calc(100% - 28px); }
+.fgroups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: var(--cgap); }
+.fgroups.common { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+.fgroups > .card { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.fgroups.common .fgrid.one { grid-template-rows: repeat(4, minmax(var(--frow), 1fr)); }
+.fgroups.common > .card:not(:first-child) .fgrid { grid-template-rows: repeat(2, minmax(var(--frow), 1fr)); }
+svg.vz { overflow: visible; }
+.vz-line { fill: none; stroke: var(--acc); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.vz-line.off { stroke: var(--dim); } .vz-line.soft { opacity: .4; }
+.vz-area { fill: color-mix(in srgb, var(--acc) 16%, transparent); stroke: none; }
+.vz-axis { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.vz-wire { stroke: var(--dim); stroke-width: 2; }
+.vz-box { stroke-width: 1.5; } .vz-box.i { fill: var(--bg); stroke: var(--dim); }
+.vz-box.f { fill: color-mix(in srgb, #7fa6d6 22%, var(--bg)); stroke: #7fa6d6; } .vz-box.d { fill: color-mix(in srgb, var(--acc) 22%, var(--bg)); stroke: var(--acc); }
+.vz-sum { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
+.vz-word { fill: var(--fg); font: 600 9px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; letter-spacing: .04em; }
+.vz-word.small { font-size: 8px; } .vz-word.dim { fill: var(--dim); }
+.vz-bar { fill: var(--acc); } .vz-bar.off { fill: var(--line); }
+.vz-track { fill: color-mix(in srgb, var(--fg) 10%, var(--bg)); } .vz-fill { fill: var(--acc); }
+.vz-tap { stroke: var(--acc); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; } .vz-tap.dry { stroke: var(--fg); }
+.vz-track-line { stroke: var(--line); stroke-width: 1; } .vz-dot { fill: var(--dim); } .vz-dot.on { fill: var(--acc); }
+/* the short windows (below 700 px): the tiles closer together (after the rules above, so it wins) */
+@media (max-height: 699px) { :root { --frow: calc(var(--ch) + 18px); } .fgrid { gap: 6px; } .fgrid > .cell { padding: 1px 8px; } .fgrid > .cell .top { margin-bottom: 4px; } .tabbody.force { gap: 4px; } .fgroups { gap: 4px; } }
+/* the right column half as wide (2026-11-23, owner): MIDI MAP rows tighter, PATTERNS buttons under the name */
+.col.glob .mmrow { grid-template-columns: 48px auto minmax(0, 1fr) auto; gap: 6px; }
+.col.glob .mmrow select { font-size: 12px; }
+.col.glob .mrow2 { grid-template-columns: 34px minmax(0, 1fr); row-gap: 2px; padding: 3px 6px; }
+.col.glob .mrow2 .acts { grid-column: 1 / -1; flex-wrap: wrap; }
+@media (min-width: 1500px) { .col.glob .patlist.pats { display: flex; flex-direction: column; } .col.glob .patlist.pats > .mrow2 { flex: none; } }
+.col.glob .menu .card .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* compact, more at once (owner 2026-11-23: "a lot of wasted space"): a tile is as tall as its label and slider; a key's pages side by side, two a row
+   (the wide ones a whole row), the stereo field once on the right; MATRIX and SEQUENCE on their own */
+:root { --frow: calc(var(--ch) + 20px); }
+.tabbody.force > .fkey { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: var(--cgap); min-height: 0; }
+.fpages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cgap); align-content: start; min-width: 0; }
+.fpage { min-width: 0; display: flex; flex-direction: column; }
+.fpage > * { flex: 1 0 auto; }
+.fpage > .card { display: flex; flex-direction: column; }
+.fpage.filters, .fpage.dirt, .fpage.snr, .fpage.common { grid-column: 1 / -1; }
+.fpage.cur > .card, .fpage.cur > div > .card { border-color: var(--acc); }
+.fkey .fgrid { flex: none; grid-template-rows: none; grid-auto-rows: minmax(var(--frow), auto); }
+.fgrid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fkey .fgrid > .cell { padding: 3px 8px; }
+.fkey .fgrid > .cell .top { margin-bottom: 4px; }
+.fgroups.three { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; }
+.fgroups.common.three { grid-template-rows: auto auto; }
+.fkey .fgroups.common .fgrid.one, .fkey .fgroups.common > .card:not(:first-child) .fgrid { grid-template-rows: none; }
+.fkey .fpair { align-items: stretch; }
+.fkey .fpairpics { min-height: calc(var(--frow) * 4); }
+.fkey > .ffield { min-height: 200px; }
+.fpages.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fkey .fgrid { gap: 6px; } .fkey .card .fgrid { padding-bottom: 0; }
+.fkey .fgrid { align-content: start; }
+/* the head on one row (owner 2026-11-23: no long LEVEL and PAN sliders on a row of their own): PATCH, MIXER, Undo */
+.rowhead.one { flex-wrap: nowrap; align-items: stretch; }
+.rowhead.one > .block { order: 0; flex-basis: auto; margin: 0; }
+.rowhead.one > .patchblock { flex: 3 1 0; }
+.rowhead.one > .mixblock { flex: 2 1 0; }
+.rowhead.one > button { align-self: flex-start; }
+.col.glob .tab { padding: 3px 5px; }
+/* the PATCH block alone on the head row (owner 2026-11-23): the patch, Browse... Init..., PATCH LEVEL, PAN */
+.rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+/* tight (owner 2026-11-23: "stop adding padding ... or stretch them out"): nothing stretched to fill a row or a column, small paddings */
+.fkey { --ch: 20px; --sl: 16px; --cgap: 8px; align-items: start; }
+.tabbody.force > .fkey { flex: none; }
+.fpages { align-items: start; }
+.fpage > * { flex: none; }
+.fkey .card { padding: 0 6px 6px; }
+.fkey .card > h3 { margin-bottom: 4px; }
+.fkey .fgrid { gap: 6px; grid-auto-rows: auto; }
+.fkey .fgrid > .cell { padding: 2px 6px; }
+.fkey .fgrid > .cell .top { margin-bottom: 4px; }
+.fkey .fpairpics { min-height: 0; }
+.fkey > .ffield { min-height: 0; align-self: start; }
+.fkey > .ffield > svg.vz { position: static; display: block; width: 100%; height: auto; margin: 20px 0 4px; }
+.tabs .tab.solo { border: 1px solid var(--line); border-radius: 3px; margin-left: 4px; }
+.tabs .tab.solo[aria-pressed=true] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
+/* ONE PAGE (owner 2026-11-23: every sound page on one screen): bands of pages, small places (label and value on one line, a thin bar under them) */
+.tabbody.force > .fkey.fone { display: flex; flex-direction: column; gap: 5px; --ch: 16px; --sl: 10px; --labfs: 10px; --valfs: 11px; --ctlfs: 10px; --ttlfs: 10px; }
+.fone .fband { display: flex; gap: 5px; align-items: stretch; min-width: 0; }
+.fone .fband > * { min-width: 0; }
+.fone .fstack { display: flex; flex-direction: column; gap: 5px; }
+.fone .fpage { display: flex; flex-direction: column; }
+.fone .fpage > * { flex: 1 0 auto; }
+.fone .card { padding: 0 4px 4px; }
+.fone .card > h3 { margin: 0 0 2px; min-height: 0; height: 16px; }
+.fone .fgrid, .fone .fgroups, .fone .fpair { gap: 3px; }
+.fone .fgrid > .cell { padding: 1px 4px 0; }
+.fone .fgrid > .cell .top { margin-bottom: 0; min-height: 12px; line-height: 12px; }
+.fone .cell .lab { line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.fone .cell .val { line-height: 12px; }
+.fone .cell .slider input[type=range]::-webkit-slider-thumb { width: 9px; height: 9px; border-width: 1px; margin-top: calc((var(--sl) - 9px) / 2); }
+.fone .cell .slider .track { height: 3px; margin-top: -1px; }
+.fone .ffield { align-self: start; }
+.fone .ffield > svg.vz { position: static; display: block; width: 100%; height: auto; margin: 18px 0 2px; }
+.fone .fpicbox > .fpic > svg.vz { top: 16px; height: calc(100% - 20px); }
+.fone .fpic > svg.vz { inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); }
+.tabbody.force > .fkey.fone { align-items: stretch; }
+.fone .fband { align-items: start; }
+.fone .fpair { grid-template-columns: minmax(0, 1fr) minmax(0, .55fr) minmax(0, 1fr); }
+.fone .ffield > svg.vz { margin: 16px 0 2px; }
+/* one page: the label has the whole first line; the value sits right of the bar */
+.fone .fgrid > .cell:not(.bare) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: center; align-content: start; }
+.fone .fgrid > .cell:not(.bare) > .top { display: contents; }
+.fone .fgrid > .cell:not(.bare) > .top > .lab { grid-column: 1 / -1; grid-row: 1; letter-spacing: 0; }
+.fone .fgrid > .cell:not(.bare) > .top > .right { grid-column: 2; grid-row: 2; }
+.fone .fgrid > .cell:not(.bare) > :not(.top) { grid-column: 1 / -1; grid-row: 2; }
+.fone .fgrid > .cell:not(.bare) > .slider { grid-column: 1; }
+.tabbody.force > .fkey.fone, .fone .fband, .fone .fstack { gap: 4px; }
+.fone .card { padding-bottom: 3px; }
+.fone .card > h3 { height: 15px; }
+.fone .fgrid { row-gap: 2px; }
+.tabbody.force > .fkey.fone { --ch: 15px; }
+/* one page round 2 (owner 2026-11-23: no holes, no huge places): the tabs in the PATCH row, short PATCH LEVEL and PAN */
+.rowhead.one > .tabs { flex: none; align-self: flex-end; border: 0; margin: 0; padding: 0; gap: 4px; }
+.rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(200px, 1fr) auto 220px 200px; column-gap: 16px; }
+.fone .fstack > .fpage { flex: 1 0 auto; }
+.fone .fband { align-items: stretch; }
+.fone .fband > .fpage > .card, .fone .fband > .fpage > .fpair, .fone .fband > .fpage > .fgroups, .fone .fstack > .fpage > * { height: 100%; }
+.tabbody.more { display: flex; flex-direction: column; gap: var(--cgap); }
+.tabbody.more > .moretop { flex: none; }
+.moretop .fpage.arp { flex: 4 1 0; } .moretop .fpage.matrix { flex: 10 1 0; min-width: 0; }
+/* one page: the room the four bands leave is used by bigger places, not by gaps */
+.tabbody.force > .fkey.fone { --ch: 20px; --sl: 16px; --labfs: 11px; --valfs: 12px; --ctlfs: 11px; --ttlfs: 11px; }
+.fone .fgrid { row-gap: 5px; column-gap: 5px; }
+.fone .fgrid > .cell { padding: 3px 6px 1px; }
+.fone .fgrid > .cell .top, .fone .cell .lab, .fone .cell .val { line-height: 14px; }
+.fone .card > h3 { height: 18px; margin-bottom: 4px; }
+.fone .cell .slider input[type=range]::-webkit-slider-thumb { width: 11px; height: 11px; margin-top: calc((var(--sl) - 11px) / 2); }
+.fone .fgrid { row-gap: 4px; } .fone .fgrid > .cell { padding-top: 2px; }
+/* ARP · MATRIX · SEQUENCE (owner 2026-11-23): ARP and the MATRIX (two columns of four slots) side by side, as compact as the SOUND page; the roll and its locks under them */
+.moretop { --ch: 20px; --sl: 16px; --labfs: 11px; --valfs: 12px; --ctlfs: 11px; --ttlfs: 11px; --cg: 10px; --rg: 4px; }
+.moretop .fband { align-items: stretch; }
+.moretop .card.matrix.two { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; column-gap: 16px; row-gap: 4px; align-content: start; padding: 4px 6px; height: 100%; }
+.moretop .card.matrix.two > .mrow { margin: 0; }
+.moretop .card.matrix .mcat { font-size: 9px; line-height: 11px; }
+.moretop .card.matrix .val { font-size: 12px; }
+.moretop .fpage.arp > .card { height: 100%; }
+.moretop .fpage.tempo { flex: 1 1 0; min-width: 210px; max-width: 300px; } .moretop .fpage.tempo > .card { height: 100%; } .moretop .card.tempo .grid { grid-template-columns: 1fr; row-gap: 6px; }   /* TEMPO at the ARP's right, its three one under the other (owner 2026-11-24) */
+.tabbody.force.rolltab.more > .moretop { flex: none; min-height: 0; }
+.tabbody.force.rolltab.more > :not(.moretop):not(.seqlocks) { flex: 1 1 0; min-height: 260px; }
+.tabbody.force.rolltab.more > .seqlocks { flex: 0 1 auto; max-height: 40%; margin-top: 0; }
+.tabbody.force.rolltab.more > .morelow { flex: 1 1 0; min-height: 0; display: flex; gap: 8px; }
+.morelow > :first-child { flex: 2 1 0; min-width: 0; min-height: 0; }
+.morelow > .seqlocks { flex: 1 1 0; min-width: 0; max-height: none; margin: 0; border-top: 0; border-left: 1px solid var(--line); padding: 0 0 0 8px; overflow: auto; }
+.morelow .lrow { grid-template-columns: 38px 84px minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 6px; padding: 3px 0; }
+.morelow .lrow .cell.bare .top { min-width: 34px; }
+.morelow .lrow .cell.bare .top .val { font-size: 13px; }
+.morelow .lrow .cell.bare select { font-size: 12px; height: 20px; }
+.morelow .lkind { font-size: 11px; }
+.morelow .lrow.lhead { font-size: 10px; }
+/* one page, sections (owner 2026-11-23): SOURCES, FILTERS, DIRT, COMMON, MOD, FX each in a frame of its own with its name down the left side; small pictures */
+.tabbody.force > .fkey.fone { gap: 8px; }
+.fone .fband { display: flex; gap: 8px; align-items: stretch; }
+.fone .fsec { display: flex; gap: 5px; min-width: 0; padding: 4px 5px 4px 2px; border: 1px solid color-mix(in srgb, var(--acc) 35%, var(--bg)); border-radius: 6px; background: color-mix(in srgb, var(--acc) 4%, var(--bg)); }
+.fone .fsecname { flex: none; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .2em; color: var(--acc); padding: 0 1px; }
+.fone .fsecbody { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.fone .fsecrow { display: flex; gap: 5px; align-items: stretch; min-width: 0; }
+.fone .fsecrow > * { min-width: 0; }
+.fone .fsecrow > .fpage > * { height: 100%; }
+.fone .fgrid.flow { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; grid-auto-flow: row dense; gap: 4px; }
+.fone .fgrid.flow > .fpic { min-height: 36px; }
+.fone .flowgroups { display: flex; gap: 5px; height: 100%; }
+.fone .flowgroups > .card { min-width: 0; }
+.fone .flowgroups > .card:has(.fgrid.flow[style*="--n: 2"]) { flex: 2 1 0; }
+.fone .flowgroups > .card:has(.fgrid.flow[style*="--n: 1"]) { flex: 1 1 0; }
+.fone .fpair.flowpair { display: flex; gap: 5px; }
+.fone .fpair.flowpair > .card { flex: var(--n) 1 0; min-width: 0; }
+.fone .fpair.flowpair > .fpairpics { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.fone .fpair.flowpair .fpicbox { flex: 1 1 0; }
+.fone .fsec .ffield { align-self: stretch; }
+.tabbody.force > .fkey.fone { --labfs: 10px; }
+.fone .fpair.flowpair > .fpairpics { flex: .7 1 0; }
+.fone .fpair.flowpair > .card { flex: none; }
+.fone .flowpair .fpicname { display: none; }   /* (the card next to it already names it) */
+.fone .flowpair .fpicbox > .fpic > svg.vz { top: 3px; height: calc(100% - 6px); }
+.fone .fgrid.flow > .cell { padding-left: 4px; padding-right: 4px; }
+.fone .fpage.common .flowgroups > .card:nth-child(4) { flex: 1.6 1 0; }   /* STEREO: its BYPASS button whole */
+/* round 3 (owner 2026-11-23) */
+.fone .fsec .ffield { position: relative; min-height: 0; }
+.fone .fsec .ffield > svg.vz { position: absolute; left: 6px; top: 18px; width: calc(100% - 12px); height: calc(100% - 22px); margin: 0; }
+.fone .fsec[aria-label="STEREO FIELD"] .ffield .fttl { display: none; }   /* (the frame names it) */
+.fone .fsec[aria-label="STEREO FIELD"] .ffield > svg.vz { top: 4px; height: calc(100% - 8px); }
+.fone .fgrid.flow.down { grid-auto-flow: column dense; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); grid-template-columns: none; }
+.fone .fgrid.flow > .cell.dest { border-color: color-mix(in srgb, var(--acc) 40%, var(--bg)); }
+.fone .fgrid.flow > .cell.dest .lab::before { content: "→ "; color: var(--acc); }
+.fone .fpage.common .card > h3 .ttl:empty { display: none; }
+.fone .card > h3 { height: 16px; margin-bottom: 3px; }
+.fone .fsecrow { flex: 1 1 auto; }
+.fone .fgrid.flow > .cell.dest .lab::before { content: "→"; margin-right: 2px; }
+.fone .fgrid.flow > .cell.dest .lab { letter-spacing: -.02em; }
+/* STEREO FIELD at its own size (owner 2026-11-23: never stretched) */
+.fone .fsec.fixed .ffield { flex: none !important; width: 210px; }
+.fone .fbands { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+/* ===== round 4 (owner 2026-11-23): the modules in four columns, compact boxes, no knob numbers, a small PATCH line, real tabs ===== */
+.col.part .km { display: none; }   /* (owner 2026-11-23: no knob numbers in the editor) */
+.tabbody.force > .fkey.fone.fcols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.fcols .fcolumn { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fcols .fsec2 { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 0 5px 5px; border: 1px solid color-mix(in srgb, var(--acc) 35%, var(--bg)); border-radius: 6px; background: color-mix(in srgb, var(--acc) 4%, var(--bg)); }
+.fcols .fsec2name { font-size: 11px; font-weight: 700; letter-spacing: .2em; color: var(--acc); padding: 4px 2px 0; line-height: 14px; }
+.fcols .card { padding: 0 4px 4px; }
+.fcols .fgrid.box3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; gap: 4px; }
+.fcols .fgrid.box3 > .fpic { min-height: 34px; }
+.fcols .fgrid.box3 > .cell { padding: 2px 5px 0; }
+.fcols .card > h3 .ttl:empty { display: none; }
+.fcols .fsec2[aria-label="COMMON"] .card > h3 { height: 0; margin: 0; overflow: visible; }
+.fcols .ffield { position: relative; min-height: 0; }
+.fcols .ffield > svg.vz { position: static; display: block; width: 100%; height: auto; margin: 0 0 4px; }
+.fcols .ffield .fttl { display: none; }
+.fcols .ffield { border: 0; background: transparent; }
+/* the PATCH line: one control high */
+.col.part.onepage .rowhead.one { align-items: center; }
+.col.part.onepage .patchblock { padding: 2px 8px 6px; }
+.col.part.onepage .patchblock > h3 { margin-bottom: 2px; }
+.col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 340px auto 260px 240px; column-gap: 12px; align-items: end; justify-content: start; }
+.col.part.onepage .curpatch { height: 26px; border-width: 1px; border-radius: 4px; }
+.col.part.onepage .curpatch .pnum { height: 20px; line-height: 20px; font-size: 13px; min-width: 30px; padding: 0 6px; }
+.col.part.onepage .curpatch .pname { font-size: 13px; }
+.col.part.onepage .curpatch .step { height: 20px; width: 16px; }
+.col.part.onepage .patchblock .hgrid > .cell:not(.btncell) { background: color-mix(in srgb, var(--fg) 5%, var(--bg)); border: 1px solid color-mix(in srgb, var(--fg) 9%, var(--bg)); border-radius: 4px; padding: 2px 6px 0; }
+.col.part.onepage .patchblock .btncell .prow { height: 26px; }
+/* the tabs: folder tabs on the page's top edge */
+.col.part.onepage > .tabs { padding: 0 8px; gap: 4px; border-bottom: 2px solid var(--acc); margin-top: 2px; }
+.col.part.onepage > .tabs .tab { padding: 5px 16px 4px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--fg) 6%, var(--bg)); color: var(--fg); font-size: 12px; }
+.col.part.onepage > .tabs .tab[aria-selected=true] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
+.fcols .fgrid.box3 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* round 4b (owner 2026-11-23): three columns; a box's controls in lines of what belongs together */
+.tabbody.force > .fkey.fone.fcols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fcols .flines { display: flex; gap: 5px; align-items: stretch; }
+.fcols .flines.top { flex-direction: column; }
+.fcols .flines > .fpicl { flex: 0 0 62px; min-height: 0; }
+.fcols .flines > .fpict { height: 34px; flex: none; }
+.fcols .flinesbody { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.fcols .fline { display: flex; gap: 4px; min-width: 0; }
+.fcols .fline[hidden] { display: none; }
+.fcols .fline > .cell { flex: 1 1 0; min-width: 0; background: color-mix(in srgb, var(--fg) 5%, var(--bg)); border: 1px solid color-mix(in srgb, var(--fg) 9%, var(--bg)); border-radius: 4px; padding: 2px 5px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: center; align-content: start; }
+.fcols .fline > .cell > .top { display: contents; }
+.fcols .fline > .cell > .top > .lab { grid-column: 1 / -1; grid-row: 1; letter-spacing: 0; line-height: 14px; white-space: nowrap; overflow: hidden; }
+.fcols .fline > .cell > .top > .right { grid-column: 2; grid-row: 2; }
+.fcols .fline > .cell > :not(.top) { grid-column: 1 / -1; grid-row: 2; }
+.fcols .fline > .cell > .slider { grid-column: 1; }
+.fcols .fline > .cell.dest { border-color: color-mix(in srgb, var(--acc) 40%, var(--bg)); }
+.fcols .fline > .cell.dest .lab::before { content: "→"; margin-right: 2px; color: var(--acc); }
+.fcols .fcap { flex: 0 0 14px; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 9px; font-weight: 700; letter-spacing: .1em; color: var(--dim); }
+.fcols .fside { display: flex; gap: 5px; } .fcols .fside > .card:first-child { flex: 3 1 0; } .fcols .fside > .card:last-child { flex: 2 1 0; }
+.fcols .fsec2.single > .card > h3 .ttl { display: none; }   /* (the frame names it) */
+.fcols .fsec2.single > .card > h3 { height: 0; margin: 0; overflow: visible; position: relative; }
+.fcols .fsec2.single > .card > h3 .cardtools { position: absolute; right: 0; top: -18px; }
+.fcols .fline { gap: 4px; }
+.fcols .fseg { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.fcols .fseg[hidden] { display: none; }
+.fcols .fseg + .fseg { border-left: 1px solid var(--line); padding-left: 4px; }
+.fcols .fseg > .cell { flex: 1 1 0; min-width: 0; background: color-mix(in srgb, var(--fg) 5%, var(--bg)); border: 1px solid color-mix(in srgb, var(--fg) 9%, var(--bg)); border-radius: 4px; padding: 2px 5px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: center; align-content: start; }
+.fcols .fseg > .cell > .top { display: contents; }
+.fcols .fseg > .cell > .top > .lab { grid-column: 1 / -1; grid-row: 1; letter-spacing: 0; line-height: 14px; white-space: nowrap; overflow: hidden; }
+.fcols .fseg > .cell > .top > .right { grid-column: 2; grid-row: 2; }
+.fcols .fseg > .cell > :not(.top) { grid-column: 1 / -1; grid-row: 2; }
+.fcols .fseg > .cell > .slider { grid-column: 1; }
+.fcols .fseg > .cell.dest { border-color: color-mix(in srgb, var(--acc) 40%, var(--bg)); }
+.fcols .fseg > .cell.dest .lab::before { content: "→"; margin-right: 2px; color: var(--acc); }
+/* a slider is never wider than a quarter of its box (owner 2026-11-23: no long bars); a drop-down may take the rest of its line */
+.fcols .flinesbody .fseg > .cell:not(:has(select)):not(:has(.segs)) { max-width: calc(25% - 3px); }
+.fcols .fside .fseg > .cell:not(:has(select)):not(:has(.segs)) { max-width: none; }
+.fcols .ffield > svg.vz { max-height: 140px; }
+.fcols .fseg > .cell.dest .lab::before { content: none; }
+.fcols .fseg.to > .fcap { writing-mode: horizontal-tb; transform: none; flex: 0 0 14px; align-self: center; font-size: 14px; color: var(--acc); letter-spacing: 0; }
+.fcols .fseg > .cell { max-width: none; }
+.fcols .flinesbody .fseg > .cell:not(:has(select)):not(:has(.segs)) { max-width: none; flex: 0 1 calc(25% - 3px); }
+.fcols .flinesbody .fseg.to > .cell, .fcols .fseg > .cell:only-child { flex: 0 1 calc(33.3% - 3px); }
+.fcols .fside .fseg > .cell, .fcols .fsec2[aria-label="COMMON"] .fseg > .cell { flex: 1 1 0 !important; }
+.fcols .fline > .fseg:only-child > .cell:has(select) { flex: 1 1 0; }
+/* a place is a quarter of its box's lines (a fifth in REVERB), whatever its line holds (owner 2026-11-23: not too big, not too small) */
+.fcols .flinesbody { container-type: inline-size; --q: calc(25cqw - 3px); }
+.fcols .flinesbody.per5 { --q: calc(20cqw - 3.2px); }
+.fcols .fline { flex-wrap: wrap; }
+.fcols .flinesbody .fseg { flex: none; }
+.fcols .flinesbody .fseg > .cell, .fcols .flinesbody .fseg > .cell:not(:has(select)):not(:has(.segs)), .fcols .flinesbody .fseg.to > .cell, .fcols .fseg > .cell:only-child { flex: 0 0 var(--q); max-width: none; }
+.fcols .flinesbody .fseg.to > .cell { flex-basis: calc(var(--q) - 5px); }
+.fcols .flinesbody .fline > .fseg:only-child:has(> .cell:only-child > select) { flex: 1 1 auto; } .fcols .flinesbody .fline > .fseg:only-child > .cell:only-child:has(select) { flex: 1 1 auto; }
+.fcols .fside .flinesbody .fseg { flex: 1 1 auto; } .fcols .fside .flinesbody .fseg > .cell { flex: 1 1 0 !important; }
+.fcols .fsec2[aria-label="COMMON"] .flinesbody .fseg { flex: 1 1 auto; } .fcols .fsec2[aria-label="COMMON"] .flinesbody .fseg > .cell { flex: 1 1 0 !important; }
+.fcols .fseg + .fseg:not(.to) { border-left: 1px solid var(--line); padding-left: 4px; }
+.fcols .fseg.to { border: 0; padding: 0; }
+.fcols .flinesbody { --q: calc(25cqw - 4px); }
+.fcols .flinesbody .fseg.to > .cell { flex-basis: calc(var(--q) - 7px); }
+.fcols .ffield > svg.vz { max-height: none; }
+.fcols .ffield .vz-word.small { font-size: 10px; }
+.fcols .flinesbody .fline > .fseg > .cell:has(select):not(:only-child) { flex: 0 0 var(--q); }
+.fcols .flinesbody .fseg.to > .cell { flex: 0 0 calc(var(--q) - 7px) !important; }
+/* PAN stands out (owner 2026-11-23): a cool blue tile among the warm ones */
+.col.part .cell.pan { background: color-mix(in srgb, #3aa0ff 16%, var(--bg)) !important; border-color: color-mix(in srgb, #3aa0ff 55%, var(--bg)) !important; }
+.col.part .cell.pan .slider .fill { background: #3aa0ff; }
+.col.part .cell.pan input[type=range]::-webkit-slider-thumb { background: #3aa0ff; }
+.col.part .cell.pan .lab { color: color-mix(in srgb, #3aa0ff 60%, var(--fg)); }
+/* A / B at the ends of ROUTING's balances, no number */
+.fcols .fseg > .cell.ab > .top > .right { display: none; }
+.fcols .fseg > .cell.ab > .slider { grid-column: 1 / -1; margin: 0 11px; overflow: visible; }
+.fcols .fseg > .cell.ab > .slider::before, .fcols .fseg > .cell.ab > .slider::after { position: absolute; top: 50%; transform: translateY(-50%); font-size: 10px; font-weight: 700; color: var(--fg); }
+.fcols .fseg > .cell.ab > .slider::before { content: "A"; left: -11px; } .fcols .fseg > .cell.ab > .slider::after { content: "B"; right: -11px; }
+/* tighter places and box titles so MOD and FX share the last column */
+.fcols { --sl: 13px; --ch: 18px; }
+.fcols .fseg > .cell { padding-top: 1px; }
+.fcols .fseg > .cell > .top > .lab { line-height: 12px; }
+.fcols .card > h3 { height: 15px; margin-bottom: 2px; }
+.fcols .flinesbody, .fcols .fline, .fcols .fseg { gap: 3px; }
+.fcols .fsec2 { gap: 4px; }
+.fcols .fcolumn { gap: 8px; }
+.fcols .flines > .fpict { height: 86px; }   /* ROUTING: the diagram at a size you can read */
+/* ===== round 5 (owner 2026-11-23) ===== */
+/* PAN: the orange reversed, white on orange (not the modulation amounts that move a PAN) */
+.col.part .cell.pan { background: var(--acc) !important; border-color: var(--acc) !important; }
+.col.part .cell.pan .lab, .col.part .cell.pan .val, .col.part .cell.pan .unit { color: var(--accfg) !important; }
+.col.part .cell.pan .slider .track { background: color-mix(in srgb, var(--accfg) 35%, var(--acc)); }
+.col.part .cell.pan .slider .fill { background: var(--accfg); }
+.col.part .cell.pan input[type=range]::-webkit-slider-thumb { background: var(--accfg); border-color: var(--acc); }
+.fcols .cell.blank { visibility: hidden; }
+.fcols .flines > .fpicl.gap { visibility: hidden; }
+.fcols .flinesbody.per3 { --q: calc(33.333cqw - 3px); }
+/* the three columns as tall as the page; the last box of each column at its bottom, the pictures take the room */
+.colbody:has(> .tabbody > .fcols) { display: flex; flex-direction: column; }
+.colbody:has(> .tabbody > .fcols) > .tabbody { flex: 1 1 auto; display: flex; flex-direction: column; }
+.tabbody.force > .fkey.fone.fcols { flex: 1 1 auto; align-items: stretch; }
+.fcols .fcolumn { min-height: 0; }
+.fcols .fcolumn > .fsec2:last-child { margin-top: auto; }
+.fcols .fsec2[aria-label="FILTERS"], .fcols .fsec2[aria-label="STEREO FIELD"] { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="FILTERS"] > .card.grows { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+.fcols .card.grows > .flines.grow { flex: 1 1 auto; min-height: 0; }
+.fcols .card.grows > .flines.grow > .fpict { flex: 1 1 auto; height: auto; min-height: 60px; }
+.fcols .flines > .fpict { height: 110px; }   /* ROUTING: bigger */
+.fcols .flines > .fpicl { flex: 0 0 96px; }   /* OSCs and envelopes: bigger */
+.fcols .fsec2[aria-label="STEREO FIELD"] > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fcols .ffieldbox { flex: 1 1 auto; display: flex; gap: 8px; min-height: 0; }
+.fcols .ffieldbox > .ffield { flex: 1 1 auto; max-width: 340px; position: relative; }
+.fcols .ffieldbox > .ffield > svg.vz { position: absolute; inset: 3px 0; width: 100%; height: calc(100% - 6px); }
+.fcols .ffieldbox > .fstereo { flex: 1 1 0; min-width: 120px; display: flex; flex-direction: column; gap: 4px; justify-content: flex-end; }
+.fcols .ffieldbox > .fstereo > .cell { background: color-mix(in srgb, var(--fg) 5%, var(--bg)); border: 1px solid color-mix(in srgb, var(--fg) 9%, var(--bg)); border-radius: 4px; padding: 2px 5px 0; }
+.fcols .fsec2[aria-label="STEREO FIELD"] > .card > h3 { display: none; }
+.fcols .ffieldbox > .ffield { align-self: stretch; flex: 0 1 330px; max-width: none; min-height: 140px; }
+/* ROUTING: LAYOUT (and BLEND) at the right of the diagram it chooses */
+.fcols .flines > .fpictrow { display: flex; gap: 4px; height: 110px; }
+.fcols .flines > .fpictrow > .fpic { flex: 1 1 auto; height: auto; }
+.fcols .fbeside { flex: 0 0 calc(25% - 3px); display: flex; flex-direction: column; gap: 3px; justify-content: center; }
+.fcols .fbeside > .cell { background: color-mix(in srgb, var(--fg) 5%, var(--bg)); border: 1px solid color-mix(in srgb, var(--fg) 9%, var(--bg)); border-radius: 4px; padding: 2px 5px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: center; }
+.fcols .fbeside > .cell > .top { display: contents; }
+.fcols .fbeside > .cell > .top > .lab { grid-column: 1 / -1; grid-row: 1; line-height: 12px; }
+.fcols .fbeside > .cell > .top > .right { grid-column: 2; grid-row: 2; }
+.fcols .fbeside > .cell > :not(.top) { grid-column: 1 / -1; grid-row: 2; }
+.fcols .fbeside > .cell > .slider { grid-column: 1; }
+.fcols .fseg { gap: 4px; }
+.fcols .fbeside { gap: 4px; }
+/* fits the browser's room on a Full HD screen (1920 x 940), not only a 1080 high window (2026-11-23) */
+.fcols { --sl: 11px; }
+.fcols .fseg { gap: 5px; }
+.fcols .fseg > .cell > .top > .lab { line-height: 11px; }
+.fcols .card > h3 { height: 13px; margin-bottom: 2px; }
+.fcols .fsec2name { padding-top: 2px; line-height: 12px; }
+.fcols .fsec2 { padding-bottom: 4px; }
+.fcols .flinesbody, .fcols .fline { gap: 2px; }
+.fcols .flinesbody.per5 { --q: calc(20cqw - 4px); }
+.fcols .flinesbody.per3 { --q: calc(33.333cqw - 4px); }
+.fcols .card { padding-bottom: 2px; }
+.fcols .card > h3 { height: 12px; }
+.fcols .fseg { gap: 6px; }
+.fcols .flinesbody { --q: calc(25cqw - 5px); }
+.fcols .flinesbody.per5 { --q: calc(20cqw - 5px); }
+.fcols .flinesbody.per3 { --q: calc(33.333cqw - 5px); }
+.fcols .fbeside { gap: 6px; }
+.fcols .fseg > .cell > .top > .lab { white-space: normal; overflow: visible; }   /* (a narrower screen: a long name takes a second line, never cut) */
+.moretop .fgrid { row-gap: 6px; column-gap: 6px; }
+.tabbody.force.rolltab.more > .morelow { min-height: 300px; }   /* (the roll fills the height left under ARP and MATRIX; its notes scroll inside it; only a window under about 720 px high scrolls this tab. Owner 2026-11-24: no scroll bar at 1440 x 780) */
+.fone .cell .slider input[type=range]::-webkit-slider-thumb, .fcols .cell .slider input[type=range]::-webkit-slider-thumb { width: 12px; height: 12px; border-width: 2px; margin-top: calc((var(--sl) - 12px) / 2); }   /* (the editor's one knob size: the SOUND page too) */
+/* ===== RENDER round 6 (owner 2026-11-23): full width, four columns, no stereo field, bigger text and controls ===== */
+/* the SOUND page takes the whole width (owner 2026-11-24): the header's PATCHES and SETTINGS tabs show the unit's pages under the header row (no PARTS / GLOBAL switch) */
+#main[data-view=parts] .col.glob { display: none; }
+#main[data-view=global] .col.part > .colbody { display: none; }
+#main[data-view=global] .col.part { border-bottom: 0; border-radius: 3px 3px 0 0; }
+#main[data-view=global] .col.glob { border-top: 0; border-radius: 0 0 3px 3px; }
+#main[data-view=global], #main[data-view=parts] { grid-template-columns: minmax(0, 1fr); }
+#main[data-view=global] { grid-template-rows: auto minmax(0, 1fr); row-gap: 0; }
+#main[data-view=parts] { grid-template-rows: minmax(0, 1fr); }
+#main[data-view=global] .col.glob { display: flex; }   /* (from 1500 px its boxes keep the whole width; below, two to a line as before) */
+.tabbody.force > .fkey.fone.fcols { grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px; }
+.fcols { --sl: 16px; --ch: 22px; --labfs: 13px; --valfs: 15px; --unitfs: 11px; --ctlfs: 13px; }
+.fcols .fseg > .cell > .top > .lab, .fcols .fbeside > .cell > .top > .lab { line-height: 15px; font-size: 13px; }
+.fcols .cell .val { font-size: 15px; }
+.fcols .fsec2name { font-size: 13px; line-height: 16px; }
+.fcols .card > h3 { height: 16px; font-size: 12px; }
+.fcols .fseg > .cell { padding: 3px 6px 2px; }
+.fcols .flinesbody, .fcols .fline { gap: 4px; }
+.fone .cell .slider input[type=range]::-webkit-slider-thumb, .fcols .cell .slider input[type=range]::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: calc((var(--sl) - 15px) / 2); }
+.fcols .flines > .fpictrow { height: 170px; }
+.fcols .fcolumn > .fsec2:only-child { flex: 1 1 auto; justify-content: space-between; }
+.fcols .vz-word { font-size: 12px; }
+.fcols .fsec2[aria-label="ENVELOPES"] > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fcols .fsec2[aria-label="ENVELOPES"] > .card > .flines { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="ENVELOPES"] .flines > .fpicl { flex-basis: 150px; }
+.fcols .fsec2[aria-label="SOURCES"] { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="SOURCES"] > .card:nth-of-type(-n+2) { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fcols .fsec2[aria-label="SOURCES"] > .card:nth-of-type(-n+2) > .flines { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="SOURCES"] .flines > .fpicl { flex-basis: 130px; }
+.fcols .fsec2[aria-label="LFO"] { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="LFO"] > .card { flex: 1 1 auto; display: flex; flex-direction: column; } .fcols .fsec2[aria-label="LFO"] > .card > .flines { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="LFO"] .flines > .fpicl { flex-basis: 120px; }
+.fcols .fsec2[aria-label="ENVELOPES"] { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="ENVELOPES"] .flines > .fpicl { flex-basis: 130px; }
+.fcols .fcolumn { gap: 8px; }
+.fcols { --sl: 14px; }
+.fcols .fseg > .cell { padding: 2px 6px 1px; }
+.fcols .fseg > .cell > .top > .lab, .fcols .fbeside > .cell > .top > .lab { line-height: 14px; }
+.fcols .card > h3 { height: 14px; }
+.fone .cell .slider input[type=range]::-webkit-slider-thumb, .fcols .cell .slider input[type=range]::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: 0; }
+.fcols .fsec2 { gap: 3px; padding-bottom: 3px; }
+.fcols .fsec2name { line-height: 14px; padding-top: 2px; }
+.fcols .fcolumn { gap: 6px; }
+.fcols .card > h3 { margin-bottom: 1px; }
+.fcols .fsec2name { padding-top: 1px; line-height: 13px; }
+.fcols .fcolumn { gap: 5px; }
+.fcols .fsec2[aria-label="DIRT"] .fside > .card { flex: 1 1 0 !important; }
+.fcols .fsec2[aria-label="SOURCES"] > .card:nth-of-type(-n+2) .flinesbody { justify-content: space-evenly; }
+.fcols .cell select { font-size: 11px; padding: 0 1px; }
+.fcols .cell select { letter-spacing: -.03em; padding: 0 0 0 1px; }
+.fcols .fseg > .cell > select, .fcols .fseg > .cell select { width: 100%; justify-self: stretch; }
+/* a wide place: its value on the label's line, the slider the whole width under it; a narrow place keeps the value beside its bar */
+.fcols .fseg > .cell, .fcols .fbeside > .cell { container: cell / inline-size; }
+@container cell (min-width: 112px) {
+  .fcols .fseg > .cell > .top > .lab, .fcols .fbeside > .cell > .top > .lab { grid-column: 1; grid-row: 1; }
+  .fcols .fseg > .cell > .top > .right, .fcols .fbeside > .cell > .top > .right { grid-column: 2; grid-row: 1; align-self: start; }
+  .fcols .fseg > .cell > .slider, .fcols .fbeside > .cell > .slider { grid-column: 1 / -1; grid-row: 2; }
+}
+.fcols .flines > .fpicl { flex-basis: 96px !important; }
+.fcols .card.grows > .flines.grow > .fpict { min-height: 36px; }
+.fcols .flines > .fpictrow { height: 150px; }
+.fcols .cell select { font-size: 10.5px; }
+.fcols .cell select { font-size: 10px; }
+/* ===== arrangements (render) ===== */
+.tabbody.force > .fbands { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.fbands > .fband { display: grid; gap: 10px; align-items: stretch; min-height: 0; }
+.fcols .fside { gap: 6px; } .fcols .fside > .card { flex: 1 1 0 !important; min-width: 0; }
+.fcols .fside.lane > .card:first-child { flex: 2 1 0 !important; } .fcols .fside.lane > .card:last-child { flex: 3 1 0 !important; }
+.fcols .fsec2[aria-label="FILTERS · DIRT"] { flex: 1 1 auto; }
+.fcols .fsec2[aria-label="FILTERS · DIRT"] .card.grows { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+.fcols .fsec2[aria-label="FILTERS · DIRT"] > .fside { flex: 1 1 0; min-height: 0; }
+.fcols .fside > .card.grows { display: flex; flex-direction: column; }
+.fcols .fside .flines > .fpicl { flex-basis: 80px !important; }
+.fcols .fside .flinesbody { --q: calc(50cqw - 4px); }
+.fcols .fside > .fstack { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.fcols .fside > .fstack > .card.grows { flex: 1 1 0; }
+.fcols .fside > .fstack .flinesbody { --q: calc(33.333cqw - 4px); }
+.fcols .fside > .fstack > .card:first-child .flinesbody { --q: calc(25cqw - 5px); }
+.fcols .fsec2[aria-label="MOD"] .fside > .card .flinesbody { --q: calc(50cqw - 4px); }
+.fbands > .fband:last-child .flines > .fpicl { flex-basis: 70px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="SOURCES"] .flines > .fpicl { flex-basis: 80px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="SOURCES"] > .card { flex: 1 1 auto; }
+.fbands[data-arr="3"] .fsec2[aria-label="SOURCES"] > .card:nth-of-type(-n+2) .flines > .fpicl { flex-basis: 80px !important; }
+.fcols .fsec2[aria-label="MOD"] .fside > .card .flinesbody { --q: calc(25cqw - 5px); }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] { flex: 1 1 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines { flex: 1 1 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow { flex: 1 1 auto; height: auto; min-height: 150px; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] { flex: 1 1 auto; justify-content: space-evenly; }
+.fbands[data-arr="3"] .fsec2[aria-label="LFO"] .flinesbody, .fcols .fsec2[aria-label="ENVELOPES"] .flinesbody { justify-content: space-evenly; }
+.fbands[data-arr="3"] .fsec2[aria-label="COMMON"] { margin-top: 0; }
+.fbands[data-arr="3"] .fsec2[aria-label="ROUTING"] { flex: 1 1 auto; }
+/* B, round 2: stereo field under ROUTING, bigger text */
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] { flex: 0 0 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow { min-height: 0; height: 150px; flex: none; }
+.fbands[data-arr="2"] .fsec2[aria-label="STEREO FIELD"] { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fbands[data-arr="2"] .ffieldonly { flex: 1 1 auto; display: flex; padding: 2px 4px 4px; min-height: 0; }
+.fbands[data-arr="2"] .ffieldonly > .ffield { flex: 1 1 auto; position: relative; min-height: 120px; }
+.fbands[data-arr="2"] .ffieldonly > .ffield > svg.vz { position: absolute; inset: 2px 0; width: 100%; height: calc(100% - 4px); }
+.fbands[data-arr="2"] .fsec2[aria-label="COMMON"] { margin-top: 0; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] { flex: 1 1 auto; justify-content: space-evenly; }
+.fbands[data-arr="2"] { --labfs: 14px; --valfs: 16px; }
+.fbands[data-arr="2"] .fseg > .cell > .top > .lab, .fbands[data-arr="2"] .fbeside > .cell > .top > .lab { font-size: 14px; line-height: 15px; }
+.fbands[data-arr="2"] .cell .val { font-size: 16px; }
+.fbands[data-arr="2"] .fsec2name { font-size: 14px; }
+.fbands[data-arr="2"] .card > h3 { font-size: 13px; }
+.fbands[data-arr="2"] .cell select { font-size: 11px; }
+.fbands[data-arr="2"] .ffieldonly > .ffield { width: 100%; max-width: none; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] { justify-content: flex-start; gap: 14px; }
+/* B round 3: COMMON under FX, STEREO WIDTH and BASS MONO in the STEREO FIELD box, roomier places */
+.fbands[data-arr="2"] .fsec2[aria-label="STEREO FIELD"] > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fbands[data-arr="2"] .ffieldbox > .ffield { flex: 1 1 auto; max-width: none; width: auto; min-height: 120px; }
+.fbands[data-arr="2"] .ffieldbox > .fstereo { flex: 0 0 150px; justify-content: center; gap: 8px; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] { flex: 0 0 auto; gap: 4px; }
+.fbands[data-arr="2"] .fsec2[aria-label="COMMON"] { margin-top: auto; }
+.fbands[data-arr="2"] { --sl: 18px; }
+.fbands[data-arr="2"] .fseg > .cell, .fbands[data-arr="2"] .fbeside > .cell, .fbands[data-arr="2"] .fstereo > .cell { padding: 4px 7px 3px; }
+.fbands[data-arr="2"] .fseg > .cell > .top > .lab, .fbands[data-arr="2"] .fbeside > .cell > .top > .lab, .fbands[data-arr="2"] .fstereo .lab { font-size: 15px; line-height: 17px; }
+.fbands[data-arr="2"] .cell .val { font-size: 17px; }
+.fbands[data-arr="2"] .cell select { font-size: 12px; height: 22px; }
+.fbands[data-arr="2"] .flinesbody, .fbands[data-arr="2"] .fline { gap: 6px; }
+.fbands[data-arr="2"] .fseg { gap: 6px; }
+.fbands[data-arr="2"] .cell .slider input[type=range]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: 1px; }
+.fbands[data-arr="2"] { --sl: 16px; }
+.fbands[data-arr="2"] .fseg > .cell, .fbands[data-arr="2"] .fbeside > .cell, .fbands[data-arr="2"] .fstereo > .cell { padding: 3px 7px 1px; }
+.fbands[data-arr="2"] .fseg > .cell > .top > .lab, .fbands[data-arr="2"] .fbeside > .cell > .top > .lab, .fbands[data-arr="2"] .fstereo .lab { line-height: 16px; }
+.fbands[data-arr="2"] .flinesbody, .fbands[data-arr="2"] .fline { gap: 4px; }
+.fbands[data-arr="2"] .cell .slider input[type=range]::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: 0; }
+.fbands[data-arr="2"] .ffieldbox > .fstereo { flex-basis: 185px; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(-n+3) .flinesbody { --q: calc(33.333cqw - 5px); }
+.fbands[data-arr="2"] .flines > .fpicl { flex-basis: 90px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .flines > .fpicl { flex-basis: 70px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] { gap: 8px; }
+/* ===== proportions pass (arr 2): one header line, a place = its name, its value, a slider as long as the place ===== */
+.col.part.onepage { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.col.part.onepage > .tabs { grid-column: 1; grid-row: 1; align-self: stretch; align-items: flex-end; margin: 0; padding: 4px 12px 0 8px; gap: 4px; border-bottom: 2px solid var(--acc); }
+.col.part.onepage > .tabs .tab { font-size: 14px; padding: 8px 18px 7px; }
+.col.part.onepage > .colhead { grid-column: 2; grid-row: 1; min-width: 0; padding: 4px 8px 4px 4px; border-bottom: 2px solid var(--acc); display: flex; align-items: center; }
+.col.part.onepage > .colbody { grid-column: 1 / -1; grid-row: 2; }
+.col.part.onepage .rowhead.one { flex: 1 1 auto; margin: 0; align-items: center; flex-wrap: nowrap; gap: 10px; }
+.col.part.onepage .rowhead.one > button { align-self: center; height: 30px; font-size: 14px; padding: 0 12px; }
+.col.part.onepage .patchblock { display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; }
+.col.part.onepage .patchblock > h3 { display: contents; }
+.col.part.onepage .patchblock > h3 .ttl { order: 0; font-size: 14px; }
+.col.part.onepage .patchblock > h3 .grow { display: none; }
+.col.part.onepage .patchblock > h3 .pcat { order: 2; font-size: 13px; white-space: nowrap; }
+.col.part.onepage .patchblock > .hgrid { order: 1; flex: 1 1 auto; min-width: 0; }
+.col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(220px, 320px) auto minmax(240px, 1fr) minmax(220px, 1fr); column-gap: 12px; align-items: center; justify-content: start; }
+.col.part.onepage .curpatch { height: 32px; }
+.col.part.onepage .curpatch .pnum { height: 24px; line-height: 24px; font-size: 15px; }
+.col.part.onepage .curpatch .pname { font-size: 16px; }
+.col.part.onepage .curpatch .step { height: 24px; width: 18px; }
+.col.part.onepage .patchblock .btncell .prow { height: 32px; }
+.col.part.onepage .patchblock .btncell .prow button { height: 30px; font-size: 14px; padding: 0 12px; }
+.col.part.onepage .patchblock .hgrid > .cell:not(.btncell) { height: 32px; padding: 0 10px; }
+.col.part.onepage .patchblock .hgrid > .cell .lab { font-size: 15px; }
+.col.part.onepage .patchblock .hgrid > .cell .val { font-size: 17px; }
+/* the places */
+.fbands[data-arr="2"] { --sl: 14px; --ch: 24px; }
+.fbands[data-arr="2"] .fseg > .cell, .fbands[data-arr="2"] .fbeside > .cell { padding: 2px 6px 2px; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto; align-content: stretch; }
+.fbands[data-arr="2"] .fseg > .cell > .top > .lab, .fbands[data-arr="2"] .fbeside > .cell > .top > .lab { grid-column: 1; grid-row: 1; align-self: start; font-size: 15px; line-height: 15px; white-space: normal; overflow: visible; }
+.fbands[data-arr="2"] .fseg > .cell > .top > .right, .fbands[data-arr="2"] .fbeside > .cell > .top > .right { grid-column: 1; grid-row: 2; justify-self: start; margin: 0; overflow: visible; }
+.fbands[data-arr="2"] .cell .val { font-size: 17px; line-height: 18px; }
+.fbands[data-arr="2"] .fseg > .cell > .slider, .fbands[data-arr="2"] .fbeside > .cell > .slider { grid-column: 1; grid-row: 3; margin: 0 -2px; }
+.fbands[data-arr="2"] .fseg > .cell > select, .fbands[data-arr="2"] .fseg > .cell > .segs, .fbands[data-arr="2"] .fbeside > .cell > select, .fbands[data-arr="2"] .fbeside > .cell > .segs { grid-column: 1; grid-row: 2 / span 2; align-self: center; margin: 3px 0; }
+.fbands[data-arr="2"] .fseg > .cell:has(> select) > .top > .right, .fbands[data-arr="2"] .fseg > .cell:has(> .segs) > .top > .right, .fbands[data-arr="2"] .fbeside > .cell:has(> select) > .top > .right { display: none; }
+.fbands[data-arr="2"] .fseg > .cell.ab > .slider { grid-row: 2 / span 2; align-self: center; margin: 4px 12px; }
+.fbands[data-arr="2"] .cell select { font-size: 13px; height: 26px; }
+.fbands[data-arr="2"] .cell .seg { font-size: 13px; }
+.fbands[data-arr="2"] .cell .segs { height: 26px; }
+.fbands[data-arr="2"] .cell .slider input[type=range]::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: 0; }
+.fbands[data-arr="2"] .cell .slider .track { height: 4px; margin-top: -2px; }
+/* the boxes */
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) { flex: 1.22 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card .flines > .fpicl { flex-basis: 62px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(1) { flex: 1.5 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(2) { flex: 0.9 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(3) { flex: 1.15 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(4) { flex: 0.95 1 0 !important; }
+.fbands[data-arr="2"] .fside > .fstack > .card:first-child .flinesbody { --q: calc(50cqw - 4px); }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow { height: 170px; }
+.fbands[data-arr="2"] { --sl: 13px; gap: 6px; }
+.fbands[data-arr="2"] .fseg > .cell, .fbands[data-arr="2"] .fbeside > .cell { padding: 1px 6px 1px; }
+.fbands[data-arr="2"] .cell .val { line-height: 17px; }
+.fbands[data-arr="2"] .cell .slider input[type=range]::-webkit-slider-thumb { width: 13px; height: 13px; }
+.fbands[data-arr="2"] .card > h3 { height: 15px; margin-bottom: 1px; }
+.fbands[data-arr="2"] .card { padding-bottom: 3px; }
+.fbands[data-arr="2"] .fsec2 { gap: 3px; padding-bottom: 4px; }
+.fbands[data-arr="2"] .fsec2name { line-height: 14px; padding-top: 3px; }
+.fbands[data-arr="2"] .flinesbody, .fbands[data-arr="2"] .fline { gap: 3px; }
+/* a line's places fill the line (no hole at its end) in the effects and where a modulation goes */
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] .flinesbody .fseg { flex: 1 1 auto; } .fbands[data-arr="2"] .fsec2[aria-label="FX"] .flinesbody .fseg > .cell { flex: 1 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .flinesbody .fseg.to > .cell { flex: 1 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(3) .fline:first-child .fseg > .cell:nth-child(4) { flex: 1.5 1 0 !important; }
+.fbands[data-arr="2"] .cell { --sl: 12px; }
+.fbands[data-arr="2"] .fseg > .cell > .top > .right, .fbands[data-arr="2"] .fbeside > .cell > .top > .right { line-height: 17px; height: 17px; display: flex; align-items: baseline; }
+.fbands[data-arr="2"] .fseg > .cell > select, .fbands[data-arr="2"] .fseg > .cell > .segs, .fbands[data-arr="2"] .fbeside > .cell > select, .fbands[data-arr="2"] .fbeside > .cell > .segs { margin: 1px 0 2px; }
+.fbands[data-arr="2"] .cell .slider input[type=range]::-webkit-slider-thumb { width: 12px; height: 12px; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .flinesbody .fseg.to { flex: 1 1 100%; }
+.fbands[data-arr="2"] .cell select { font-size: 12px; height: 24px; }
+.fbands[data-arr="2"] .cell .seg { font-size: 12px; padding: 0 2px; }
+.fbands[data-arr="2"] .cell .segs { height: 24px; }
+.fbands[data-arr="2"] .fseg > .cell, .fbands[data-arr="2"] .fbeside > .cell { padding: 1px 5px 1px; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card .flines > .fpicl { flex-basis: 54px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(1) { flex: 1.75 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(2) { flex: 0.85 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(3) { flex: 1.3 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(4) { flex: 0.85 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(3) .fline:first-child .fseg > .cell:nth-child(4) { flex: 1.3 1 0 !important; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(1) { flex: 1.25 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .fbeside { flex: 0 0 136px; }
+.fbands[data-arr="2"] .fseg > .cell.ab > .top > .right { display: none; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow { height: 132px; }
+/* boxes with room to spare: their lines share it, a place's name, value and slider evenly in it (no hole under the last line) */
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] { flex: 1 1 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] > .card:nth-of-type(2) { flex-grow: 2; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card { display: flex; flex-direction: column; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] .flines, .fbands[data-arr="2"] .fsec2[aria-label="MOD"] .flines { flex: 1 1 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] .fline, .fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fline, .fbands[data-arr="2"] .card.grows .fline { flex: 1 1 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] .fseg > .cell, .fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fseg > .cell, .fbands[data-arr="2"] .card.grows .fseg > .cell { grid-template-rows: auto auto auto; align-content: space-evenly; }
+.fbands[data-arr="2"] .card.grows > .flines.grow > .fpict { flex: 0 0 104px; min-height: 0; }
+.fbands[data-arr="2"] .card.grows > .flines.grow > .flinesbody { flex: 1 1 auto; }
+/* drop-downs get the width their longest names need */
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(1) { flex: 1.7 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(2) { flex: 0.82 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(3) { flex: 1.4 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(4) { flex: 0.82 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] > .card:nth-of-type(3) .fline:first-child .fseg > .cell:nth-child(2) { flex: 1.3 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] > .card:nth-of-type(2) .fline:first-child .fseg > .cell:nth-child(3) { flex: 1.12 1 0 !important; }
+.fbands[data-arr="2"] .ffieldbox > .ffield { position: relative; min-height: 120px; }
+.fbands[data-arr="2"] .ffieldbox > .ffield > svg.vz { position: absolute; left: 0; top: 2px; width: 100%; height: calc(100% - 4px); margin: 0; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card .flines > .fpicl { flex-basis: 50px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fseg > .cell { padding: 1px 4px 1px; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(1) { flex: 1.4 1 0 !important; }
+.col.part.onepage > .colbody:has(.fbands[data-arr="2"]) { padding: 4px 8px 3px; }
+.col.part.onepage > .tabs { padding-top: 3px; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(1) { flex: 1.3 1 0 !important; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(2) { flex: 1.15 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow { height: 124px; }
+.fbands[data-arr="2"] .fsec2[aria-label="FX"] > .card:nth-of-type(3) .fline:first-child .fseg > .cell:nth-child(2) { flex: 1.45 1 0 !important; }
+.col.part.onepage > .colbody:has(.fbands[data-arr="2"]) { padding: 2px 8px 5px; }
+.tabbody.force > .fbands[data-arr="2"] { margin-top: 2px; gap: 5px; }
+.col.part.onepage > .tabs { padding-top: 2px; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(1) { flex: 1.2 1 0 !important; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(2) { flex: 1.05 1 0 !important; }
+.fbands[data-arr="2"] .fside > .fstack > .card.grows .fline:first-child .fseg > .cell:nth-child(3) { flex: 1.2 1 0 !important; }
+/* ===== details pass (arr 2): knobs, no tiles, darker ground, normal-case names ===== */
+.fbands[data-arr="2"] { --kt: #3d3c41; --kf: #17161a; --ks: 24px; }
+.fbands[data-arr="2"] .fsec2 { background: #0a0a0c; border-color: color-mix(in srgb, var(--acc) 30%, #0a0a0c); }
+.fbands[data-arr="2"] .card { background: #121214; border-color: #2a292e; }
+.fbands[data-arr="2"] .fpic, .fbands[data-arr="2"] .ffield { background: #08080a; border-color: #2a292e; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell { background: none; border: 0; border-radius: 4px; padding: 0 2px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; align-content: center; justify-items: center; row-gap: 0; text-align: center; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell > .top { display: contents; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell > .top > .lab { grid-column: 1; grid-row: 1; align-self: start; justify-self: stretch; font-size: 12px; line-height: 12px; font-weight: 500; letter-spacing: .01em; color: #d2cfd2; white-space: normal; overflow: visible; text-transform: none; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell > .top > .right { grid-column: 1; grid-row: 3; justify-self: center; display: flex; align-items: baseline; height: 14px; line-height: 14px; margin: 0; overflow: visible; }
+.fbands[data-arr="2"] .cell .val { font-size: 15px; line-height: 14px; color: #fff; }
+.fbands[data-arr="2"] .cell .unit { font-size: 10px; color: #b5b2b5; }
+/* the knob: a ring with the value's arc, a pointer; the real range input lies over it (drag, keys) */
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell > .slider { grid-column: 1; grid-row: 2; justify-self: center; align-self: center; width: var(--ks); height: var(--ks); margin: 0; border-radius: 50%; overflow: visible;
+  background: radial-gradient(circle closest-side, var(--kf) 0 calc(100% - 4.5px), transparent calc(100% - 4px)), conic-gradient(from 225deg, var(--kt) 0 calc(var(--a, 0) * 270deg), var(--acc) 0 calc(var(--b, 0) * 270deg), var(--kt) 0 270deg, transparent 0); }
+.fbands[data-arr="2"] .cell .slider .track { display: block; position: absolute; left: 50%; right: auto; top: 5px; width: 2px; height: 7px; margin: 0 0 0 -1px; border-radius: 1px; background: #fff; transform-origin: 50% calc(var(--ks) / 2 - 5px); transform: rotate(calc(-135deg + var(--v, 0) * 270deg)); }
+.fbands[data-arr="2"] .cell .slider .track::after { content: none; }
+.fbands[data-arr="2"] .cell .slider .fill { display: none; }
+.fbands[data-arr="2"] .cell .slider input[type=range] { opacity: 0; cursor: ns-resize; border-radius: 50%; touch-action: none; }
+.fbands[data-arr="2"] .cell .slider:has(input:focus-visible) { outline: 2px solid var(--fg); outline-offset: 1px; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell > select, .fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell > .segs { grid-column: 1; grid-row: 2 / span 2; align-self: center; justify-self: stretch; margin: 2px 0; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell:has(> select) > .top > .right, .fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell:has(> .segs) > .top > .right { display: none; }
+.fbands[data-arr="2"] .cell select { background: #08080a; border-color: #3d3c41; color: #fff; }
+/* PAN: white on orange, the one filled place */
+.fbands[data-arr="2"] .cell.pan { --kt: color-mix(in srgb, #fff 38%, var(--acc)); --kf: color-mix(in srgb, #000 22%, var(--acc)); }
+.fbands[data-arr="2"] .cell.pan > .slider { background: radial-gradient(circle closest-side, var(--kf) 0 calc(100% - 4.5px), transparent calc(100% - 4px)), conic-gradient(from 225deg, var(--kt) 0 calc(var(--a, 0) * 270deg), #fff 0 calc(var(--b, 0) * 270deg), var(--kt) 0 270deg, transparent 0); }
+/* ROUTING's balances: the knob between its A and B ends */
+.fbands[data-arr="2"] .fseg > .cell.ab > .top > .right { display: none; }
+.fbands[data-arr="2"] .fseg > .cell.ab > .slider { grid-row: 2 / span 2; margin: 0; }
+.fbands[data-arr="2"] .fseg > .cell.ab > .slider::before, .fbands[data-arr="2"] .fseg > .cell.ab > .slider::after { font-size: 11px; color: #d2cfd2; }
+.fbands[data-arr="2"] .fseg > .cell.ab > .slider::before { left: -13px; } .fbands[data-arr="2"] .fseg > .cell.ab > .slider::after { right: -13px; }
+/* ROUTING: the diagram the whole width, LAYOUT and BLEND in a line under it */
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow { flex-direction: column; height: auto; flex: 1 1 auto; gap: 3px; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow > .fpic { flex: 1 1 auto; min-height: 90px; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .fbeside { flex: 0 0 auto; flex-direction: row; gap: 3px; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .fbeside > .cell { flex: 1 1 0; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .fbeside > .cell:first-child { flex: 2.2 1 0; }
+/* STEREO FIELD: the picture the whole width, STEREO WIDTH and BASS MONO in a line under it */
+.fbands[data-arr="2"] .ffieldbox { flex-direction: column; gap: 3px; }
+.fbands[data-arr="2"] .ffieldbox > .ffield { flex: 1 1 auto; min-height: 120px; width: auto; max-width: none; }
+.fbands[data-arr="2"] .ffieldbox > .fstereo { flex: 0 0 auto; flex-direction: row; gap: 3px; justify-content: stretch; }
+.fbands[data-arr="2"] .ffieldbox > .fstereo > .cell { flex: 1 1 0; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] { flex: 1 1 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="STEREO FIELD"] { flex: 0 0 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] { flex: 0 0 auto; }
+.fbands[data-arr="2"] .fsec2[aria-label="ROUTING"] .flines > .fpictrow > .fpic { flex: 0 0 104px; min-height: 0; }
+.fbands[data-arr="2"] .fsec2[aria-label="STEREO FIELD"] { flex: 1 1 auto; }
+.fbands[data-arr="2"] :is(.fseg, .fbeside, .fstereo) > .cell { grid-template-rows: minmax(12px, auto) var(--ks) 14px; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fseg > .cell { padding: 0 2px; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .flines > .fpicl { flex-basis: 58px !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(1) { flex: 2 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(2) { flex: 0.8 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(3) { flex: 1.45 1 0 !important; }
+.fbands[data-arr="2"] .fsec2[aria-label="MOD"] .fside > .card:nth-child(n+4) .fseg:not(.to) > .cell:nth-child(4) { flex: 0.8 1 0 !important; }
+/* ===== the grid page (arr 2, third pass): one grid of places (--P wide, --R high) over the whole page; knobs, small switches, a MIXER ===== */
+.col.part.onepage > .colbody:has(.gpage) { padding: 2px 8px 5px; }
+.colbody:has(> .tabbody > .gpage) > .tabbody { flex: 1 1 auto; display: flex; flex-direction: column; }
+.tabbody.force > .gpage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; width: 1870px; margin: 4px auto 0; --P: 85px; --R: 60px; --ks: 28px; --kt: #3d3c41; --kf: #17161a; }
+.gpage [hidden] { display: none !important; }
+.gpage > .gband { display: grid; gap: 0; align-items: stretch; min-height: 0; }
+.gpage .fcolumn { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gpage .fsec2 { position: relative; z-index: 0; display: flex; flex-direction: column; min-width: 0; padding: 0 0 4px; flex: 0 0 auto; }
+.gpage .fsec2::before { content: ""; position: absolute; inset: 0 2px 2px 2px; border: 1px solid color-mix(in srgb, var(--acc) 30%, #0a0a0c); border-radius: 6px; background: #0a0a0c; z-index: -1; }
+.gpage .fsec2name { height: 18px; line-height: 19px; padding: 0 10px; font-size: 13px; font-weight: 700; letter-spacing: .2em; color: var(--acc); }
+.gpage .card { position: relative; z-index: 0; border: 0; background: none; padding: 0 0 4px; margin: 0; min-width: 0; flex: 0 0 auto; display: flex; flex-direction: column; }
+.gpage .card::before { content: ""; position: absolute; inset: 0 5px 2px 5px; border: 1px solid #2a292e; border-radius: 5px; background: #121214; z-index: -1; }
+.gpage .card > h3 { height: 18px; margin: 0 5px; flex: none; }
+.gpage .card > h3 .ttl:empty { display: none; }
+.gpage .fsec2.single > .card > h3 .ttl { display: none; }
+.gpage .fsec2.single > .card > h3 { height: 0; overflow: visible; position: relative; }
+.gpage .fsec2.single > .card > h3 .cardtools { position: absolute; right: 4px; top: -18px; }
+.gpage .fsec2.single > .card::before { border-color: transparent; background: none; }
+.gpage .fside { display: flex; gap: 0; flex: 1 1 auto; min-height: 0; }
+.gpage .fstack { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; }
+/* a box with a picture takes the spare height; its picture has it */
+.gpage .card:has(.fpict), .gpage .fsec2:has(> .card .fpict), .gpage .fsec2:has(> .fside) { flex: 1 1 auto; }
+.gpage .flines { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.gpage .flinesbody { display: flex; flex-direction: column; flex: 0 0 auto; }
+.gpage .fline { display: flex; height: var(--R); flex: none; }
+.gpage .fseg { display: flex; position: relative; flex: none; }
+.gpage .fpic { background: #08080a; border-color: #2a292e; }
+.gpage .flines > .fpict { flex: 1 1 auto; min-height: 30px; margin: 2px 10px 3px; }
+.gpage .fline > .fpic { flex: 1 1 auto; margin: 4px 10px 4px 4px; }
+.gpage .flines > .fpictrow { display: flex; flex: 1 1 auto; min-height: 0; }
+.gpage .flines > .fpictrow > .fpic { flex: 1 1 auto; margin: 2px 4px 3px 10px; }
+.gpage .fbeside { flex: 0 0 calc(2 * var(--P)); display: flex; flex-direction: column; }
+.gpage .fcap { position: absolute; left: 6px; top: 6px; bottom: 6px; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 9px; font-weight: 700; letter-spacing: .1em; color: #8e8b8e; }
+.gpage .fseg.to > .fcap { display: none; }
+/* a place */
+.gpage .cell { flex: 0 0 var(--P); width: var(--P); height: var(--R); box-sizing: border-box; background: none; border: 0; padding: 1px 3px 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 12px 2px var(--ks) 15px; align-content: start; justify-items: center; text-align: center; }
+.gpage .cell.w2 { flex-basis: calc(2 * var(--P)); width: calc(2 * var(--P)); }
+.gpage .cell > .top { display: contents; }
+.gpage .cell > .top > .lab { grid-row: 1; justify-self: stretch; font-size: 12px; line-height: 12px; font-weight: 500; letter-spacing: .01em; color: #d2cfd2; white-space: nowrap; overflow: visible; margin: 0; }
+.gpage .cell > .top > .right { grid-row: 4; justify-self: center; display: flex; align-items: baseline; height: 15px; line-height: 15px; margin: 0; overflow: visible; }
+.gpage .cell .val { font-size: 15px; line-height: 15px; font-weight: 700; color: #fff; }
+.gpage .cell .unit { font-size: 10px; color: #b5b2b5; margin-left: 2px; }
+.gpage .cell.dest > .top > .lab::before { content: "\2192\00a0"; color: var(--acc); }
+.gpage .cell > .slider { grid-row: 3; justify-self: center; position: relative; width: var(--ks); height: var(--ks); margin: 0; border-radius: 50%; overflow: visible;
+  background: radial-gradient(circle closest-side, var(--kf) 0 calc(100% - 4.5px), transparent calc(100% - 4px)), conic-gradient(from 225deg, var(--kt) 0 calc(var(--a, 0) * 270deg), var(--ka, var(--acc)) 0 calc(var(--b, 0) * 270deg), var(--kt) 0 270deg, transparent 0); }
+.gpage .cell .slider .track { display: block; position: absolute; left: 50%; right: auto; top: 5px; width: 2px; height: 8px; margin: 0 0 0 -1px; border-radius: 1px; background: #fff; transform-origin: 50% calc(var(--ks) / 2 - 5px); transform: rotate(calc(-135deg + var(--v, 0) * 270deg)); }
+.gpage .cell .slider .track::after { content: none; }
+.gpage .cell .slider .fill { display: none; }
+.gpage .cell .slider input[type=range] { position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ns-resize; border-radius: 50%; touch-action: none; }
+.gpage .cell .slider:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 1px; }
+/* drop-downs and switches: in the knob's row, the knob's height, the same thin ring */
+.gpage .cell > select { grid-row: 3; align-self: center; justify-self: stretch; height: 24px; margin: 0 3px; padding: 0 16px 0 6px; font-size: 12px; color: #fff; border: 1px solid var(--kt); border-radius: 12px; -webkit-appearance: none; appearance: none;
+  background: #08080a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23d2cfd2'/%3E%3C/svg%3E") no-repeat right 6px center; }
+.gpage .cell.wx > select { margin-right: -14px; }
+.gpage .cell:has(> select) > .top > .right, .gpage .cell:has(> .segs) > .top > .right { display: none; }
+.gpage .cell > .segs { grid-row: 3; align-self: center; justify-self: center; display: inline-flex; height: 24px; border: 1px solid var(--kt); border-radius: 12px; overflow: hidden; background: #08080a; }
+.gpage .cell .seg { flex: 0 0 auto; height: 100%; padding: 0 7px; font-size: 11px; font-weight: 600; letter-spacing: 0; border: 0; border-radius: 12px; background: none; color: #a09da0; overflow: visible; }
+.gpage .cell .seg.on { background: none; color: #fff; box-shadow: inset 0 0 0 1.5px var(--acc); }
+/* PAN: no tile; its name orange, its ring and arc white on orange */
+.col.part .gpage .cell.pan { background: none !important; border-color: transparent !important; --kt: color-mix(in srgb, var(--acc) 55%, #17161a); --ka: #fff; }
+.col.part .gpage .cell.pan .lab { color: var(--acc) !important; font-weight: 700; }
+.col.part .gpage .cell.pan .val { color: #fff !important; } .col.part .gpage .cell.pan .unit { color: #b5b2b5 !important; }
+/* a balance: the knob between its A and B ends */
+.gpage .cell.ab > .top > .right { display: none; }
+.gpage .cell.ab > .slider::before, .gpage .cell.ab > .slider::after { position: absolute; top: 50%; transform: translateY(-50%); font-size: 11px; font-weight: 700; color: #d2cfd2; }
+.gpage .cell.ab > .slider::before { content: "A"; left: -14px; } .gpage .cell.ab > .slider::after { content: "B"; right: -14px; }
+/* the MIXER */
+.gpage .mxgrid { display: grid; grid-template-columns: repeat(10, var(--P)); grid-template-rows: 18px repeat(3, var(--R)); }
+.gpage .mxname { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .08em; line-height: 18px; color: #fff; white-space: nowrap; }
+.gpage .fside { flex: 0 0 auto; }
+.gpage .fsec2:has(> .fside) { flex: 0 0 auto; }
+.gpage .fsec2[aria-label="FILTERS · DIRT"], .gpage .fsec2[aria-label="FILTERS · DIRT"] > .fside { flex: 1 1 auto; }
+.gpage .fstack { width: calc(2 * var(--P)); }
+.gpage .fstack > .card:has(.fpict) { flex: 1 1 auto; }
+.gpage .card > h3 { gap: 3px; min-width: 0; } .gpage .card > h3 .cardtools { gap: 3px; }
+.gpage .fbeside > .cell { flex: 0 0 var(--R); }
+.gpage .cell { position: relative; padding: 1px 1px 0; }
+.gpage .cell > select { width: auto; }
+.gpage .cell.dest > .top > .lab::before { content: none; }
+.gpage .cell:not(.dest) + .cell.dest::before, .gpage .cell.dest:first-child::before { content: "\2192"; position: absolute; left: 6px; top: 20px; font-size: 14px; color: var(--acc); }
+.gpage .fcap { left: 3px; }
+.gpage .fcap + .cell > select { margin-left: 16px; }
+/* one 20 px unit down the page: a section's name 20, a box's title 20, a line 60 */
+.tabbody.force > .gpage { gap: 10px; margin-top: 4px; }
+.gpage > .gband:first-child { flex: 0 0 480px !important; height: 480px; }
+.gpage .fsec2 { padding-bottom: 0; } .gpage .fsec2::before { inset: 0 2px 0 2px; }
+.gpage .fsec2name { height: 20px; line-height: 21px; }
+.gpage .card { padding-bottom: 0; } .gpage .card::before { inset: 1px 5px 1px 5px; }
+.gpage .card > h3 { height: 20px; padding-top: 1px; box-sizing: border-box; }
+.gpage .fsec2.single > .card > h3 { height: 0; padding: 0; } .gpage .fsec2.single > .card > h3 .cardtools { top: -19px; }
+.gpage .mxgrid { grid-template-rows: 20px repeat(3, var(--R)); } .gpage .mxname { line-height: 20px; }
+.gpage .cell { padding-top: 0; }
+.gpage .cell > .top > .lab { text-transform: none; }
+.gpage .cell > select { padding: 0 15px 0 5px; margin: 0 2px; background-position: right 5px center; }
+.gpage .card > h3 .cardtools button { padding: 0 4px; }
+.gpage .fsec2[aria-label="SOURCES"], .gpage .fsec2[aria-label="ROUTING"] { flex: 1 1 auto; }
+.gpage .fsec2[aria-label="SOURCES"] > .card:first-of-type { flex: 0 0 auto; } .gpage .fsec2[aria-label="SOURCES"] > .card:first-of-type .fpict { flex: 0 0 34px; margin: 3px 10px 3px; }
+.gpage .fsec2[aria-label="SOURCES"] > .fside { align-items: flex-start; }
+.gpage .flines > .fpict, .gpage .flines > .fpictrow > .fpic { margin-top: 3px; margin-bottom: 4px; }
+.tabbody.force > .gpage { gap: 20px; margin-top: 4px; }
+.gpage > .gband:first-child { flex: 0 0 460px !important; height: 460px; }
+.gpage .cell { padding-top: 2px; }
+.gpage .fsec2[aria-label="SOURCES"] > .card:first-of-type .fpict { flex: 0 0 43px; }
+.gpage .fsec2[aria-label="SOURCES"] > .card:first-of-type .fpict { flex: 0 0 53px; }
+/* ===== fourth pass: smaller values, 23 places of 81 px, a smaller ROUTING, wider FILTERS · DIRT ===== */
+.tabbody.force > .gpage { --P: 81px; width: 1863px; }
+.gpage .cell.w3 { flex-basis: calc(3 * var(--P)); width: calc(3 * var(--P)); }
+.gpage .cell .val { font-size: 13px; line-height: 14px; font-weight: 700; }
+.gpage .cell > .top > .right { height: 14px; line-height: 14px; }
+.gpage .fstack { width: calc(3 * var(--P)); }
+.gpage .mxgrid { grid-template-columns: repeat(9, var(--P)); }
+.gpage .mxgrid .cell.ab > .top > .lab { visibility: hidden; }
+/* ROUTING: the diagram at a moderate size, LAYOUT over BLEND beside it, both in the middle of the box */
+.gpage .flines > .fpictrow { align-items: center; }
+.gpage .flines > .fpictrow > .fpic { flex: 0 0 calc(6 * var(--P) - 14px); height: 152px; margin: 0 4px 0 10px; }
+.gpage .fbeside { flex: 0 0 calc(3 * var(--P)); justify-content: center; }
+/* OSC 1 and OSC 2: the same picture size, whatever lines each has */
+.gpage .fsec2[aria-label="SOURCES"] > .card:first-of-type { flex: 1 1 auto; }
+.gpage .fsec2[aria-label="SOURCES"] > .card:first-of-type .fpict, .gpage .fsec2[aria-label="SOURCES"] > .card .fpict { flex: 1 1 0; min-height: 30px; margin: 3px 10px 4px; }
+.gpage .fbeside > .cell, .gpage .fbeside > .cell.w3 { flex: 0 0 var(--R); }
+.gpage .cell > select { padding: 0 13px 0 5px; margin: 0 1px; background-position: right 4px center; }
+/* ===== owner notes on round 4 (2026-11-24): values a little smaller, no space before a unit, the mixer's BUS named ===== */
+.gpage .cell .val { font-size: 12px; line-height: 14px; }
+.gpage .cell .unit { margin-left: 0; }
+.gpage .mxgrid .cell.ab > .top > .lab { visibility: visible; }
+.gpage .cell .val { padding-right: 0; }
+/* drop-downs stay inside their box's frame (owner: the LFO's WAVEFORM / TRIGGER ran out of it) */
+.gpage .cell > select { margin: 0 5px; }
+/* BYPASS: its word in the middle of the button, not 1 px low */
+.gpage .card > h3 .cardtools button.small { box-sizing: border-box; height: 15px; padding: 0 4px 2px; }
+.gpage .fcap + .cell > select { margin-left: 20px; }   /* (5 px clear of the VOICE / CHORD caption) */
+/* ===== the header row at about half size (owner 2026-11-24: "they don't need to be this big"); its PAN plain like PATCH LEVEL (mostly left in the centre) ===== */
+.col.part.onepage > .tabs { padding: 2px 10px 0 8px; }
+.col.part.onepage > .tabs .tab { font-size: 13px; padding: 5px 14px 4px; }
+.col.part.onepage > .colhead { padding: 2px 8px 2px 4px; }
+.col.part.onepage .rowhead.one { flex: 0 1 auto; gap: 8px; }
+.col.part.onepage .rowhead.one > button, .col.part.onepage .patchblock .btncell .prow button { height: 24px; font-size: 12px; padding: 0 9px; }
+.col.part.onepage .patchblock .btncell .prow { height: 24px; }
+.col.part.onepage .patchblock { gap: 8px; }
+.col.part.onepage .patchblock > h3 .ttl { font-size: 12px; }
+.col.part.onepage .patchblock > h3 .pcat { font-size: 11px; }
+.col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 230px auto 220px 190px auto; column-gap: 8px; }   /* (owner 2026-11-24: MORPH after PAN) */
+.col.part.onepage .curpatch { height: 24px; }
+.col.part.onepage .curpatch .pnum { height: 18px; line-height: 18px; font-size: 12px; min-width: 26px; }
+.col.part.onepage .curpatch .pname { font-size: 13px; }
+.col.part.onepage .curpatch .step { height: 18px; width: 14px; }
+.col.part.onepage .patchblock .hgrid > .cell:not(.btncell) { height: 24px; padding: 0 8px; }
+.col.part.onepage .patchblock .hgrid > .cell .lab { font-size: 12px; }
+.col.part.onepage .patchblock .hgrid > .cell .val { font-size: 13px; }
+.col.part.onepage .patchblock .hgrid > .cell .unit { font-size: 10px; margin-left: 0; }
+.col.part.onepage .patchblock .hgrid > .cell.pan { background: color-mix(in srgb, var(--fg) 5%, var(--bg)) !important; border-color: color-mix(in srgb, var(--fg) 9%, var(--bg)) !important; }
+.col.part.onepage .patchblock .hgrid > .cell.pan .lab { color: var(--fg) !important; } .col.part.onepage .patchblock .hgrid > .cell.pan .val { color: var(--fg) !important; } .col.part.onepage .patchblock .hgrid > .cell.pan .unit { color: var(--dim) !important; }
+.col.part.onepage .patchblock .hgrid > .cell.pan .slider .track { background: color-mix(in srgb, var(--fg) 18%, var(--bg)); } .col.part.onepage .patchblock .hgrid > .cell.pan .slider .fill { background: var(--acc); }
+.col.part.onepage .patchblock .hgrid > .cell.pan input[type=range]::-webkit-slider-thumb { background: var(--fg); border-color: var(--bg); }
+/* ROUTING and its STEREO box side by side over the MIXER (owner 2026-11-24): the diagram 5 places, LAYOUT and BLEND 2, STEREO WIDTH and BASS MONO 2 */
+.gpage .fcolumn > .frow { display: flex; flex: 1 1 auto; min-height: 0; }
+.gpage .frow > .fsec2[aria-label="ROUTING"] { flex: 0 0 calc(7 * var(--P)); }
+.gpage .frow > .fsec2[aria-label="STEREO"] { flex: 0 0 calc(2 * var(--P)); }
+.gpage .frow > .fsec2[aria-label="STEREO"] > .card { flex: 1 1 auto; justify-content: center; }
+.gpage .frow > .fsec2[aria-label="STEREO"] .fline { justify-content: center; height: calc(var(--R) + 10px); }
+.gpage .flines > .fpictrow > .fpic { flex: 0 0 calc(5 * var(--P) - 14px); height: 132px; }
+.gpage .fbeside { flex: 0 0 calc(2 * var(--P)); }
+.gpage .frow > .fsec2[aria-label="STEREO"] .flines { justify-content: center; }
+.gpage .fbeside > .cell.w2 { width: calc(2 * var(--P)); }
+
+/* PATCHES (owner 2026-11-24): the patch list a narrow column, the category next to the name; PATTERNS in a column beside it, no tab of its own */
+.libpage { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px auto; gap: 24px; justify-content: start; }
+.libcol { display: flex; flex-direction: column; min-height: 0; }
+.libcol > .patches, .libcol > .patwrap { flex: 1; min-height: 0; }
+.libname { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--acc); margin: 2px 0 4px; }
+.libpage .plist li { grid-template-columns: 16px 34px 160px 70px; justify-content: start; }
+.libpage .patlist.pats { display: flex; flex-direction: column; }
+.libpage .patlist.pats > .mrow2 { flex: none; grid-template-columns: 34px 150px auto; justify-content: start; row-gap: 0; padding: 1px 6px; }
+.libpage .patlist.pats > .mrow2 .acts { grid-column: auto; flex-wrap: nowrap; }
+.libpage .patlist.pats > .mrow2 .acts { display: grid; grid-template-columns: 56px 180px 96px 76px; gap: 4px; } .libpage .patlist.pats > .mrow2 .acts button { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* MORPH after PAN (owner 2026-11-24): A and B at the fader's ends, A lit below the B end as on the unit's capsule */
+.hgrid .cell.morphcell { display: grid; grid-template-columns: auto 22px 160px 22px 28px auto; column-gap: 6px; align-items: center; }
+.hgrid .cell.morphcell[hidden] { display: none; }
+.hgrid .cell.morphcell > * { order: 0; }
+.morphcell .lab { color: var(--acc); }
+.morphcell .mend { width: 22px; height: 18px; padding: 0; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 3px; background: transparent; color: var(--fg); cursor: pointer; }
+.morphcell .mend.on { background: var(--acc); border-color: var(--acc); color: var(--accfg); }
+.hgrid .cell.morphcell .right { min-width: 0; text-align: right; }
+.morphcell .where { font-size: 11px; color: var(--dim); white-space: nowrap; }
+.morphcell .where em { font-style: normal; font-weight: 700; color: var(--acc); }
+/* narrower than full HD: the row keeps one line; shorter sliders, the lit A or B says where edits go */
+@media (max-width: 1799px) {
+  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 200px auto 190px 150px auto; column-gap: 6px; }
+  .hgrid .cell.morphcell { grid-template-columns: auto 20px 80px 20px 28px; column-gap: 4px; }
+  .morphcell .mend { width: 20px; }
+  .morphcell .where { display: none; }
+}
+/* narrower still: MORPH on a second line, under PATCH LEVEL and PAN */
+@media (max-width: 1599px) {
+  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 185px auto 180px 140px; row-gap: 5px; }
+  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 > .morphcell { grid-column: 3 / span 2; grid-row: 2; justify-self: start; }
+}
+/* owner 2026-11-24: the LFOs' picture at the top like the ENVs'; every MOD picture the same height (the LFOs have a third line) */
+.gpage .fsec2[aria-label="MOD"] .flines > .fpict { flex: 0 0 90px; min-height: 0; }
+@media (max-height: 820px) { .gpage .fsec2[aria-label="MOD"] .flines > .fpict { flex-basis: 56px; } }   /* (short windows: the SOUND page keeps fitting without a scroll bar) */
+/* owner 2026-11-24: the same room on every side inside every box (the values were touching the edges: MULTI FILTER, LFO 1 / 2, COMMON); the pictures fill what is left */
+.gpage .card { padding: 0 6px 6px; }
+.gpage > .gband:first-child { flex: 0 0 484px !important; height: 484px; }   /* (owner 2026-11-24: the boxes' bottom padding; FX and COMMON need 24 px more, every column the same height) */
+/* owner 2026-11-24: the MIXER's controls never disappear; one that does nothing now (its DIRT or FILTER OFF) is greyed and cannot be moved */
+.cell.dimmed { opacity: .35; } .cell.dimmed input, .cell.dimmed select, .cell.dimmed button { pointer-events: none; }
+/* (owner 2026-11-24, the even padding: SUB OSC and NOISE share the SOURCES width instead of NOISE running out of it) */
+.gpage .fsec2[aria-label="SOURCES"] > .fside { width: 100%; }
+.gpage .fsec2[aria-label="SOURCES"] > .fside > .card { flex: 1 1 auto; min-width: 0; }
+.gpage .fsec2[aria-label="SOURCES"] > .fside > .card :is(.flines, .flinesbody, .fline, .fseg, .cell) { min-width: 0; }
+.gpage .fsec2[aria-label="SOURCES"] > .fside > .card select { min-width: 0; max-width: 100%; }
+/* (owner 2026-11-24, the even padding: a line's places share the room inside the box's padding instead of running past its edge) */
+.gpage .card :is(.flines, .flinesbody, .fline) { min-width: 0; max-width: 100%; }
+.gpage .card .fline > .fseg { min-width: 0; flex-shrink: 1; }
+.gpage .card .fseg > .cell { flex-shrink: 1; min-width: 0; }
+.gpage .mxgrid { grid-template-columns: repeat(9, minmax(0, 1fr)); }

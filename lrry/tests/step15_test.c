@@ -5,9 +5,9 @@
  *         step; a chord ties whole), stopping at the next step holding notes (NOTE AHEAD; a REST's kept notes too) and
  *         at LEN (END OF PATTERN); left turns its last TIEs back into RESTs, never the note itself; nothing else moves
  *         (the steps' locks stay); one undo per turn (ui.c undo_swap, called direct: SAVE held is SAVE OVER since 2026-10-11), redo; on a REST / TIE / empty step KNOB 3 is TIME as
- *         before; the DRUM grid's KNOB 3 is still HIT. Played: one note-on, held to the end of its last TIE (as a
+ *         before. Played: one note-on, held to the end of its last TIE (as a
  *         recorded hold plays).
- *   VEL   step_t.vel as it plays (seq.c seq_step: 0 = 96, ACC 127; the drum lanes are gone since 0.2.14: a chord's notes all take the
+ *   VEL   step_t.vel as it plays (seq.c seq_step: 0 = 96, ACC 127; a chord's notes all take the
  *         step's VEL); SEQ > AUTOMATION: no VEL rows until + ADD VEL's OCT+ (SHOW) lists every note step inside LEN, KNOB 4
  *         1..127, EDIT back to 96, undo (undo_swap) undoes, KNOB 2 nothing, HIDE / leaving the page hides them; a pattern
  *         untouched plays as before (the golden renders: tests/regress.c).
@@ -20,8 +20,8 @@ static track_t *roll(uint32_t cur)
 {
     track_t *t;
     ui_power_on();
-    song.sel = 0;
-    t = &trk[0];
+    
+    t = &trk;
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
     t->p[P_SDIV] = 2;
@@ -89,7 +89,7 @@ static int len_edit(void)
     t = roll(1);
     t->step[1] = (step_t){{60, 64}, 2, ST_NOTE, SF_ACCENT, 90};   /* a chord on step 2 */
     put(t, 2, 0, ST_REST);
-    t->step[3] = (step_t){{0}, 0, ST_NOTE, 0, 0, 40};            /* empty, a CHANCE of 40 % (step_t.probability; the drum lane fields of before 0.2.14 are gone) */
+    t->step[3] = (step_t){{0}, 0, ST_NOTE, 0, 0, 40};            /* empty, a CHANCE of 40 % (step_t.probability) */
     put(t, 5, 67, ST_NOTE);
     motion_set_lock(t, 2, P_ATK, 9);
     memcpy(ref, t->step, sizeof ref);
@@ -183,7 +183,7 @@ static int vel(void)
     n = play(t, 8, &off, v, 8);
     ok &= n == 1u && v[0] == 127u;
     bad += check("VEL plays: a step's 0 at 96, 50 at 50, an ACC step at 127", ok);
-    t->step[0] = (step_t){{60, 64}, 2, ST_NOTE, 0, 40};            /* a chord: its notes take the step's VEL; the accent makes them 127 (L/RRY 0.2.14 removed the drum lanes: no per-lane hits any more) */
+    t->step[0] = (step_t){{60, 64}, 2, ST_NOTE, 0, 40};            /* a chord: its notes take the step's VEL; the accent makes them 127 */
     n = play(t, 8, &off, v, 8);
     ok = n == 2u && v[0] == 40u && v[1] == 40u;
     t->step[0].flags = SF_ACCENT;

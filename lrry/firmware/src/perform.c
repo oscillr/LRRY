@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* L/RRY 0.2.5 PERFORM mode (SPEC "PERFORM mode"): the master effects of the 16 white keys, ported from Felucca's FX hold layer
+/* L/RRY 0.2.5 PERFORM mode (SPEC "PERFORM mode"): the master effects of the 16 white keys, ported from the original firmware's FX hold layer
  * (perform.c up to L/RRY 0.2.1, removed in 0.2.2) and grown by L/RRY. PERFORM is a mode with its own page (ui_perform.c): a long
  * press of FX (0.7 s, the SAVE hold's timing) or a key pressed while FX is held turns it on; a tap of FX, HOME or any other page
  * button turns it off. While it is on, the white keys F3 .. G5 belong to it (seq.c keyboard_block): they play no note, send no
@@ -9,13 +9,9 @@
  *   1-4   REPEAT 1/8, REPEAT 1/16, REPEAT 1/32, REVERSE
  *   5-8   TAPE STOP, FREEZE, OCT UP, OCT DN
  *   9-12  FLANGER, PHASER, DRIVE, PUMP
- *   13-16 ROLL A, ROLL B, MUTE 1, MUTE 2
- * MUTE 1 / MUTE 2: part 1 / part 2 silent while held (its dry signal ramps out and back in 2.9 ms before its level and sends, so
  * its delay and reverb tails ring on; not P_MUTE, never saved, never recorded). ROLL A / B: the MORPH page's ROLL of that end on
  * the part(s) ALGORITHM picks in PERFORM (ui_perform.c; morph.c MQ_ROLL).
- * The master stages, after the master level and before master_out (the limiter and the soft clip), on both channels (stereo; in DUEL
- * the left is part 1 and the right part 2, and every stage keeps the two apart): [the buffer: REPEAT / REVERSE / TAPE STOP / FREEZE /
- * OCT UP / OCT DN] -> FILTER (K3) -> FLANGER -> PHASER -> PUMP; DRIVE before the master level (fx.c perf_master: MASTER scales what it
+ * The master stages, after the master level and before master_out (the limiter and the soft clip), on both channels (stereo; OCT UP / OCT DN] -> FILTER (K3) -> FLANGER -> PHASER -> PUMP; DRIVE before the master level (fx.c perf_master: MASTER scales what it
  * gives, as every sound). REPEAT and REVERSE start on the next 1/16 (at once while stopped); the others at once; all end when let go,
  * with a 2.9 ms ramp. Effects of different kinds stack; of the buffer ones the last pressed plays, and letting it go returns to the
  * one held before. K4 DEPTH: the buffer effects' level (OCT UP / DN: their shimmer), FLANGER's and PHASER's level, DRIVE's drive,
@@ -33,7 +29,7 @@ enum { PF_R8, PF_R16, PF_R32, PF_REV, PF_TAPE, PF_FRZ, PF_OUP, PF_ODN, PF_FLG, P
 #define PF_Q (PF_REPEAT | PF_BIT(PF_REV))                      /* start on the 1/16 */
 #define PF_HARM (PF_BIT(PF_OUP) | PF_BIT(PF_ODN))
 #define PF_BUF (PF_REPEAT | PF_BIT(PF_REV) | PF_BIT(PF_TAPE) | PF_BIT(PF_FRZ) | PF_HARM)   /* the capture buffer's effects */
-#if LRRY_ENGINE && LRRY_FX_SENDS                /* L/RRY (2026-11-12): PERFORM is gone (PHASE58; perf_press has no caller), nothing records: a stub of the buffer, 32 KB of RAM for the effect buses. Every read and write is masked */
+#if LRRY_FX_SENDS                /* L/RRY (2026-11-12): PERFORM is gone (PHASE58; perf_press has no caller), nothing records: a stub of the buffer, 32 KB of RAM for the effect buses. Every read and write is masked */
 #define PB_FRAMES 64u
 #else
 #define PB_FRAMES 8192u                       /* the capture buffer (pb_buf): stereo frames, 16 bit, at 22.05 kHz: 371 ms */
@@ -42,7 +38,7 @@ enum { PF_R8, PF_R16, PF_R32, PF_REV, PF_TAPE, PF_FRZ, PF_OUP, PF_ODN, PF_FLG, P
 #define PB_TAPE 32000u                        /* TAPE STOP takes 1 beat, at most this (it lags a quarter of it) */
 #define PB_FREC 4096u                         /* FREEZE: frames it records (186 ms) */
 #define PB_GRAIN 2048u                        /* .. its two overlapping grains, samples (46 ms) */
-#if LRRY_ENGINE && LRRY_FX_SENDS
+#if LRRY_FX_SENDS
 #define HB_MASK (PB_FRAMES - 1u)             /* (the stub above: inside it) */
 #else
 #define HB_MASK 4095u                         /* OCT UP / DN: the delay's frames (of the buffer's 8192) */
@@ -99,7 +95,7 @@ static const uint8_t PF_W[PF_N] = {
     5, 5, 5, 5,          /* REPEAT 1/8, 1/16, 1/32, REVERSE */
     5, 6, 8, 8,          /* TAPE STOP, FREEZE, OCT UP, OCT DN */
     7, 8, 6, 3,          /* FLANGER, PHASER, DRIVE, PUMP */
-    0, 0, 0, 0,          /* ROLL A, ROLL B, MUTE 1, MUTE 2 */
+    0, 0, 0, 0,
 };
 static volatile uint32_t perf_rel;    /* ISR: effects the budget released while their key is still down (a bit each; cleared on the key's up or a new press) */
 static uint8_t perf_bw;               /* ISR: the points of the buffer effect that last started (it counts while the buffer is not BM_NONE, ramp-out too) */
@@ -147,14 +143,7 @@ static struct {
     /* PUMP */
     int32_t pdn;                       /* the duck now, Q16 (0: none) */
     uint8_t pph, pbeat;                /* 0 at rest, 1 the attack, 3 the release; the beats seen (perf_beat) */
-} pf = {.src = PF_N, .next = PF_N, .mg = {32768   /* (one entry a part: L/RRY has one) */
-#if NPART > 1
-                                           , 32768
-#endif
-#if NPART > 2
-                                           , 32768, 32768
-#endif
-                                           }};
+} pf = {.src = PF_N, .next = PF_N, .mg = {32768}};   /* (one entry a part) */
 
 static int16_t fl_buf[FL_LEN][2];      /* FLANGER's line: L R, at half the level (headroom) */
 
@@ -387,7 +376,7 @@ static __attribute__((noinline)) int perf_begin(uint32_t n)
         perf_act = pf.act = pf.act0 = 0;
         pf.split = n;
         pf.mute = 0;
-        for (k = 0; k < NSHOWN; k++)
+        for (k = 0; k < NPART; k++)
             if (pf.mg[k] != 32768)
                 pf.mute |= (uint8_t)(1u << k);
         return 0;
@@ -411,7 +400,7 @@ static __attribute__((noinline)) int perf_begin(uint32_t n)
     }
     perf_act = pf.act;
     pf.mute = 0;
-    for (k = 0; k < NSHOWN; k++)
+    for (k = 0; k < NPART; k++)
         if (((held >> (PF_M1 + k)) & 1u) || pf.mg[k] != 32768)
             pf.mute |= (uint8_t)(1u << k);
     pf.busy = 1;
@@ -426,7 +415,7 @@ static inline void perf_tick(uint32_t n)
     pf.sync = 0;
 }
 
-/* a part muted by MUTE 1 / MUTE 2: its signal ramps to 0 and back (fx.c mix_part, after the EQ, before the DUCK and the level). t: the gain it goes to
+/*t: the gain it goes to
  * (the block's snapshot, blockstate_t mute_tg: 0 while its key is held, else 32768) */
 static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, uint32_t n, int32_t t)
 {
@@ -435,18 +424,6 @@ static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, uint32_t
     for (i = 0; i < n; i++) {
         g += clamp(t - g, -SL_SLOPE, SL_SLOPE);
         b[i] = mulq16(b[i], (uint32_t)g << 1);
-    }
-    pf.mg[k] = g;
-}
-/* perf_mute with SPREAD's side signal sd (fx.c mix_spread): the same ramp on both */
-static __attribute__((noinline)) void perf_mute_sd(uint32_t k, int32_t *b, int32_t *sd, uint32_t n, int32_t t)
-{
-    uint32_t i;
-    int32_t g = pf.mg[k];
-    for (i = 0; i < n; i++) {
-        g += clamp(t - g, -SL_SLOPE, SL_SLOPE);
-        b[i] = mulq16(b[i], (uint32_t)g << 1);
-        sd[i] = mulq16(sd[i], (uint32_t)g << 1);
     }
     pf.mg[k] = g;
 }
@@ -1018,7 +995,7 @@ static __attribute__((noinline)) void perf_drive(int32_t *bl, int32_t *br, uint3
     }
 }
 
-/* after the master level, before master_out: the buffer effect (stereo: L and R apart, in DUEL part 1 and part 2 each their own) */
+/* after the master level, before master_out: the buffer effect */
 static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint32_t n)
 {
     uint32_t i, a = pf.act0;
@@ -1047,7 +1024,7 @@ static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint3
     pf.busy = pf.act || pf.mode != BM_NONE || pf.w || pf.fa || pf.ka || pf.fw || pf.pw || pf.fn || pf.dw || pf.pph || perf_filt;
 }
 
-/* the master's lines from silence (fx.c dm_lines_clear: a change between DUEL and STEREO / LAYER): a buffer effect held records anew */
+/* the master's lines from silence: a buffer effect held records anew */
 static __attribute__((noinline)) void perf_lines_clear(void)
 {
     pf.fn = 0;                                          /* FLANGER's line (cleared when it starts again), PHASER's stages, the filters, DRIVE's */

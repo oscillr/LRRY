@@ -11,7 +11,7 @@
  * A half starts at its boundary (or late, when the last one overran). Per stress patch: the budget's shown number N is read (part_notes_shown, and the allocator's trk_nvoice must equal it), N notes are started
  * 0.5 s apart (the second one higher than the first: the owner's case) and held 3 s after the last; every one must still sound, nothing shed (shed_count), faded (voice_kills), silent, paused or trimmed.
  * Runs at DEV 1.00 and at DEV 1.25. Build (from lrry, generated headers in build/gen):
- *   cc -O1 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests -DNPART=1 -DNSHOWN=1 -DLRRY_VERSION_SHOWN='"x"' -o /tmp/vh tests/lrry_voice_hold_test.c -lm -lpthread
+ *   cc -O1 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests -DLRRY_VERSION_SHOWN='"x"' -o /tmp/vh tests/lrry_voice_hold_test.c -lm -lpthread
  * Argument -sweep: also prints, for each patch with two or more shown, the DEV at which a held note is first cut and when (no checks). */
 #define LRRY_TWOCORE 1
 #define TC_AUTO_ARM 0
@@ -81,7 +81,7 @@ static void hold_hook(uint32_t ti, uint32_t *mask)      /* the render stage's st
     uint16_t w[NVOICE];
     uint32_t i, pre = 0;
     blk_close();
-    lrry_weights(&lrry_pp[ti], &lrj, w);
+    lrry_weights(&lrry_pp, &lrj, w);
     own_all = 0;
     for (i = 0; i < NVOICE; i++)
         if ((*mask >> i) & 1u) {
@@ -92,7 +92,7 @@ static void hold_hook(uint32_t ti, uint32_t *mask)      /* the render stage's st
         }
     pre += peak_now;
     peak_now = 0;
-    post_t = u_ticks(part_fixed(&trk[0]) + global_cost());
+    post_t = u_ticks(part_fixed(&trk) + global_cost());
     add_ticks(u_ticks(pre));
     blk_on = 1;
     blk_job = own_added = 0;
@@ -218,11 +218,11 @@ static void s8(track_t *t)                                                      
     scn_x(t, X_O1LVL, 90); scn_x(t, X_O2LVL, 90); scn_x(t, X_O2COARSE, 12); t->p[P_FREEA] = 55; t->p[P_FREEB] = 30; t->p[P_TWTYPE] = 1; t->p[P_CUT2] = 60;
     scn_x(t, X_DATYPE, 1); t->p[P_DRV2] = 80; scn_x(t, X_DAPAN, -35); scn_x(t, X_DALVL, 100); scn_x(t, X_DBTYPE, 3); scn_x(t, X_DBDRV, 40); scn_x(t, X_DBPAN, 35); scn_x(t, X_DBLVL, 90);
 }
-static void f14(track_t *t) { host_ds_load(t, 0, 14); }                                                           /* phase 56: the factory sound #08 CLAVINET (owner, test2), as the unit loads it */
+static void f14(track_t *t) { host_ds_load(t, 14); }                                                              /* sound 14, as the unit loads it */
 static const struct { const char *n; void (*f)(track_t *); } SP[] = {
     {"S1 SUPER PAD (SUPER 7 + SAW, A 24 dB)", s1}, {"S2 SUPER + LADDER + two dirt", s2}, {"S3 SUPER LEAD (A 12 dB, B SVF, two dirt)", s3}, {"S4 SUPER + COMB + dirt", s4},
     {"S5 SWEEP (FILTER ENV closes A, LADDER, dirt)", s5}, {"S6 FM RING NOISE, A 24, B SVF, two dirt, SUB", s6}, {"S7 two SUPER 7, A 24, LADDER, two dirt", s7}, {"S8 two dirt, A 12 dB, B SVF", s8},
-    {"F14 CLAVINET (factory sound #08)", f14},
+    {"F14 sound 14", f14},
 };
 #define NSP (sizeof SP / sizeof SP[0])
 
@@ -241,8 +241,8 @@ static void child(uint32_t sp, uint32_t dev, uint32_t force_n)
     int32_t o;
     dev_pct = dev;
     scn_fresh();
-    sp_base(&trk[0]);
-    SP[sp].f(&trk[0]);
+    sp_base(&trk);
+    SP[sp].f(&trk);
     tc_host_ld_hook = ld_hook;
     tc_host_st_hook = st_hook;
     tc_host_tick_step = 1u;
@@ -255,10 +255,10 @@ static void child(uint32_t sp, uint32_t dev, uint32_t force_n)
         cpu_relax();
     shed_req = 0, shed_count = 0, shed_over = 0, voice_kills = 0;
     budget_poll();
-    R->shown = part_notes_shown(0);
-    R->alloc = trk_nvoice(&trk[0]);
-    R->one = bnotes1[0];
-    R->voice_u = part_cost(&trk[0]);
+    R->shown = part_notes_shown();
+    R->alloc = trk_nvoice(&trk);
+    R->one = bnotes1;
+    R->voice_u = part_cost(&trk);
     nh = force_n ? force_n : R->shown;
     nh = nh < 8u ? nh : 8u;
     t_end = (nh - 1u) * HALVES_PER_S / 2u + 3u * HALVES_PER_S + HALVES_PER_S / 10u;
@@ -279,11 +279,11 @@ static void child(uint32_t sp, uint32_t dev, uint32_t force_n)
         for (k = 0; k < nh; k++)
             if (h == HALVES_PER_S / 10u + k * HALVES_PER_S / 2u) {
                 if (k == 1u) {                          /* (what the screen says just before the second note: the number less the keys held) */
-                    R->shown2 = trk_nvoice(&trk[0]);
+                    R->shown2 = trk_nvoice(&trk);
                     for (i = 0; i < NVOICE; i++)
-                        R->held2 += trk[0].v[i].active && trk[0].v[i].gate && trk[0].v[i].stage != 4u;
+                        R->held2 += trk.v[i].active && trk.v[i].gate && trk.v[i].stage != 4u;
                 }
-                trk_note_on(&trk[0], NOTE[k], 100), last = h;
+                trk_note_on(&trk, NOTE[k], 100), last = h;
             }
         if ((int32_t)(hs - raw_ticks()) > 0)
             __atomic_store_n(&tc_host_ticks, hs, __ATOMIC_RELAXED);
@@ -305,7 +305,7 @@ static void child(uint32_t sp, uint32_t dev, uint32_t force_n)
     (void)last;
     for (k = 0; k < nh; k++)
         for (i = 0; i < NVOICE; i++)
-            R->held_end += trk[0].v[i].active && trk[0].v[i].gate && trk[0].v[i].stage != 4u && trk[0].v[i].note == NOTE[k];
+            R->held_end += trk.v[i].active && trk.v[i].gate && trk.v[i].stage != 4u && trk.v[i].note == NOTE[k];
     R->nheld = nh;
     R->meas = bd_meas_pct;
     R->shed = shed_count;

@@ -163,7 +163,7 @@ export function pasteClip(steps, len, clip) {
   for (let i = 0; i < len; i++) put(out, steps, i, now[i]);
   return out;
 }
-// the clipboard is shared by both parts (copy on one, paste on the other)
+// the clipboard of the roll (copy and paste)
 export const clipboard = { steps: null };
 
 // SEQ / ARP state of a part from the MODULES switches and the part's arp MODE: what the unit does with the steps

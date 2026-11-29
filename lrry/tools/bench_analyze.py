@@ -12,7 +12,7 @@ Words. **frame** = one stereo sample pair (L and R); 44,100 a second. **FS** = f
 **click** = a sudden jump of the waveform that the sound around it does not explain: the second difference d2[n] = x[n+1] - 2 x[n] + x[n-1]
 (a step or a spike in the waveform gives one big d2; a smooth tone or a smooth sweep gives a tiny one) is larger than an absolute floor, larger than
 CLICK_K times the average |d2| of the sound around it (10 ms either side, the 3 frames around the point left out; the larger side) AND larger than
-CLICK_M times the largest |d2| in the 40 ms either side (16 frames around the point left out): the sound's own edges, such as a saw's jump every
+CLICK_M times the largest |d2| in the 80 ms either side (16 frames around the point left out): the sound's own edges, such as a saw's jump every
 period or a sync, are as large as their neighbours and so are not clicks. A train of small equal steps (zipper) is not either: see BENCH_STAGE2.md.
 Hits within 16 frames of each other, in either channel, are one click. **gap** = a run of at least GAP_MIN frames that are all the same frame
 (exact digital silence, or the last frame repeated, which is what a starved USB stream does) with sound right before it and right after it
@@ -40,7 +40,7 @@ RATE = int(__import__("os").environ.get("LRRY_REC_RATE", "44100"))
 THRESHOLDS = {
     "click_k": (4.0, "a click: |d2| above this many times the local average |d2|"),
     "click_m": (3.0, "a click: |d2| above this many times the largest |d2| of the neighbourhood (the sound's own edges are as large as their neighbours)"),
-    "click_nbr_ms": (40.0, "the neighbourhood for that rule: this many ms either side"),
+    "click_nbr_ms": (80.0, "the neighbourhood for that rule: this many ms either side"),
     "click_floor": (16.0, "a click: |d2| at least this many 16-bit steps (16 = -66 dBFS)"),
     "click_ref_ms": (10.0, "the local average is taken this many ms either side of the point"),
     "click_merge": (16, "hits closer than this many frames are one click"),

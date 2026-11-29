@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* L/RRY pattern slots P01..P32 (src/patslot.c, SAVE > PATTERNS) against simulated NOR flash (job F3: ONE list of 32 slots, none empty,
- * nothing protected, the 32 defaults of engines.c PATTERNS[] installed as ordinary slots, compact PTS3 objects):
+ * nothing protected, the 32 defaults of seq.c PATTERNS[] installed as ordinary slots, compact PTS3 objects):
  *   0. the 32 defaults: names, notes, ties; a blank flash gives all 32 (written at the first quiet pass, in the slots' sectors only
  *      0xD6000..0xDBFFF, each sector's tail 0xF00.. erased), a second start reads them back and writes nothing; an object of the old
  *      format (PTS2) or damaged is the defaults again;
- *   1. SAVE (KNOB 4, OCT+) stores part 1's pattern (64 steps: notes, chords, ties, accent, slide, RATCH, NUDGE, VEL,
+ *   1. SAVE (KNOB 3, OCT+) stores part 1's pattern (64 steps: notes, chords, ties, accent, slide, RATCH, NUDGE, VEL,
  *      CHANCE; LEN DIV SWING GATE QUANTIZE) in a slot; the flash write follows when nothing plays (ps_poll);
- *   2. after a power cycle (RAM gone, flash read again) LOAD puts it onto part 2: steps and parameters equal; over part 2's
+ *   2. after a power cycle (RAM gone, flash read again) LOAD puts it back onto the part: steps and parameters equal; over its
  *      own steps the REPLACE? dialog first;
- *   3. 32 slots, each its own pattern, through a power cycle; ERASE (its dialog) gives one its default back, the others stay;
+ *   3. 32 slots, each its own pattern, through a power cycle;
  *   4. a power cut during a slot write leaves the slot as it was; SAVE while playing is kept in RAM, written at STOP;
  *   5. NAMES: SAVE opens the NAME screen (NAME PATTERN; the slot's own name to start from; KNOB 4 random; OCT- cancels);
  *   6. the compact format: every step round-trips, the object's shape is checked, a full object says PATTERN LIST FULL and changes nothing.
@@ -18,6 +18,7 @@
 #include "ui_test.c"
 
 static uint8_t nor[0x100000];
+static track_t alt;                                 /* (a second track for the loads that are compared: L/RRY has one part) */
 static long cut_bytes = -1;                         /* the power goes after that many programmed bytes */
 static int dead;
 static uint32_t lo_hit = 0xFFFFFFFFu, hi_hit;       /* the range the stores erased / programmed */
@@ -90,7 +91,7 @@ static void make_pattern(track_t *t, uint32_t k)
     }
     t->p[P_SLEN] = (int16_t)(5u + (k * 7u) % 60u);
     t->p[P_SDIV] = (int16_t)(k % 5u);
-    t->p[P_SSWING] = (int16_t)((k * 13u) % 100u);
+    t->p[P_SSWING] = (int16_t)(50u + (k * 13u) % 26u);   /* (SWING 50..75) */
     t->p[P_SGATE] = (int16_t)(1u + (k * 29u) % 127u);
     t->p[P_SQNT] = (int16_t)(k & 1u);
 }
@@ -128,7 +129,7 @@ int main(void)
     memset(nor, 0xFF, sizeof nor);
     power_cycle();
 
-    /* 0: the 32 default patterns (engines.c): a set of our own, every slot filled, SEQ-arp offsets around C4 (60) */
+    /* 0: the 32 default patterns (seq.c): a set of our own, every slot filled, SEQ-arp offsets around C4 (60) */
     {
         uint32_t i, j, n, bad32 = 0, bad_name = 0;
         for (i = 0; i < NPATTERNS; i++) {
@@ -186,16 +187,16 @@ int main(void)
     ok = 1;
     for (k = 0; k < PS_SLOTS; k++) {
         uint32_t i;
-        ps_load_trk(&trk[1], k);
-        ok &= trk[1].p[P_SLEN] == PATTERNS[k].len && trk[1].p[P_SDIV] == PATTERNS[k].div && trk[1].p[P_SSWING] == 0 && trk[1].p[P_SGATE] == 64;
+        ps_load_trk(&alt, k);
+        ok &= alt.p[P_SLEN] == PATTERNS[k].len && alt.p[P_SDIV] == PATTERNS[k].div && alt.p[P_SSWING] == 50 && alt.p[P_SGATE] == 64;   /* (L/RRY: SWING 50..75, 50 is none) */
         for (i = 0; i < NSTEP; i++) {
             step_t e;
             pat_make_step(&e, i < NPAT_STEPS ? PATTERNS[k].note[i] : 0, i < NPAT_STEPS ? PATTERNS[k].flags[i] : 0);
-            ok &= trk[1].step[i].n == e.n && trk[1].step[i].note[0] == e.note[0] && trk[1].step[i].time == e.time &&
-                  trk[1].step[i].flags == e.flags && trk[1].step[i].vel == e.vel && trk[1].step[i].probability == 0;
+            ok &= alt.step[i].n == e.n && alt.step[i].note[0] == e.note[0] && alt.step[i].time == e.time &&
+                  alt.step[i].flags == e.flags && alt.step[i].vel == e.vel && alt.step[i].probability == 0;
         }
     }
-    ck("  every slot loads its table's steps (notes, ties, accents, slides), LEN, DIV; SWING 0, GATE 64", ok);
+    ck("  every slot loads its table's steps (notes, ties, accents, slides), LEN, DIV; SWING 50 (none), GATE 64", ok);
     {
         uint32_t u = ps_used_len(0), mx = 0;
         for (o = 0; o < PS_NOBJ; o++)
@@ -240,10 +241,10 @@ int main(void)
     }
 
     /* 1: SAVE from part 1 into P03 */
-    song.sel = 0;
+    
     pat_used = 24;
-    make_pattern(&trk[0], 1);
-    ref = trk[0];
+    make_pattern(&trk, 1);
+    ref = trk;
     go_title("PATTERNS");
     frame();
     ck("SAVE > PATTERNS is the page (SAVE's), one list of exactly the 32 slots", cur_page()->graph == GR_PATS &&
@@ -256,7 +257,7 @@ int main(void)
         ck("slot 32 is the last one: P32 SEVEN EIGHT", str_eq(tag, "P32") && str_eq(nm, PATTERNS[31].name) && !ps_changed(31));
     }
     pick(2);
-    turn(EN_K4, 1);                                  /* SAVE */
+    turn(EN_K3, 1);                                  /* SAVE */
     press(B_OCTUP);
     ck("SAVE over a default slot asks first (OVERWRITE P03?): there is no empty slot", ui.confirm == CF_OVR_PSLOT && !ps_changed(2));
     press(B_OCTUP);
@@ -264,15 +265,15 @@ int main(void)
        name_on() && nm.kind == NK_PATTERN && str_eq(nm.s, PATTERNS[2].name) && !ps_changed(2) && !ui.confirm);
     press(B_OCTDN);
     ck("  OCT-: cancels, nothing saved", !name_on() && !ps_changed(2));
-    turn(EN_K4, 1);
+    turn(EN_K3, 1);
     press(B_OCTUP);
     press(B_OCTUP);
-    turn(EN_K4, 1);
+    turn(EN_K3, 1);
     ck("  KNOB 4: a new random name (12 characters at most)", nm.len > 0 && nm.len <= 12 && !str_eq(nm.s, PATTERNS[2].name));
     str_cpy(nm.s, "ACID DUB", sizeof nm.s);
     nm.len = nm.cur = 8;
     press(B_OCTUP);
-    ck("SAVE (KNOB 4, OCT+, OCT+, name, OCT+): SAVED P03", msg_is("SAVED P03") && !ui.confirm && !name_on() && ps_changed(2));
+    ck("SAVE (KNOB 3, OCT+, OCT+, name, OCT+): SAVED P03", msg_is("SAVED P03") && !ui.confirm && !name_on() && ps_changed(2));
     {
         char tag[4], nm2[13];
         pat_label(2, tag, nm2);
@@ -289,7 +290,7 @@ int main(void)
             ok &= nor[o + k] == 0xFFu;
     ck("  every sector's tail (0xF00..) erased (the update records' place)", ok);
 
-    /* 2: power cycle, LOAD onto part 2 (empty: no dialog; with its own steps: REPLACE? first) */
+    /* 2: power cycle, LOAD onto the part (empty: no dialog; with its own steps: REPLACE? first) */
     power_cycle();
     {
         char tag[4], nm2[13];
@@ -298,27 +299,26 @@ int main(void)
     }
     ck("after a power cycle P03 is there as saved, the others are their defaults", ps_changed(2) && !ps_changed(0) && !ps_changed(31) &&
        ps_len(2) == (uint32_t)ref.p[P_SLEN]);
-    song.sel = 1;
-    track_defaults_steps(&trk[1]);
+    track_defaults_steps(&trk);
     go_title("PATTERNS");
     pick(2);
     turn(EN_K2, 1);                                  /* LOAD */
     press(B_OCTUP);
-    ck("LOAD onto part 2 (empty): steps, LEN DIV SWING GATE QUANTIZE as saved from part 1",
-       !ui.confirm && msg_is("LOADED P03 ACID DUB") && same_pattern(&trk[1], &ref));
-    trk[1].step[0].note[0] ^= 1u;                    /* the user's edit */
+    ck("LOAD onto the part (empty): steps, LEN DIV SWING GATE QUANTIZE as saved from part 1",
+       !ui.confirm && msg_is("LOADED P03 ACID DUB") && same_pattern(&trk, &ref));
+    trk.step[0].note[0] ^= 1u;                    /* the user's edit */
     press(B_OCTUP);
-    ck("  LOAD over part 2's own steps: the REPLACE? dialog first", ui.confirm == CF_LOAD_PAT);
+    ck("  LOAD over the part's own steps: the REPLACE? dialog first", ui.confirm == CF_LOAD_PAT);
     press(B_OCTUP);
-    ck("  OCT+: loaded", !ui.confirm && same_pattern(&trk[1], &ref));
+    ck("  OCT+: loaded", !ui.confirm && same_pattern(&trk, &ref));
     hold(B_SAVE);                                    /* (SAVE held on PATTERNS: the quick overwrite of the slot picked, L/RRY 0.2.2) */
     ck("  SAVE held on PATTERNS: the SAVE OVER <name>? dialog for the slot picked; OCT- leaves the pattern as it was",
-       ui.confirm == CF_HOLD_PSLOT && (press(B_OCTDN), !ui.confirm && !name_on()) && same_pattern(&trk[1], &ref));
-    trk[1].step[1].note[0] ^= 1u;                    /* a new edit, then the quick overwrite */
+       ui.confirm == CF_HOLD_PSLOT && (press(B_OCTDN), !ui.confirm && !name_on()) && same_pattern(&trk, &ref));
+    trk.step[1].note[0] ^= 1u;                    /* a new edit, then the quick overwrite */
     hold(B_SAVE);
     press(B_OCTUP);
     ck("  OCT+: saved straight into the slot, no NAME screen, the name kept (ACID DUB)",
-       !ui.confirm && !name_on() && msg_is("SAVED P03") && ps_load_trk(&trk[0], 2) == 0 && same_pattern(&trk[0], &trk[1]));
+       !ui.confirm && !name_on() && msg_is("SAVED P03") && ps_load_trk(&alt, 2) == 0 && same_pattern(&alt, &trk));
     {
         char nm[13];
         ps_name(2, nm);
@@ -329,66 +329,21 @@ int main(void)
     /* 3: 32 slots, each its own */
     pat_used = 20;
     for (k = 0; k < PS_SLOTS; k++) {
-        make_pattern(&trk[0], 100u + k);
-        ps_save_trk(&trk[0], k, "SLOT");
+        make_pattern(&trk, 100u + k);
+        ps_save_trk(&trk, k, "SLOT");
     }
     flush();
     power_cycle();
     ok = 1;
     for (k = 0; k < PS_SLOTS; k++) {
         make_pattern(&ref2, 100u + k);
-        ok &= ps_changed(k) && !ps_load_trk(&trk[1], k) && same_pattern(&trk[1], &ref2);
+        ok &= ps_changed(k) && !ps_load_trk(&alt, k) && same_pattern(&alt, &ref2);
     }
     ck("32 slots: each loads its own pattern after a power cycle (onto either part)", ok);
-    song.sel = 0;
+    
     go_title("PATTERNS");
-    pick(6);
-    turn(EN_K3, 1);                                  /* ERASE */
-    press(B_OCTUP);
-    ck("ERASE asks first", ui.confirm == CF_ERASE_PSLOT);
-    press(B_OCTUP);
-    ck("  OCT+: ERASED P07", msg_is("ERASED P07") && !ps_changed(6));
-    flush();
-    power_cycle();
-    ok = !ps_changed(6);
-    for (k = 0; k < PS_SLOTS; k++) {
-        make_pattern(&ref2, 100u + k);
-        if (k != 6u)
-            ok &= ps_changed(k) && !ps_load_trk(&trk[1], k) && same_pattern(&trk[1], &ref2);
-    }
-    {
-        char tag[4], nm2[13];
-        pat_label(6, tag, nm2);
-        ck("  ERASE gave the default back: P07 GLASS LOOP (its steps too)", str_eq(nm2, PATTERNS[6].name) && !ps_changed(6) &&
-           !ps_load_trk(&trk[1], 6) && trk[1].step[1].note[0] == PATTERNS[6].note[1] && trk[1].p[P_SLEN] == 16);
-        pat_label(4, tag, nm2);
-        ck("  P05 still shows its stored name SLOT", str_eq(nm2, "SLOT"));
-    }
-    ck("  after a power cycle P07 is its default, the other 31 as saved", ok);
-    go_title("PATTERNS");
-    pick(6);
-    turn(EN_K2, 1);
-    press(B_OCTUP);
-    if (ui.confirm)
-        press(B_OCTUP);
-    ck("  LOAD of the erased slot 7: its default pattern (LOADED P07 GLASS LOOP)", !ui.confirm && msg_is("LOADED P07 GLASS LOOP") &&
-       trk[0].step[0].note[0] == PATTERNS[6].note[0]);
-    turn(EN_K3, 1);
-    press(B_OCTUP);
-    ck("ERASE of a slot that holds its default: ALREADY DEFAULT, no dialog", msg_is("ALREADY DEFAULT") && !ui.confirm);
-    pick(31);
-    turn(EN_K3, 1);
-    press(B_OCTUP);
-    press(B_OCTUP);                                  /* (slot 32 was saved above: the dialog) */
-    turn(EN_K3, 1);
-    press(B_OCTUP);
-    ck("ERASE of the erased slot 32: ALREADY DEFAULT (no slot is empty)", msg_is("ALREADY DEFAULT") && !ui.confirm);
-    turn(EN_K2, 1);
-    press(B_OCTUP);
-    ck("LOAD of the erased slot 32: its default pattern (SEVEN EIGHT, 14 steps)", msg_is("LOADED P32 SEVEN EIGHT") &&
-       trk[0].step[0].note[0] == PATTERNS[31].note[0] && trk[0].step[6].note[0] == PATTERNS[31].note[6] && trk[0].p[P_SLEN] == 14);
     pick(0);
-    turn(EN_K4, 1);
+    turn(EN_K3, 1);
     press(B_OCTUP);
     ck("SAVE over a used slot asks first (OVERWRITE P01?)", ui.confirm == CF_OVR_PSLOT);
     press(B_OCTDN);
@@ -397,20 +352,20 @@ int main(void)
     /* 4: a power cut during the write: the slot as it was */
     pat_used = 20;
     make_pattern(&ref2, 100u + 4u);
-    make_pattern(&trk[0], 777u);
-    ps_save_trk(&trk[0], 4, "CUT");
+    make_pattern(&trk, 777u);
+    ps_save_trk(&trk, 4, "CUT");
     cut_bytes = 600;
     ps_retry_ms = 0;
     settings_poll();
     power_cycle();
-    ck("a power cut during P05's write: P05 as it was", ps_changed(4) && !ps_load_trk(&trk[1], 4) && same_pattern(&trk[1], &ref2));
-    song.sel = 0;
-    make_pattern(&trk[0], 31u);
-    ref = trk[0];
+    ck("a power cut during P05's write: P05 as it was", ps_changed(4) && !ps_load_trk(&alt, 4) && same_pattern(&alt, &ref2));
+    
+    make_pattern(&trk, 31u);
+    ref = trk;
     song.playing = 1;
     go_title("PATTERNS");
     pick(9);
-    turn(EN_K4, 1);
+    turn(EN_K3, 1);
     press(B_OCTUP);
     press(B_OCTUP);                                  /* (P10 holds one: the dialog) */
     ck("  while playing the NAME screen opens too, with P10's stored name", name_on() && str_eq(nm.s, "SLOT"));
@@ -420,7 +375,7 @@ int main(void)
     song.playing = 0;
     flush();
     power_cycle();
-    ck("  written once stopped (after a power cycle: P10 as saved)", !ps_load_trk(&trk[1], 9) && same_pattern(&trk[1], &ref));
+    ck("  written once stopped (after a power cycle: P10 as saved)", !ps_load_trk(&alt, 9) && same_pattern(&alt, &ref));
 
     /* 5: the compact steps: every legal step round-trips through ps_cstep / ps_xstep; bad bytes are refused */
     {
@@ -472,14 +427,13 @@ int main(void)
         uint32_t r = 0, full_at = 99, before, len_before;
         uint8_t keep[PS_OBJ_MAX];
         song.playing = 0;
-        song.sel = 0;
+        
         go_title("PATTERNS");
         pat_used = NSTEP;
-        for (k = 0; k < 11u; k++)
-            ps_erase(k) , ps_dirty = ps_dirty;
+        ps_reset_obj(0);                                 /* (slots 1..11: the defaults) */
         for (k = 0; k < 11u; k++) {
-            make_pattern(&trk[0], 500u + k);
-            if ((r = (uint32_t)ps_save_trk(&trk[0], k, "HEAVY CHORDS")) != 0) {
+            make_pattern(&trk, 500u + k);
+            if ((r = (uint32_t)ps_save_trk(&trk, k, "HEAVY CHORDS")) != 0) {
                 full_at = k;
                 break;
             }
@@ -490,15 +444,14 @@ int main(void)
         len_before = ps_used_len(0);
         before = ps_dirty;
         (void)before;
-        make_pattern(&trk[0], 900u);
+        make_pattern(&trk, 900u);
         pick(full_at);
-        turn(EN_K4, 1);
+        turn(EN_K3, 1);
         press(B_OCTUP);
         press(B_OCTUP);
         press(B_OCTUP);
         ck("  the UI says PATTERN LIST FULL and the object is as it was", msg_is("PATTERN LIST FULL") && ps_used_len(0) == len_before && !memcmp(keep, ps_bank[0], len_before));
-        ck("  a short pattern still fits (the empty tail steps cost nothing)", (pat_used = 3, make_pattern(&trk[0], 3), ps_save_trk(&trk[0], full_at, "SHORT")) == 0);
-        ck("  ERASE of a heavy slot frees the room (its default is smaller)", ps_erase(0) == 0 && !ps_changed(0));
+        ck("  a short pattern still fits (the empty tail steps cost nothing)", (pat_used = 3, make_pattern(&trk, 3), ps_save_trk(&trk, full_at, "SHORT")) == 0);
     }
 
     printf(bad ? "patslot: FAILED (%d)\n" : "patslot: all ok\n", bad);

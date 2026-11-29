@@ -37,6 +37,7 @@ void sense_update(uint32_t note, uint32_t adc, uint32_t driven, uint32_t t_us); 
 void sense_missed(uint32_t note);                            /* a slot that could not be read (converter busy): no sample */
 
 /* ---- the event step (keyboard_block) ---- */
+void sense_probe(uint32_t note, uint32_t adc, uint32_t closed);   /* a top key's PA10 probe reading (notes 20 .. 26), with its contact as the scan last read it */
 uint32_t sense_gate(uint32_t cur, uint32_t prev);            /* the debounced key bits as the notes may start them now */
 uint32_t sense_vel(uint32_t note);                           /* the velocity of the note that rose (100 when OFF) */
 uint32_t sense_at_value(void);                               /* 0 .. 127: the strongest held analog key (0 when OFF) */

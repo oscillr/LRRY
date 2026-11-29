@@ -21,8 +21,8 @@
  *   late_post     core 1 sleeps after its claim, done within its wait limit ("very late", single blocks: nothing pauses) same
  *   voff          many very late blocks, 4 in a row and 8 within 2 s among them, BENCHT4 defaults: nothing pauses         same
  *   noans         core 1 sleeps before it looks until past the 100 us answer time of the take, then yields: "no answer", a fault pause, core 0 plays them   same
- *   vlong         core 1 sleeps after its claim until 60 ticks past the WAIT LIMIT: core 0 stops waiting AT the limit, the job's voices silent, a fault pause   counters only
- *   late_run      a run of late blocks pauses the jobs, they resume                                                      same
+ *   vlong         core 1 sleeps after its claim until 60 ticks past the WAIT LIMIT: core 0 stops waiting AT the limit, the job's voices silent, no pause (owner rule G21)   counters only
+ *   late_run      a run of late blocks pauses nothing (owner rule G21: no rest after a late block), core 0 plays them    same
  *   badchk        the store hook corrupts the check value: refused, a strike                                              same
  *   stale         the load hook returns the older number for done: not done, the deadline path                           same
  *   ahead         a done word ahead (BADWORD)                                                                              same
@@ -31,7 +31,7 @@
  *   hang_post     core 1 hangs after its claim: the same, its voices fade out when core 0 takes over                    = the same with the fade
  *   park          a flash park in the middle of play: no click, output equal, counted
  *   park_stuck    a flash park with core 1 stuck: FLASH after 20 ms simulated                                            = as hang_post
- *   silent_late   core 1 finishes a job after its half: the job's voices silent, then core 0 plays them                       counters only (the late job renders later state)
+ *   silent_late   core 1 finishes a job after its half: the job's voices silent, no pause (owner rule G21)                    counters only (the late job renders later state)
  *   unarmed / noanswer   the firmware stays on one core: output = the reference; the record says why
  *   shared        self-check: core 1 writing one patch value of core 0's (the OSC 1 level) changes the output and the audit sees the write
  * cores-pipeline (LRRY_PIPELINE, the default with two cores; the same file also runs the plain runner with -DLRRY_PIPELINE=0): the sound is one block later in every mode, so
@@ -42,7 +42,7 @@
  *     reference, sample for sample, no block dropped or played twice (the hung one: equals the reference silenced in the blocks it lost, with the fade);
  *   - the chooser's objective with the pipeline (core 0's fixed work on its side) against a brute force.
  * Mutants (the four of host/lrry_split.h and the ones L/RRY's twocore_mut had): tests/twocore_mut.sh builds copies of the firmware with one rule broken, this program must FAIL on each.
- * Built and run by tests/lrry_split.sh (flags of fw/onepart.sh: -DNPART=1 -DNSHOWN=1; add -lpthread) */
+ * Built and run by tests/lrry_split.sh (flags: -DLRRY_TWOCORE=1; add -lpthread) */
 #define LRRY_TWOCORE 1
 #define TC_AUTO_ARM 0                                   /* (1.0: every TWOCORE build arms itself; the 'unarmed' scene tests the explicit arm (tc_arm)) */
 #define TC_JOB_RUN sim_job
@@ -78,10 +78,10 @@ static int expect(const char *what, int ok)
 }
 
 enum { F_NONE, F_CONC, F_TORN1, F_TORNP, F_LATE_PRE, F_LATE_POST, F_LATE_RUN, F_BADCHK, F_STALE, F_AHEAD, F_BADSNAP, F_HANG_PRE, F_HANG_POST, F_PARK, F_PARK_STUCK, F_SILENT_LATE,
-       F_UNARMED, F_NOANSWER, F_SHARED, F_VOFF, F_NOANS, F_VLONG, F_SWEEP, F_N };
+       F_UNARMED, F_NOANSWER, F_SHARED, F_VOFF, F_NOANS, F_VLONG, F_NOANSL, F_SWEEP, F_N };
 #define F_TRIMSTOP 100                                  /* (the fade run that stops core 1: not one of the scene runs) */
 static const char *const FNAME[F_N] = {"none", "conc", "torn1", "tornp", "late_pre", "late_post", "late_run", "badchk", "stale", "ahead", "badsnap", "hang_pre", "hang_post", "park",
-                                       "park_stuck", "silent_late", "unarmed", "noanswer", "shared", "voff", "noans", "vlong", "sweep"};
+                                       "park_stuck", "silent_late", "unarmed", "noanswer", "shared", "voff", "noans", "vlong", "noansl", "sweep"};
 
 /* what a run reports (shared memory: the runs are child processes) */
 typedef struct {
@@ -199,6 +199,7 @@ static int pl_late_post(uint32_t j)
 }
 static int pl_noans(uint32_t j) { return (fault == F_NOANS && j % 53u == 9u) || (fault == F_NONE && trim_job && j == trim_job); }
 static int pl_vlong(uint32_t j) { return fault == F_VLONG && j % 61u == 7u; }
+static int pl_noansl(uint32_t j) { return fault == F_NOANSL && j % 59u == 11u; }   /* (2026-11-27) */
 static int pl_stale(uint32_t j) { return fault == F_STALE && j % 29u == 4u; }
 static int pl_hang_pre(uint32_t j) { return fault == F_HANG_PRE && j == 150u; }
 static int pl_hang_post(uint32_t j) { return (fault == F_HANG_POST || fault == F_PARK_STUCK || (fault == F_SWEEP && sw_kind == SW_HANGSTOP)) && j == 150u; }
@@ -212,7 +213,10 @@ static uint32_t ld_hook(const uint32_t *p, uint32_t v)
     if (tc_host_is_c1) {
         if (p == &tc_mb.job && v != c1_seen) {          /* core 1 looks at a new job: what happens first (delays before it looks, a hang, torn reads, a misread snapshot) */
             c1_seen = c1_job = v;
-            if (pl_noans(v))
+            if (pl_noansl(v))
+                wait_dl(v, 60u, 1);               /* (2026-11-27, noansl) asleep before it looks until past core 0's WAIT LIMIT: no answer to the take, none by the limit: the job's voices silent for
+                                                  * the block and a fault pause (twocore_run.c [silent]; the mutant SILENT_NOPAUSE took that pause out and no scene saw it) */
+            else if (pl_noans(v))
                 wait_dl(v, 2600u, 0);             /* later than the 100 us (2,400 ticks) core 0 waits for the answer to its take, earlier than the wait limit: "no answer", then yld */
             else if (pl_late_pre(v))
                 wait_dl(v, 1000u, 0);             /* late to wake: core 0 takes the job back before core 1 looks */
@@ -280,17 +284,17 @@ static void hash_voices(uint64_t *h, uint32_t set)  /* the audio state and COMB 
     uint32_t i;
     for (i = 0; i < NVOICE; i++)
         if ((set >> i) & 1u) {
-            hash_bytes(h, &lrry_vs[0][i], sizeof lrry_vs[0][i]);
-            hash_bytes(h, LRRY_COMB_LINE(0, i, 0), 2u * LRRY_COMB_LEN * sizeof(int16_t));
+            hash_bytes(h, &lrry_vs[i], sizeof lrry_vs[i]);
+            hash_bytes(h, LRRY_COMB_LINE(i, 0), 2u * LRRY_COMB_LEN * sizeof(int16_t));
         }
 }
 static uint64_t own_hash(uint32_t c1)                   /* core 0's: everything but the job's voices */
 {
     uint64_t h = 0xCBF29CE484222325ull;
-    hash_bytes(&h, &trk[0], sizeof trk[0]);
-    hash_bytes(&h, &pscr[0], sizeof pscr[0]);
-    hash_bytes(&h, &pacc[0], sizeof pacc[0]);
-    hash_bytes(&h, &lrry_pp[0], sizeof lrry_pp[0]);
+    hash_bytes(&h, &trk, sizeof trk);
+    hash_bytes(&h, &pscr, sizeof pscr);
+    hash_bytes(&h, &pacc, sizeof pacc);
+    hash_bytes(&h, &lrry_pp, sizeof lrry_pp);
     hash_voices(&h, ~c1 & ((1u << NVOICE) - 1u));
     hash_bytes(&h, &lrj, sizeof lrj);
     hash_bytes(&h, mix_l, sizeof mix_l);
@@ -366,7 +370,7 @@ static void sim_job(uint32_t arg)
     if (fault == F_BADSNAP && j == 100u)
         *(volatile uint32_t *)&TC_CTXJ(j) ^= 0x10u;     /* (the misread was core 1's: the copy in memory is whole, core 0 may play the job from it) */
     if (fault == F_SHARED && c1_jobs == 300u)
-        XV(&trk[0], X_O1LVL) = (int16_t)(XV(&trk[0], X_O1LVL) / 2);   /* the deliberate shared write: core 1 changes a patch value of core 0's */
+        XV(&trk, X_O1LVL) = (int16_t)(XV(&trk, X_O1LVL) / 2);   /* the deliberate shared write: core 1 changes a patch value of core 0's */
     c1_jobs++;
 }
 static void *core1(void *arg)
@@ -464,13 +468,13 @@ static void inject_notes(uint32_t b, uint32_t hb)
     if (hb == 0xFFFFFFFFu)
         return;
     if (b == hb + 1u) {
-        trk[0].p[P_REL] = 0;                            /* (a short release, so the voices have ended when the new notes come) */
+        trk.p[P_REL] = 0;                            /* (a short release, so the voices have ended when the new notes come) */
         for (k = 0; k < 128u; k++)
-            trk_note_off(&trk[0], k);
+            trk_note_off(&trk, k);
     }
     if (b == hb + 60u)
         for (k = 0; k < 8u; k++)
-            trk_note_on(&trk[0], 45u + 4u * k, 100);
+            trk_note_on(&trk, 45u + 4u * k, 100);
 }
 static void ref_block(int32_t *out, uint32_t n)
 {
@@ -500,7 +504,7 @@ static void sim_block(int32_t *out, uint32_t n)
             while (c1_live() && !tc_closed())
                 cpu_relax();
         }
-        if ((fault == F_LATE_POST || fault == F_LATE_RUN || fault == F_LATE_PRE || fault == F_STALE || fault == F_NOANS || fault == F_VLONG) && tcs.pauses > jumps) {
+        if ((fault == F_LATE_POST || fault == F_LATE_RUN || fault == F_LATE_PRE || fault == F_STALE || fault == F_NOANS || fault == F_VLONG || fault == F_NOANSL) && tcs.pauses > jumps) {
             jumps = tcs.pauses;
             clk_jump += TCR_CALM_TICKS;                 /* the calm period passes */
             t += TCR_CALM_TICKS;
@@ -675,8 +679,8 @@ static int trim_child(int how)
     int32_t *L = calloc(frames + CTL, sizeof *L), o[2 * CTL], calm = 1, a = 0;
     uint32_t f, i, at = 0, after = 99, young = 0;
     scn_setup(SC_PLAIN);
-    trk[0].p[P_REL] = 120;
-    bnotes[0] = bnotes1[0] = 0;
+    trk.p[P_REL] = 120;
+    bnotes = bnotes1 = 0;
     fault = how ? F_TRIMSTOP : F_NONE;
     tc_host_ld_hook = ld_hook;
     tc_host_st_hook = st_hook;
@@ -690,9 +694,9 @@ static int trim_child(int how)
     for (f = 0; f < frames; f += CTL) {
         if (f == 0)
             for (i = 0; i < 8u; i++)
-                trk_note_on(&trk[0], 48u + 4u * i, 100);
+                trk_note_on(&trk, 48u + 4u * i, 100);
         if (f == (uint32_t)(0.8 * FS) / CTL * CTL)
-            bnotes[0] = bnotes1[0] = 3;                 /* the budget drops (both rules' numbers): nothing is cut yet */
+            bnotes = bnotes1 = 3;                 /* the budget drops (both rules' numbers): nothing is cut yet */
         if (f == (uint32_t)(1.0 * FS) / CTL * CTL)
             trim_job = tc.job + 3u;                     /* the third job from now is the late one (or the one written wrong) */
         sim_block(o, CTL);
@@ -703,8 +707,8 @@ static int trim_child(int how)
         if (at && f == at + 8u * CTL) {
             after = young = 0;
             for (i = 0; i < NVOICE; i++) {
-                after += trk[0].v[i].active && trk[0].v[i].stage != 4u;
-                young += trk[0].v[i].active && trk[0].v[i].stage != 4u && trk[0].v[i].note >= 48u + 4u * 5u;
+                after += trk.v[i].active && trk.v[i].stage != 4u;
+                young += trk.v[i].active && trk.v[i].stage != 4u && trk.v[i].note >= 48u + 4u * 5u;
             }
         }
     }
@@ -762,6 +766,8 @@ int main(int argc, char **argv)
             uint32_t mask, prev, c1, c1b, set, best, i, v, n;
             rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; mask = rs & ((1u << NVOICE) - 1u);
             rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; prev = rs & ((1u << NVOICE) - 1u);
+            while ((uint32_t)__builtin_popcount(prev) > LRRY_SP.max1)   /* (the device hands the chooser its own last answer: never more than max1 voices; 16 voices since 2026-11-12) */
+                prev &= prev - 1u;
             for (i = 0; i < NVOICE; i++) {
                 rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5;
                 w[i] = (uint16_t)(t % 3u == 0 ? 400u : 150u + rs % 900u);
@@ -860,7 +866,7 @@ int main(int argc, char **argv)
                 continue;                               /* (a window in which core 0 renders while core 1 still holds the voices is not race free by design: the silent block; AHEAD: core 0 takes over while the simulated halt leaves core 1's thread running the job: the unit's halt stops it) */
             run(s, (int)f, &r);
             c = &r.s;
-            equal_ref = f != F_HANG_PRE && f != F_HANG_POST && f != F_PARK_STUCK && f != F_SILENT_LATE && f != F_SHARED && f != F_VLONG && c->silent == 0 && !(f == F_SWEEP && sw_kind == SW_HANGSTOP);
+            equal_ref = f != F_HANG_PRE && f != F_HANG_POST && f != F_PARK_STUCK && f != F_SILENT_LATE && f != F_SHARED && f != F_VLONG && f != F_NOANSL && c->silent == 0 && !(f == F_SWEEP && sw_kind == SW_HANGSTOP);
             snprintf(what, sizeof what, "scene %u %s: core 0 changed nothing of core 1's state (the job's voices, COMB lines) while a job was open, however late it was (%u jobs)", s, FNAME[f], r.c1open_writes);
             expect(what, r.c1open_writes == 0);
             if (f != F_SWEEP || fi == F_SWEEP || (fi - F_SWEEP) % 16u == 0)
@@ -949,13 +955,18 @@ int main(int argc, char **argv)
                 snprintf(what, sizeof what, "scene %u noans: a core 1 that answers the take later than 100 us is a real fault: no answer %u, then yld, a fault pause (%u of %u pauses), core 0 played the voices (output equal where nothing was silent: silent %u), no strike, nothing counted as without a pause (%u)", s, c->noanswer, c->pause_fault, c->pauses, c->silent, c->vlate_ok);
                 expect(what, c->noanswer > 0 && c->pauses > 0 && c->pause_fault == c->pauses && c->vlate_ok == 0 && (r.nott || c->silent == 0) && !r.strike && r.up);
                 break;
+            case F_NOANSL:
+                snprintf(what, sizeof what, "scene %u noansl: a core 1 that has not answered the take by the wait limit: the job's voices silent for the block (silent %u) and a fault pause (%u of %u pauses; no answer %u)",
+                         s, c->silent, c->pause_fault, c->pauses, c->noanswer);
+                expect(what, c->noanswer > 0 && c->silent > 0 && c->pauses > 0 && c->pause_fault == c->pauses && !r.strike && r.up);
+                break;
             case F_VLONG:
-                snprintf(what, sizeof what, "scene %u vlong: a job that is not done by the wait limit makes the job's voices silent for the block (silent %u) and pauses the jobs as a fault (%u of %u pauses); core 0 left every wait at the limit (largest overrun %u ticks, %u of %u blocks over), none past the half's end (%u); no strike", s, c->silent, c->pause_fault, c->pauses, r.lim_max_over, r.lim_over, r.lim_blocks, r.end_over);
-                expect(what, c->silent > 0 && c->pauses > 0 && c->pause_fault == c->pauses && c->vlate_ok == 0 && r.lim_over == 0 && r.end_over == 0 && !r.strike);
+                snprintf(what, sizeof what, "scene %u vlong: a job that is not done by the wait limit makes the job's voices silent for the block (silent %u) and pauses nothing (owner rule G21: pauses %u, counted %u); core 0 left every wait at the limit (largest overrun %u ticks, %u of %u blocks over), none past the half's end (%u); no strike", s, c->silent, c->pauses, c->pause_g21, r.lim_max_over, r.lim_over, r.lim_blocks, r.end_over);
+                expect(what, c->silent > 0 && c->pauses == 0 && c->pause_g21 > 0 && c->vlate_ok == 0 && r.lim_over == 0 && r.end_over == 0 && !r.strike && r.up);
                 break;
             case F_LATE_RUN:
-                snprintf(what, sizeof what, "scene %u late_run: a run of late blocks paused the jobs (%u) and they resumed (%u), no strike (blocks with no take-over %u)", s, c->pauses, c->resumes, r.nott);
-                expect(what, (c->late >= 4u || r.nott) && c->pauses > 0 && (r.nott || c->resumes + 1u >= c->pauses) && !r.strike && r.up);
+                snprintf(what, sizeof what, "scene %u late_run: a run of late blocks pauses nothing (owner rule G21: pauses %u, late %u; only a core 1 past its answer time pauses, as a fault: no answer %u), no strike (blocks with no take-over %u)", s, c->pauses, c->late, c->noanswer, r.nott);
+                expect(what, (c->late >= 4u || r.nott) && c->pause_fault == c->pauses && c->pauses <= c->noanswer && !r.strike && r.up);
                 break;
             case F_BADCHK:
                 snprintf(what, sizeof what, "scene %u badchk: refused, a strike (BADJOB), core 0 plays the job's voices", s);
@@ -1020,8 +1031,8 @@ int main(int argc, char **argv)
                 expect(what, r.parks == 1u && c->own >= 3u && r.up && !r.strike);
                 break;
             case F_SILENT_LATE:
-                snprintf(what, sizeof what, "scene %u silent_late: the job's voices silent in %u blocks, the jobs paused (%u) and resumed (%u), no strike", s, c->silent, c->pauses, c->resumes);
-                expect(what, c->vlate > 0 && c->silent > 0 && c->pauses > 0 && c->pause_fault == c->pauses && !r.strike);
+                snprintf(what, sizeof what, "scene %u silent_late: the job's voices silent in %u blocks, nothing paused (owner rule G21: pauses %u), no strike", s, c->silent, c->pauses);
+                expect(what, c->vlate > 0 && c->silent > 0 && c->pauses == 0 && !r.strike && r.up);
                 break;
             case F_SWEEP:
                 snprintf(what, sizeof what, "scene %u sweep %s at block position %d, moment %d: %s, output equal to the reference (no block dropped or repeated)", s,

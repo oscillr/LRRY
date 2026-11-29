@@ -4,29 +4,22 @@
 // editor protocol's BACKUP_LIST / BACKUP_GET / BACKUP_PUT (EDITOR_PROTOCOL.md "v7: full backup"); requests name objects, never addresses.
 //
 // The objects (firmware editor_backup.c; ids are the unit's, kept as they are):
-//   0         the music of both parts (FUN11, 3840 B; restoring it replaces what plays, RAM only)
+//   0         the music (FUN11, 3840 B; one part; restoring it replaces what plays, RAM only)
 //   1         the settings record (palette, LEDs, HOLD, button map, favourites, MENU, MIDI learn)
-//   40 + slot the saved patches, ONE PATCH AT A TIME as logical records (job A of the cloud plan, INFO 42 01 caps bit 5, value 32): the record PATCH_RAW moves, 20..534 bytes,
+//   40 + slot the saved patches, ONE PATCH AT A TIME as logical records (job A of the cloud plan, INFO 42 01 caps bit 5, value 32): the record PATCH_RAW moves, 20..583 bytes (patchrecord.js WORST),
 //             its slot and revision bytes 0 (a patch is the same bytes in any slot). The wire id is 40 and the slot a byte after it; in memory a patch is the Map key 1000 + slot
-//             (patchKey / patchSlot), so the rest of the code keeps numeric ids. A slot that holds its factory sound has no record. Listed by LIST page 1..4, not by the plain LIST
-//   6 7 9..12 27..31 35..39  the patch store's PHYSICAL chunks of before (0.2.14 .. 0.2.25): gone from the unit's ids; a file of version 1..4 may carry them, it is read
-//             and they are kept out of the patches (they are of the old record and chunk format and cannot go to a unit with the new store)
-//   13..20    the multis, two to an object, M01-02 .. M15-16 (magic MUL1; 0.2.14, INFO 42 01 caps bit 2)
-//   21..23    the pattern slots, 11 + 11 + 10 to an object, P01-11 P12-22 P23-32 (magic PTS3, compact objects: patslot.js; 0.2.14, format of job F3, caps bit 2)
-//   24..26    the user wavetables USR1..USR3 (1228 bytes: version 1, 19, 64, 0, the 8 character name, 19 x 64 harmonic bytes; length 0 = EMPTY;
-//             wavetable.js; 0.2.14, caps bit 3). A file with them is "version 3"; an editor that reads up to version 2 says so and stops
-// "version 5" carries the patches as logical records (objects {id: 40, slot, size, crc, data}, only the saved patches, sorted by slot, any number of them, even none); versions 1 to 4
-// carried the physical chunks (version 4: all 16 ids; 3: the first six) and are still read.
-// Ids 2..5, 8 and 32..34 are retired (always empty: Felucca's project slots and FM6 bank, the user sample slots) and are not in the file.
+//             (patchKey / patchSlot), so the rest of the code keeps numeric ids. A slot that holds one of L/RRY's sounds has no record. Listed by LIST page 1..4, not by the plain LIST
+//   21..23    the pattern slots, 11 + 11 + 10 to an object, P01-11 P12-22 P23-32 (magic PTS3, compact objects: patslot.js; INFO 42 01 caps bit 2)
+// The unit lists exactly these: 0, 1, 21..23 and the patches.
+// "version 5" carries the patches as logical records (objects {id: 40, slot, size, crc, data}, only the saved patches, sorted by slot, any number of them, even none). The editor reads
+// version 5 and the installer's file (version 1: the five objects 0, 1, 21..23, no patches); no other version.
 import { BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc, readBackup } from "../fm1backup.js";
-import { checkObject as wtCheck, parseObject as wtParse } from "./wavetable.js";
 import { recordProblem, WORST, FIX as REC_FIX } from "./patchrecord.js";
 import { PS, parsePatObject } from "./patslot.js";
 
 export const FORMAT = "lrry-backup";
-export const VERSION = 5;                      // 5 carries the patches as logical records (id 40 + slot); 4 adds the ten more patch chunks (ids 27..31, 35..39); 3 adds the user wavetables (ids 24..26); 2 is read as it was; 1 is the installer's "felucca-backup" file of a L/RRY unit (read here, never written)
-export const CAPS_MULTI_PATTERN = 4;           // INFO 42 01 caps, bit 2
-export const CAPS_WAVETABLES = 8;              // bit 3: the user wavetables (ids 24..26, cmds 81..83)
+export const VERSION = 5;                      // 5 carries the patches as logical records (id 40 + slot); 1 is the installer's file (the five objects, no patches)
+export const CAPS_PATTERNS = 4;                // INFO 42 01 caps, bit 2: the pattern slots (ids 21..23)
 export const CAPS_PATCH16 = 16;                // bit 4: the unit holds 128 patches (INFO tag 58 01)
 export const CAPS_PATCH_RECORDS = 32;          // bit 5: the patches are backed up and restored one at a time, as records (id 40, LIST page)
 export const PATCH_ID = 40;                    // the wire id of a patch record (the slot is a byte after it)
@@ -35,23 +28,20 @@ export const PATCH_SLOTS = 128, PATCH_PAGE = 32, PATCH_PAGES = PATCH_SLOTS / PAT
 export const patchKey = (slot) => PATCH_KEY0 + slot;
 export const isPatchKey = (key) => Number.isInteger(key) && key >= PATCH_KEY0 && key < PATCH_KEY0 + PATCH_SLOTS;
 export const patchSlot = (key) => key - PATCH_KEY0;
-export const OLD_PATCH_IDS = [6, 7, 9, 10, 11, 12, 27, 28, 29, 30, 31, 35, 36, 37, 38, 39];   // the physical chunks of before (not a wire id of a unit with caps bit 5; a v1..v4 file may carry them)
 
 export const GROUPS = [
   { key: "patches", label: "Patches", ids: [], dynamic: true, caps: CAPS_PATCH_RECORDS },   // the patch keys the file holds: any subset, even none (no group-completeness rule)
-  { key: "multis", label: "Multis", ids: [13, 14, 15, 16, 17, 18, 19, 20], caps: CAPS_MULTI_PATTERN },
-  { key: "patterns", label: "Pattern slots", ids: [21, 22, 23], caps: CAPS_MULTI_PATTERN },
-  { key: "wavetables", label: "User wavetables", ids: [24, 25, 26], caps: CAPS_WAVETABLES },
+  { key: "patterns", label: "Pattern slots", ids: [21, 22, 23], caps: CAPS_PATTERNS },
   { key: "settings", label: "Settings", ids: [1], caps: 0 },
   { key: "music", label: "Current music", ids: [0], caps: 0 },
 ];
-export const LRRY_IDS = [0, 1, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];   // the objects other than the patches
-export const RESTORE_ORDER = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 1, 0];   // after the patches (by slot); live music last
-const KNOWN_IDS = [0, 1, 2, 3, 4, 5, 8, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 32, 33, 34, ...OLD_PATCH_IDS];   // what a unit lists (the plain LIST): the chunk ids only an older firmware lists, and they are ignored
+export const LRRY_IDS = [0, 1, 21, 22, 23];   // the objects other than the patches
+export const RESTORE_ORDER = [21, 22, 23, 1, 0];   // after the patches (by slot); live music last
+const KNOWN_IDS = LRRY_IDS;   // what a file may carry (the plain LIST of a unit has 0, 1, 21..23)
 const MAX_OBJ = 3840;
-const MUSIC_PARTS = 2, MUSIC_REV = 7;               // the music object: NPART 2 (byte 63) and the revision 7 (byte 67: memory trim 1 two parts, job A extension slots, job G End B block); anything else is refused
-const MUL_HDR = 8, MUL_REC_MAX = (MAX_OBJ - MUL_HDR) / 2, MUL_VER = 7, MUL_NAME = 8, MUL_G_AT = 20, P_COUNT = 127;
-const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER"];
+const MUSIC_PARTS = 1, MUSIC_REV = 8;               // the music object: NPART 1 (byte 63) and the revision 8 (byte 67, project.c PROJ_REV: End B as its values); anything else is refused
+const P_COUNT = 127;
+const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];
 
 const u16 = (b, o) => b[o] | b[o + 1] << 8;
 const u32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
@@ -67,7 +57,7 @@ export function checkObject(id, b) {
   if (n > MAX_OBJ) return "too large";
   if (id === 0) {                                      // the music: FUNB, 3840 B; byte 63 the parts (2), 66 P_COUNT, 67 the revision (firmware project.c PROJ_REV)
     if (n !== MAX_OBJ || u32(b, 0) !== 0x46554E42) return "not the current music of a L/RRY unit";
-    if (b[63] !== MUSIC_PARTS || b[66] !== P_COUNT || b[67] !== MUSIC_REV) return "the music of an older L/RRY version, which kept four parts and a song chain; make a new backup with this version";
+    if (b[63] !== MUSIC_PARTS || b[66] !== P_COUNT || b[67] !== MUSIC_REV) return "the music of an older L/RRY version; make a new backup with this version";
     return null;
   }
   if (id === 1) return n >= 64 && u32(b, 0) === 0x50455234 ? null : "not a settings record";
@@ -77,65 +67,27 @@ export function checkObject(id, b) {
     const why = recordProblem(b);
     return why ? `damaged patch record (${why})` : null;
   }
-  if (groupOf(id)?.key === "multis") {
-    if (!n) return null;
-    const l = [u16(b, 4), u16(b, 6)];
-    if (n < MUL_HDR || u32(b, 0) !== 0x314C554D || l[0] > MUL_REC_MAX || l[1] > MUL_REC_MAX || MUL_HDR + l[0] + l[1] !== n) return "not a multi object";
-    // 0.2.25: the shape only (the unit lists a multi object only when its own loader takes it: firmware 0.2.22 .. 0.2.24 write version 6). An editor of
-    // before 0.2.24 refused version 6 here ("damaged multi"); a record of another version is kept in the file and planRestore says whether it can go back
-    for (let h = 0, at = MUL_HDR; h < 2; at += l[h++]) {
-      if (!l[h]) continue;
-      if (l[h] < MUL_G_AT || !b[at] || b[at] > 15 || b[at + 1] < 8 || b[at + 1] > 127 || !printable(b, at + MUL_NAME, 12)) return "damaged multi";
-    }
-    return null;
-  }
   if (groupOf(id)?.key === "patterns") {
     if (!n) return null;
     return parsePatObject(id - 21, b).error ?? null;       // PTS3: the compact object of patslot.js (a PTS2 object of the 16-slot firmware is refused)
-  }
-  if (groupOf(id)?.key === "wavetables") {
-    if (!n) return null;
-    const why = wtCheck(b);
-    return why ? `not a user wavetable (${why})` : null;
   }
   return "not an object of a L/RRY backup";
 }
 
 // ---- decoders for the preview (what is in an object), pure
-// patch records (Map key -> bytes) -> [{slot, name, engine, category}] by slot
+// patch records (Map key -> bytes) -> [{slot, name, category}] by slot
 export function decodePatches(objects) {
   const out = [];
-  for (const [key, b] of objects) if (isPatchKey(key) && b && b.length >= REC_FIX) out.push({ slot: patchSlot(key), name: text(b, 7, 12), engine: b[5], category: CATEGORIES[b[6]] || "-" });
+  for (const [key, b] of objects) if (isPatchKey(key) && b && b.length >= REC_FIX) out.push({ slot: patchSlot(key), name: text(b, 7, 12), category: CATEGORIES[b[6]] || "-" });
   return out.sort((a, c) => a.slot - c.slot);
 }
-// multi objects (index = id - 13) -> [{label: "M01", name}] for the records that are stored (an empty record shows the factory multi, or nothing)
-export function decodeMultis(objects) {
-  const out = [];
-  objects.forEach((b, o) => {
-    if (!b || b.length < MUL_HDR) return;
-    const l = [u16(b, 4), u16(b, 6)];
-    for (let h = 0, at = MUL_HDR; h < 2; at += l[h++])
-      if (l[h]) out.push({ label: "M" + String(2 * o + h + 1).padStart(2, "0"), name: text(b, at + MUL_NAME, 12) });
-  });
-  return out;
-}
-// the record versions in a multi object ([] for none): the current firmware writes and loads MUL_VER only
-export function multiVersions(b) {
-  if (!b || b.length < MUL_HDR) return [];
-  const l = [u16(b, 4), u16(b, 6)], out = [];
-  for (let h = 0, at = MUL_HDR; h < 2; at += l[h++]) if (l[h] && at + 1 < b.length) out.push({ version: b[at], np: b[at + 1] });
-  return out;
-}
-export const MULTI_VERSION = MUL_VER;
-// a short name of what object id holds, for the messages ("multis M01 and M02"); bytes (a patch record) adds the patch's name
+// a short name of what object id holds, for the messages ("patch #01 NAME"); bytes (a patch record) adds the patch's name
 export function objectLabel(id, bytes = null) {
   if (isPatchKey(id)) return `patch #${String(patchSlot(id) + 1).padStart(2, "0")}${bytes && bytes.length >= REC_FIX && bytes[7] ? " " + text(bytes, 7, 12) : ""}`;
   if (id === 0) return "the current music";
   if (id === 1) return "the settings";
-  if (id >= 13 && id <= 20) { const a = 2 * (id - 13) + 1; return `multis M${String(a).padStart(2, "0")} and M${String(a + 1).padStart(2, "0")}`; }
   if (id >= 21 && id <= 23) { const a = 11 * (id - 21) + 1, b = Math.min(32, a + 10); return `pattern slots P${String(a).padStart(2, "0")} to P${String(b).padStart(2, "0")}`; }
-  if (id >= 24 && id <= 26) return `user wavetable ${id - 23}`;
-  return OLD_PATCH_IDS.includes(id) ? "a chunk of the old patch store" : `object ${id}`;
+  return `object ${id}`;
 }
 // pattern objects (index = id - 21) -> [{label: "P01", name, length}]
 export function decodePatterns(objects) {
@@ -146,47 +98,38 @@ export function decodePatterns(objects) {
   });
   return out;
 }
-// the user wavetables (index = id - 24) -> [{slot: 1.., label: "USR1", name}] for the slots that hold a table
-export function decodeWavetables(objects) {
-  const out = [];
-  objects.forEach((b, o) => { if (b && b.length) out.push({ slot: o, label: "USR" + (o + 1), name: wtParse(b).name }); });
-  return out;
-}
 // the whole content of an archive (objects: Map id -> bytes) for the page
-export function describe(objects, engines = [], oldPatchChunks = 0) {
+export function describe(objects) {
   const get = (ids) => ids.map((id) => objects.get(id) || null);
   return {
-    patches: decodePatches(objects).map((p) => ({ ...p, engineName: engines[p.engine] || `ENGINE ${p.engine}` })),
-    multis: decodeMultis(get(GROUPS[1].ids)),
-    patterns: decodePatterns(get(GROUPS[2].ids)),
-    wavetables: decodeWavetables(get(GROUPS[3].ids)),
+    patches: decodePatches(objects),
+    patterns: decodePatterns(get(GROUPS[1].ids)),
     has: Object.fromEntries(GROUPS.map((g) => [g.key, idsOf(g, objects).some((id) => objects.has(id) && objects.get(id).length > 0)])),
-    notes: oldPatchChunks ? [OLD_CHUNKS_NOTE] : [],
+    notes: [],
   };
 }
-export const OLD_CHUNKS_NOTE = "Patches saved by an older firmware (physical chunks) are in this file but cannot be restored.";
 
-// ---- INFO (cmd 1): version, engine names, and the capability tags. caps: the `42 01 caps` tag (null: a unit without it)
-const TAG_LEN = { 0x55: 3, 0x4d: 4, 0x42: 3, 0x46: 4, 0x53: 3, 0x50: 3, 0x4e: 3, 0x52: 3, 0x4c: 3, 0x41: 4, 0x54: 3, 0x56: 3, 0x43: 3, 0x58: 4, 0x5a: 3 };
+// ---- INFO (cmd 1): version, and the capability tags. caps: the `42 01 caps` tag (null: a unit without it)
+const TAG_LEN = { 0x55: 3, 0x4d: 4, 0x42: 3, 0x46: 4, 0x53: 3, 0x50: 3, 0x4e: 3, 0x52: 3, 0x4c: 3, 0x41: 4, 0x54: 3, 0x56: 3, 0x43: 3, 0x57: 3, 0x58: 4, 0x59: 3, 0x5a: 3, 0x5b: 3, 0x4b: 3, 0x4f: 3, 0x5c: 3, 0x5d: 3 };   // (2026-11-29: the editor's whole list, proto.js, so the reading reaches 5D)
 export function parseInfo(a) {
   let pos = a.indexOf(0);
   if (pos < 1) throw new Error("The unit sent an unreadable INFO");
   const version = String.fromCharCode(...a.slice(0, pos)); pos++;
-  const nEng = a[pos]; pos += 5;                       // engines, P_COUNT, G_COUNT, NSTEP, P_E0
-  const engines = [];
-  for (let i = 0; i < nEng; i++) {
+  const nNames = a[pos]; pos += 5;                     // a count of names (0 now), P_COUNT, G_COUNT, NSTEP, P_E0
+  for (let i = 0; i < nNames; i++) {                   // (a longer list, of an older firmware, is stepped over)
     const end = a.indexOf(0, pos);
     if (end < 0) throw new Error("The unit sent an unreadable INFO");
-    engines.push(String.fromCharCode(...a.slice(pos, end))); pos = end + 1;
+    pos = end + 1;
   }
-  pos += 2;                                            // NTRK, song rows
-  let caps = null, patchCap = null;
+  pos += 2;                                            // NPART, song rows
+  let caps = null, patchCap = null, startArea;
   while (pos < a.length && TAG_LEN[a[pos]]) {
     if (a[pos] === 0x42 && a[pos + 1] === 1) caps = a[pos + 2];
     if (a[pos] === 0x58 && a[pos + 1] === 1) patchCap = a[pos + 2] | a[pos + 3] << 7;   // the patch capacity (0.2.15)
+    if (a[pos] === 0x5d && a[pos + 1] === 1) startArea = a[pos + 2];   // (2026-11-29) the official version this unit takes back: 1 V15, 2 V16, 0 neither (ota.c ota_head_kind)
     pos += TAG_LEN[a[pos]];
   }
-  return { version, engines, caps, patchCap };
+  return { version, caps, patchCap, startArea };
 }
 
 // ---- the file
@@ -199,43 +142,36 @@ export function objectsToFile(objects, info, opt = {}) {
   const ordered = [...objects.filter((o) => !isPatchKey(o.id)), ...objects.filter((o) => isPatchKey(o.id)).sort((a, b) => a.id - b.id)];
   const problems = ordered.filter((o) => o.raw).map((o) => ({ ...wire(o), problem: o.problem || "not checked" }));
   return {
-    format: FORMAT, version: VERSION, firmware: info.version, created: new Date().toISOString(), engines: info.engines,
+    format: FORMAT, version: VERSION, firmware: info.version, created: new Date().toISOString(),
     patchRecords: opt.patchRecords ?? objects.some((o) => isPatchKey(o.id)),
     ...(opt.notes?.length ? { notes: opt.notes } : {}),
     ...(problems.length ? { problems } : {}),
     objects: ordered.map((o) => ({ ...wire(o), size: o.bytes.length, crc: o.bytes.length ? bkCrc(o.bytes) : 0, data: base64(o.bytes), ...(o.raw ? { raw: true, problem: o.problem || "not checked" } : {}) })),
   };
 }
-// Parse and check a whole file before anything is sent. Returns { version, source, firmware, created, engines, objects: Map key -> {id, size, crc, bytes}, problems, notes,
-// hasPatches (the file carries the patches as records: version 5 made by a unit with them), oldPatchChunks (the physical chunks a version 1..4 file holds: kept out, never restored) }.
+// Parse and check a whole file before anything is sent. Returns { version, source, firmware, created, objects: Map key -> {id, size, crc, bytes}, problems, notes,
+// hasPatches (the file carries the patches as records: version 5 made by a unit with them) }.
 export function readArchive(file) {
   if (typeof file === "string") { try { file = JSON.parse(file); } catch { throw new Error("This is not a backup file (it is not valid JSON)."); } }
   if (!file || typeof file !== "object" || !Array.isArray(file.objects)) throw new Error("This is not a L/RRY backup file.");
-  let source, items, version;
-  if (file.format === FORMAT) {
-    if (!Number.isInteger(file.version) || file.version < 2) throw new Error("This backup has an unknown version.");
-    if (file.version > VERSION) throw new Error(`This backup is version ${file.version}; this editor reads up to version ${VERSION}. Use a newer editor.`);
-    version = file.version; source = FORMAT; items = file.objects;
-    if (version < 4 && items.some((o) => o && [27, 28, 29, 30, 31, 35, 36, 37, 38, 39].includes(o.id))) throw new Error("This backup holds patch chunks a version 3 file does not have: it is damaged.");
-    if (version >= 5 && items.some((o) => o && OLD_PATCH_IDS.includes(o.id))) throw new Error(`This backup is version ${version}, which carries patches as records, but it holds patch chunks (ids 6, 7, 9 to 12, 27 to 31, 35 to 39): it is damaged.`);
-    if (version < 5 && items.some((o) => o && o.id === PATCH_ID)) throw new Error(`This backup is version ${version}, which has no patch records (id ${PATCH_ID}): it is damaged.`);
-  } else if (file.format === "felucca-backup" && file.version === 1) {
-    if (!/L\/?RRY/i.test(String(file.firmware || ""))) throw new Error("This is a Felucca backup, not a L/RRY one: its objects mean other things. It was not read.");
-    items = readBackup(file).objects;                  // the installer's file: its own checks (ids, sizes, CRC); the retired objects are dropped below
-    version = 1; source = "felucca-backup v1";
-  } else throw new Error("This is not a L/RRY backup file.");
-  const objects = new Map(); let oldPatchChunks = 0;
+  if (file.format !== FORMAT) throw new Error("This is not a L/RRY backup file.");
+  let source, items;
+  const version = file.version;
+  if (version === 1) {
+    if (!/L\/?RRY/i.test(String(file.firmware || ""))) throw new Error("This is an FM-1 backup of another firmware, not a L/RRY one: its objects mean other things. It was not read.");
+    items = readBackup(file).objects;                  // the installer's file: its own checks (ids, sizes, CRC)
+    source = "lrry-backup v1";
+  } else if (version === VERSION) {
+    source = FORMAT; items = file.objects;
+  } else throw new Error(version > VERSION ? `This backup is version ${version}; this editor reads up to version ${VERSION}. Use a newer editor.` : "This backup has an unknown version.");
+  const objects = new Map();
   for (const o of items) {
     if (!o || !Number.isInteger(o.id)) throw new Error("A backup object has no id.");
     const patch = o.id === PATCH_ID;
+    if (patch && version === 1) throw new Error(`This backup is version 1, which has no patch records (id ${PATCH_ID}): it is damaged.`);
     if (patch && !(Number.isInteger(o.slot) && o.slot >= 0 && o.slot < PATCH_SLOTS)) throw new Error("A patch object has no valid slot.");
     const key = patch ? patchKey(o.slot) : o.id, name = patch ? `Patch ${objectLabel(key).slice(6)}` : `Object ${o.id}`;   // (the message names)
     if (!patch && !KNOWN_IDS.includes(o.id)) throw new Error(`Unknown object id ${o.id} in this backup.`);
-    const old = OLD_PATCH_IDS.includes(o.id);
-    if (!patch && !old && !LRRY_IDS.includes(o.id)) {   // a retired object: must be empty, then it is left out
-      if (o.size) throw new Error(`Object ${o.id} is retired in L/RRY and holds data: this is not a L/RRY backup.`);
-      continue;
-    }
     if (objects.has(key)) throw new Error(patch ? `${name} is in the file twice.` : `Object ${o.id} is in the file twice.`);
     let bytes = o.bytes;
     if (!bytes) {
@@ -244,7 +180,6 @@ export function readArchive(file) {
       bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
       if (bytes.length !== o.size || (o.size ? bkCrc(bytes) : 0) !== o.crc) throw new Error(`${name} failed its checksum: the file is damaged.`);
     }
-    if (old) { if (bytes.length) oldPatchChunks++; continue; }   // a physical chunk of the old store: read (its checksum held), never restored
     if (o.raw === true) {                              // 0.2.25: an object the backup could not check, carried as it was read (a restore skips it unless asked)
       if (patch && bytes.length > PATCH_MAX) throw new Error(`${name} is damaged.`);
       objects.set(key, { id: key, size: bytes.length, crc: bytes.length ? bkCrc(bytes) : 0, bytes, raw: true, problem: String(o.problem || "not checked") });
@@ -254,7 +189,7 @@ export function readArchive(file) {
     if (why) throw new Error(`${name}: ${why}.`);
     objects.set(key, { id: key, size: bytes.length, crc: bytes.length ? bkCrc(bytes) : 0, bytes });
   }
-  for (const g of GROUPS) {                            // a group is whole or absent (v1 files lack the multis and patterns); the patches are any subset
+  for (const g of GROUPS) {                            // a group is whole or absent; the patches are any subset
     if (g.dynamic) continue;
     const n = g.ids.filter((id) => objects.has(id)).length;
     if (n && n !== g.ids.length) throw new Error(`The ${g.label.toLowerCase()} in this file are incomplete.`);
@@ -262,9 +197,9 @@ export function readArchive(file) {
   if (!objects.has(0) || !objects.has(1) || (!objects.get(0).size && !objects.get(0).raw) || (!objects.get(1).size && !objects.get(1).raw)) throw new Error("This backup has no current music or no settings: it is not complete.");
   const problems = [...objects.values()].filter((o) => o.raw).map((o) => ({ id: o.id, problem: o.problem }));
   const hasPatches = version >= 5 && (file.patchRecords === true || [...objects.keys()].some(isPatchKey));
-  const notes = [...(Array.isArray(file.notes) ? file.notes.map(String) : []), ...(oldPatchChunks ? [OLD_CHUNKS_NOTE] : [])];
+  const notes = Array.isArray(file.notes) ? file.notes.map(String) : [];
   return { version, source, firmware: String(file.firmware || ""), created: String(file.created || ""),
-           engines: Array.isArray(file.engines) ? file.engines.map(String) : [], objects, problems, notes, hasPatches, oldPatchChunks };
+           objects, problems, notes, hasPatches };
 }
 
 // ---- the unit
@@ -312,7 +247,7 @@ export async function listUnit(request, caps = null) {
   return list;
 }
 
-// Read everything the unit lists (multis and patterns only when its firmware has them; the patches one by one, from the pages, when it has caps bit 5). 0.2.25 (owner: one multi
+// Read everything the unit lists (the patterns only when its firmware has them; the patches one by one, from the pages, when it has caps bit 5). 0.2.25 (owner: one object
 // object the editor did not accept stopped the whole backup): an object that cannot be read whole, changes while it is read or fails the editor's check is NOT a reason to
 // stop. Its bytes (as far as they were read) go into the file flagged raw, with the reason in the file's `problems`; everything else is saved
 // as usual. A restore skips a raw object unless the user asks for it (planRestore opt.includeRaw). Only a refused LIST stops the backup.
@@ -360,14 +295,13 @@ export const rawLines = (problems, objects = null) => (problems || []).map((p) =
 // {id: 40, slot, key, size, crc, bytes, group: "patches"}: a PUT of the record, or (size 0) of nothing, which removes the slot's record. The patches are made EXACTLY the file's: one PUT
 // for each patch whose size or CRC differs on the unit (an identical one is not written again) and a removal for each slot the unit has saved and the file has not.
 // opt.includeRaw (0.2.25): also send the objects the backup could not check (the unit checks them at commit and refuses what it cannot load).
-// A multi object whose records are of another version than this editor's firmware writes is left out unless includeRaw (the unit would refuse it).
 export function planRestore(archive, list, caps, sel, opt = {}) {
   const steps = [], excluded = [], skipped = [];
   for (const g of GROUPS) {
     if (!sel.has(g.key)) continue;
     let reason = null;
     if (g.key === "patches") {
-      if (!archive.hasPatches) reason = archive.oldPatchChunks ? OLD_CHUNKS_NOTE.replace(/^P/, "p").replace(/\.$/, "") : "not in this file";
+      if (!archive.hasPatches) reason = "not in this file";
       else if (!((caps ?? 0) & g.caps)) reason = "this unit's firmware cannot restore patches one at a time (update it first)";
     } else if (g.caps && ((caps ?? 0) & g.caps) !== g.caps) reason = "this unit's firmware cannot restore them (update it first)";
     else if (!g.ids.every((id) => archive.objects.has(id))) reason = "not in this file";
@@ -389,8 +323,6 @@ export function planRestore(archive, list, caps, sel, opt = {}) {
     for (const id of g.ids) {
       const o = archive.objects.get(id);
       if (o.raw && !opt.includeRaw) { excluded.push({ key: g.key, id, label: `${g.label}: object ${id} (${objectLabel(id)})`, reason: `it could not be checked when the backup was made (${o.problem}); the unit keeps what it holds there` }); continue; }
-      const old = g.key === "multis" && !o.raw ? multiVersions(o.bytes).find((r) => r.version !== MUL_VER || r.np !== P_COUNT) : null;
-      if (old && !opt.includeRaw) { excluded.push({ key: g.key, id, label: `${g.label}: object ${id} (${objectLabel(id)})`, reason: `a multi record of version ${old.version}, which this firmware does not load; the unit keeps what it holds there` }); continue; }
       steps.push({ id, size: o.size, crc: o.crc, bytes: o.bytes, group: g.key });
     }
   }
@@ -424,7 +356,7 @@ export async function runRestore(request, plan, onProgress = () => {}) {
   }
   return { written, failed: null };
 }
-// After a restore: a fresh LIST (the patch pages too). The patch, multi and pattern objects must equal the file's (size and CRC; a removed patch must be gone). The music and the settings are
+// After a restore: a fresh LIST (the patch pages too). The patch and pattern objects must equal the file's (size and CRC; a removed patch must be gone). The music and the settings are
 // checked by the unit at commit but may read back in the unit's own normal form (an older record is brought up to date), so they are not compared.
 export async function verifyRestore(request, plan) {
   const list = await listUnit(request, plan.caps), same = [], differ = [], notCompared = [];

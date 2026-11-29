@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """L/RRY bench: LRRY-RANDOM, random generated patches for the voice counter check (owner, 2026-11-10, step 2).
 
-Owner rules: the counter's numbers come from GENERATED voices, never from factory patches, and the screen never shows more voices than
+Owner rules: the counter's numbers come from GENERATED voices, never from patches, and the screen never shows more voices than
 the unit really plays. Every random patch has EVERYTHING ON (rule G25 / G25a): two oscillators, SUB, noise and ring by chance, the
 MULTI filter, the TWIN filter with a plain type (LP BP HP NOTCH; LADDER and COMB left out as G25a says), both dirt units, the LFOs,
 ENV 2, CYCLE and 2 to 6 matrix routes with internal sources. Left alone: the amp envelope (the note must sustain the hold), level,
@@ -62,12 +62,11 @@ def random_patch(seed):
     if maybe(): p[180] = r.randint(-63, 63)
     # TWIN filter: on, a plain type (G25a)
     p[43] = r.randint(1, 4); p[106] = r.randint(-40, 82); p[25] = r.randint(0, 100); p[26] = r.randint(0, 100)
-    p[129] = r.randint(0, 1); p[128] = r.randint(0, 1); p[101] = r.randint(-63, 63)
+    p[129] = r.randint(0, 1); p[128] = r.randint(0, 8); p[101] = r.randint(-63, 63)
     if maybe(): p[130] = r.randint(-63, 63)
     if maybe(): p[181] = r.randint(-63, 63)
     # DIRT A and B: on
     p[182] = r.randint(1, 5); p[184] = r.randint(80, 127); p[185] = r.randint(1, 5); p[186] = r.randint(0, 100); p[188] = r.randint(80, 127)
-    p[189] = r.randint(0, 1)
     if maybe(): p[183] = r.randint(-63, 63)
     if maybe(): p[187] = r.randint(-63, 63)
     # LFO 1 and LFO 2: on, depths by chance

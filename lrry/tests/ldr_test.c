@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Host test of the Felucca update loader (firmware/loader/ldr_core.c): a fake
+/* Host test of the update loader (firmware/loader/ldr_core.c): a fake
  * host serves a package over the SysEx protocol, the "device" flash starts as
  * another package's flash.bin (as if that firmware were installed).
  *   ldr_test OLD.fwsc NEW.fwsc
@@ -150,8 +150,10 @@ static void ldr_progress(uint32_t done, uint32_t total)
     ldr_screen_progress(done, total);
     if (pct_n < 512 && (pct_n == 0 || pct_seen[pct_n - 1] != ls_pct)) pct_seen[pct_n++] = ls_pct;
 }
+static void ldr_checking(uint32_t done, uint32_t total) { ldr_screen_checking(done, total); }
 #else
 static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; }
+static void ldr_checking(uint32_t done, uint32_t total) { (void)done; (void)total; }
 #endif
 #include "../firmware/loader/ldr_core.c"
 
@@ -307,8 +309,8 @@ int main(int argc, char **argv)
     logical = load_logical(argv[2], &logical_len);
     ofo = flash_off(old);
     nfo = flash_off(logical);
-    /* device: OLD installed, plus a valid update record at 0xE4F00 (Felucca's step 1) and 0xE8F00 (the stock
-     * firmware's, a first install from it); user sample data in Felucca's store that looks like a record */
+    /* device: OLD installed, plus a valid update record at 0xE4F00 (the install's step 1) and 0xE8F00 (the stock
+     * firmware's, a first install from it); user data in the store that looks like a record */
     memset(nor, 0xFF, sizeof nor);
     memcpy(nor, old + ofo, 0x93000);
     memcpy(head, nor, sizeof head);
@@ -352,7 +354,7 @@ int main(int argc, char **argv)
     bad += check("finish asked (0xF0000000)", f0_asked >= 1);
     bad += check("update records cleared (RAM + flash 0xE4F00, the stock firmware's 0xE8F00)",
                  record_cleared && nor[0xE4F06] == 0xFF && nor[0xE8F06] == 0xFF);
-    bad += check("user data in Felucca's store that looks like a record is kept", !memcmp(nor + 0xA0000, user, sizeof user));
+    bad += check("user data in the store that looks like a record is kept", !memcmp(nor + 0xA0000, user, sizeof user));
     bad += check("no write outside the allowed windows", bad_range == 0);
     /* same package again: nothing to erase */
     erases = 0; requests = 0;

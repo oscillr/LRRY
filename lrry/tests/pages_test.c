@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Cloud job H, the pages of the TWIN FILTER, SUB OSC, CYCLE ENV and the QUICK MULTI layer (docs/design/FILTER_PAGES_PROPOSAL.md Option B with the owner's answers, SUB_AND_CYCLE_DESIGN.md A4 / B4 / C3).
+/* Cloud job H, the pages of the TWIN FILTER, SUB OSC, CYCLE ENV and the QUICK layers (docs/design/FILTER_PAGES_PROPOSAL.md Option B with the owner's answers, SUB_AND_CYCLE_DESIGN.md A4 / B4 / C3).
  *   (a) fit      every label and value of every new card in every state against the unit's font table (labels 50 px in the small font, values 49 px: medium, then small), and the page titles in the
  *                header (about 150 px): the worst widths are printed
- *   (b) pages    visibility: TWIN MOD and TWIN CHAIN skipped while TYPE is OFF (page buttons, SELECT), the footer's page count, the fall back when the page under the cursor vanishes (TYPE set to OFF
- *                by a direct write as MIDI and the editor do, by a multi load, by INIT SOUND, by the knob); COMB is not offered on WAVE and PHYS; LINK and TYPE go through twin_link_set / twin_type_set
+ *   (b) pages    visibility: TWIN MOD skipped while TYPE is OFF (page buttons, SELECT), the footer's page count, the fall back when the page under the cursor vanishes (TYPE set to OFF
+ *                by a direct write as MIDI and the editor do, by INIT SOUND, by the knob); LINK and TYPE go through twin_link_set / twin_type_set
  *   (c) cards    which cards show, in which column (hide-inert and the move to the left), for every TYPE, LINK on and off, COMB; the knob addresses the card that shows; filter 1's cards never hide;
- *                the centre-filled gauge of OFFSET, TUNE, FDBK and BLEND (pixels); DRIVE OFF; BLEND's ends; the STEPS card of WAVE
- *   (d) quick    QUICK MULTI's four cards for filter 2 OFF, ON and LINKED (and COMB), ON and UNLINKED
+ *                the centre-filled gauge of OFFSET, TUNE, FDBK and BLEND (pixels); DRIVE OFF; BLEND's ends
+ *   (d) quick    QUICK EDIT's four cards, the same whatever filter 2 does
  *   (e) names    the matrix destination names of the new rows (names only: job B made the rows)
  *   (f) graphs   the three new graph kinds draw something, the TWIN pages' pictures follow the state, the signature follows the extension slots
  * Built and run by LRRY/host_tests.sh (name: pages): the UI sources against ui_test.c's stub display and knobs. */
 #define UI_TEST_NO_MAIN 1
+#define UI_TEXT_CAPTURE 1                              /* (ui_test.c card_match: a card is read from the texts drawn in it) */
 #include <stdlib.h>
 #include "ui_test.c"
 
@@ -38,12 +39,11 @@ static void goto_page(const char *title)
     go_title(title);
     frames(64);
 }
-static void fresh(uint32_t eng)
+static void fresh(void)
 {
     ui_power_on();
-    song.sel = 0;
-    set_engine_of(TSEL, eng);
-    {   /* the pages are tested from the plain state: since the 0.2.31 refinement pass the engine's first factory sound (what a power-on part holds) runs filter 2 and the SUB layer */
+    
+    {   /* the pages are tested from the plain state: since the 0.2.31 refinement pass the first sound (what a power-on part holds) runs filter 2 and the SUB layer */
         static const uint8_t TWP[] = {P_TWTYPE, P_CUT2, P_RES2, P_DRV2, P_BLEND};
         uint32_t k;
         for (k = 0; k < sizeof TWP; k++)
@@ -55,8 +55,8 @@ static void fresh(uint32_t eng)
     frames(64);
 }
 static int hidden_col(uint32_t c) { return ui.col[c][0] == '\x7f'; }
-static int card_is(uint32_t c, const char *s) { return !strncmp(ui.col[c], s, strlen(s)); }
-static int blank_col(uint32_t c) { return hidden_col(c) || ui.col[c][0] == '|'; }   /* not drawn, or a blank slot */
+static int card_is(uint32_t c, const char *s) { return card_match(c, s); }
+static int blank_col(uint32_t c) { if (hidden_col(c)) return 1; card_read(c); return ct_n == 0; }   /* not drawn, or a blank slot */
 static int cards_are(const char *a, const char *b, const char *c, const char *d)   /* "" : the column is empty (not drawn, or a blank slot) */
 {
     const char *w[4] = {a, b, c, d};
@@ -127,40 +127,11 @@ static int fits_card(const page_t *pg, uint32_t slot, const char *tag)
     }
     return ok;
 }
-static void test_fit(void)
+static void test_fit(void)   /* (L/RRY 2026-11-17: the card fit against the old font widths is gone: ui_render measures every drawn card in L/RRY's own fonts) */
 {
-    static const char *const PG[] = {"TWIN FILTER", "TWIN MOD", "TWIN CHAIN", "SUB OSC", "CYCLE ENV 1/2", "CYCLE ENV 2/2"};
-    uint32_t p, ty, lk, s, e;
-    int ok = 1, tw;
-    static const uint8_t ENG[2] = {0, ENGI_WAVE};
-    fresh(0);
-    for (e = 0; e < 2u; e++) {
-        set_engine_of(TSEL, ENG[e]);
-        for (p = 0; p < NELEM(PG); p++) {
-            const page_t *pg = &PAGES[page_of(PG[p])];
-            for (ty = 0; ty <= TT_COMB; ty++)
-                for (lk = 0; lk < 2u; lk++)
-                    for (tw = 0; tw < (p == 4u ? 2 : 1); tw++) {      /* (CYCLE ENV 1/2: SYNC off and on: RISE and FALL read as note values) */
-                        char tag[48];
-                        set_twin((int)ty, (int)lk);
-                        XV(TSEL, X_CYSYNC) = (int16_t)tw;
-                        for (s = 0; s < 4u; s++) {
-                            snprintf(tag, sizeof tag, "%s K%u TYPE %u LINK %u", PG[p], s + 1u, ty, lk);
-                            ok &= fits_card(pg, s, tag);
-                        }
-                    }
-        }
-    }
-    set_twin(0, 1);
-    XV(TSEL, X_CYSYNC) = 0;
-    expect("(a) every label and value of every new card fits its card in every state (labels 50 px, values 49 px, medium then small)", ok);
-    printf("pages: widest label %d px (limit %d); widest value in the medium font %d px; %d values in the small font, the widest %d px (limit %d)\n", w_lbl_max, (int)LBL_W, w_val_m_max, n_small, w_val_s_max, COL_W - 8);
-    {   /* the names the owner named: PARALLEL, FDBK, OFFSET fit; PARALLEL, FEEDBACK do not */
-        expect("(a) PARALLEL, FDBK, OFFSET fit; PARALLEL (70 px medium, 55 small) and FEEDBACK (58 px) do not", text_w(&AF_M, "PARALLEL") <= COL_W - 8 && text_w(&AF_S, "FDBK") <= (int)LBL_W && text_w(&AF_S, "OFFSET") <= (int)LBL_W &&
-                text_w(&AF_S, "PARALLEL") > COL_W - 8 && text_w(&AF_S, "FEEDBACK") > (int)LBL_W);
-    }
+    uint32_t p;
     {   /* the page titles in the header (about 150 px of room, medium font) */
-        static const char *const T[] = {"TWIN FILTER", "TWIN MOD", "TWIN CHAIN", "SUB OSC", "CYCLE ENV 1/2", "CYCLE ENV 2/2"};
+        static const char *const T[] = {"TWIN FILTER", "TWIN MOD", "ROUTING", "SUB + NOISE", "CYCLE ENV 1/2", "CYCLE ENV 2/2", "MIXER: SUB OSC", "MIXER: FILTER + STEREO"};
         int tok = 1;
         for (p = 0; p < NELEM(T); p++) {
             int w = text_w(&AF_M, title_shown(T[p]));
@@ -179,6 +150,13 @@ static uint32_t edit_count(void)
         n += PAGES[i].fam == FAM_EDIT && page_visible(i);
     return n;
 }
+static uint32_t fx_count(void)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < NPAGES; i++)
+        n += PAGES[i].fam == FAM_EDIT && page_visible(i);   /* (layout A, 2026-11-24: the filter pages are EDIT's) */
+    return n;
+}
 static void foot_count(uint32_t *k, uint32_t *n)
 {
     char nm[20], ct[8];
@@ -188,14 +166,14 @@ static void foot_count(uint32_t *k, uint32_t *n)
 }
 static void test_pages(void)
 {
-    uint32_t k, n, n0, ti = page_of("TWIN FILTER"), mi = page_of("TWIN MOD"), ci = page_of("TWIN CHAIN");
+    uint32_t k, n, n0, ti = page_of("TWIN FILTER"), mi = page_of("TWIN MOD"), ci = page_of("DIRT B");   /* (layout A, 2026-11-24: TWIN MOD is followed by DIRT B on EDIT; ROUTING is GLO's) */
     int ok;
-    fresh(0);
+    fresh();
     set_twin(0, 1);
-    n0 = edit_count();
-    expect("(b) TYPE OFF: TWIN FILTER shows, TWIN MOD and TWIN CHAIN are skipped", page_visible(ti) && !page_visible(mi) && !page_visible(ci));
+    n0 = fx_count();
+    expect("(b) TYPE OFF: TWIN FILTER and DIRT B show, TWIN MOD is skipped", page_visible(ti) && !page_visible(mi) && page_visible(ci));
     set_twin(TT_LP, 1);
-    expect("(b) TYPE LP: all three show; the EDIT round is two pages longer", page_visible(ti) && page_visible(mi) && page_visible(ci) && edit_count() == n0 + 2u);
+    expect("(b) TYPE LP: all three show; the EDIT round is one page longer", page_visible(ti) && page_visible(mi) && page_visible(ci) && fx_count() == n0 + 1u);
     for (k = 1, ok = 1; k <= TT_COMB; k++) {
         set_twin((int)k, 1);
         ok &= page_visible(mi) && page_visible(ci);
@@ -208,7 +186,7 @@ static void test_pages(void)
     set_twin(TT_LP, 1);
     frame();
     foot_count(&k, &n);
-    expect("(b) .. and grows by two when TYPE leaves OFF", n == n0 + 2u);
+    expect("(b) .. and grows by one when TYPE leaves OFF", n == n0 + 1u);
     {   /* the page buttons and SELECT step over the skipped pages */
         const char *nxt;
         set_twin(0, 1);
@@ -216,76 +194,56 @@ static void test_pages(void)
         ui.fam_last[FAM_EDIT] = ui.page;
         press(B_EDIT); frames(320);
         nxt = cur_page()->title;
-        expect("(b) TYPE OFF: the EDIT button from TWIN FILTER goes to VOICE 1/2", str_eq(nxt, "VOICE 1/2"));
+        expect("(b) TYPE OFF: the EDIT button from TWIN FILTER goes to DIRT B", str_eq(nxt, "DIRT B"));
         goto_page("TWIN FILTER");
         turn(EN_SELECT, 1); frame();
-        expect("(b) TYPE OFF: SELECT right from TWIN FILTER goes to VOICE 1/2", str_eq(cur_page()->title, "VOICE 1/2"));
+        expect("(b) TYPE OFF: SELECT right from TWIN FILTER goes to DIRT B", str_eq(cur_page()->title, "DIRT B"));
         turn(EN_SELECT, -1); frame();
-        expect("(b) TYPE OFF: SELECT left from VOICE 1/2 goes to TWIN FILTER", str_eq(cur_page()->title, "TWIN FILTER"));
+        expect("(b) TYPE OFF: SELECT left from DIRT B goes to TWIN FILTER", str_eq(cur_page()->title, "TWIN FILTER"));
         set_twin(TT_LP, 1);
         goto_page("TWIN FILTER");
         turn(EN_SELECT, 1); frame();
         ok = str_eq(cur_page()->title, "TWIN MOD");
         turn(EN_SELECT, 1); frame();
-        ok &= str_eq(cur_page()->title, "TWIN CHAIN");
+        ok &= str_eq(cur_page()->title, "DIRT B");
         turn(EN_SELECT, 1); frame();
-        ok &= str_eq(cur_page()->title, "VOICE 1/2");
+        ok &= str_eq(cur_page()->title, "OSC 1");
         turn(EN_SELECT, -1); frame();
-        ok &= str_eq(cur_page()->title, "TWIN CHAIN");
-        expect("(b) TYPE LP: SELECT goes TWIN FILTER, TWIN MOD, TWIN CHAIN, VOICE 1/2 and back", ok);
+        ok &= str_eq(cur_page()->title, "DIRT B");
+        expect("(b) TYPE LP: SELECT goes TWIN FILTER, TWIN MOD, DIRT B, round to OSC 1 and back (layout A)", ok);
     }
-    {   /* the page vanishes under the cursor: TYPE set to OFF by a direct write (MIDI, the editor), a multi load, INIT SOUND, the knob */
-        static const char *const HOW[4] = {"a direct write (MIDI, the editor)", "a multi load", "INIT SOUND", "the TYPE knob"};
+    {   /* the page vanishes under the cursor: TYPE set to OFF by a direct write (MIDI, the editor), INIT SOUND, the knob */
+        static const char *const HOW[3] = {"a direct write (MIDI, the editor)", "INIT SOUND", "the TYPE knob"};
         uint32_t how, pg;
-        for (pg = 0; pg < 2u; pg++)
-            for (how = 0; how < 4u; how++) {
+        for (pg = 0; pg < 1u; pg++)                     /* (TWIN MOD only: ROUTING, was TWIN CHAIN, stays since LAYOUT, 2026-11-22) */
+            for (how = 0; how < 3u; how++) {
                 char w[120];
-                fresh(0);
+                fresh();
                 set_twin(TT_LADDER, 1);
-                goto_page(pg ? "TWIN CHAIN" : "TWIN MOD");
+                goto_page(pg ? "ROUTING" : "TWIN MOD");
                 if (how == 0u) {
                     TSEL->p[P_TWTYPE] = 0;
                 } else if (how == 1u) {
-                    project_load(0);
-                    TSEL->p[P_TWTYPE] = 0;                    /* (the factory multis hold no filter 2) */
-                } else if (how == 2u) {
                     init_sound();
-                    TSEL->p[P_TWTYPE] = 0;                    /* (INIT SOUND loads the engine's first factory sound; since the 0.2.31 refinement pass ANALOG's has filter 2 on: the page rule is the test, not that sound) */
+                    TSEL->p[P_TWTYPE] = 0;                    /* (the page rule is the test, not the sound INIT SOUND loads) */
                 } else {
                     goto_page("TWIN FILTER");
                     turn(EN_K1, -9);
                     frames(64);
-                    goto_page(pg ? "TWIN CHAIN" : "TWIN MOD");
+                    goto_page(pg ? "ROUTING" : "TWIN MOD");
                 }
                 frames(64);
-                snprintf(w, sizeof w, "(b) on %s, TYPE to OFF by %s: the page before it, TWIN FILTER", PAGES[page_of(pg ? "TWIN CHAIN" : "TWIN MOD")].title, HOW[how]);
+                snprintf(w, sizeof w, "(b) on %s, TYPE to OFF by %s: the page before it, TWIN FILTER", PAGES[page_of(pg ? "ROUTING" : "TWIN MOD")].title, HOW[how]);
                 expect(w, TSEL->p[P_TWTYPE] == 0 && str_eq(cur_page()->title, "TWIN FILTER"));
             }
     }
-    {   /* a page that vanishes for another reason keeps going to the family's first */
-        fresh(ENGI_FM6);
-        goto_page("OP TUNE");
-        set_engine_of(TSEL, ENGI_WAVE);
-        frames(64);
-        expect("(b) OP TUNE gone with the engine: ENGINE as before", str_eq(cur_page()->title, "ENGINE"));
-    }
     {   /* TYPE through the knob: LINK and COMB */
-        fresh(0);
+        fresh();
         goto_page("TWIN FILTER");
         turn(EN_K1, 9);
         frames(64);
-        expect("(b) the TYPE knob reaches COMB on ANALOG", TSEL->p[P_TWTYPE] == TT_COMB);
-        fresh(ENGI_WAVE);
-        goto_page("TWIN FILTER");
-        turn(EN_K1, 9);
-        frames(64);
-        expect("(b) COMB is not in the TYPE list on WAVE (the knob stops at LADDER)", TSEL->p[P_TWTYPE] == TT_LADDER);
-        fresh(ENGI_PHYS);
-        goto_page("TWIN FILTER");
-        turn(EN_K1, 9);
-        frames(64);
-        expect("(b) .. and on PHYS", TSEL->p[P_TWTYPE] == TT_LADDER);
-        fresh(0);
+        expect("(b) the TYPE knob reaches COMB", TSEL->p[P_TWTYPE] == TT_COMB);
+        fresh();
         goto_page("TWIN FILTER");
         set_twin(TT_LP, 1);
         TSEL->p[P_FREEA] = 50;
@@ -301,16 +259,31 @@ static void test_pages(void)
 }
 
 /* ----------------------------------------------------------------------------------------- (c) cards --- */
-static int gauge_filled(uint32_t c, int32_t dx)       /* the pixel of card c's gauge row, dx px from the track's centre: not the track's colour */
+static uint16_t gauge_px(uint32_t c, int32_t dx)     /* L/RRY's grid card: the gauge row (47 px under the card's top), dx px from its centre */
 {
-    int32_t x = CARD_X(c) + 5 + (CARD_W - 10) / 2 + dx, y = (int32_t)Y_LABEL + 39;
-    return host_screen[y * 240 + x] != swap16(T_BG);
+    int32_t gx = 0, gy = 0, gw = 0, gh = 0;
+    uint8_t keep = grid_on;
+    grid_on = 1;
+    grid_geo(c, &gx, &gy, &gw, &gh);
+    grid_on = keep;
+    return host_screen[(gy + 47) * 240 + gx + gw / 2 + dx];
+}
+static int gauge_ctr(uint32_t c, int v, int16_t *slot)   /* a centre fill: +v fills right of the centre, -v the left, in one colour; 0 neither */
+{
+    uint16_t pr, pl, nr, nl, zr, zl;
+    *slot = (int16_t)v; ui.hot_t = 0; frames(64);
+    pr = gauge_px(c, 10); pl = gauge_px(c, -10);
+    *slot = (int16_t)-v; frames(64);
+    nr = gauge_px(c, 10); nl = gauge_px(c, -10);
+    *slot = 0; frames(64);
+    zr = gauge_px(c, 10); zl = gauge_px(c, -10);
+    return pr == nl && pr != pl && nl != nr && pl == nr && zr == zl && zr == pl;
 }
 static void test_cards(void)
 {
     uint32_t ty, k;
     int ok;
-    fresh(0);
+    fresh();
     goto_page("TWIN FILTER");
     set_twin(0, 1);
     frames(64);
@@ -346,45 +319,43 @@ static void test_cards(void)
     expect("(c) COMB: K4 does nothing (no card)", TSEL->p[P_BLEND] == 0 && TSEL->p[P_DRV2] == 0);
 
     /* TWIN MOD */
-    goto_page("TWIN MOD");
     set_twin(TT_LP, 1);
+    goto_page("TWIN MOD");
     frames(64);
-    expect("(c) TWIN MOD (LP): KEY TRACK, FILTER ENV, LFO 1, LFO 2", cards_are("KEY", "FILTER ENV\n|", "LFO 1\nDEPTH|", "LFO 2\nDEPTH|"));
+    expect("(c) TWIN MOD (LP): KEY TRACK, FILTER ENV DEPTH, LFO 1 DEPTH, LFO 2 DEPTH", cards_are("KEY TRACK|", "FILTER ENV\nDEPTH|", "LFO 1 DEPTH|", "LFO 2 DEPTH|"));
     set_twin(TT_COMB, 1);
     frames(64);
-    expect("(c) TWIN MOD on COMB: KEY TRACK hidden, FILTER ENV, LFO 1, LFO 2 move left", cards_are("FILTER ENV\n|", "LFO 1\nDEPTH|", "LFO 2\nDEPTH|", ""));
+    expect("(c) TWIN MOD on COMB: KEY TRACK hidden, FILTER ENV, LFO 1, LFO 2 move left", cards_are("FILTER ENV\nDEPTH|", "LFO 1 DEPTH|", "LFO 2 DEPTH|", ""));
     turn(EN_K1, 5);
     frames(64);
     expect("(c) .. K1 is FILTER ENV", XV(TSEL, X_ENV2) > 0 && XV(TSEL, X_KTRK2) == 0);
 
-    /* TWIN CHAIN */
-    goto_page("TWIN CHAIN");
+    /* ROUTING (was TWIN CHAIN; GLO's first page since layout A, 2026-11-24: LAYOUT, BLEND; owner 2026-11-26: K3 ANALOG DRIFT, K4 ANALOG WARMTH) */
     set_twin(TT_LP, 1);
+    goto_page("ROUTING");
     XV(TSEL, X_ROUTE) = 0;
-    TSEL->p[P_DRV2] = 0;
     TSEL->p[P_BLEND] = 0;
     frames(64);
-    expect("(c) TWIN CHAIN: ROUTE SERIES, DRIVE OFF, BLEND BOTH, K4 empty", cards_are("ROUTE|SERIES", "DRIVE|OFF", "BLEND|BOTH", ""));
-    XV(TSEL, X_ROUTE) = 1;
-    TSEL->p[P_DRV2] = 40;
+    expect("(c) ROUTING: LAYOUT DRIVE IN, BLEND BOTH, ANALOG DRIFT, ANALOG WARMTH", cards_are("LAYOUT|DRIVE IN", "BLEND|BOTH", "ANALOG DRIFT", "ANALOG WARMTH"));
+    XV(TSEL, X_ROUTE) = 3;
     TSEL->p[P_BLEND] = -64;
     frames(64);
-    expect("(c) .. PARALLEL, DRIVE 40, BLEND MULTI at -64", cards_are("ROUTE|PARALLEL", "DRIVE|40", "BLEND|MULTI|", ""));
+    expect("(c) .. LANES, BLEND MULTI at -64", cards_are("LAYOUT|LANES", "BLEND|MULTI|", "ANALOG DRIFT", "ANALOG WARMTH"));
     TSEL->p[P_BLEND] = 63;
     frames(64);
-    expect("(c) .. BLEND TWIN at +63", card_is(2, "BLEND|TWIN|"));
+    expect("(c) .. BLEND TWIN at +63", card_is(1, "BLEND|TWIN|"));
     TSEL->p[P_BLEND] = 20;
     frames(64);
-    expect("(c) .. BLEND between: the name and the percent of the way from BOTH, TWIN 31% at +20 (20 * 100 / 63)", card_is(2, "BLEND|TWIN\n31%"));
+    expect("(c) .. BLEND between: the name and the percent of the way from BOTH, TWIN 31% at +20 (20 * 100 / 63)", card_is(1, "BLEND|TWIN\n31%"));
     TSEL->p[P_BLEND] = -20;
     frames(64);
-    expect("(c) .. and MULTI 31% at -20 (20 * 100 / 64)", card_is(2, "BLEND|MULTI\n31%"));
+    expect("(c) .. and MULTI 31% at -20 (20 * 100 / 64)", card_is(1, "BLEND|MULTI\n31%"));
     turn(EN_K4, 3);
     frames(64);
-    expect("(c) .. K4 does nothing", TSEL->p[P_BLEND] == -20 && TSEL->p[P_DRV2] == 40);
+    expect("(c) .. K4 does nothing", TSEL->p[P_BLEND] == -20 && XV(TSEL, X_ROUTE) == 3);
 
     /* filter 1's cards never hide, whatever filter 2 is */
-    fresh(ENGI_WAVE);                                    /* (an engine with the multimode filter and its three amount cards; ANALOG, TRIO, NOISE are job J's) */
+    fresh();
     for (ty = 0, ok = 1; ty <= TT_LADDER; ty++) {
         set_twin((int)ty, (int)(ty & 1u));
         goto_page("MULTI FILTER 1/2");
@@ -401,49 +372,21 @@ static void test_cards(void)
     /* the centre-filled gauge */
     goto_page("TWIN FILTER");
     set_twin(TT_LP, 1);
-    TSEL->p[P_CUT2] = 40;
-    ui.hot_t = 0;
-    frames(64);
-    ok = gauge_filled(2, 10) && !gauge_filled(2, -10);
-    TSEL->p[P_CUT2] = -40;
-    frames(64);
-    ok &= !gauge_filled(2, 10) && gauge_filled(2, -10);
-    TSEL->p[P_CUT2] = 0;
-    frames(64);
-    ok &= !gauge_filled(2, 10) && !gauge_filled(2, -10) && (gauge_filled(2, 0) || gauge_filled(2, -1));
-    expect("(c) OFFSET's gauge fills from the centre: right for +, left for -, a tick at 0", ok);
+    expect("(c) OFFSET's gauge fills from the centre: right for +, left for -, nothing at 0", gauge_ctr(2, 40, &TSEL->p[P_CUT2]));
     set_twin(TT_LP, 0);
-    TSEL->p[P_CUT2] = 60;
+    TSEL->p[P_CUT2] = 40;
     frames(64);
-    ok = gauge_filled(2, -10) && !gauge_filled(2, 20);
-    expect("(c) CUTOFF (LINK off) fills from the left, as every unipolar card", ok);
-    goto_page("TWIN CHAIN");
+    expect("(c) CUTOFF (LINK off) fills from the left, as every unipolar card", gauge_px(2, -50) != gauge_px(2, 50) && gauge_px(2, -50) == gauge_px(2, -20));
     set_twin(TT_LP, 1);
-    TSEL->p[P_BLEND] = 63;                               /* (1.0: between the ends the card is the two small lines MULTI / 40%, which have no gauge; the ends keep it) */
-    frames(64);
-    ok = gauge_filled(2, 6) && !gauge_filled(2, -6);
-    TSEL->p[P_BLEND] = -64;
-    frames(64);
-    ok &= !gauge_filled(2, 6) && gauge_filled(2, -6);
-    expect("(c) BLEND's gauge fills from the centre", ok);
+    goto_page("ROUTING");
+    expect("(c) BLEND's gauge fills from the centre", gauge_ctr(1, 63, &TSEL->p[P_BLEND]));
     goto_page("TWIN FILTER");
     frames(64);
-    expect("(c) TYPE shows no gauge (a list)", !gauge_filled(0, -15) && !gauge_filled(0, 15) && !gauge_filled(0, 0));
-
-    /* WAVE's STEPS card (job F: the engine's own edit slot E7 = P_E6): on EDIT 1's K4, EDIT 2 (the empty E8) is skipped */
-    fresh(ENGI_WAVE);
-    goto_page("EDIT 1");
-    TSEL->p[P_E6] = 0;
-    frames(64);
-    expect("(c) WAVE EDIT 1: SYNC, DTN, STEPS (OFF), the fourth card empty (its own SUB went: cloud job J; DTN and STEPS moved one place left)", cards_are("SYNC|", "DETUNE|", "STEPS|OFF", ""));
-    TSEL->p[P_E6] = 2;
-    frames(64);
-    expect("(c) .. STEPS 3 places is stored 2 and shows 3", card_is(2, "STEPS|3"));
-    expect("(c) WAVE's EDIT 2 (E8, unused) is not in the round", !page_visible(page_of("EDIT 2")));
-    fresh(0);
-    goto_page("EDIT 1");
-    frames(64);
-    expect("(c) another engine (ANALOG): no STEPS card anywhere on EDIT 1", !card_is(0, "STEPS") && !card_is(1, "STEPS") && !card_is(2, "STEPS") && !card_is(3, "STEPS"));
+    {   uint32_t x, same = 1;
+        for (x = 0; x < 100u; x++)
+            same &= gauge_px(0, (int32_t)x - 50) == gauge_px(0, -50);
+        expect("(c) TYPE shows no gauge (a list)", same);
+    }
 }
 
 /* ----------------------------------------------------------------------------------------- (d) quick --- */
@@ -457,74 +400,38 @@ static void close_quick(void)
     btn_up(B_EDIT);
     frames(64);
 }
-static void test_quick(void)
+static void test_quick(void)   /* L/RRY layout A (2026-11-24): QUICK EDIT is the filters and DIRT, the same four ids whatever filter 2 does */
 {
+    static const int TW[4][2] = {{0, 1}, {TT_LP, 1}, {TT_LP, 0}, {TT_COMB, 1}};
     const page_t *qp;
-    int ok;
-    fresh(0);
+    uint32_t k;
+    int ok = 1, cards = 1;
+    fresh();
     go_main_to(HP_MORPH);
-    set_twin(0, 1);
-    open_quick();
-    qp = ly_page(LAYER_EDIT);
-    ok = ui.layer == LAYER_EDIT && qp->id[0] == P_FREEA && qp->id[1] == P_FREEB && qp->id[2] == P_FREEC && qp->id[3] == P_REL;
-    expect("(d) QUICK MULTI, filter 2 OFF: CUT, RES, MODE, AMP REL (as today)", ok);
-    expect("(d) .. its cards", cards_are("CUTOFF|", "RES|", "MODE|", "RELEASE|") || cards_are("CUTOFF|", "RES|", "MODE|", "REL"));
-    close_quick();
-
-    set_twin(TT_LP, 1);
-    open_quick();
-    qp = ly_page(LAYER_EDIT);
-    ok = ui.layer == LAYER_EDIT && qp->id[0] == P_FREEA && qp->id[1] == P_FREEB && qp->id[2] == P_DRV2 && qp->id[3] == P_REL;
-    expect("(d) filter 2 on and LINKED: CUT, RES, DRIVE, AMP REL", ok);
-    expect("(d) .. its cards (DRIVE OFF)", card_is(2, "DRIVE|OFF"));
-    TSEL->p[P_DRV2] = 0;
-    turn(EN_K3, 5);
-    frames(64);
-    expect("(d) .. K3 turns DRIVE", TSEL->p[P_DRV2] > 0);
-    close_quick();
-
-    set_twin(TT_LP, 0);
-    TSEL->p[P_CUT2] = 30;
-    TSEL->p[P_RES2] = 10;
-    open_quick();
-    qp = ly_page(LAYER_EDIT);
-    ok = ui.layer == LAYER_EDIT && qp->id[0] == P_FREEA && qp->id[1] == P_FREEB && qp->id[2] == P_CUT2 && qp->id[3] == P_RES2;
-    expect("(d) filter 2 on and UNLINKED: CUT 1, RES 1, CUT 2, RES 2", ok);
-    expect("(d) .. the cards are MULTI CUTOFF, MULTI RES, TWIN CUTOFF, TWIN RES (L/RRY 1.1: two lines; the cache key holds the label cut at 11 letters) under the group cells MULTI FILTER and TWIN FILTER", cards_are("MULTI\nCUTOF|", "MULTI\nRES|", "TWIN\nCUTOFF|", "TWIN\nRES|"));
-    {
-        int16_t c2 = TSEL->p[P_CUT2], r2 = TSEL->p[P_RES2], c1 = TSEL->p[P_FREEA];
-        turn(EN_K3, -2);
-        turn(EN_K4, 3);
-        turn(EN_K1, -2);
-        frames(64);
-        ok = TSEL->p[P_CUT2] != c2 && TSEL->p[P_RES2] != r2 && TSEL->p[P_FREEA] != c1 && XV(TSEL, X_LINK) == 0 && TSEL->p[P_TWTYPE] == TT_LP;
-        expect("(d) .. K1 K3 K4 turn CUTOFF 1, the absolute CUTOFF 2 and RES 2", ok);
-        oct_back();
-        frames(64);
-        expect("(d) .. OCT- puts the four back as the layer opened", TSEL->p[P_CUT2] == c2 && TSEL->p[P_RES2] == r2 && TSEL->p[P_FREEA] == c1);
+    for (k = 0; k < 4u; k++) {
+        set_twin(TW[k][0], TW[k][1]);
+        open_quick();
+        qp = ly_page(LAYER_EDIT);
+        ok &= ui.layer == LAYER_EDIT && qp->id[0] == P_FREEA && qp->id[1] == P_CUT2 && qp->id[2] == P_DRV2 && qp->id[3] == XW_BASE + X_DBDRV;
+        cards &= str_eq(quick_label(qp, 0), "MULTI CUTOFF") && str_eq(quick_label(qp, 1), "TWIN CUTOFF") && str_eq(quick_label(qp, 2), XV(TSEL, X_DATYPE) == LRRY_DIRT_CRUSH ? "DIRT A BITS" : "DIRT A DRIVE") &&
+                 str_eq(quick_label(qp, 3), XV(TSEL, X_DBTYPE) == LRRY_DIRT_CRUSH ? "DIRT B BITS" : "DIRT B DRIVE");   /* (BITS where the unit is on CRUSH: #1 BABEL VINE's DIRT B is) */
+        close_quick();
     }
-    close_quick();
-
-    set_twin(TT_COMB, 1);
+    expect("(d) QUICK EDIT (layout A, 2026-11-24): MULTI CUTOFF, TWIN CUTOFF, DIRT A DRIVE, DIRT B DRIVE with filter 2 OFF, LINKED, UNLINKED and COMB", ok);
+    expect("(d) .. its card names", cards);
     open_quick();
-    qp = ly_page(LAYER_EDIT);
-    expect("(d) COMB follows the key by itself: the LINKED layout (CUT, RES, DRIVE, AMP REL)", qp->id[2] == P_DRV2 && qp->id[3] == P_REL);
+    set_twin(TT_LP, 1);
+    TSEL->p[P_CUT2] = 20;
+    turn(EN_K2, 5);
+    frames(64);
+    expect("(d) .. K2 turns TWIN CUTOFF", TSEL->p[P_CUT2] > 20);
     close_quick();
-
-    set_twin(TT_LP, 0);
-    open_quick();
     expect("(d) the other QUICK layers are unchanged (LFO, ENV)", ly_page(LAYER_LFO)->id[1] == P_LD_FLT && ly_page(LAYER_ENV)->id[2] == P_E2FLT);
-    close_quick();
-    btn_down(B_LFO);                                  /* L/RRY 1.1: QUICK LFO's K2 and K4 (each LFO's cutoff depth) are MULTI CUTOFF in two lines; K1 and K3 keep their own names */
+    btn_down(B_LFO);
     frames(480);
-    expect("(d) QUICK LFO: K2 and K4 are MULTI CUTOFF (two lines), K1 and K3 RATE", ui.layer == LAYER_LFO && card_is(1, "MULTI\nCUTOF|") && card_is(3, "MULTI\nCUTOF|") && card_is(0, "RATE|") && card_is(2, "RATE|"));
+    expect("(d) QUICK LFO: K1 and K3 RATE, K2 MULTI CUTOFF, K4 TWIN CUTOFF", ui.layer == LAYER_LFO && card_is(0, "RATE|") && card_is(1, "MULTI CUTOFF|") && card_is(2, "RATE|") && card_is(3, "TWIN CUTOFF|"));
     btn_up(B_LFO);
     frames(64);
-    /* the filter 2 state changes while the layer is shown: its cards follow */
-    set_twin(TT_LP, 1);
-    open_quick();
-    expect("(d) LINK on again: DRIVE is back on K3", card_is(2, "DRIVE|"));
-    close_quick();
 }
 
 /* ----------------------------------------------------------------------------------------- (e) names --- */
@@ -532,22 +439,22 @@ static void test_names(void)
 {
     char b[40];
     const char *more;
-    fresh(0);
+    fresh();
     set_twin(0, 1);
-    expect("(e) the TWIN destinations are not offered while TYPE is OFF", !mod_dst_offered(TSEL, MD_CUT2) && !mod_dst_offered(TSEL, MD_RES2) && !mod_dst_offered(TSEL, MD_DRIVE) && !mod_dst_offered(TSEL, MD_BLEND));
+    expect("(e) the TWIN destinations are not offered while TYPE is OFF (DIRT A DRIVE, SUB LEVEL and BLEND are: BLEND acts in every LAYOUT)", !mod_dst_offered(TSEL, MD_CUT2) && !mod_dst_offered(TSEL, MD_RES2) && mod_dst_offered(TSEL, MD_BLEND) && mod_dst_offered(TSEL, MD_DRIVE) && mod_dst_offered(TSEL, MD_SUBLVL));
     set_twin(TT_LP, 1);
     expect("(e) .. and are while it is not", mod_dst_offered(TSEL, MD_CUT2) && mod_dst_offered(TSEL, MD_RES2) && mod_dst_offered(TSEL, MD_DRIVE) && mod_dst_offered(TSEL, MD_BLEND));
-    expect("(e) card names: TWIN / CUTOFF, TWIN / RES, FILTER / DRIVE, FILTER / BLEND, SUB / LEVEL",
-           str_eq(mod_dst_name(TSEL, MD_CUT2), "TWIN\nCUTOFF") && str_eq(mod_dst_name(TSEL, MD_RES2), "TWIN\nRES") && str_eq(mod_dst_name(TSEL, MD_DRIVE), "FILTER\nDRIVE") &&
-           str_eq(mod_dst_name(TSEL, MD_BLEND), "FILTER\nBLEND") && str_eq(mod_dst_name(TSEL, MD_SUBLVL), "SUB\nLEVEL"));
+    expect("(e) card names: TWIN / CUTOFF, TWIN / RES, DIRT A / DRIVE, ROUTING / BLEND, SUB OSC / LEVEL (owner 2026-11-24)",
+           str_eq(mod_dst_name(TSEL, MD_CUT2), "TWIN\nCUTOFF") && str_eq(mod_dst_name(TSEL, MD_RES2), "TWIN\nRES") && str_eq(mod_dst_name(TSEL, MD_DRIVE), "DIRT A\nDRIVE") &&
+           str_eq(mod_dst_name(TSEL, MD_BLEND), "ROUTING\nBLEND") && str_eq(mod_dst_name(TSEL, MD_SUBLVL), "SUB OSC\nLEVEL"));
     mod_dst_line(TSEL, MD_CUT2, b, &more);
     expect("(e) full line TWIN CUTOFF", str_eq(b, "DEST: TWIN CUTOFF"));
     set_twin(TT_COMB, 1);
     mod_dst_line(TSEL, MD_CUT2, b, &more);
     expect("(e) TWIN CUTOFF reads TUNE on COMB (card and full line)", str_eq(mod_dst_name(TSEL, MD_CUT2), "TWIN\nTUNE") && str_eq(b, "DEST: TWIN TUNE"));
     mod_dst_line(TSEL, MD_RES2, b, &more);
-    expect("(e) TWIN / RES reads FEEDBACK on COMB", str_eq(mod_dst_name(TSEL, MD_RES2), "TWIN\nFDBK") && str_eq(b, "DEST: TWIN FEEDBACK"));
-    expect("(e) the card names fit (every line of the two-line names in the small font, 49 px; the matrix row names MULTI CUT / TWIN CUT / MULTI RES / TWIN RES in 64 px; the longest full line in the 212 px of the DEST line)", text_w(&AF_S, "MULTI") <= COL_W - 8 && text_w(&AF_S, "TWIN") <= COL_W - 8 && text_w(&AF_S, "CUTOFF") <= COL_W - 8 && text_w(&AF_S, "FILTER") <= (int)LBL_W && text_w(&AF_S, "MULTI CUT") <= 64 && text_w(&AF_S, "TWIN CUT") <= 64 && text_w(&AF_S, "MULTI RES") <= 64 && text_w(&AF_S, "TWIN RES") <= 64 && text_w(&AF_M, "DEST: TWIN FEEDBACK") <= 212 && text_w(&AF_M, "DEST: MULTI FILTER CUTOFF") <= 212);
+    expect("(e) TWIN / RES reads FEEDBACK on COMB", str_eq(mod_dst_name(TSEL, MD_RES2), "TWIN\nFEEDBACK") && str_eq(b, "DEST: TWIN FEEDBACK"));
+    /* (L/RRY: the names' fit on screen is ui_render's, in L/RRY's own fonts) */
 }
 
 /* ---------------------------------------------------------------------------------------- (f) graphs --- */
@@ -571,7 +478,7 @@ static void test_graphs(void)
 {
     uint32_t h0, h1, h2;
     int ok;
-    fresh(0);
+    fresh();
     set_twin(0, 1);
     goto_page("TWIN FILTER");
     frames(64);
@@ -593,19 +500,25 @@ static void test_graphs(void)
     TSEL->p[P_RES2] = 50;
     frames(64);
     expect("(f) COMB draws its teeth and FDBK moves them", h0 != graph_hash());
-    goto_page("TWIN CHAIN");
+    goto_page("ROUTING");
     set_twin(TT_LP, 1);
-    XV(TSEL, X_ROUTE) = 0;
-    TSEL->p[P_DRV2] = 40;
-    frames(64);
-    h0 = graph_hash();
-    XV(TSEL, X_ROUTE) = 1;
-    frames(64);
-    h1 = graph_hash();
-    TSEL->p[P_DRV2] = 0;
-    frames(64);
-    h2 = graph_hash();
-    expect("(f) TWIN CHAIN: SERIES and PARALLEL differ (the one-line strip and the two branches), the word DRIVE is dim while DRIVE is OFF", h0 != h1 && h1 != h2);
+    {   /* LAYOUT (2026-11-22): each of the nine draws its own strip; a DIRT unit's word is dim while its TYPE is OFF */
+        uint64_t hl[9];
+        uint32_t i, j, diff = 1;
+        XV(TSEL, X_DATYPE) = 1;
+        for (i = 0; i < 9u; i++) {
+            XV(TSEL, X_ROUTE) = (int16_t)i;
+            frames(64);
+            hl[i] = graph_hash();
+        }
+        for (i = 0; i < 9u; i++)
+            for (j = i + 1u; j < 9u; j++)
+                diff &= hl[i] != hl[j];
+        XV(TSEL, X_ROUTE) = 0;
+        XV(TSEL, X_DATYPE) = 0;
+        frames(64);
+        expect("(f) ROUTING: the nine LAYOUTs draw nine different strips, the word DIRT A is dim while its TYPE is OFF", diff && graph_hash() != hl[0]);
+    }
     goto_page("MULTI FILTER 1/2");
     set_twin(0, 1);
     frames(64);
@@ -615,16 +528,16 @@ static void test_graphs(void)
     h1 = graph_hash();
     expect("(f) MULTI FILTER 1/2 draws filter 2 dim and the caption FILTER 2 FOLLOWS FILTER 1 only while filter 2 runs", h0 != h1);
 
-    goto_page("SUB OSC");
+    goto_page("SUB + NOISE");
     XV(TSEL, X_SUBLVL) = 0;
-    XV(TSEL, X_SUBHARM) = 0;
+    XV(TSEL, X_SUBBAL) = 0;
     frames(64);
     h0 = graph_hash();
-    expect("(f) SUB OSC at LEVEL 0: the flat line and 'NOT RUN AT LEVEL 0'", ink_rows(Y_GRAPH + 108, Y_GRAPH + 120) > 20);
+    expect("(f) SUB + NOISE at SUB LEVEL 0: the wave dim and 'SUB OFF: LEVEL ON GLO' (layout A, 2026-11-24)", ink_rows(Y_GRAPH + 108, Y_GRAPH + 120) > 20);
     XV(TSEL, X_SUBLVL) = 100;
     frames(64);
     h1 = graph_hash();
-    XV(TSEL, X_SUBHARM) = 100;
+    XV(TSEL, X_SUBBAL) = 100;
     frames(64);
     h2 = graph_hash();
     ok = h0 != h1 && h1 == h2;                  /* (HARM is disabled since 0.2.31: a stored value draws no octave copies) */
@@ -663,19 +576,20 @@ static void test_graphs(void)
 }
 static void test_sub_cycle_cards(void)
 {
-    fresh(0);
-    goto_page("SUB OSC");
+    fresh();
+    goto_page("SUB + NOISE");
+    XV(TSEL, X_NZTYPE) = 0;
     XV(TSEL, X_SUBWAVE) = 0;
     XV(TSEL, X_SUBOCT) = 1;
-    XV(TSEL, X_SUBHARM) = 0;
+    XV(TSEL, X_SUBBAL) = 0;
     XV(TSEL, X_SUBLVL) = 0;
     frames(64);
-    expect("(g) SUB OSC: WAVE SINE, OCTAVE -1, LEVEL, no fourth card (HARM is disabled since 0.2.31; none hides: a value of 0 is a value)", card_is(0, "WAVE|SINE") && card_is(1, "OCTAVE|-1") && card_is(2, "LEVEL|0") && blank_col(3));
+    expect("(g) SUB + NOISE (layout A, 2026-11-24): SUB WAVE SINE, SUB OCTAVE -1, NOISE TYPE WHITE, K4 empty", cards_are("SUB WAVE|SINE", "SUB OCTAVE|-1", "NOISE TYPE|WHITE", ""));
     turn(EN_K1, 2);
     turn(EN_K2, -1);
-    turn(EN_K3, 5);
+    turn(EN_K3, 1);
     frames(64);
-    expect("(g) .. the knobs turn the extension values", XV(TSEL, X_SUBWAVE) == 2 && XV(TSEL, X_SUBOCT) == 0 && XV(TSEL, X_SUBHARM) == 0 && XV(TSEL, X_SUBLVL) > 0);
+    expect("(g) .. the knobs turn the SUB's WAVE and OCTAVE and the NOISE's TYPE; the SUB's LEVEL and BUS stay (GLO > MIXER: SUB OSC)", XV(TSEL, X_SUBWAVE) == 2 && XV(TSEL, X_SUBOCT) == 0 && XV(TSEL, X_NZTYPE) == 1 && XV(TSEL, X_SUBBAL) == 0 && XV(TSEL, X_SUBLVL) == 0);
     goto_page("CYCLE ENV 1/2");
     XV(TSEL, X_CYMODE) = 0;
     XV(TSEL, X_CYSYNC) = 0;
@@ -686,7 +600,10 @@ static void test_sub_cycle_cards(void)
     expect("(g) .. with SYNC on RISE and FALL read note values", card_is(1, "SYNC|ON") && !card_is(2, "RISE|0 ms"));
     goto_page("CYCLE ENV 2/2");
     frames(64);
-    expect("(g) CYCLE ENV 2/2: CURVE on K1 alone", cards_are("CURVE|", "", "", ""));
+    expect("(g) CYCLE ENV 2/2, filter 2 OFF: CURVE, OSC 1 PAN, PITCH (TWIN CUTOFF hidden, the others move left; the card says OSC 1 PAN, owner 2026-11-23)", cards_are("CURVE|", "OSC 1 PAN|", "PITCH|", ""));
+    set_twin(TT_LP, 1);
+    frames(64);
+    expect("(g) .. filter 2 on: CURVE, TWIN CUTOFF, OSC 1 PAN, PITCH", cards_are("CURVE|", "TWIN CUTOFF|", "OSC 1 PAN|", "PITCH|"));
 }
 
 int main(void)

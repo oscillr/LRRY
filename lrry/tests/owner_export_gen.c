@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* L/RRY 0.2.24: a synthetic PATCHES export, made by the firmware's own code (tests/owner_import_test.py, tools/import_owner_edits.py).
- * Every factory sound (browse position n = patch slot n) is loaded on part 1 as the PATCHES list loads it (set_engine_of + apply_preset_to),
+ * Every sound (browse position n = patch slot n) is loaded on part 1 as the PATCHES list loads it (set_engine_of + apply_preset_to),
  * saved with SAVE's own function (up_patch_save_part: the values, End B, the arp block) and read back as the editor's PATCH_RAW reads it
  * (up_raw_get): the records are what a unit holds after the owner saved the slot. Written as the editor's "lrry-patches" file (web/editor/patchfile.js:
  * number, name, engine, category, saved, crc32, record in base64), so the editor's own parser reads it too.
@@ -54,7 +54,6 @@ int main(int argc, char **argv)
     memset(nor, 0xFF, sizeof nor);
     ui_power_on();
     flash_ok = 1;
-    multi_boot();
     frame();
     f = fopen(argv[1], "w");
     if (!f)
@@ -62,19 +61,17 @@ int main(int argc, char **argv)
     fprintf(f, "{\"format\":\"lrry-patches\",\"version\":1,\"app\":\"owner_export_gen\",\"firmware\":\"x\",\"source\":\"synthetic\",\"patches\":[\n");
     nlist = ds_list_n();
     for (n = 0; n < nlist && n < UP_SLOTS; n++) {
-        uint32_t k, e = ds_list_at(n, &k), a;
+        uint32_t k = ds_list_at(n), a;
         uint8_t raw[PT_WORST + 16];
         uint32_t len;
-        track_t *t = &trk[0];
+        track_t *t = &trk;
         char nm[16];
-        set_engine_of(t, e);
         apply_preset_to(t, k);
-        t->engine = t->eng_req;
         t->user = 0;
         for (a = 2; a + 2 < (uint32_t)argc; a += 3)
             if ((uint32_t)atoi(argv[a]) == n + 1u)
                 t->p[atoi(argv[a + 1])] = (int16_t)atoi(argv[a + 2]);
-        if (up_patch_save_part(0, n)) {
+        if (up_patch_save_part(n)) {
             fprintf(stderr, "slot %u not saved\n", n + 1u);
             return 1;
         }
@@ -83,9 +80,9 @@ int main(int argc, char **argv)
             fprintf(stderr, "slot %u: no record\n", n + 1u);
             return 1;
         }
-        str_cpy(nm, ds_name(e, k), sizeof nm);
-        fprintf(f, "%s{\"number\":%u,\"name\":\"%s\",\"engine\":\"%s\",\"category\":\"-\",\"saved\":true,\"crc32\":\"%08x\",\"record\":\"", first ? "" : ",\n",
-                n + 1u, nm, ENGINES[e]->name, crc32_of(raw, len));
+        str_cpy(nm, ds_name(k), sizeof nm);
+        fprintf(f, "%s{\"number\":%u,\"name\":\"%s\",\"category\":\"-\",\"saved\":true,\"crc32\":\"%08x\",\"record\":\"", first ? "" : ",\n",
+                n + 1u, nm, crc32_of(raw, len));
         b64(f, raw, len);
         fprintf(f, "\"}");
         first = 0;

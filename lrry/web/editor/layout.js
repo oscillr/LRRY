@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // L/RRY editor: the firmware's own tables (layout.json, written by tests/editordump.c) and what is derived from them: descriptors that
-// depend on the sound (engine hooks, INSERT type, ENV SYNC, ARP target), value text, the hide-rule predicates, the tab layout.
+// depend on the sound (INSERT type, ENV SYNC, ARP target), value text, the hide-rule predicates, the tab layout.
 // No DOM, no I/O here (the tests import it).
 import LAYOUT from "./layout.json" with { type: "json" };
-import { engineShown } from "./labels.js";
 
 export const L = LAYOUT;
 // 0.2.25: tests/editordump.c writes an enum's names from index 0, not from its min (params.c N_SLOPE {"-", "12dB", "24dB"}, SLOPE 1..2 came out as "-", "12dB": the
@@ -11,9 +10,9 @@ export const L = LAYOUT;
 for (const d of [L.TP[48]]) if (d?.names && d.min > 0 && d.names[0] === "-" && d.names.length === d.max - d.min + 1) d.names = d.names.slice(1).concat(d.names.length === 2 && d.names[1] === "12dB" ? ["24dB"] : []);
 export const ID = L.ID;
 export const P_E0 = L.P_E0;
-export const NPART = 2;
-// the word for the sound in a text: the L/RRY unit has one (its own word THE SOUND), a two-part unit says PART 1 / PART 2
-export const partWord = (nparts, p) => (nparts === 1 ? "THE SOUND" : `PART ${p + 1}`);
+export const NPART = 1;
+// the word for the sound in a text: the L/RRY unit has one part, its own word is THE SOUND
+export const partWord = () => "THE SOUND";
 
 // ---- the extension slots (cloud job I; firmware ext.h, params.c XTP; protocol scope 2): 15 stored values that have no parameter id. A part holds them in part.x[k] (k 0 .. NX-1, read through
 // GET / TRACK_PARAM scope 2); a page or card refers to one by scope 2 and its slot number (pageControls: a page id of XW_BASE + k is slot k). X: the slot numbers by name (L.XID)
@@ -25,7 +24,7 @@ export const X = { ...(L.XID ?? {}), X_AMPSAT: 15, X_E2BLND: 16, X_E2DRV: 17, X_
   X_O1MODEL: 28, X_O1COARSE: 29, X_O1FINE: 30, X_O1LVL: 31, X_O1PAN: 32, X_O1BAL: 33, X_O1P1: 34, X_O1P2: 35, X_O1P3: 36,
   X_O2MODEL: 37, X_O2COARSE: 38, X_O2FINE: 39, X_O2LVL: 40, X_O2PAN: 41, X_O2BAL: 42, X_O2P1: 43, X_O2P2: 44, X_O2P3: 45,
   X_NZLVL: 46, X_NZPAN: 47, X_NZBAL: 48, X_RGLVL: 49, X_RGPAN: 50, X_RGBAL: 51, X_FAPAN: 52, X_FBPAN: 53,
-  X_DATYPE: 54, X_DAPAN: 55, X_DALVL: 56, X_DBTYPE: 57, X_DBDRV: 58, X_DBPAN: 59, X_DBLVL: 60, X_DSER: 61, X_SUBPAN: 62, X_NZTYPE: 63 };
+  X_DATYPE: 54, X_DAPAN: 55, X_DALVL: 56, X_DBTYPE: 57, X_DBDRV: 58, X_DBPAN: 59, X_DBLVL: 60, X_E2PIT: 61, X_SUBPAN: 62, X_NZTYPE: 63 };
 export const xDefaults = () => (L.XTP ?? []).map((d) => d.def);
 // the descriptor of slot k of this part: the stored range, CYCLE's RISE and FALL as note values while its own SYNC switch is on
 // L/RRY: an oscillator's P1 P2 P3 are the chosen MODEL's own controls (firmware params.c LPD): name and display; a model without that control has none (the card is not drawn)
@@ -37,6 +36,8 @@ const lpdTexts = (model, i) => {
 };
 const lpdMemo = new Map();
 export const oscControls = (model) => LPD[Math.min(Math.max(model | 0, 0), 7)].length;
+// the name of oscillator o2 (0 OSC 1, 1 OSC 2)'s control i (0..2) under its MODEL, or null where the MODEL has none (the matrix names, owner 2026-11-24: no knob numbers)
+export const oscControlName = (part, o2, i) => LPD[Math.min(Math.max(part.p[XW_BASE + (o2 ? X.X_O2MODEL : X.X_O1MODEL)] | 0, 0), 7)][i] ?? null;
 export function xdescOf(part, k) {
   const o1 = k >= X.X_O1P1 && k <= X.X_O1P3, o2 = k >= X.X_O2P1 && k <= X.X_O2P3;
   if (o1 || o2) {
@@ -62,22 +63,10 @@ export function twDesc(part, id) {
 }
 
 // ---- descriptors
-const dynFor = (eng, e0, e1, k) => {
-  let hit = null;
-  for (const [a, b, kk, d] of L.ENG[eng].dyn) if (kk === k && a === e0 && (b === -1 || b === e1)) hit = d;
-  return hit;
-};
-// part: { eng, p: [P_COUNT values] }
+// part: { p: [P_COUNT values], x: the extension slots }
 export function descOf(part, id) {
   const p = part.p;
   if ((id === ID.P_CUT2 || id === ID.P_RES2) && L.TW) return twDesc(part, id);
-  if (id >= P_E0) {
-    const k = id - P_E0, e = L.ENG[part.eng] || L.ENG[0];
-    return dynFor(part.eng, p[P_E0], p[P_E0 + 1], k) || e.edit[k];
-  }
-  if (id === ID.P_ATGT) return L.ATG[L.ENG[part.eng]?.atgt || 0];
-  if (id >= ID.P_IA && id <= ID.P_ILAST) return L.INS[Math.min(Math.max(p[ID.P_ITYPE] | 0, 0), L.INS.length - 1)][id - ID.P_IA];
-  if (L.FM6ENV && id >= ID.P_ATK && id <= ID.P_REL && L.ENG[part.eng]?.name === "FM6") return L.FM6ENV[id - ID.P_ATK];   // FM6's AMP ENV knobs: the DX7 numbers 0..99 of the carriers (the unit: params.c FM6_ENV_DESC); ENV SYNC does not apply there
   if (p[ID.P_ESYNC]) {
     if (id === ID.P_ATK) return L.ESYNC[0];
     if (id === ID.P_DEC) return L.ESYNC[1];
@@ -90,8 +79,7 @@ export function descOf(part, id) {
 }
 export const gdesc = (id) => L.GP[id];
 // the globals the delay MODE changes (core.h G_DMODE: 0 DIGITAL, 1 PING-PONG, 2 RANDOM, 3 OCT UP; a value past OCT UP plays as DIGITAL). g: the unit's globals.
-// In RANDOM / OCT UP the card DEPTH (G_DMDEP) is CHANCE and MRATE does nothing; in DIGITAL SPREAD does nothing: those cards are hidden. (The unit also hides
-// MODE and SPREAD in DUEL; the editor cannot read the output mode.) The editor's MODE list has the full names.
+// In RANDOM / OCT UP the card DEPTH (G_DMDEP) is CHANCE and MRATE does nothing; in DIGITAL SPREAD does nothing: those cards are hidden. The editor's MODE list has the full names.
 export const dlyMode = (g) => { const m = g?.[ID.G_DMODE] | 0; return m >= 0 && m < L.DMD.why.length ? m : 0; };
 const isEv = (m) => m === 2 || m === 3;
 let modeDesc = null;
@@ -108,7 +96,7 @@ export function dmdAfterMode(g, was, v, auto) {
   if (!ev(v) && ev(was) && auto && dep === L.DMD.chanceDef) return { depth: 0, auto: false };
   return { depth: null, auto: ev(v) ? auto : false };
 }
-// SHIM's PITCH and MOD (core.h G_SHPITCH, G_SHMOD; the unit's page SHIMMER, REVERB page 2) apply only while TYPE is SHIM (3): with another model they are hidden, with the model's name as the reason.
+// SHIM's PITCH and MOD (core.h G_SHPITCH, G_SHMOD; the unit's page REVERB 2/2) apply only while TYPE is SHIM (3): with another model they are hidden, with the model's name as the reason.
 // The unit also leaves the page out of its page cycle then (ui.c page_visible); the editor leaves the SHIMMER card out (app.js)
 export const shimShown = (g) => g?.[ID.G_RTYPE] === 3;
 export function ginert(g, id) {
@@ -128,9 +116,11 @@ export function valueText(d, v) {
   }
   if (d.texts) return { val: d.texts[v - d.min] ?? String(v), unit: "" };   // a number drawn as a slider whose positions have words (WAVE's STEPS: OFF, 2 .. 19)
   if (d.names) return { val: d.names[v - d.min] ?? String(v), unit: "" };
-  if (d.fk >= 0) { const t = L.FMTS[d.fk][v - d.min]; if (t) return { val: String(t[0]).replace(/\n/g, " "), unit: t[1] }; }   // (a two-line name of the unit, SCALE\nROOT: one line here)
+  if (d.fk >= 0) { const t = L.FMTS[d.fk][v - d.min]; if (t) return { val: panText(String(t[0]).replace(/\n/g, " ")), unit: t[1] }; }   // (a two-line name of the unit, SCALE\nROOT: one line here)
   return { val: String(v), unit: d.unit || "" };
 }
+// a pan in the editor (owner 2026-11-24): L23 and R52 with no space, the centre >C< (both pointing at the C); the unit reads the same since layout A (2026-11-24), this only turns an older unit's L 23 / CENTER
+const panText = (t) => (t === "CENTER" ? ">C<" : t.replace(/^([LR]) (\d+)$/, "$1$2"));
 export const isEnum = (d) => !!d.names;
 export const clampTo = (d, v) => Math.min(d.max, Math.max(d.min, v));
 // enum values in the order the unit's knob steps them (aliases left out)
@@ -139,18 +129,14 @@ export const unusedLabel = (d) => !d.label || d.label[0] === "-";
 
 // ---- the hide rule: why a control of this part does nothing now (null: it applies; else it is hidden, the reason is for the tests and tooltips). Only what a selection makes impossible.
 export function inertReason(part, id) {
-  const e = L.ENG[part.eng], p = part.p;
-  if (!e) return "NO ENGINE";
+  const p = part.p;
   if (id === ID.P_DRV2) return slotWhy(part, X.X_DATYPE + 1000);   // L/RRY: id 26 is DIRT A's DRIVE (it hides with DIRT A's own TYPE OFF, the unit's lrry_card_hidden)
+  if (id === 96) return slotWhy(part, X.X_DATYPE + 1000);   // 96, 97: DIRT A / B DRY (P_DADRY, P_DBDRY, owner 2026-11-25): hidden with its unit's TYPE OFF, as the unit's lrry_card_hidden
+  if (id === 97) return slotWhy(part, X.X_DBLVL);
   if (id === ID.P_CUT2 || id === ID.P_RES2 || id === ID.P_BLEND) return twinWhy(part, id);   // (cloud job I: filter 2's values; the TYPE itself is never hidden)
-  if (e.name === "LOFI" && id === P_E0 + 2 && p[P_E0 + 1] !== 0) return "WAVE NOT PULSE";   // 1.1: LOFI PULSE WIDTH (K4) shows with WAVE PLS only (the unit: ui_draw.c card_hidden_vp)
-  if (id >= P_E0) return unusedLabel(descOf(part, id)) ? "UNUSED" : null;
-  if (id >= ID.P_IA && id <= ID.P_IMIX && id !== ID.P_ITYPE && !p[ID.P_ITYPE]) return "INSERT OFF";
+  if (id >= P_E0) return unusedLabel(descOf(part, id)) ? "UNUSED" : null;   // (the ids from P_E0 are spare: the unit draws no card for them)
   if (id === ID.P_LRATE && p[ID.P_LSYNC]) return "SYNC ON";
   if (id === ID.P_L2RATE && p[ID.P_L2SYNC]) return "SYNC ON";
-  // (1.1, owner 2026-10-25: FM6's AMP ENV knobs show and act on the carrier operators; the matrix destinations for these four stay refused, dstWhy below)
-  if ((id === ID.P_ED_SHP || id === ID.P_LD_SHP || id === ID.P_E2SHP || id === ID.P_L2SHP) && shapeInert(part)) return "WAVE";   // 0.2.25: no shape input with this wave
-  if (p[ID.P_DKSRC] === 3 && (id === ID.P_DKRATE || id === ID.P_DKTHR || id === ID.P_DKDEP || id === ID.P_DKATK || id === ID.P_DKRLS || id === ID.P_DKCRV)) return "DUCK OFF";   // 0.2.24: DUCK SRC OFF (3): nothing ducks, the other DUCK cards are hidden (the unit's card_hidden_vp)
   return null;
 }
 // 0.2.25 (owner: "many VOICE controls seem to do nothing"): the editor's own hide rule for the VOICE card, from the firmware (voice.c, fx.c; docs/VOICE_CONTROLS.md).
@@ -159,7 +145,7 @@ export function inertReason(part, id) {
 //   (VOICE ALLOCATION, id 43, was here: POLY only; the id is the TWIN FILTER's TYPE since cloud job B and no voice rule applies to it)
 //   UNISON DETUNE: UNISON only (mono_play: the voices' fine offsets; one voice has none)
 //   GLIDE MODE: only while GLIDE is above 0 (glide_set: no glide, no mode)
-//   STEREO SPREAD: POLY and UNISON only (fx.c spread_on: one voice cannot be spread; the unit also hides it in DUEL, which the editor cannot see)
+//   STEREO SPREAD: POLY and UNISON only (fx.c spread_on: one voice cannot be spread)
 export const V = { POLY: 0, MONO: 1, LEGATO: 2, UNISON: 3 };
 export function voiceWhy(part, id) {
   const p = part.p, vm = p[ID.P_VOICE] | 0;
@@ -168,21 +154,21 @@ export function voiceWhy(part, id) {
   if (id === 44 && vm !== V.UNISON) return "VOICE NOT UNISON";
   if (id === ID.P_GLMODE && !(p[ID.P_GLIDE] > 0)) return "GLIDE 0";
   if (id === 95 && (vm === V.MONO || vm === V.LEGATO)) return "VOICE ONE VOICE";
+  if (id === 87 && (p[ID.P_AMODE] | 0) !== 15) return "ARP NOT SEQUENCE";   // (owner 2026-11-22: DIRECTION orders the SEQUENCE's steps; ui_draw.c card_hidden_vp)
   return null;
 }
 // cloud job I (FILTER_PAGES_PROPOSAL 3 and 5.2): the TWIN FILTER's hide rules. ref: a part parameter id (ID.P_TWTYPE, P_CUT2, P_RES2, P_DRV2, P_BLEND) or an extension slot, written "x" + the slot number
 // (twinX(X.X_LINK)). null: it applies; else the reason (shown in the card's tooltip, labels.js WHY): TWIN OFF (TYPE is OFF: only TYPE itself is drawn), TWIN COMB (the comb follows the played key itself:
-// LINK and KEY TRACK are not drawn). LINK changes the label of CUTOFF 2 (twDesc) and hides nothing. COMB is not a TYPE of WAVE and PHYS (twinTypeOffered)
+// LINK and KEY TRACK are not drawn). LINK changes the label of CUTOFF 2 (twDesc) and hides nothing.
 export const twinX = (k) => `x${k}`;
 // L/RRY: the hide rules of the new slots (the unit's ui_draw.c lrry_card_hidden): the BALANCE and TWIN FILTER PAN cards need TWIN FILTER on, DIRT A's LEVEL / PAN / DRIVE need its TYPE,
 // DIRT B's DRIVE / LEVEL / PAN need its TYPE, DIRT ROUTE needs one of them. `k` is the slot (or X_DATYPE + 1000 for DIRT A's DRIVE, the part id 26). null: it applies
 export function slotWhy(part, k) {
   const x = (n) => part.x?.[n] ?? L.XTP?.[n]?.def ?? 0;
-  if (k >= X.X_ROUTE && k <= X.X_LFO2) return twinWhy(part, twinX(k));   // (ROUTE, LINK, KEY TRACK, FILTER ENV DEPTH, LFO 1 DEPTH, LFO 2 DEPTH: TWIN FILTER's own)
+  if (k > X.X_ROUTE && k <= X.X_LFO2) return twinWhy(part, twinX(k));   // (LAYOUT, slot 0, always applies (2026-11-22); LINK, KEY TRACK, FILTER ENV DEPTH, LFO 1 DEPTH, LFO 2 DEPTH: TWIN FILTER's own)
   if (k === X.X_DATYPE + 1000 || k === X.X_DAPAN || k === X.X_DALVL) return x(X.X_DATYPE) ? null : "DIRT A OFF";
   if (k === X.X_DBDRV || k === X.X_DBLVL || k === X.X_DBPAN) return x(X.X_DBTYPE) ? null : "DIRT B OFF";
-  if (k === X.X_DSER) return x(X.X_DATYPE) || x(X.X_DBTYPE) ? null : "DIRT OFF";
-  if (k === X.X_O1BAL || k === X.X_O2BAL || k === X.X_NZBAL || k === X.X_RGBAL || k === X.X_FBPAN) return part.p[ID.P_TWTYPE] ? null : "TWIN OFF";
+  if (k === X.X_FBPAN) return part.p[ID.P_TWTYPE] ? null : "TWIN OFF";   // (the BALANCE cards act with TWIN OFF since LAYOUT, 2026-11-22: bus A and bus B are separate lanes)
   if (k >= X.X_O1P1 && k <= X.X_O1P3) return k - X.X_O1P1 < oscControls(x(X.X_O1MODEL)) ? null : "MODEL";
   if (k >= X.X_O2P1 && k <= X.X_O2P3) return k - X.X_O2P1 < oscControls(x(X.X_O2MODEL)) ? null : "MODEL";
   return null;
@@ -192,12 +178,15 @@ export function twinWhy(part, ref) {
   if (!part.p[ID.P_TWTYPE]) return "TWIN OFF";
   return twinComb(part) && (ref === twinX(X.X_LINK) || ref === twinX(X.X_KTRK2)) ? "TWIN COMB" : null;
 }
-// COMB needs the filter's delay lines in the engine's memory: WAVE and PHYS do not have the room (twin_type_set refuses it; a stored COMB plays as LP there)
-export const twinTypeOffered = (part, v) => !(v === L.TW?.COMB && ["WAVE", "PHYS"].includes(L.ENG[part.eng]?.name));
 // the flow of the sound through the two filters, one line (TWIN CHAIN's flow line): SERIES MULTI then TWIN with the DRIVE between them (chain_f2.c); PARALLEL the DRIVE first, then both filters side by side (the unit draws them as two branches)
+// LAYOUT (2026-11-22, firmware lrry_voice.c LRRY_LAYOUT; the unit draws it on TWIN CHAIN): "|" separates lanes side by side, "+" their sum
+const LAYOUT_FLOW = [
+  "A: DIRT A > MULTI | B: DIRT B > TWIN", "A: DIRT A > MULTI, + B > TWIN > DIRT B", "A: DIRT A > MULTI | B: TWIN > DIRT B",
+  "A: MULTI > DIRT A | B: TWIN > DIRT B", "A: MULTI | B: TWIN, + > DIRT A > DIRT B", "A: MULTI, + B > TWIN > DIRT A > DIRT B",
+  "A: MULTI | B: TWIN | A+B: DIRT A, + > DIRT B", "A: DIRT A | B: DIRT B | A+B: MULTI, + > TWIN", "A: MULTI | B: TWIN | A+B: DIRT A | A+B: DIRT B, +"];
 export function twinFlow(part) {
-  const par = !!part.x?.[X.X_ROUTE];
-  return par ? "ENGINE > DRIVE > MULTI + TWIN > AMP" : "ENGINE > MULTI > DRIVE > TWIN > AMP";
+  const v = part.x?.[X.X_ROUTE] ?? 0;
+  return (LAYOUT_FLOW[v] ?? LAYOUT_FLOW[0]) + " > AMP";
 }
 
 // 1.1 item 144: STRUM (slot 27, the CHORD page's K3) acts only on a chord the keys play (firmware chord.c strum_acts, ui_draw.c card_hidden_vp): chord keys on, POLY, the arp not playing.
@@ -209,8 +198,8 @@ export function strumWhy(part, menu) {
   const am = p[ID.P_AMODE] | 0, arpOff = !am || modOff(menu, 28) || (am === 15 && modOff(menu, 29));
   return arpOff ? null : "ARP ON";
 }
-// 0.2.25: the unit's MODULES switches (MENU 28 ARP, 29 SEQ, 30 SENDS, 31 PART FX; ui.c mods_of / mods_fade) hide what they switch off. menu: the unit's MENU items (null: not read)
-const MOD_IDS = { 28: [17, 18, 19, 20, 21, 22, 23, 24, 86], 29: [30, 31], 30: [34, 35, 36], 31: [33, 96, 97, 98, 99, 100, 87, 8, 89, 90, 88, 104, 103, 111, 112, 113, 107, 108, 110, 105] };
+// 0.2.25: the unit's MODULES switches (MENU 28 ARP, 29 SEQ, 30 SENDS; ui.c mods_of / mods_fade) hide what they switch off. menu: the unit's MENU items (null: not read)
+const MOD_IDS = { 28: [17, 18, 19, 20, 21, 22, 23, 24, 86, 87], 29: [30, 31], 30: [34, 35, 36] };
 const MOD_GLOBAL_SENDS = [10, 11, 4, 5, 6, 7, 25, 12, 13, 15, 24, 8, 9, 21, 26, 17];
 const modOff = (menu, mid) => { const m = menu?.find((x) => x.id === mid); return !!m && m.names?.[m.value - m.min] === "OFF"; };
 export function modulesWhy(menu, id, part = null) {
@@ -221,124 +210,88 @@ export function modulesWhy(menu, id, part = null) {
     if (modOff(menu, 28)) return "MODULES ARP";
     return modOff(menu, 29) && part.p[ID.P_AMODE] === 15 ? "MODULES SEQ" : null;
   }
-  for (const mid of [29, 30, 31]) if (MOD_IDS[mid].includes(id) && modOff(menu, mid)) return mid === 29 ? "MODULES SEQ" : mid === 30 ? "MODULES SENDS" : "MODULES PART FX";
+  for (const mid of [29, 30]) if (MOD_IDS[mid].includes(id) && modOff(menu, mid)) return mid === 29 ? "MODULES SEQ" : "MODULES SENDS";
   return null;
 }
 // 0.2.24: the matrix stays packed (the unit's mod.c mod_compact): MATRIX 5-8 is shown only while slots 1..4 are all used (slot 4's SRC not OFF)
 export const matrixSecondShown = (part) => (part.p[ID.P_M4SRC] | 0) !== 0;
 // a control whose range goes below zero (0.2.24: its fill grows from the zero point; 0.2.25, owner: ONLY these): a number with a negative and a positive end (pan, tune, offsets, depths, key track).
 // A 0 .. 100 or 0 .. 200 control with its default in the middle (oscillator MIX 50, WIDTH 100) is a plain slider: its fill grows from the left like any other
-export const isBipolar = (d) => !d.names && d.min < 0 && d.max > 0;
-export const bipolarZero = (d) => 0;
-// 0.2.25 (owner: the hide rule for modulation; the unit's mod.c mod_shp_inert / mod_e_inert, exported by the firmware as layout.json MXH): the destinations the current wave of
-// the part's engine leaves without effect (ANALOG's SHAPE outside PWM / SYNC, LOFI's outside PLS and PULSE WIDTH on any wave but PLS, TRIO's PW / INT2 / INT3 / DTN where no oscillator takes them)
-const mxhOf = (eng) => L.MXH?.eng?.find((x) => x[0] === eng);
-export function dstWaveInert(part, dst) {
-  const x = mxhOf(part.eng);
-  if (!x || x[2] < 0) return false;
-  const r = x[3].find((y) => y[0] === (part.p[P_E0 + x[2]] | 0));
-  return !!r && r[1].includes(dst);
-}
-// the SHAPE input unused with this wave: the SHAPE depth cards (AMP DEST, LFO 1 DEST, ENV 2 DEST, LFO 2 DEST) hide, as on the unit (ui_draw.c card_hidden_vp)
-export const shapeInert = (part) => dstWaveInert(part, L.MD.SHP);
-// the matrix destination dst of this part: why it does nothing (the device's mod_dst_why, minus PAN-in-DUEL: the editor cannot read the output mode)
+// A source's BUS balance (fmt 39) is one too, also SUB's, stored 0 .. 127 with BOTH at 64 (owner 2026-11-24: SUB's fills from the centre like the others)
+const subBus = (d) => d.fmt === 39 && d.min === 0;
+export const isBipolar = (d) => !d.names && ((d.min < 0 && d.max > 0) || subBus(d));
+export const bipolarZero = (d) => (subBus(d) ? 64 : 0);
+// the matrix destination dst of this part: why it does nothing (the device's mod_dst_why)
 export function dstWhy(part, dst, g = null) {
-  const e = L.ENG[part.eng], M = L.MD;
-  if (!e) return "NO ENGINE";
-  if (dst >= M.E1 && dst < M.E1 + 8) {
-    const k = dst - M.E1;
-    return unusedLabel(e.edit[k]) ? "UNUSED" : e.why[k] ?? (dstWaveInert(part, dst) ? "WAVE" : null);
-  }
-  if ((dst === M.SHP || dst === M.E2SHP) && dstWaveInert(part, dst)) return "WAVE";
-  if (dst >= M.INSA && dst <= M.IMIX && !part.p[ID.P_ITYPE]) return "INS OFF";
+  const M = L.MD;
   if (M.CUT2 != null && dst >= M.CUT2 && dst <= M.BLEND && !part.p[ID.P_TWTYPE]) return "TWIN OFF";   // (the unit's mod_dst_why: filter 2's values are offered while its TYPE is not OFF; a stored route keeps playing)
-  if (dst === M.RES && !e.ufilt) return "ENGINE";
   if (dst === M.BUS + 4 && g && isEv(dlyMode(g))) return L.DMD.why[dlyMode(g)];   // (the delay modulation's RATE in RANDOM / OCT UP, as the unit's mod_dst_why)
-  if (M.AATK != null && dst >= M.AATK && dst < M.AATK + 4 && e.ownenv) return "OWN ENV";   // (T0229: the AMP ENV times; FM6's operators have their own envelopes)
   return null;   // (T0229, owner: FILTER RES is never dimmed or hidden by the cutoff: no CUT OPEN)
 }
 // 1.1.0-test2 (EDITOR_PROTOCOL.md "LOCK TARGETS past 127"): the sequencer's locks offer exactly the matrix destination list. lockKind(dst): "virtual" (PITCH, TIMBRE, VOICE AMP, the seven bus values,
 // SPACE: no stored value; the lock is an AMOUNT -64..+63 added like a matrix amount), "extension" (SUB LEVEL: extension slot 6), else "parameter" (the destination's own P_ id). lockTarget(dst): the
 // target id of a virtual or extension destination (192 + dst, 128 + slot); 0 for a "parameter" one (the editor already knows its P_ id), and for OFF.
-const LOCK_VIRTUAL = (dst) => dst === 1 || dst === L.MD.SHP || dst === 4 || (dst >= L.MD.BUS && dst < L.MD.BUS + 7) || dst === 56;
+const LOCK_VIRTUAL = (dst) => dst === 1 || dst === L.MD.SHP || dst === 4 || (dst >= L.MD.BUS && dst < L.MD.BUS + 7);   // (56 is DIRT A DRY since 2026-11-25: a parameter, P_ id 96)
 export const lockKind = (dst) => (dst <= 0 ? null : LOCK_VIRTUAL(dst) ? "virtual" : dst === L.MD.SUBLVL ? "extension" : "parameter");
 export const lockTarget = (dst) => (LOCK_VIRTUAL(dst) ? 192 + dst : dst === L.MD.SUBLVL ? 128 + 6 : 0);
-// 0.2.25: the DEST list offers dst for this part (the unit's mod.c mod_dst_offered): not removed (the EQ gains, the engine's list slots: layout.json MXH), and nothing
+// 0.2.25: the DEST list offers dst for this part (the unit's mod.c mod_dst_offered): not removed (the EQ gains, the retired LFO depths: layout.json MXH), and nothing
 // the selection makes do nothing (dstWhy). The value a slot holds stays in the list (a stored route keeps working)
 export function dstOffered(part, dst, g = null) {
   if (dst <= 0) return true;
-  if (L.MXH?.rm?.includes(dst) || mxhOf(part.eng)?.[1].includes(dst)) return false;
+  if (L.MXH?.rm?.includes(dst)) return false;
   return !dstWhy(part, dst, g);
 }
-// the name of matrix destination dst as the unit shows it (E1..E8 by the engine's labels, INS A..C by the INSERT type)
+// the name of matrix destination dst as the unit shows it (INS A..C by the INSERT type)
 export function dstName(part, dst) {
   const M = L.MD, names = L.TP[ID.P_M1SRC + 1].names;
-  if (dst >= M.E1 && dst < M.E1 + 8) { const d = descOf(part, P_E0 + dst - M.E1); return unusedLabel(d) ? "-" : d.label; }
-  if (dst >= M.INSA && dst < M.INSA + 3) return descOf(part, ID.P_IA + dst - M.INSA).label;
   return names[dst];
 }
 
 // ---- pages
-export const partTabs = (eng) => PART_TABS.filter((t) => !t.only || L.ENG[eng]?.name === t.only);
+export const partTabs = () => PART_TABS;
 export const pageByTitle = (title, fam) => L.PAGES.find((pg) => pg.title === title && (!fam || pg.fam === fam));
-export const pageVisible = (pg, eng) => pg.engines.includes(eng);
 
 // The tabs. Every firmware page appears in exactly one of: a tab (editable here), DUPLICATE (the same controls shown elsewhere), or
 // NOT_EDITABLE (with the reason). test_editor.mjs fails when PAGES holds a page that is in none of them, so a new page cannot slip by.
 // Each part column has its own tab strip (PART_TABS); the global column (the middle one, or the third) has GLOBAL_TABS.
 export const PART_TABS = [
-  // L/RRY (phase 58): the unit's EDIT pages, in its order (the pages keep their names: OSC 1, OSC 2, TUNING, OSC MIXER, SUB OSC, NOISE, SOURCE MIXER, VOICE 1/2, VOICE 2/2)
-  { key: "engine", label: "EDIT", pages: ["OSC 1", "OSC 2", "TUNING", "OSC MIXER", "SUB OSC", "NOISE", "SOURCE MIXER", "VOICE 1/2", "VOICE 2/2"] },
-  // the unit's FX pages, in its order: the two filters, then the two dirt units, then FX (2026-11-12: the part's CHORUS, DELAY and REVERB send levels; SAT is hidden, pageControls)
-  { key: "filter", label: "FX", pages: ["MULTI FILTER 1/2", "MULTI FILTER 2/2", "TWIN FILTER", "TWIN MOD", "TWIN CHAIN", "DIRT A", "DIRT B 1/2", "DIRT B 2/2", "FX"] },
-  { key: "envelope", label: "ENV", pages: ["AMP ENV", "AMP DEST", "ENV 2", "ENV 2 DEST"] },
-  { key: "lfo", label: "LFO", pages: ["LFO 1", "LFO 1 TRIG", "LFO 1 DEST", "LFO 2", "LFO 2 TRIG", "LFO 2 DEST"] },
-  { key: "matrix", label: "MATRIX", pages: ["MATRIX 1-4", "MATRIX 5-8"] },
-  { key: "arpseq", label: "ARP", pages: ["ARP 1/3", "ARP 2/3", "ARP 3/3", "CHORD", "STEP"] },
-  // 0.2.19: the pattern piano roll (roll.js / rollview.js). Its LEN DIV SWG GATE are the SEQUENCER card's ids (SEQ_PARAMS); the firmware page STEP stays listed under ARP
-  { key: "roll", label: "SEQ", pages: [] },
+  // 2026-11-23 (owner: "look at force arrangement for the editor, and do it like that ... include graphical visualizations also"; design studies/editor-force-layout_2026-11-23.html):
+  // the keys of L/RRY's Force pages (forcepages.js FORCE_KEYS: each key's tabs, the cards' places, the pictures), FX the FM-1's own key. pages: the unit's pages each key shows.
+  { key: "sources", label: "SOURCES", pages: ["OSC 1", "OSC 2", "TUNING", "SUB + NOISE", "MIXER: OSC 1", "MIXER: OSC 2", "MIXER: SUB OSC", "MIXER: NOISE", "MIXER: RING"] },
+  { key: "filters", label: "FILTERS", pages: ["MULTI FILTER 1/2", "MULTI FILTER 2/2", "TWIN FILTER", "TWIN MOD", "ROUTING"] },
+  { key: "dirt", label: "DIRT", pages: ["DIRT A", "DIRT B", "MIXER: DIRT A", "MIXER: DIRT B"] },
+  // the effects are the patch's (owner 2026-11-22, firmware core.h FXP_ID): the send levels, then the effects themselves
+  { key: "fx", label: "FX", pages: ["FX", "CHORUS", "DELAY 1/2", "DELAY 2/2", "REVERB 1/2", "REVERB 2/2"] },
+  { key: "mod", label: "MOD", pages: ["AMP ENV", "AMP DEST", "ENV 2", "ENV 2 DEST", "LFO 1", "LFO 1 TRIG", "LFO 1 DEST", "LFO 2", "LFO 2 TRIG", "LFO 2 DEST", "MATRIX"] },
+  // COMMON: VOICE, GLIDE, CHORD, STEREO (the patch's master stage); ARP; SEQUENCE: the pattern piano roll with the PARAMETER LOCKS under it (owner 2026-11-22)
+  { key: "common", label: "COMMON", pages: ["VOICE 1/2", "VOICE 2/2", "CHORD", "MIXER: FILTER + STEREO", "ARP 1/3", "ARP 2/3", "ARP 3/3", "STEP", "TEMPO"] },   // (TEMPO: on ARP · SEQUENCE beside the ARP, owner 2026-11-24)
 ];
-// the title of the unit's master-stage page (a GLO page, after SHIMMER): "STEREO MASTER" since the 0.2.25 layout round (K1 BASS MONO, K2 WIDTH: it replaced WIDTH and MASTER;
-// firmware params.c MASTER_PAGE_TITLE; this one place here); then COMPRESSOR (K1 RATIO, K2 THRESH, K3 ATTACK, K4 RELEASE)
-export const MASTER_TITLE = "STEREO MASTER";
+// the title of the unit's master-stage page (COMMON's STEREO since 2026-11-23: STEREO WIDTH, BASS MONO; firmware params.c MASTER_PAGE_TITLE; this one place here)
+export const MASTER_TITLE = "MIXER: FILTER + STEREO";   // (2026-11-24, the unit's layout A: STEREO MASTER's WIDTH and BASS MONO are on GLO > MIXER: FILTER + STEREO with the filters' pans)
+// the unit column: what belongs to the instrument, not to a patch (TEMPO is on ARP · SEQUENCE since 2026-11-24, with the sequencer as on the unit)
 export const GLOBAL_TABS = [
-  { key: "global", label: "GLOBAL", pages: ["MIXER 1/3", "MIXER 2/3", "MIXER 3/3", "FILTER BALANCE", "STAGE PAN", "CHORUS", "DELAY 1/2", "DELAY 2/2", "REVERB", "SHIMMER", MASTER_TITLE, "COMPRESSOR", "TEMPO"] },
   { key: "patches", label: "PATCHES", pages: ["PATCHES"] },
-  { key: "multis", label: "MULTIS", pages: ["MULTIS"] },
   { key: "patterns", label: "PATTERNS", pages: ["PATTERNS"] },   // 0.2.25: the pattern slots P01..P16 through the backup objects 21..23 (stored.js)
   { key: "midi", label: "MIDI", pages: [] },
   { key: "midimap", label: "MIDI MAP", pages: ["MIDI LEARN"] },   // 1.1 (owner item 15): the assignments shown and changed on the computer (the unit has no MIDI MAP page)
-  { key: "tables", label: "WAVETABLES", pages: [] },
   { key: "settings", label: "SETTINGS", pages: ["MODULES"] },
 ];
 // pages whose ids are shown on another card (the same parameters)
 export const DUPLICATE = {
-  // L/RRY: the unit's OP TUNE, OP ENV, OP MODE and CYCLE ENV pages, and the MATRIX pages of ENV, are shown by the editor's own boxes
-  "OP TUNE": "the OPERATORS editor (FM6): OPERATOR 1 to 6",
-  "OP ENV": "the OPERATORS editor (FM6): OPERATOR 1 to 6",
-  "OP MODE": "the OPERATORS editor (FM6): OPERATOR 1 to 6",
-  "CYCLE ENV 1/2": "the ENV tab's CYCLE ENV card (MODE, SYNC, RISE, FALL, CURVE)",
-  "CYCLE ENV 2/2": "the ENV tab's CYCLE ENV card",
-  MIXER: "the unit's GLO > MIXER 1/3 .. 3/3 pages (the GLO tab's MIXER cards; OSC MIXER and SOURCE MIXER on the EDIT tab show the same stored values)",
+  // L/RRY: the unit's CYCLE ENV pages, and the MATRIX pages of ENV, are shown by the editor's own boxes
+  "CYCLE ENV 1/2": "MOD > CYCLE ENV (MODE, SYNC, RISE, FALL, CURVE)",
+  "CYCLE ENV 2/2": "MOD > CYCLE ENV",
 };
 export const NOT_EDITABLE = [
   // pages the L/RRY unit does not show (hidden in its firmware: page_visible); their effects are not in the editor's view
   ["SEND FX", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["INSERT 1/2", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["INSERT 2/2", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["EQ 1/2", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["EQ 2/2", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["DUCK 1/2", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["DUCK 2/2", "not a page of the L/RRY unit (hidden in its firmware)"],
-  ["SIDECHAIN", "not a page of the L/RRY unit (hidden in its firmware)"],
   ["SCALE", "SCALE, ROOT and OFF-SCALE are the instrument's, not parameters: the editor protocol has no command for them"],
   ["MIDI", "the MIDI CHANNEL is not reachable by the protocol; MIDI IN is on the MIDI tab"],
-  ["TOOLS", "CLEAR SEQ is the SEQ tab's Clear; INITIALIZE SOUND is the Init patch... button of each part; RESTORE ALL is on the PATCHES tab"],
+  ["TOOLS", "CLEAR SEQ is the SEQ tab's Clear; INITIALIZE SOUND is the Init patch... button of each part; REVERT ALL is on the PATCHES tab"],
   ["SEQUENCER HELP", "the legend of the STEP page's symbols on the unit (page 2 of the STEP family, item 118): no controls, nothing to edit"],
   ["PARAMETER LOCKS", "recorded motion and locks: not in this version (the protocol has MOTION; 1.1.0-test2: a lock can name every matrix destination, see lockTarget)"],
-  ["MORPH", "the MORPH fader, ROLL and UNDO have no protocol command; End B is rolled from a seed, not stored as values (see below)"],
+  ["MORPH", "the MORPH fader, ROLL and UNDO have no protocol command (End B travels inside a patch record: extension tag 4)"],
   ["MORPH SET", "SMART, ARP and PITCH of the morph have no protocol command"],
-  ["MODE", "the output MODE (DUEL, STEREO, LAYER), XFADE and SPLIT have no protocol command"],
 ];
 export function uncoveredPages() {
   const used = new Set([...PART_TABS, ...GLOBAL_TABS].flatMap((t) => t.pages));
@@ -349,27 +302,20 @@ export function uncoveredPages() {
 
 // the sequencer parameters that are on no firmware page (the SEQ tab's card)
 export const SEQ_PARAMS = [ID.P_SLEN, ID.P_SDIV, ID.P_SSWING, ID.P_SGATE, ID.P_SQNT];
-// the parameters of each part column's MIXER block: the mixer LEVEL, PAN, MUTE (0.2.19: a sound load keeps all three; the sound's loudness is P_TRIM, PATCH LEVEL, in the PATCH block)
-export const HEAD_PARAMS = [ID.P_LEVEL, ID.P_PAN, ID.P_MUTE];
+// the parameter of the head that is not the patch's: PAN, in the PATCH block (owner 2026-11-23: L/RRY has no MIXER block, MIXER LEVEL or MUTE in the editor). Before (0.2.19: a sound load keeps all three; the sound's loudness is P_TRIM, PATCH LEVEL, in the PATCH block)
+export const HEAD_PARAMS = [ID.P_PAN];   // (owner 2026-11-23: no MIXER LEVEL and no MUTE on L/RRY's editor)
 
-// the controls of one page for a part: [{id, scope}] (an empty slot is left out); DUCK's second knob follows SRC, a matrix page is the slot grid
+// the controls of one page for a part: [{id, scope}] (an empty slot is left out); a matrix page is the slot grid
 export function pageControls(pg, part) {
   const out = [];
   for (const id of pg.ids) {
     if (id < 0) continue;
     if (pg.title === "FX" && id === 33) continue;   // (L/RRY 2026-11-12: id 33 SAT (P_DIST): the part's SAT never runs; the unit hides its card, the send levels close up)
     let rid = id;
-    if (id === ID.P_DKRATE) {   // DUCK's second knob follows SRC: RATE for PUMP, THR for PART, none for MIDI (0.2.22: the channel and the note are the device's SIDECHAIN setup, GLO > SIDECHAIN)
-      if (part.p[ID.P_DKSRC] >= 2) continue;
-      rid = part.p[ID.P_DKSRC] === 1 ? ID.P_DKTHR : ID.P_DKRATE;
-    }
     out.push(rid >= XW_BASE ? { id: rid - XW_BASE, scope: 2 } : { id: rid, scope: pg.scope === "GLOBAL" ? 1 : 0 });   // (a page id of XW_BASE + k is extension slot k: scope 2)
   }
   return out;
 }
-export function matrixSlots(pg) { const base = pg.ids[1]; return [0, 1, 2, 3].map((k) => ({ src: base + 3 * k, dst: base + 3 * k + 1, amt: base + 3 * k + 2, n: (base - ID.P_M1SRC) / 3 + k + 1 })); }
+export function matrixSlots(pg) { const base = pg.ids[1]; return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ src: base + 3 * k, dst: base + 3 * k + 1, amt: base + 3 * k + 2, n: (base - ID.P_M1SRC) / 3 + k + 1 })); }
 
-export const engineLabel = (e) => engineShown(L.ENG[e]?.name ?? "?");   // (owner 2026-10-25: PHYS is shown PHYSICAL, labels.js ENGINE_SHOWN; the stored name stays the key in L.ENG)
-// the engines one can pick, in the unit's order; a part that already plays another (DRUM, a retired one) lists it too
-export const pickable = (cur) => (L.ORDER.includes(cur) ? L.ORDER : [...L.ORDER, cur]);
-export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER"];
+export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER", "ARP"];

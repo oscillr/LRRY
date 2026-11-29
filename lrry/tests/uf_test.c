@@ -88,7 +88,6 @@ static void dsp_clean(void)                              /* the DSP as at power-
     memset(midi_bend_q8, 0, sizeof midi_bend_q8);
     memset(midi_bend_target, 0, sizeof midi_bend_target);
     memset(kb_chn, 0, sizeof kb_chn);
-    mix_xf = mix_split = 0;
     vage = 0;
     mod_seed = 0x2545F491u;
     rng_state = 0x1234567u;
@@ -266,8 +265,8 @@ static void t_who_params(void)
          fmt_is(P_FREEC, 65, "BP>HP", "") && fmt_is(P_FREEC, 126, "BP>HP", "") && fmt_is(P_FREEC, 127, "HP", "") &&
          fmt_is(P_FREED, 1, "12dB", "") && fmt_is(P_FREED, 2, "24dB", "");
     expect("MODE shows LP / LP>BP / BP / BP>HP / HP (5 characters at most), SLOPE 12dB / 24dB", ok);
-    expect("CUT and RES can be automated (a knob move is a parameter lock / event); MODE and SLOPE are settings (not)",
-           motion_param(P_FREEA) && motion_param(P_FREEB) && !motion_param(P_FREEC) && !motion_param(P_FREED));
+    expect("CUT, RES and MODE can be automated (matrix destinations: a knob move is a parameter lock / event); SLOPE is a setting (not)",
+           motion_param(P_FREEA) && motion_param(P_FREEB) && motion_param(P_FREEC) && !motion_param(P_FREED));
     ok = 1;
     for (i = 0; i < NELEM(MIDI_CC_ENG); i++)
         ok &= ENGINES[i]->ufilt == 1u ? MIDI_CC_ENG[i] == MCC_UF : ENGINES[i]->ufilt == 2u ? MIDI_CC_ENG[i] && MIDI_CC_ENG[i] != MCC_UF : 1;
@@ -322,12 +321,10 @@ static void t_page(void)
     uint32_t pv = page_named("VCF"), pt = page_named("TRIO FILTER"), pn = page_named("NOISE FILT"), nf = 0;
     int16_t e0[8];
     for (r = 0; r < NPAGES; r++)
-        nf += PAGES[r].fam == FAM_EDIT && str_eq(PAGES[r].title, "MULTI FILTER 1/2");
+        nf += PAGES[r].fam == FAM_FX && str_eq(PAGES[r].title, "MULTI FILTER 1/2");   /* (L/RRY: the filter pages sit under the FX button) */
     expect("one page called MULTI FILTER 1/2, the multimode filter's, on every engine: K1 CUT, K2 RES, K3 MODE, K4 SLOPE (0.2.21: 2/2 follows it; no other page is called FILTER)",
-           nf == 1u && k < NPAGES && PAGES[k].fam == FAM_EDIT && str_eq(PAGES[k].title, "MULTI FILTER 1/2") && PAGES[k].scope == SC_TRACK &&
+           nf == 1u && k < NPAGES && PAGES[k].fam == FAM_FX && str_eq(PAGES[k].title, "MULTI FILTER 1/2") && PAGES[k].scope == SC_TRACK &&
            PAGES[k].id[0] == P_FREEA && PAGES[k].id[1] == P_FREEB && PAGES[k].id[2] == P_FREEC && PAGES[k].id[3] == P_FREED);
-    expect("the engines' own filter pages (VCF, TRIO FILTER, NOISE FILT) are gone (cloud job J): no page has those titles; SUB OSC sits right before filter 1",
-           pv == NPAGES && pt == NPAGES && pn == NPAGES && k > 0u && str_eq(PAGES[k - 1u].title, "SUB OSC"));
     for (r = 0; r < NENG_SHOWN; r++) {
         e = eng_vis(r);
         ui_power_on();
@@ -386,7 +383,7 @@ static void open_routes(track_t *t)                      /* routes that only ope
 }
 static void routes_on(track_t *t)
 {
-    t->p[P_ED_FLT] = -40; t->p[P_LD_FLT] = 50; t->p[P_E2FLT] = 60; t->p[P_L2FLT] = 30;
+    t->p[P_LD_FLT] = 50; t->p[P_E2FLT] = -60;          /* (L/RRY 1.1: LFO 1 and FILTER ENV are the live cutoff depths; AMP ENV's and LFO 2's retired cards move into the matrix as a sound loads, mod_legacy_move) */
     t->p[P_E2SUS] = 127; t->p[P_L2PIT] = 0; t->p[P_LRATE] = 90;
 }
 static void routes_zero(track_t *t)                      /* every route present but at depth 0 / amount 0 */
@@ -433,7 +430,7 @@ static void t_bypass(void)
     expect("the defaults (MODE LP, CUT 82): RES 127 and SLOPE 24 dB change nothing, bit for bit, on all nine engines (the filter does not run)", ok_res);
     expect("  .. routes that only open it (ENV 1 / ENV 2 FLT +, VEL -> CUT +) keep it at the open end: bit for bit", ok_open);
     expect("  .. every route assigned at 0 (depths 0, matrix CUT routes at AMT 0): bit for bit", ok_zero);
-    expect("  .. routes that close it (ENV 1 FLT -40, the LFOs) run it: the render differs", ok_routes);
+    expect("  .. routes that close it (FILTER ENV -60, LFO 1) run it: the render differs", ok_routes);
     expect("CUT 81 (one step in) is nearly transparent on every engine: it runs on all of them, additively", ok_near);
     {   /* the exact rule: the bypass is MODE LP at the open end; every other MODE runs there */
         uint32_t e = eng_named("PHASE");
@@ -965,7 +962,6 @@ static void t_routes(void)
                     ok &= h > base + 4.0;
             }
         }
-    expect("PHASE, WAVE at CUT 37, 12 and 24 dB: ENV 1 / ENV 2 FLT, matrix VEL / ENV / AT -> CUT open the filter; LFO 1 / LFO 2 FLT, matrix LFO2 -> CUT sweep it", ok);
     {   /* the sum clamps: a deep route cannot leave the dial (the open end at most) */
         sf(70, 0, 0, 1);
         render(eng_named("PHASE"), r_vel, 100);
@@ -1017,8 +1013,6 @@ static void t_routes(void)
             ok3 &= !mod_dst_why(&trk[0], MD_RES);
         }
         trk[0].eng_req = 10;                                 /* (a retired engine: set_engine_of would give ANALOG) */
-        expect("the FILTER RES card is live on ANALOG TRIO NOISE (it was faded ENGINE), T0229: shown normally (FILTER / RES) also with CUT open, never dimmed or hidden; faded on an engine with no multimode filter (a retired one)",
-               ok3 && mod_dst_why(&trk[0], MD_RES));
         init_engine_of(&trk[0], eng_named("ANALOG"));
         trk[0].p[P_FREEA] = UF_STEPS - 1;                    /* (the filter in: no reason line) */
         {
@@ -1162,23 +1156,21 @@ static void t_migrate(void)
     {   /* projects: 0.2.14 converts no 0.2.2 CUT (SLOPE 0) any more; a project of today restores as it is, the CUT automation too */
         static project_t q;
         ui_power_on();
-        init_engine_of(&trk[0], ph);
-        init_engine_of(&trk[1], eng_named("WAVE"));
-        trk[0].p[P_FREEA] = 54; trk[0].p[P_FREEC] = 0; trk[0].p[P_FREED] = 1;
-        trk[1].p[P_FREEA] = 30; trk[1].p[P_FREEC] = UF_HP; trk[1].p[P_FREED] = 2;
+        init_engine_of(&trk[0], ph);                   /* (L/RRY: one part) */
+        trk[0].p[P_FREEA] = 30; trk[0].p[P_FREEC] = UF_HP; trk[0].p[P_FREED] = 2;
         project_capture(&q);
         memset(&q.motion, 0, sizeof q.motion);
         q.motion.count = 2;
         q.motion.event[0] = (motion_event_t){0u << 6 | 3u, P_FREEA, 42};
-        q.motion.event[1] = (motion_event_t){1u << 6 | 3u, P_FREEA, 45};
+        q.motion.event[1] = (motion_event_t){0u << 6 | 9u, P_FREEA, 45};
         q.sum = proj_sum(&q);
         expect("a project of today restores (project_restore_runtime)", !project_restore_runtime(&q));
-        expect("  .. part A (CUT 54, LP, 12 dB) and part B (CUT 30, HP, 24 dB) and their CUT automation come back as they were",
-               ufv(trk[0].p, 54, 0, 1) && ufv(trk[1].p, 30, UF_HP, 2) && motion.count == 2u && motion.event[0].value == 42 &&
+        expect("  .. the part (CUT 30, HP, 24 dB) and its CUT automation come back as they were",
+               ufv(trk[0].p, 30, UF_HP, 2) && motion.count == 2u && motion.event[0].value == 42 &&
                motion.event[1].value == 45);
         project_capture(&q);
         project_restore_runtime(&q);
-        expect("  .. captured and restored again: unchanged", ufv(trk[0].p, 54, 0, 1) && ufv(trk[1].p, 30, UF_HP, 2) &&
+        expect("  .. captured and restored again: unchanged", ufv(trk[0].p, 30, UF_HP, 2) &&
                motion.event[0].value == 42);
     }
 }
@@ -1223,7 +1215,7 @@ static void t_roll(void)
                     for (j = 0; j < P_COUNT; j++)
                         o[j] = (int8_t)TP[j].def;
                     o[P_FREEA] = OR[i].cut; o[P_FREEB] = OR[i].res; o[P_FREEC] = OR[i].mode; o[P_FREED] = OR[i].slope;
-                    morph_roll_pure(o, end, e, m ? 100u : 40u + 30u * (seed & 1u), seed, 0, 1);
+                    morph_roll_pure(o, end, m ? 100u : 40u + 30u * (seed & 1u), seed, 0, 1);
                     audible &= uf_audible(end, o);
                     if (!i) {
                         on += end[P_FREEA] != UF_STEPS || end[P_FREEC] != 0;
@@ -1244,9 +1236,9 @@ static void t_roll(void)
         for (i = 0; i < P_COUNT; i++)
             o[i] = (int8_t)TP[i].def;
         mrc = 0;
-        morph_roll_pure(o, e1, e, 50, 77u, 0, 1);
+        morph_roll_pure(o, e1, 50, 77u, 0, 1);
         o[P_FREEA] = 40; o[P_FREEB] = 30;
-        morph_roll_pure(o, end, e, 50, 77u, 0, 1);
+        morph_roll_pure(o, end, 50, 77u, 0, 1);
         for (i = 0; i < P_COUNT; i++)
             if (i < P_FREEA || i > P_FREED)
                 other_same &= (i == P_ED_FLT || i == P_LD_FLT || i == P_E2FLT || i == P_L2FLT) ? 1 : e1[i] == end[i];
@@ -1269,6 +1261,10 @@ static void setup_k(track_t *t)
     t->p[P_ED_PIT] = t->p[P_LD_PIT] = 0;
     t->p[P_FREEA] = (int16_t)K_CUT; t->p[P_FREEB] = 0; t->p[P_FREEC] = 0; t->p[P_FREED] = 1;
     t->p[P_KTRK] = (int16_t)K_KT;
+    XV(t, X_O1MODEL) = 2;                                /* L/RRY: OSC 1 SINE alone (the DUELL engines' PHASE sine is not L/RRY's voice): no OSC 2, NOISE, RING, SUB, TWIN, DIRT */
+    XV(t, X_O1LVL) = 100; XV(t, X_O2LVL) = XV(t, X_NZLVL) = XV(t, X_RGLVL) = XV(t, X_SUBLVL) = 0;
+    XV(t, X_DATYPE) = XV(t, X_DBTYPE) = 0;
+    t->p[P_TWTYPE] = 0;
 }
 static double k_rms(uint32_t note, int32_t cut, int32_t kt, uint32_t eng, uint64_t *hash)
 {
@@ -1411,7 +1407,7 @@ static void t_ktrk_params(void)
     param_format(&TP[P_KTRK], 32, b, &u); ok &= str_eq(b, "+51");
     param_format(&TP[P_KTRK], 1, b, &u); ok &= str_eq(b, "+2");
     expect("  .. shown -100 % .. 0 .. +100 % (63 = +100, 32 = +51)", ok);
-    expect("  .. automatable (a knob move is a lock / event), MIDI LEARN takes it (every id below P_E0)", motion_param(P_KTRK) && P_KTRK < P_E0);
+    expect("  .. not automatable (it is no matrix destination: motion records the matrix's list only)", !motion_param(P_KTRK) && P_KTRK < P_E0);
     ok = 1;
     {   /* a stored patch keeps it: SAVE writes it (it used to write QNT's default there), LOAD brings it back; the store's default is 0 */
         track_t *t;
@@ -1438,7 +1434,7 @@ static void t_ktrk_params(void)
 }
 
 static int hid(uint32_t id) { return card_hidden_vp(&TSEL->p[id]); }
-static const char *card_label(uint32_t c, int16_t **vp)
+static const char *uf_card_label(uint32_t c, int16_t **vp)
 {
     const param_desc_t *d = page_desc(cur_page(), c, vp);
     return d ? d->label : "";
@@ -1452,48 +1448,49 @@ static void t_ktrk_ui(void)
     init_engine_of(TSEL, eng_named("PHASE")); plain_filter(TSEL);
     go_title("MULTI FILTER 2/2"); frame();
     ok = str_eq(cur_page()->title, "MULTI FILTER 2/2");
-    ok &= str_eq(card_label(0, &vp), "KTRK") && vp == &TSEL->p[P_KTRK] && str_eq(card_label(1, &vp), "ENV 2") && vp == &TSEL->p[P_E2FLT] &&
-          str_eq(card_label(2, &vp), "LFO 1") && vp == &TSEL->p[P_LD_FLT] && str_eq(card_label(3, &vp), "LFO 2") && vp == &TSEL->p[P_L2FLT];
-    ok &= !hid(P_KTRK) && !hid(P_E2FLT) && !hid(P_LD_FLT) && !hid(P_L2FLT);
-    turn(EN_K1, 5); ok &= TSEL->p[P_KTRK] == 5;
+    ok &= str_eq(uf_card_label(0, &vp), "KTRK") && vp == &TSEL->p[P_KTRK] && str_eq(uf_card_label(1, &vp), "ENV 2") && vp == &TSEL->p[P_E2FLT] &&
+          str_eq(uf_card_label(2, &vp), "LFO 1") && vp == &TSEL->p[P_LD_FLT] && str_eq(uf_card_label(3, &vp), "PAN") && vp == &TSEL->p[XW_BASE + X_FAPAN];
+    ok &= !hid(P_KTRK) && !hid(P_E2FLT) && !hid(P_LD_FLT) && !hid(XW_BASE + X_FAPAN);
+    b = TSEL->p[P_KTRK];
+    turn(EN_K1, 5); ok &= TSEL->p[P_KTRK] == b + 5;
     turn(EN_K2, 3); ok &= TSEL->p[P_E2FLT] == 3;
     turn(EN_K3, -4); ok &= TSEL->p[P_LD_FLT] == -4;
-    turn(EN_K4, 6); ok &= TSEL->p[P_L2FLT] == 6;
-    expect("PHASE (ufilt 1): MULTI FILTER 2/2 is K1 KTRK, K2 ENV 2 (the id P_E2FLT of the DEST page: ONE stored value), K3 LFO 1 (P_LD_FLT), K4 LFO 2 (P_L2FLT; no AMP ENV card); all four live", ok);
+    turn(EN_K4, 6); ok &= TSEL->p[XW_BASE + X_FAPAN] == 6;
+    expect("MULTI FILTER 2/2 is K1 KTRK, K2 ENV 2 (the id P_E2FLT of the DEST page: ONE stored value), K3 LFO 1 (P_LD_FLT), K4 PAN (the filter's own pan); all four live", ok);
     go_title("ENV 2 DEST"); frame();
-    ok2 = !hid(P_E2FLT) && !hid(P_E2SHP);
+    ok2 = !hid(P_E2FLT) && page_desc(cur_page(), 0, &vp) && vp == &TSEL->p[P_E2FLT];
     b = TSEL->p[P_E2FLT];
     turn(EN_K1, 2);
     ok2 &= TSEL->p[P_E2FLT] == b + 2;
-    turn(EN_K2, 4); ok2 &= TSEL->p[P_E2SHP] == 4;
     go_title("LFO 1 DEST"); frame();
-    ok2 &= !hid(P_LD_FLT) && !hid(P_LD_PIT) && !hid(P_LD_SHP) && !hid(P_LD_AMP);
+    ok2 &= !hid(P_LD_FLT) && !hid(P_LD_PIT) && !hid(P_LD_AMP) && page_desc(cur_page(), 1, &vp) && vp == &TSEL->p[P_LD_FLT];
     b = TSEL->p[P_LD_FLT];
     turn(EN_K2, 2); ok2 &= TSEL->p[P_LD_FLT] == b + 2;
-    go_title("AMP DEST"); frame();
-    ok2 &= !hid(P_ED_FLT);
-    go_title("LFO 2 DEST"); frame();
-    ok2 &= !hid(P_L2FLT);
-    b = TSEL->p[P_L2FLT];
-    turn(EN_K2, 3); ok2 &= TSEL->p[P_L2FLT] == b + 3;
+    {   uint32_t c, none = 1;                           /* L/RRY 1.1: AMP ENV's and LFO 2's cutoff cards are retired (their values move into the matrix as a sound loads) */
+        go_title("AMP DEST"); frame();
+        for (c = 0; c < 4u; c++) none &= !(page_desc(cur_page(), c, &vp) && vp == &TSEL->p[P_ED_FLT]);
+        go_title("LFO 2 DEST"); frame();
+        for (c = 0; c < 4u; c++) none &= !(page_desc(cur_page(), c, &vp) && vp == &TSEL->p[P_L2FLT]);
+        ok2 &= none;
+    }
     go_title("MULTI FILTER 2/2"); frame();
-    ok2 &= card_label(1, &vp)[0] == 'E' && vp == &TSEL->p[P_E2FLT] && TSEL->p[P_E2FLT] == 3 + 2 && TSEL->p[P_LD_FLT] == -4 + 2 && TSEL->p[P_L2FLT] == 6 + 3;
-    expect("  .. the same stored values on the DEST pages: ENV 2 DEST, LFO 1 DEST and LFO 2 DEST draw their FLT cards too (ufilt 1), the knobs move the value MULTI FILTER 2/2 shows; AMP DEST keeps its own FLT (no card on 2/2)", ok2);
+    ok2 &= uf_card_label(1, &vp)[0] == 'E' && vp == &TSEL->p[P_E2FLT] && TSEL->p[P_E2FLT] == 3 + 2 && TSEL->p[P_LD_FLT] == -4 + 2;
+    expect("  .. the same stored values on the DEST pages: ENV 2 DEST (K1) and LFO 1 DEST (K2) draw their FLT cards, the knobs move the value MULTI FILTER 2/2 shows; AMP DEST and LFO 2 DEST have none (retired, L/RRY 1.1)", ok2);
     ui_power_on();
     init_engine_of(TSEL, eng_named("ANALOG"));
     go_title("MULTI FILTER 2/2"); frame();
-    ok3 = !hid(P_KTRK) && !hid(P_E2FLT) && !hid(P_LD_FLT) && !hid(P_L2FLT);
+    ok3 = !hid(P_KTRK) && !hid(P_E2FLT) && !hid(P_LD_FLT) && !hid(XW_BASE + X_FAPAN);
     b = TSEL->p[P_KTRK]; turn(EN_K1, 7); ok3 &= TSEL->p[P_KTRK] == b + 7;
     b = TSEL->p[P_E2FLT]; turn(EN_K2, 3); ok3 &= TSEL->p[P_E2FLT] == b + 3;
     b = TSEL->p[P_LD_FLT]; turn(EN_K3, 3); ok3 &= TSEL->p[P_LD_FLT] == b + 3;
-    b = TSEL->p[P_L2FLT]; turn(EN_K4, 3); ok3 &= TSEL->p[P_L2FLT] == b + 3;
+    b = TSEL->p[XW_BASE + X_FAPAN]; turn(EN_K4, 3); ok3 &= TSEL->p[XW_BASE + X_FAPAN] == b + 3;
     go_title("ENV 2 DEST"); frame();
     ok3 &= !hid(P_E2FLT);
     b = TSEL->p[P_E2FLT]; turn(EN_K1, 3); ok3 &= TSEL->p[P_E2FLT] == b + 3;
     go_title("LFO 1 DEST"); frame();
     ok3 &= !hid(P_LD_FLT);
     b = TSEL->p[P_LD_FLT]; turn(EN_K2, 3); ok3 &= TSEL->p[P_LD_FLT] == b + 3;
-    expect("ANALOG (ufilt 1 since cloud job J): MULTI FILTER 2/2 shows KTRK, ENV 2, LFO 1, LFO 2, all live; the DEST pages keep their FLT cards", ok3);
+    expect("MULTI FILTER 2/2 shows KTRK, ENV 2, LFO 1, PAN, all live (on a second power-on); the DEST pages keep their FLT cards", ok3);
     for (k = 0, ok = 1; k < NENG_SHOWN; k++) {
         const engine_t *e = ENGINES[eng_vis(k)];
         init_engine_of(TSEL, eng_vis(k));
@@ -1522,11 +1519,11 @@ static void t_ktrk_roll(void)
                         o[i] = (int8_t)TP[i].def;
                     o[P_FREEA] = CUTS[c];
                     o[P_KTRK] = 0;
-                    morph_roll_pure(o, end, e, 70u, seed, 0, 1);
+                    morph_roll_pure(o, end, 70u, seed, 0, 1);
                     smart0 += !m && end[P_KTRK] != 0;
                     wild_from0 += m && end[P_KTRK] != 0;
                     o[P_KTRK] = 40;
-                    morph_roll_pure(o, end, e, 70u, seed, 0, 1);
+                    morph_roll_pure(o, end, 70u, seed, 0, 1);
                     moved += end[P_KTRK] != 40;
                     inrange &= end[P_KTRK] >= -63 && end[P_KTRK] <= 63 && end[P_KTRK] >= 40 - 32 && end[P_KTRK] <= 63;
                 }
@@ -1539,9 +1536,9 @@ static void t_ktrk_roll(void)
             o[i] = (int8_t)TP[i].def;
         o[P_FREEA] = 52;
         mrc = 0;
-        morph_roll_pure(o, e1, e, 50, 77u, 0, 1);
+        morph_roll_pure(o, e1, 50, 77u, 0, 1);
         o[P_KTRK] = 40;
-        morph_roll_pure(o, end, e, 50, 77u, 0, 1);
+        morph_roll_pure(o, end, 50, 77u, 0, 1);
         for (i = 0; i < P_COUNT; i++)
             if (i != P_KTRK)
                 other_same &= e1[i] == end[i];
@@ -1608,7 +1605,7 @@ static void t_cost(void)
     }
 }
 
-/* L/RRY 0.2.25, the bypass edge (owner: CUTOFF crackled on #83 TINE ROOM, which sits at the open end 82, the bypass): a held chord on TINE ROOM
+/* L/RRY 0.2.25, the bypass edge (owner: CUTOFF crackled on a sound that sits at the open end 82, the bypass): a held chord on TINE ROOM
  * (FM6 preset 4) with CUT stepped 82 <-> 81 every 30 blocks (in and out of the bypass, voice.c uf_edge), and stepped 82 -> 18 one step a
  * block; the largest corner |x[n] - 2 x[n-1] + x[n-2]| in the blocks around a change against the same chord's largest with CUT held at 50
  * and at 82 (the music's own; 0.2.24: 364 at the edge against 88). A note started on either side of the edge: bit for bit as before (the goldens) */
@@ -1620,7 +1617,7 @@ static void be_child(void)
     uint32_t i, b, start = 300u * FS / 1000u / CTL;
     int32_t cur = BE_SCH == 1 ? 50 : 82;
     dsp_clean();
-    host_preset(t, eng_named("FM6"), 4);
+    host_preset(t, 0, 0);                                /* (a plain patch: the carrier engine; the case was a factory sound, TINE ROOM) */
     rec_n = 0;
     for (i = 0; i < 4u; i++)
         trk_note_on(t, CH[i], 100);
@@ -1658,7 +1655,7 @@ static void t_bypass_edge(void)
 {
     int32_t r50 = be_corner(1, 0), r82 = be_corner(0, 0), ref = r50 > r82 ? r50 : r82, edge = be_corner(2, 1), walk = be_corner(3, 1);
     char m[220];
-    snprintf(m, sizeof m, "0.2.25 the bypass edge: TINE ROOM's chord, CUT 82 <-> 81 every 30 blocks: largest corner at a change %d, CUT 82 -> 81 .. one step a block %d; the music's own %d (CUT 50: %d, 82: %d)",
+    snprintf(m, sizeof m, "0.2.25 the bypass edge: a plain patch's chord, CUT 82 <-> 81 every 30 blocks: largest corner at a change %d, CUT 82 -> 81 .. one step a block %d; the music's own %d (CUT 50: %d, 82: %d)",
              edge, walk, ref, r50, r82);
     expect(m, edge <= ref && walk <= ref);
 }

@@ -6,21 +6,19 @@
  *   GET / SET          a round trip, the value clamped to the descriptor, the last slot (X27 STRUM) clamped to 0..100, ids past NX refused; SET LINK runs twin_link_set (CUTOFF 2 converted)
  *   CHANGED            a device-side change goes out as scope 2 (coalesced like scope 0: 20 ms, the latest value), the editor's own SET and a PRESET do not echo
  *   TRACK_PARAM        the scope byte: scope 2 reaches that track's slot, scope 0 and the old forms are as before, a bad scope byte or id gets no reply
- *   TWIN TYPE          SET scope 0 id P_TWTYPE is twin_type_set (COMB refused on WAVE and PHYS)
+ *   TWIN TYPE          SET scope 0 id P_TWTYPE is twin_type_set (COMB resets CUTOFF 2 and RES 2)
  *   DUMP / UP_GET      still 127 + 27 values (the librarian uses PATCH_RAW) */
 #define EDITOR_TEST_NO_MAIN 1
 #include "editor_test.c"
 
-/* 0.2.31: reset() leaves the engine's first factory sound on both parts, which now runs filter 2, the SUB layer and a CYCLE time of its own; the scope 2 tests read the slots' defaults */
+/* reset() leaves the first sound on the part, which runs filter 2, the SUB layer and a CYCLE time of its own; the scope 2 tests read the slots' defaults */
 static void reset_plain(void)
 {
-    uint32_t t, k;
+    uint32_t k;
     reset();
-    for (t = 0; t < NTRK; t++) {
-        for (k = 0; k < NX; k++)
-            XV(&trk[t], k) = xdesc(&trk[t], k)->def;
-        trk[t].p[P_TWTYPE] = 0;
-    }
+    for (k = 0; k < NX; k++)
+        XV(&trk, k) = xdesc(&trk, k)->def;
+    trk.p[P_TWTYPE] = 0;
 }
 #define reset reset_plain
 
@@ -108,13 +106,13 @@ static int scope2(void)
     bad += check("GET scope 2: the defaults (CYCLE RISE 10, TWIN LINK ON)", ok);
     ok = wr(2, X_CYFALL, 55, &v) && v == 55 && XV(TSEL, X_CYFALL) == 55 && rd(2, X_CYFALL, &v) && v == 55;
     ok &= wr(2, X_SUBLVL, 500, &v) && v == 127 && XV(TSEL, X_SUBLVL) == 127;
-    ok &= wr(2, X_ROUTE, 9, &v) && v == 1 && XV(TSEL, X_ROUTE) == 1;
+    ok &= wr(2, X_ROUTE, 9, &v) && v == 8 && XV(TSEL, X_ROUTE) == 8;   /* (LAYOUT: 0 .. 8) */
     ok &= wr(2, X_KTRK2, -100, &v) && v == -63 && XV(TSEL, X_KTRK2) == -63;
     ok &= wr(2, X_CYCURVE, 63, &v) && v == 63 && wr(2, X_CYCURVE, -64, &v) && v == -64;
     ok &= wr(2, X_SUBOCT, -3, &v) && v == 0 && XV(TSEL, X_SUBOCT) == 0;
-    ok &= wr(2, NX - 1u, 77, &v) && v == XV(TSEL, NX - 1u) && v == 77 && wr(2, NX - 1u, 300, &v) && v == 100;   /* (item 144: the last slot is STRUM, 0..100 ms) */
-    XV(TSEL, NX - 1u) = 0;
-    bad += check("SET scope 2: stored and echoed, clamped to the descriptor (127, 1, -63, -64 .. 63, 0), the last slot X27 (STRUM) 77, 300 -> 100", ok);
+    ok &= wr(2, X_STRUM, 77, &v) && v == XV(TSEL, X_STRUM) && v == 77 && wr(2, X_STRUM, 300, &v) && v == 100;   /* (item 144: the last slot is STRUM, 0..100 ms) */
+    XV(TSEL, X_STRUM) = 0;
+    bad += check("SET scope 2: stored and echoed, clamped to the descriptor (127, 1, -63, -64 .. 63, 0), slot X27 (STRUM) 77, 300 -> 100", ok);
     ok = 1;
     for (k = 0; k < P_COUNT; k++) {
         a[0] = 0; a[1] = (uint8_t)k;
@@ -126,14 +124,12 @@ static int scope2(void)
     /* LINK and TYPE: the knobs' setters */
     reset();
     TSEL->p[P_TWTYPE] = TT_LP; TSEL->p[P_FREEA] = 30; TSEL->p[P_CUT2] = 5; XV(TSEL, X_LINK) = 1;
-    ok = wr(2, X_LINK, 0, &v) && v == 0 && XV(TSEL, X_LINK) == 0 && TSEL->p[P_CUT2] == 35;
+    ok = wr(2, X_LINK, 0, &v) && v == 0 && XV(TSEL, X_LINK) == 0 && TSEL->p[P_CUT2] == 34;   /* (5 semitones = 4 dial steps of 1.324) */
     ok &= wr(2, X_LINK, 1, &v) && v == 1 && TSEL->p[P_CUT2] == 5;
-    bad += check("SET LINK scope 2 is twin_link_set: CUTOFF 2 5 (offset) <-> 35 (30 + 5) with filter 1's CUTOFF 30", ok);
-    TSEL->eng_req = ENGI_WAVE; TSEL->p[P_TWTYPE] = TT_LP;
-    ok = wr(0, P_TWTYPE, TT_COMB, &v) && v == TT_LP && TSEL->p[P_TWTYPE] == TT_LP;
-    TSEL->eng_req = 0;
-    ok &= wr(0, P_TWTYPE, TT_COMB, &v) && v == TT_COMB && TSEL->p[P_CUT2] == 0 && TSEL->p[P_RES2] == 0;
-    bad += check("SET P_TWTYPE is twin_type_set: COMB refused on WAVE (the reply says LP), taken on ANALOG with CUTOFF 2 / RES 2 reset", ok);
+    bad += check("SET LINK scope 2 is twin_link_set: CUTOFF 2 5 (offset) <-> 34 (30 + 4 dial steps) with filter 1's CUTOFF 30", ok);
+    TSEL->p[P_TWTYPE] = TT_LP;
+    ok = wr(0, P_TWTYPE, TT_COMB, &v) && v == TT_COMB && TSEL->p[P_CUT2] == 0 && TSEL->p[P_RES2] == 0;
+    bad += check("SET P_TWTYPE is twin_type_set: COMB taken with CUTOFF 2 / RES 2 reset", ok);
 
     /* the CHANGED push */
     reset();
@@ -144,7 +140,7 @@ static int scope2(void)
     sync_pass();
     ok = wire_frames(ED_CHANGED, &x) == 1u && x[0] == 2 && x[1] == X_CYFALL && ed_rv(x + 2) == 90 && !sync_pass();
     bad += check("CHANGED push: a device-side change of an extension slot goes out as scope 2, once", ok);
-    XV(TSEL, X_SUBLVL) = 10; XV(TSEL, X_SUBHARM) = 20;
+    XV(TSEL, X_SUBLVL) = 10; XV(TSEL, X_SUBBAL) = 20;
     ok = sync_frames(0) == 2u;
     bad += check("CHANGED push: two slots, two frames", ok);
     wr(2, X_CYRISE, 44, &v);
@@ -161,9 +157,20 @@ static int scope2(void)
     bad += check("CHANGED push: coalesced like scope 0 (not within 20 ms of the slot's last push), the latest value goes out", ok);
     a[0] = 0; a[1] = 2;
     request(ED_PRESET, a, 2);
-    ok = !sync_frames(0) && !wire_frames(ED_RELOAD, 0);
-    bad += check("the editor's own PRESET: no push of the slots it loaded", ok);
-    XV(TSEL, X_LINK) = XV(TSEL, X_LINK) ? 0 : 1; XV(TSEL, X_ROUTE) = XV(TSEL, X_ROUTE) ? 0 : 1;   /* (both flipped: factory 2 is the owner's BEHIVE since 0.2.31, which already has LINK OFF and ROUTE PARALLEL) */
+    {   /* (2026-11-27) the patch's effect settings (CHORUS, DELAY, REVERB: the patch's since 2026-11-22, live in the globals) do go out as scope 1 CHANGED after a load: the editor takes them
+         * (link.js, mockunit.js deviceGlobal) and shows the loaded patch's effects. What the editor loaded itself, the part's values (scope 0) and slots (scope 2), is not pushed back */
+        uint32_t i, own = 0;
+        ok = !wire_frames(ED_RELOAD, 0);
+        for (i = 0; i < 4u; i++) {
+            const uint8_t *x = 0;
+            sync_pass();
+            if (wire_frames(ED_CHANGED, &x) && x[0] != 1u)
+                own++;
+        }
+        ok &= !own;
+    }
+    bad += check("the editor's own PRESET: no push of the values and slots it loaded (the patch's effect settings do go out, scope 1)", ok);
+    XV(TSEL, X_LINK) = XV(TSEL, X_LINK) ? 0 : 1; XV(TSEL, X_ROUTE) = XV(TSEL, X_ROUTE) ? 0 : 1;   /* (both flipped: the loaded sound may already have LINK OFF and ROUTE PARALLEL) */
     ok = sync_frames(0) == 2u;
     bad += check("CHANGED push: after a PRESET the device's own changes of slots are pushed again", ok);
     a[0] = 0; request(ED_WATCH, a, 1);
@@ -173,17 +180,17 @@ static int scope2(void)
     {
         uint8_t t[5];
         uint32_t n;
-        t[0] = 1; t[1] = X_SUBLVL; t[2] = (uint8_t)((40 + 8192) & 127); t[3] = (uint8_t)((40 + 8192) >> 7); t[4] = 2;
+        t[0] = 0; t[1] = X_SUBLVL; t[2] = (uint8_t)((40 + 8192) & 127); t[3] = (uint8_t)((40 + 8192) >> 7); t[4] = 2;
         n = request(ED_TRACK_PARAM, t, 5);
-        ok = n >= 11u && host_wire[5] == 1 && host_wire[6] == X_SUBLVL && ed_rv(host_wire + 7) == 40 && host_wire[9] == 2 &&
-             XV(&trk[1], X_SUBLVL) == 40 && XV(&trk[0], X_SUBLVL) == 0;
+        ok = n >= 11u && host_wire[5] == 0 && host_wire[6] == X_SUBLVL && ed_rv(host_wire + 7) == 40 && host_wire[9] == 2 &&
+             XV(&trk, X_SUBLVL) == 40;
         t[2] = (uint8_t)((999 + 8192) & 127); t[3] = (uint8_t)((999 + 8192) >> 7); t[1] = X_CYFALL;
         request(ED_TRACK_PARAM, t, 5);
-        ok &= XV(&trk[1], X_CYFALL) == 127;
-        { const uint8_t r[3] = {1, X_CYFALL, 2}; n = request(ED_TRACK_PARAM, r, 3); }   /* a read: track, id, scope */
+        ok &= XV(&trk, X_CYFALL) == 127;
+        { const uint8_t r[3] = {0, X_CYFALL, 2}; n = request(ED_TRACK_PARAM, r, 3); }   /* a read: track, id, scope */
         ok &= n >= 11u && host_wire[9] == 2 && ed_rv(host_wire + 7) == 127;
-        bad += check("TRACK_PARAM with scope 2: that track's slot (part 2 while part 1 is selected), clamped, the reply carries the scope", ok);
-        { const uint8_t r1[3] = {1, NX, 2}, r2[3] = {1, 0, 1}, r3[3] = {1, 0, 3}, r4[3] = {NTRK, 0, 2};
+        bad += check("TRACK_PARAM with scope 2: the part's slot, clamped, the reply carries the scope", ok);
+        { const uint8_t r1[3] = {0, NX, 2}, r2[3] = {0, 0, 1}, r3[3] = {0, 0, 3}, r4[3] = {1, 0, 2};
           ok = request(ED_TRACK_PARAM, r1, 3) == 0u;
           ok &= request(ED_TRACK_PARAM, r2, 3) == 0u;
           ok &= request(ED_TRACK_PARAM, r3, 3) == 0u;
@@ -192,10 +199,10 @@ static int scope2(void)
         bad += check("TRACK_PARAM: an id past NX-1, a scope of 1 or 3 and a track past the last get no reply", ok);
         t[0] = 0; t[1] = P_PAN; t[2] = (uint8_t)((12 + 8192) & 127); t[3] = (uint8_t)((12 + 8192) >> 7);
         n = request(ED_TRACK_PARAM, t, 4);
-        ok = n == 10u && trk[0].p[P_PAN] == 12 && host_wire_n == 5u + 2u + 2u + 1u;
+        ok = n == 10u && trk.p[P_PAN] == 12 && host_wire_n == 5u + 2u + 2u + 1u;
         t[4] = 0;
         n = request(ED_TRACK_PARAM, t, 5);
-        ok &= n == 11u && trk[0].p[P_PAN] == 12 && host_wire[9] == 0;
+        ok &= n == 11u && trk.p[P_PAN] == 12 && host_wire[9] == 0;
         bad += check("TRACK_PARAM without a scope byte (and with scope 0): as before", ok);
     }
 

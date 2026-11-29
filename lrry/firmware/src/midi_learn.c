@@ -19,13 +19,13 @@
 static volatile uint8_t *const ml_io = ui.ml.io;         /* (midi_control.c ml_arm, ml_heard) */
 
 /* --- the lines ---------------------------------------------------------------------------------------------------------- */
-/* the part a line is of, as a key: 0 the channel's (or global), 1..4 track 0..3 (a typed PART1 / PART2 is track 0 / 1; a learned line is pinned) */
+/* the part a line is of, as a key: 0 the channel's (or global), 1 the part (a typed PART1; a learned line is pinned) */
 static uint32_t map_pk(uint32_t l)
 {
     uint32_t r = MAP_RULE(l);
     if (MAP_WHO(l) == MAP_W_LEARNED)
         return r + 1u;
-    return r == MAP_R_PART1 ? 1u : r == MAP_R_PART2 ? 2u : 0u;
+    return r == MAP_R_PART1 || r == MAP_R_FREE2 ? 1u : 0u;
 }
 static void map_put(uint32_t cc, uint32_t l)             /* (the ISR reads the two bytes: never half of one) */
 {
@@ -60,10 +60,10 @@ static uint32_t ml_nth(uint32_t n)
             return cc;
     return MAP_N;
 }
-/* the CC of parameter id on track k that is pinned to that track (learned, or typed on part 1 / 2), + 1; 0 none */
-static uint32_t ml_cc_of(uint32_t k, uint32_t id)
+/* the CC of parameter id that is pinned to the part, + 1; 0 none */
+static uint32_t ml_cc_of(uint32_t id)
 {
-    uint32_t cc = map_find(id, k + 1u, MAP_N);
+    uint32_t cc = map_find(id, 1u, MAP_N);
     return cc < MAP_N ? cc + 1u : 0u;
 }
 /* a line that does nothing any more (its number is free; with a shipped line there, or its parameter's shipped number: not refilled) */
@@ -79,8 +79,8 @@ static void map_unmap(uint32_t cc, uint32_t restore)
 
 /* --- the names ---------------------------------------------------------------------------------------------------------- */
 static const char *const MAP_ACT_NAME[MAP_T_RES_SMART - MAP_T_MORPH + 1u] = {
-    "MORPH", "ROLL A", "ROLL B", "UNDO", "ROLL", "MORPH AMOUNT", "MORPH TARGET", "MORPH SMART", "MORPH ARP", "MORPH PITCH", "MODE", "-", "XFADE",
-    "SPLIT NOTE", "CUTOFF", "RESONANCE"};
+    "MORPH", "ROLL A", "ROLL B", "UNDO", "ROLL", "MORPH AMOUNT", "-", "MORPH SMART", "MORPH ARP", "MORPH PITCH", "-", "-", "-",
+    "-", "CUTOFF", "RESONANCE"};
 static const char *const MAP_X_NAME[NX] = {"ROUTE", "LINK", "TWIN KEY TRK", "ENV TO TWIN CUTOFF", "LFO 1 TO TWIN CUTOFF", "LFO 2 TO TWIN CUTOFF", "SUB LEVEL",
                                            "SUB OCTAVE", "SUB WAVE", "SUB HARMONICS", "CYCLE MODE", "CYCLE RISE", "CYCLE FALL", "CYCLE CURVE",
                                            "CYCLE SYNC", "AMP ENV TO SATURATION", "FILTER ENV TO FILTER BLEND", "FILTER ENV TO FILTER DRIVE", "FILTER ENV TO MULTI RES", "CYCLE TO TWIN CUTOFF", "CYCLE TO PAN", "CYCLE TO PITCH",
@@ -90,24 +90,18 @@ static const char *const MAP_X_NAME[NX] = {"ROUTE", "LINK", "TWIN KEY TRK", "ENV
                                            "OSC 2 MODEL", "OSC 2 COARSE", "OSC 2 FINE", "OSC 2 LEVEL", "OSC 2 PAN", "OSC 2 BAL", "OSC 2 P1", "OSC 2 P2", "OSC 2 P3",
                                            "NOISE LEVEL", "NOISE PAN", "NOISE BAL", "RING LEVEL", "RING PAN", "RING BAL", "FILTER A PAN", "FILTER B PAN",
                                            "DIRT A TYPE", "DIRT A PAN", "DIRT A LEVEL", "DIRT B TYPE", "DIRT B DRIVE", "DIRT B PAN", "DIRT B LEVEL", "DIRT ROUTE", "MID", "SIDE"};
-/* the name of line l's parameter (b holds 40): "CUTOFF", "MORPH", "T2 ATTACK" (a learned line leads with its track) */
+/* the name of line l's parameter (b holds 40): "CUTOFF", "MORPH", "ATTACK" */
 static void map_name(uint32_t l, char *b)
 {
-    uint32_t code = MAP_TARGET(l), k = MAP_WHO(l) == MAP_W_LEARNED ? MAP_RULE(l) : MAP_RULE(l) == MAP_R_PART1 ? 0u : MAP_RULE(l) == MAP_R_PART2 ? 1u : trk_index(TSEL);
+    uint32_t code = MAP_TARGET(l);
     const char *s = 0;
     b[0] = 0;
-    if (MAP_WHO(l) == MAP_W_LEARNED) {
-        b[0] = 'T';
-        b[1] = (char)('1' + k);
-        b[2] = ' ';
-        b[3] = 0;
-    }
     if (code < P_COUNT) {
         s = code == P_TWTYPE ? "TWIN TYPE" : code == P_CUT2 ? "TWIN CUTOFF" : code == P_RES2 ? "TWIN RES" : code == P_DRV2 ? "DRIVE" : code == P_BLEND ? "BLEND" : 0;
         if (s)
             str_cpy(b + str_len(b), s, 40u - str_len(b));
         else
-            ev_name(&trk[k % NTRK], code, b + str_len(b));
+            ev_name(&trk, code, b + str_len(b));
     } else if (code >= XW_BASE && code < XW_BASE + NX) {
         str_cpy(b + str_len(b), MAP_X_NAME[code - XW_BASE], 40u - str_len(b));
     } else if (code >= MAP_T_MORPH && code <= MAP_T_RES_SMART) {
@@ -121,17 +115,17 @@ static void map_name(uint32_t l, char *b)
 
 /* --- what a target is (for the unit's page and the editor) ---------------------------------------------------------- */
 /* 1: a target code the table may hold (a part value, an extension slot, an action, a global value) */
-static int map_code_ok(uint32_t code)
+static int map_code_ok(uint32_t code)   /* (owner 2026-11-23: not P_LEVEL, the MIXER LEVEL L/RRY no longer has: a stored line of it becomes PATCH LEVEL, map_sanitize) */
 {
-    return code < P_COUNT || (code >= XW_BASE && code < XW_BASE + NX) || (code >= MAP_T_MORPH && code <= MAP_T_RES_SMART && code != MAP_T_SPARE_BAL) ||   /* (item 144: every slot, X27 STRUM too, as CHRD / VOIC are; item 157: BALANCE's code is a spare) */
+    return (code < P_COUNT && code != P_LEVEL) || (code >= XW_BASE && code < XW_BASE + NX) || (code >= MAP_T_MORPH && code <= MAP_T_RES_SMART && code != MAP_T_FREE262 && (code < MAP_T_FREE266 || code > MAP_T_FREE269)) ||   /* (item 144: every slot, X27 STRUM too, as CHRD / VOIC are; 266..269: unused codes) */
            (code >= MAP_T_G0 && code < MAP_T_G0 + G_COUNT);
 }
 /* the part rules the target may have: the generator's table (tools/gen_midi_map.py) */
 static int map_rule_ok(uint32_t code, uint32_t rule)
 {
-    if ((code >= MAP_T_MODE && code <= MAP_T_SPLIT) || code >= MAP_T_G0)
+    if (code >= MAP_T_G0)
         return rule == MAP_R_GLOBAL;
-    if (code >= MAP_T_TARGET && code <= MAP_T_PITCH)
+    if (code >= MAP_T_SMART && code <= MAP_T_PITCH)
         return rule == MAP_R_CHANNEL || rule == MAP_R_GLOBAL;
     return rule != MAP_R_GLOBAL;
 }
@@ -148,31 +142,28 @@ static void map_target_info(uint32_t code, const track_t *t, map_info_t *r)
         r->kind = d->max - d->min == 1 ? MAP_K_SWITCH : d->fmt == F_ENUM ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
         r->saved = code == P_LEVEL || code == P_PAN || code == P_MUTE ? MAP_S_MULTI : MAP_S_PATCH;
         r->automation = (uint8_t)motion_param(code);
-        r->inert = d->max <= d->min || !d->label || d->label[0] == '-' || code == P_DKSRC ||
-                   ((code == P_IA || code == P_IB || code == P_IC || code == P_IMIX) && !t->p[P_ITYPE]) || card_hidden_vp(&t->p[code]);   /* (LOFI PULSE WIDTH with WAVE not PLS, UNISON DETUNE in POLY, ...) */
+        r->inert = d->max <= d->min || !d->label || d->label[0] == '-' ||
+                   card_hidden_vp(&t->p[code]);   /* (UNISON DETUNE in POLY, ...) */
         if (code == P_TWTYPE || code == P_CUT2 || code == P_RES2 || code == P_DRV2 || code == P_BLEND) {   /* (ext.h aliases: the TWIN filter) */
             r->kind = code == P_TWTYPE ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
-            r->inert = (code != P_TWTYPE && !t->p[P_TWTYPE]) || (code == P_BLEND && !XV(t, X_ROUTE));
+            r->inert = (code != P_TWTYPE && !t->p[P_TWTYPE]);   /* (LAYOUT 2026-11-22: BLEND acts in every layout) */
         }
     } else if (code >= XW_BASE && code < XW_BASE + NX) {
         uint32_t k = code - XW_BASE;
-        r->kind = k == X_ROUTE || k == X_LINK || k == X_CYMODE || k == X_CYSYNC ? MAP_K_SWITCH : k == X_SUBOCT || k == X_SUBWAVE ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
-        r->inert = k >= NX || (k <= X_LFO2 && !t->p[P_TWTYPE]) || (k == X_E2BLD || k == X_CYCUT2 || k == X_L2RES2 || k == X_L2BLD ? !t->p[P_TWTYPE] : 0) || (k >= X_SUBOCT && k <= X_SUBHARM && !XV(t, X_SUBLVL)) || card_hidden_vp(&XV(t, k));
+        r->kind = k == X_LINK || k == X_CYMODE || k == X_CYSYNC ? MAP_K_SWITCH : k == X_ROUTE || k == X_SUBOCT || k == X_SUBWAVE ? MAP_K_STEPPED : MAP_K_CONTINUOUS;   /* (LAYOUT: 9 steps) */
+        r->inert = k >= NX || (k <= X_LFO2 && !t->p[P_TWTYPE]) || (k == X_E2BLD || k == X_CYCUT2 || k == X_L2RES2 || k == X_L2BLD ? !t->p[P_TWTYPE] : 0) || (k >= X_SUBOCT && k <= X_SUBBAL && !XV(t, X_SUBLVL)) || card_hidden_vp(&XV(t, k));
     } else if (code >= MAP_T_G0 && code < MAP_T_G0 + G_COUNT) {
         const param_desc_t *d = &GP[code - MAP_T_G0];
         r->kind = d->fmt == F_ENUM ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
         r->saved = MAP_S_MULTI;
         r->inert = (uint8_t)card_hidden_vp(&song.g[code - MAP_T_G0]);
     } else {
-        r->saved = code >= MAP_T_TARGET && code <= MAP_T_PITCH ? MAP_S_DEVICE : MAP_S_MULTI;
+        r->saved = code >= MAP_T_SMART && code <= MAP_T_PITCH ? MAP_S_DEVICE : MAP_S_MULTI;
         r->kind = code == MAP_T_ROLL_A || code == MAP_T_ROLL_B || code == MAP_T_UNDO || code == MAP_T_ROLL ? MAP_K_ACTION :
-                  code == MAP_T_TARGET || code == MAP_T_MODE ? MAP_K_STEPPED : code >= MAP_T_SMART && code <= MAP_T_PITCH ? MAP_K_SWITCH : MAP_K_CONTINUOUS;
+                  code >= MAP_T_SMART && code <= MAP_T_PITCH ? MAP_K_SWITCH : MAP_K_CONTINUOUS;
         if (code == MAP_T_CUTOFF_SMART || code == MAP_T_RES_SMART) {
             r->saved = MAP_S_PATCH;
             r->automation = 1;
-            r->inert = !(MIDI_CC_ENG[eng_idx(t->eng_req)] >> (code == MAP_T_CUTOFF_SMART ? 4 : 0) & 15u);
-        } else if (code == MAP_T_XFADE || code == MAP_T_SPLIT) {
-            r->inert = 1;                            /* (LAYER's only; L/RRY has no LAYER: never acts) */
         }
     }
 }
@@ -187,7 +178,7 @@ static uint32_t map_set(uint32_t cc, uint32_t code, uint32_t rule, uint32_t who,
     uint32_t l, cur, j, pk, n, cc2;
     if (cc >= MAP_N || (who != MAP_W_TYPED && who != MAP_W_LEARNED) || !map_code_ok(code) || rule > 3u)
         return MAP_E_BAD;
-    if (who == MAP_W_LEARNED ? (rule >= NTRK || code >= MAP_T_MORPH) : !map_rule_ok(code, rule))
+    if (who == MAP_W_LEARNED ? (rule != 0u || code >= MAP_T_MORPH) : !map_rule_ok(code, rule))
         return MAP_E_BAD;
     if (MAP_LOCKED_CC(cc))
         return MAP_E_LOCKED;
@@ -238,10 +229,12 @@ static void map_sanitize(void)
     uint32_t cc, l, n = 0;
     for (cc = 0; cc < MAP_N; cc++) {
         l = midi_map[cc];
+        if (!MAP_IS_EMPTY(l) && MAP_TARGET(l) == P_LEVEL)   /* (owner 2026-11-23: no MIXER LEVEL on L/RRY; its line, CC7 shipped, moves the PATCH LEVEL now) */
+            l = MAP_LINE(P_TRIM, MAP_RULE(l), MAP_WHO(l)) | (l & MAP_CLEARED);
         if (MAP_LOCKED_CC(cc)) {
             l = MAP_LINE(MAP_T_LOCKED, 0, MAP_W_LOCKED);
         } else if (MAP_WHO(l) == MAP_W_LOCKED || !(map_code_ok(MAP_TARGET(l)) &&
-                   (MAP_WHO(l) == MAP_W_LEARNED ? MAP_RULE(l) < NTRK && MAP_TARGET(l) < MAP_T_MORPH : map_rule_ok(MAP_TARGET(l), MAP_RULE(l))))) {
+                   (MAP_WHO(l) == MAP_W_LEARNED ? MAP_RULE(l) == 0u && MAP_TARGET(l) < MAP_T_MORPH : map_rule_ok(MAP_TARGET(l), MAP_RULE(l))))) {
             l = MAP_EMPTY | (l & MAP_CLEARED);
         } else if (map_find(MAP_TARGET(l), map_pk(l), cc) < cc) {
             l = MAP_EMPTY | MAP_CLEARED;
@@ -267,24 +260,24 @@ static uint32_t ml_row_code, ml_row_rule;                /* the editor's MAP_ARM
 static uint8_t ml_row_on;
 static uint8_t ml_conflict_cc;                           /* the CC the last learn refused + 1, for the page's "take it?" (0 none) */
 static char ml_conflict_txt[56];                         /* .. and the footer's first row while it stands: "CC74 IS CUTOFF" */
-/* cc -> parameter id of track k, in place of what the parameter had; force takes a number that is another's.
+/* cc -> parameter id, in place of what the parameter had; force takes a number that is another's.
  * 1 learned, 0 no room (ML_N others), 2 a CC never learned (or a parameter that is none), 3 the number is another's (refused) */
-static uint32_t ml_learn_f(uint32_t cc, uint32_t k, uint32_t id, uint32_t force, char *name)
+static uint32_t ml_learn_f(uint32_t cc, uint32_t id, uint32_t force, char *name)
 {
     uint32_t r;
-    if (k >= NTRK || !(id < P_COUNT || (id >= XW_BASE && id < XW_BASE + NX)))
+    if (!(id < P_COUNT || (id >= XW_BASE && id < XW_BASE + NX)))
         return 2;
-    r = map_set(cc, id, k, MAP_W_LEARNED, force, name);
+    r = map_set(cc, id, MAP_R_CHANNEL, MAP_W_LEARNED, force, name);
     return r == MAP_OK ? 1u : r == MAP_E_FULL ? 0u : r == MAP_E_CONFLICT ? 3u : 2u;
 }
-static uint32_t ml_learn(uint32_t cc, uint32_t k, uint32_t id) { return ml_learn_f(cc, k, id, 0, 0); }
-/* takes away cc's learned line and parameter id of track k's (either: MAP_N / P_COUNT for none); 1 = one went. The number goes back to its shipped line */
+static uint32_t ml_learn(uint32_t cc, uint32_t id) { return ml_learn_f(cc, id, 0, 0); }
+/* takes away cc's learned line and parameter id's (either: MAP_N / P_COUNT for none); 1 = one went. The number goes back to its shipped line */
 #define ML_NOCC 0x80u                                   /* ml_drop: no CC to match (a learned CC is 0..127) */
-static int ml_drop(uint32_t cc, uint32_t k, uint32_t id)
+static int ml_drop(uint32_t cc, uint32_t id)
 {
     uint32_t i, l, gone = 0;
     for (i = 0; i < MAP_N; i++)
-        if (MAP_WHO(l = map_line(i)) == MAP_W_LEARNED && !MAP_IS_EMPTY(l) && (i == cc || (MAP_TARGET(l) == id && MAP_RULE(l) == k))) {
+        if (MAP_WHO(l = map_line(i)) == MAP_W_LEARNED && !MAP_IS_EMPTY(l) && (i == cc || MAP_TARGET(l) == id)) {
             map_unmap(i, 1);
             gone = 1;
         }
@@ -334,7 +327,6 @@ static void ml_knob(const track_t *t, uint32_t id)
         return;
     ml_row_on = 0;
     ml_conflict_cc = 0;
-    ui.ml.trk = (uint8_t)trk_index(t);
     ui.ml.id = (uint8_t)id;
     ui.ml.pick = 1;
     ml_heard = 0;
@@ -347,26 +339,22 @@ static void ml_arm_row(uint32_t code, uint32_t rule)
     ml_row_code = code;
     ml_row_rule = rule;
     ui.ml.on = ui.ml.pick = 1;
-    ui.ml.trk = (uint8_t)(rule == MAP_R_PART2 ? 1u : 0u);
     ui.ml.id = (uint8_t)(code < P_COUNT ? code : 0u);
     ml_heard = 0;
     ml_arm = 1;
     ui.foot_sig = 0;
 }
-/* the picked parameter's name: "T2 CUTOFF", "T1 FILTER ENV ATTACK" (b: 24 bytes; T0227: the full name, as PARAMETER LOCKS' list: ui_events.c ev_name) */
+/* the picked parameter's name: "CUTOFF", "FILTER ENV ATTACK" (b: 24 bytes; T0227: the full name, as PARAMETER LOCKS' list: ui_events.c ev_name) */
 static void ml_name(char *b)
 {
     if (ml_row_on) {
         map_name(MAP_LINE(ml_row_code, ml_row_rule, MAP_W_TYPED), b);
         return;
     }
-    b[0] = 'T';
-    b[1] = (char)('1' + ui.ml.trk);
-    b[2] = ' ';
     if (ui.ml.id >= XW_BASE)
-        map_name(MAP_LINE(ui.ml.id, ui.ml.trk, MAP_W_LEARNED), b);
+        map_name(MAP_LINE(ui.ml.id, MAP_R_CHANNEL, MAP_W_LEARNED), b);
     else
-        ev_name(&trk[ui.ml.trk % NTRK], ui.ml.id, b + 3);
+        ev_name(&trk, ui.ml.id, b);
 }
 /* "CC74 IS CUTOFF" on the footer: the number a learn did not take */
 static void ml_refused(uint32_t cc, const char *owner)
@@ -404,7 +392,7 @@ static void ml_poll(void)
             return;
         }
     } else {
-        r = ml_learn_f(cc, ui.ml.trk, ui.ml.id, 0, b);
+        r = ml_learn_f(cc, ui.ml.id, 0, b);
         if (r == 3u) {
             ml_refused(cc, b);                   /* (default no: the number stays what it was) */
             return;
@@ -436,7 +424,7 @@ static void ml_oct(uint32_t oct)
         ml_off();
         ui_message("LEARN DONE");
     } else if (oct & 1u) {
-        if (!ui.ml.pick || ml_row_on || !ml_drop(ML_NOCC, ui.ml.trk, ui.ml.id)) {
+        if (!ui.ml.pick || ml_row_on || !ml_drop(ML_NOCC, ui.ml.id)) {
             ui_message(ui.ml.pick ? "NO CC TO CLEAR" : "TURN A KNOB");
             return;
         }
@@ -460,7 +448,7 @@ static void ml_line(char *b)
         return;
     }
     ml_name(b);
-    cc = ml_row_on ? 0u : ml_cc_of(ui.ml.trk, ui.ml.id);
+    cc = ml_row_on ? 0u : ml_cc_of(ui.ml.id);
     if (!cc) {
         str_cpy(b + str_len(b), ": SEND A CC", 16);
         return;

@@ -7,7 +7,7 @@
  *  4  crazy patches: every feature at its dearest option gives a counter of at least 1 and no more than any single feature, and turning any feature on never raises the counter (one core and two cores).
  *  5  cores-pipeline: the pipelined two-core model (rule 2) against the plain one (rule 1) for a synthetic voice of c us (#16 TEST SAW's fixed work and the measured globals): voices at c = 165, 124 and 91 us, the
  *     dearest voice at which eight fit, never fewer voices than the plain model, never more when the voice gets dearer. MODEL values, not measured on the unit.
- * Build (from lrry): ../onepart.sh 1 1 lrry_budget */
+ * Build (from lrry): ../onepart.sh lrry_budget */
 #define BD_BOTH_MODELS 1                                /* cores-pipeline: budget.c compiles both two-core models here (the plain runner's, rule 1, and the pipelined one, rule 2) whatever LRRY_PIPELINE is */
 #define main hostsim_main
 #include "hostsim.c"
@@ -110,14 +110,14 @@ static const struct { uint8_t pat, cores, keys; double avg, peak; int late, ncle
     {3, 2, 12,  57.9,  84.7,   2, 0, 3}
 };
 /* the counter the model must show for each patch and mode (one core, two cores), pinned */
-static const int PIN_COUNTER[4][2] = {{11, 12}, {8, 10}, {2, 3}, {3, 4}};   /* re-pinned 2026-11-13 b: LRRY_MARGIN 5 points (gates 75.6 / 72.5 %); was {{11, 14}, {9, 11}, {2, 4}, {4, 4}} at 2 points */
+static const int PIN_COUNTER[4][2] = {{11, 14}, {8, 12}, {2, 4}, {3, 5}};   /* re-pinned 2026-11-23: the refit from bench 1123; was {{11, 12}, {8, 10}, {2, 3}, {3, 4}}. Before, 2026-11-13 b: LRRY_MARGIN 5 points (gates 75.6 / 72.5 %); was {{11, 14}, {9, 11}, {2, 4}, {4, 4}} at 2 points */
 
 static void base_scene(void)
 {
     scn_fresh();
-    trk[0].p[P_ATK] = 0; trk[0].p[P_DEC] = 0; trk[0].p[P_SUS] = 127; trk[0].p[P_REL] = 30; trk[0].p[P_LEVEL] = 112; trk[0].p[P_TRIM] = 112; trk[0].p[P_KTRK] = 0;
-    trk[0].p[P_FREEA] = UF_STEPS;
-    c_basic(&trk[0]);
+    trk.p[P_ATK] = 0; trk.p[P_DEC] = 0; trk.p[P_SUS] = 127; trk.p[P_REL] = 30; trk.p[P_LEVEL] = 112; trk.p[P_TRIM] = 112; trk.p[P_KTRK] = 0;
+    trk.p[P_FREEA] = UF_STEPS;
+    c_basic(&trk);
 }
 static uint32_t counter(uint32_t two)
 {
@@ -153,8 +153,8 @@ int main(void)
 {
     static const struct { const char *n; void (*f)(track_t *); uint32_t one, two; } B[] = {
         /* the notes of six feature scenes (pinned; the sums of the feature rows, budget.c) */
-        {"OSC1 SAW alone", c_basic, 12, 14}, {"two oscs, pans", c_detuned, 9, 12}, {"OSC1 SUPER 7 + OSC2 SAW", c_filter_a, 3, 4}, {"A BP + B HP, both oscs", c_filter_ab_par, 3, 4},
-        {"B LADDER", c_ladder, 5, 8}, {"two dirt units, A 12 dB, B SVF", c_dirt_par, 3, 4},   /* (re-pinned 2026-11-13 b: LRRY_MARGIN 5 points, so the gates are 75.6 % one core, 72.5 % two cores) */
+        {"OSC1 SAW alone", c_basic, 14, 16}, {"two oscs, pans", c_detuned, 8, 12}, {"OSC1 SUPER 7 + OSC2 SAW", c_filter_a, 3, 4}, {"A BP + B HP, both oscs", c_filter_ab_par, 3, 6},
+        {"B LADDER", c_ladder, 5, 8}, {"two dirt units, A 12 dB, B SVF", c_dirt_par, 3, 4},   /* (re-pinned 2026-11-23: the refit from bench 1123 (LRRY/working docs/reports/voice-count-bench_2026-11-23.md); before, 2026-11-13 b: LRRY_MARGIN 5 points, so the gates are 75.6 % one core, 72.5 % two cores) */
     };
     static const struct { const char *n; feat_t f; } FT[] = {
         {"O1 SINE", f_sine}, {"O1 PULSE", f_pulse}, {"O1 SYNC", f_sync}, {"O1 FM", f_fm}, {"O1 FOLD", f_fold}, {"O1 SUPER 7", f_super}, {"O2", f_o2}, {"O2 SUPER 7", f_o2super}, {"NOISE", f_noise},
@@ -171,24 +171,24 @@ int main(void)
         uint32_t n1[2], n2[2], c, fx, g;
         char w[200];
         base_scene();
-        B[i].f(&trk[0]);
-        trk[0].p[P_KTRK] = 0;
+        B[i].f(&trk);
+        trk.p[P_KTRK] = 0;
         bd_build(&b);
         budget_solve2(&b, n1, 0);
         budget_solve2(&b, n2, 1);
-        c = BD_U(b.p[0].eng + b.p[0].filt + b.p[0].ext);
-        fx = BD_U(b.p[0].ins + b.p[0].sat + b.p[0].eq + b.p[0].misc + b.p[0].base);
+        c = BD_U(b.p.eng + b.p.filt + b.p.ext);
+        fx = BD_U(b.p.misc + b.p.base);
         g = BD_U(b.idle + b.fx);
         printf("lrry_budget: %-34s voice %5u (%4.1f %%) fixed %4u globals %4u | notes: one core %u (peak %5.1f %%), two cores %u (peak %5.1f %%)\n", B[i].n, c, c / 100.0, fx, g, n1[0],
-               bd_lr_peak(&b.p[0], g, n1[0], 0, 100u) / 100.0, n2[0], bd_lr_peak(&b.p[0], g, n2[0], 1, 100u) / 100.0);
+               bd_lr_peak(&b.p, g, n1[0], 0, 100u) / 100.0, n2[0], bd_lr_peak(&b.p, g, n2[0], 1, 100u) / 100.0);
         snprintf(w, sizeof w, "%s: one core %u notes (pinned %u), two cores %u (pinned %u)", B[i].n, n1[0], B[i].one, n2[0], B[i].two);
         ck(w, n1[0] == B[i].one && n2[0] == B[i].two);
         ck("two cores: never fewer notes than one core, at most NVOICE", n2[0] >= n1[0] && n2[0] <= NVOICE);
-        ck("the peak at the number fits the gate (or it is the one note every part keeps)", (n1[0] == 1 || bd_lr_peak(&b.p[0], g, n1[0], 0, 100u) <= LRRY_CP_LIM1) && (n2[0] == 1 || bd_lr_peak(&b.p[0], g, n2[0], 1, 100u) <= LRRY_CP_LIM));
-        if (n2[0] < b.p[0].cap)
-            ck("two cores: one note more would not fit", bd_lr_peak(&b.p[0], g, n2[0] + 1u, 1, 100u) > LRRY_CP_LIM);
-        if (n1[0] < b.p[0].cap)
-            ck("one core: one note more would not fit", bd_lr_peak(&b.p[0], g, n1[0] + 1u, 0, 100u) > LRRY_CP_LIM1);
+        ck("the peak at the number fits the gate (or it is the one note every part keeps)", (n1[0] == 1 || bd_lr_peak(&b.p, g, n1[0], 0, 100u) <= LRRY_CP_LIM1) && (n2[0] == 1 || bd_lr_peak(&b.p, g, n2[0], 1, 100u) <= LRRY_CP_LIM));
+        if (n2[0] < b.p.cap)
+            ck("two cores: one note more would not fit", bd_lr_peak(&b.p, g, n2[0] + 1u, 1, 100u) > LRRY_CP_LIM);
+        if (n1[0] < b.p.cap)
+            ck("one core: one note more would not fit", bd_lr_peak(&b.p, g, n1[0] + 1u, 0, 100u) > LRRY_CP_LIM1);
     }
     /* ---- 2 every measured row */
     printf("lrry_budget: | patch | cores | keys | measured avg | measured peak | missed halves (* = some repeats) | model avg | model peak | counter | measured max clean keys (+ = no miss up to 12) |\n");
@@ -205,7 +205,7 @@ int main(void)
             int maxc = 0, firstmiss = 0, q, off;
             bd_t bb = {0};
             p.eng = PT[MR[r].pat].eng; p.ext = PT[MR[r].pat].ext; p.misc = PT[MR[r].pat].misc; p.base = BD_PART_ON; p.bst = PT[MR[r].pat].bst; p.bst0 = PT[MR[r].pat].bst0; p.on = 1; p.cap = NVOICE;
-            bb.idle = b.idle; bb.fx = b.fx; bb.p[0] = p;
+            bb.idle = b.idle; bb.fx = b.fx; bb.p = p;
             budget_solve2(&bb, n, MR[r].cores == 2);
             cnt = n[0];
             mpk = bd_lr_peak(&p, g, k, MR[r].cores == 2, 100u);
@@ -253,7 +253,7 @@ int main(void)
         for (i = 0; i < sizeof FT / sizeof FT[0]; i++) {
             uint32_t cf;
             base_scene();
-            FT[i].f(&trk[0]);
+            FT[i].f(&trk);
             cf = counter(two);
             mn = cf < mn ? cf : mn;
             snprintf(w, sizeof w, "%s cores: turning on %-20s (%u) never raises the counter (%u)", two ? "two" : "one", FT[i].n, cf, c0);
@@ -265,7 +265,7 @@ int main(void)
             cur = counter(two);
             for (s = 0; s < n; s++) {
                 uint32_t nx;
-                CHAIN[j ? n - 1 - s : s](&trk[0]);
+                CHAIN[j ? n - 1 - s : s](&trk);
                 nx = counter(two);
                 if (nx > cur)
                     break;
@@ -276,10 +276,10 @@ int main(void)
         }
         base_scene();                                      /* the dearest option of every feature at once, with LADDER and with COMB */
         for (i = 0; i < sizeof CHAIN / sizeof CHAIN[0]; i++)
-            CHAIN[i](&trk[0]);
-        f_fm(&trk[0]); f_o2super(&trk[0]); f_fa24(&trk[0]); f_ladder(&trk[0]);
+            CHAIN[i](&trk);
+        f_fm(&trk); f_o2super(&trk); f_fa24(&trk); f_ladder(&trk);
         cw = counter(two);
-        f_comb(&trk[0]);
+        f_comb(&trk);
         cwc = counter(two);
         printf("lrry_budget: %s cores: every feature at its dearest: LADDER %u notes, COMB %u notes (the cheapest single feature %u, the plain SAW %u)\n", two ? "two" : "one", cw, cwc, mn, c0);
         snprintf(w, sizeof w, "%s cores: the worst case gives at least 1 note and no more than the cheapest single feature (%u)", two ? "two" : "one", mn);
@@ -289,7 +289,7 @@ int main(void)
     {
         bd_t b;
         uint32_t cus, n_p[2], n_q[2], prev_p = 99, prev_q = 99, ge = 1, mono_p = 1, mono_q = 1, top_p = 0, top_q = 0;
-        static const struct { uint32_t c, plain, pipe; } PV[] = {{165, 2, 3}, {124, 4, 5}, {91, 4, 7}};   /* (re-pinned 2026-11-13 b: LRRY_MARGIN 5 points) */
+        static const struct { uint32_t c, plain, pipe; } PV[] = {{165, 2, 4}, {124, 4, 6}, {91, 6, 8}};   /* (re-pinned 2026-11-23: the refit from bench 1123; was {165, 2, 3}, {124, 4, 5}, {91, 4, 7}. Before, 2026-11-13 b: LRRY_MARGIN 5 points) */
         char w[240];
         base_scene();
         bd_global(&b.idle, &b.fx);
@@ -297,7 +297,7 @@ int main(void)
             bd_t bb = {0};
             bd_part_t p = {0};
             p.eng = BD_LR_T(cus * 10u); p.misc = PT[0].misc; p.base = BD_PART_ON; p.on = 1; p.cap = NVOICE;
-            bb.idle = b.idle; bb.fx = b.fx; bb.p[0] = p;
+            bb.idle = b.idle; bb.fx = b.fx; bb.p = p;
             budget_solve2(&bb, n_p, 1);
             budget_solve2(&bb, n_q, 2);
             ge &= n_q[0] >= n_p[0];
@@ -314,7 +314,7 @@ int main(void)
             bd_t bb = {0};
             bd_part_t p = {0};
             p.eng = BD_LR_T(PV[i].c * 10u); p.misc = PT[0].misc; p.base = BD_PART_ON; p.on = 1; p.cap = NVOICE;
-            bb.idle = b.idle; bb.fx = b.fx; bb.p[0] = p;
+            bb.idle = b.idle; bb.fx = b.fx; bb.p = p;
             budget_solve2(&bb, n_p, 1);
             budget_solve2(&bb, n_q, 2);
             printf("lrry_budget: MODEL (not measured): a voice of %u us: plain two-core runner %u voices, pipelined %u voices\n", PV[i].c, n_p[0], n_q[0]);
@@ -322,8 +322,8 @@ int main(void)
             ck(w, n_p[0] == PV[i].plain && n_q[0] == PV[i].pipe);
         }
         printf("lrry_budget: MODEL (not measured): eight voices fit up to c = %u us (plain two-core runner: %u us)\n", top_q, top_p);
-        snprintf(w, sizeof w, "eight voices fit up to c = %u us pipelined (pinned 85), %u us plain (pinned 59)", top_q, top_p);
-        ck(w, top_q == 85u && top_p == 59u);   /* (re-pinned 2026-11-13 b: LRRY_MARGIN 5 points; was 89 / 65 at 2 points) */
+        snprintf(w, sizeof w, "eight voices fit up to c = %u us pipelined (pinned 99), %u us plain (pinned 67)", top_q, top_p);
+        ck(w, top_q == 99u && top_p == 67u);   /* (re-pinned 2026-11-23: the refit from bench 1123; was 85 / 59. Before, 2026-11-13 b: LRRY_MARGIN 5 points; was 89 / 65 at 2 points) */
         ck("the pipelined model never has fewer voices than the plain two-core model, for any c from 40 to 220 us", ge);
         ck("both models: a dearer voice never gives more voices", mono_p && mono_q);
         {   /* what the unit's quick bench would read for the four old test patches (MODEL values: average load % of a 725 us block and the peak, plain runner / pipelined, keys 4, 8, 12) */

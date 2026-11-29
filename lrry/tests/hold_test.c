@@ -24,31 +24,32 @@ static int gated_note(const track_t *t, uint32_t note)
 }
 static void reset(track_t *t, int arp, int hold)
 {
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     memset(&song, 0, sizeof song);
     host_tracks_init();
     kb_prev = 0;
     fm1_in.notes = 0;
-    host_preset(t, 0, 0);                          /* ANALOG, POLY */
-    t->engine = t->eng_req = 0;
+    host_ds_load(t, 0);
     t->p[P_VOICE] = V_POLY;
     t->p[P_AMODE] = (int16_t)arp;                  /* UP when on */
     t->p[P_AOCT] = 1;
     t->p[P_KTRK] = 0;
     t->p[P_TRANS] = 0;
     t->p[P_AHOLD] = (int16_t)hold;
+    t->p[P_ATGT] = 0;                              /* (2026-11-27: ARP TARGET ALL, the arp plays the notes; the first patch's own target, OSC 2 since rule C11, keeps the keys sounding) */
     events_block(CTL);                             /* (the ISR sees both) */
 }
 static void keys(uint32_t mask)
 {
     fm1_in.notes = mask;
     keyboard_block();
-    vs_block();                                    /* (item 148: the start limit, 2 voices a block: the rest of a chord a block later) */
+    for (uint32_t b = 0; b < 8u; b++)
+        vs_block();                                /* (item 148: the start limit, VS_MAX voices a block: the rest of a chord later blocks) */
 }
 
 int main(void)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t a, b, c, d, i;
     host_tracks_init();
 
@@ -132,15 +133,6 @@ int main(void)
     events_block(CTL);
     assert(t->nheld == 0 && gated(t) == 0);
 
-    /* two parts: one drones, the other is played (DUEL) */
-    reset(t, 0, 2);
-    trk[1].p[P_AHOLD] = 0;
-    input_on(t, 60, 100);
-    input_off(t, 60);
-    input_on(&trk[1], 64, 100);
-    input_off(&trk[1], 64);
-    assert(gated(t) == 1 && gated(&trk[1]) == 0);
-
     /* STOP ALL clears the latch and the voices */
     reset(t, 0, 2);
     keys((1u << 0) | (1u << 4));
@@ -155,6 +147,6 @@ int main(void)
     keys(1u << 7);                                 /* and the next chord starts clean */
     assert(gated(t) == 1);
 
-    puts("hold: OFF / ARP / ALL: latch with the arp off, replace, release, arp on + ALL, two parts, STOP ALL, old ARP as before ok");
+    puts("hold: OFF / ARP / ALL: latch with the arp off, replace, release, arp on + ALL, STOP ALL, old ARP as before ok");
     return 0;
 }

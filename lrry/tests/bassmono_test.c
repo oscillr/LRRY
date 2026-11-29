@@ -1,30 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* L/RRY 0.2.19 BASS MONO (fx.c bass_mono; params.c master-stage page, core.h G_BM / song.bm; stored in project.c byte 65; NOT in a multi since 0.2.21, multi.c byte 5 bits 1..4 are written 0 and ignored): the master mono below a chosen
+/* L/RRY 0.2.19 BASS MONO (fx.c bass_mono; params.c master-stage page, core.h G_BM / song.bm; stored in project.c byte 65): the master mono below a chosen
  * frequency, stereo above it. On the firmware's sources (the DSP of hostsim.c and the UI of ui_test.c), against simulated NOR flash.
  *   build/host/bassmono_test         (host_tests.sh bassmono)
- * 1. OFF is bit for bit what it was: a busy two-part render (mode_scn.h, the process's first render) hashes to MODE_STEREO_HASH, the hash the sources
- *    before BASS MONO gave; a render that had it ON and then OFF is, after the fade, sample for sample the render that never had it.
+ * 1. OFF runs no stage (share 0); a render that had it ON and then OFF is, after the fade, sample for sample the render that never had it.
  * 2. the stage on synthetic stereo: L + R untouched sample for sample (random noise); an in-phase tone passes bit for bit; a 40 Hz out-of-phase tone becomes
  *    mono (side removed) while a 2 kHz out-of-phase tone passes unchanged; the -3 dB corner of the side within 0.5 dB of the printed Hz at all 11 settings,
  *    12 dB an octave below it; a DC side is removed; loud and off-scale input does not overflow.
  * 3. no click: the setting changed across its whole range (every pair, the ends) and OFF <-> ON while a bass tone sounds in the side: no step above the
  *    signal's own slope; exact silence after the sound stops (and after the fade-out the state is dropped).
- * 4. DUEL (SPLIT): the stage does not run (the render with BASS MONO set is bit for bit the render without), STEREO and LAYER run it; a change of
- *    the mode clears its state.
- * 5. the control: the master-stage page (GLO family, after REVERB / SHIMMER and before MODULES (0.2.21), title BASS MONO; K1 BASS MONO, OFF the default, OFF + 11 corners 40 .. 400 Hz), no MENU row (AUDIO back to its six
- *    rows), not in DUEL (the page is skipped, the card hidden), the knob; not in the settings record ([15][29] ignored, any byte); the multis carry it (a multi saved
- *    with 100 Hz restores it, a factory multi loads OFF, a code past 11 reads OFF), the project (byte 65); the editor's id 33 is editor_test's.
+ * 5. the control: the page MIXER: FILTER + STEREO (GLO family, after MIXER: DIRT; K4 BASS MONO, OFF + 11 corners 40 .. 400 Hz), no SETTINGS row, the knob; the device setting byte [15][21] (any byte value, ERASE DATA);
+ *    the project (byte 65 written 0); the editor's id 33 is editor_test's.
  * 6. cost, host instructions per sample (steady, gliding), and the mix_block gate when OFF. */
 #define UI_TEST_NO_MAIN 1
 #define LRRY_FLASH 1
 #include "ui_test.c"
-#include "mode_scn.h"
 #ifdef __APPLE__
 #include <libproc.h>
 #include <sys/resource.h>
 #endif
 
-#define MODE_STEREO_HASH 0xC04494F53D46F0F0ull   /* 0.2.30: merged line (cloud wave 6 + click fixes), re-based on purpose, was 0x1CC6C8241C84C0DA; before:  0.2.29: re-based on purpose, the scenario runs the HALL and its quiet lines now round to the nearest (fx.c hall_end; 0.2.21..0.2.28: 0xC970174114DFD9BA) */   /* the same constant as mode_test.c (0.2.21: re-based with the STEREO CHORUS; the sources before BASS MONO gave 0xA77A7B40656EB88D, and still do with the second chorus tap set to the first, -DCHO_OFF=0u) */
 
 static uint8_t nor[0x100000];
 static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
@@ -64,10 +58,11 @@ static uint64_t instr_now(void)
 static void tails_over(void)
 {
     uint32_t k, i;
-    for (k = 0; k < NTRK; k++)
-        for (i = 0; i < NVOICE; i++)
-            trk[k].v[i].active = 0;
+    for (i = 0; i < NVOICE; i++)
+        trk.v[i].active = 0;
 }
+static int boot_glob;                                   /* (2026-11-27) the boots of the DEVICE-setting checks: EFFECTS GLOBAL, the only mode in which BASS MONO is the unit's own
+                                                         * setting in the settings record (with EFFECTS PATCH, the default, it is the patch's: ui.c ms_sync) */
 static void boot(void)                                  /* main.c's start: the RAM gone, the flash read, the settings */
 {
     ui_power_on();
@@ -79,7 +74,8 @@ static void boot(void)                                  /* main.c's start: the R
     flash_ok = 1;
     persist_boot();
     settings_init();
-    multi_boot();
+    if (boot_glob)
+        fx_mode_put(2u);
     frame();
 }
 static void flush(void)                                 /* the settings written (settings_poll, nothing sounding) */
@@ -105,9 +101,10 @@ static int32_t noise(int32_t amp)
 static void stage_rest(uint32_t sel)                    /* the stage at rest, setting sel */
 {
     memset(&bm, 0, sizeof bm);
+    memset(aw.lp, 0, sizeof aw - sizeof aw.a);   /* (ANALOG WARMTH, 2026-11-26: its filters from rest, as the bench reset) */
     bm_sel = (uint8_t)sel;
 }
-/* one block through the stage as mix_block gates it (not in DUEL: the caller's case) */
+/* one block through the stage as mix_block gates it */
 static void stage_block(uint32_t n)
 {
     if (bm_sel || bm.a)
@@ -357,96 +354,78 @@ static void test_click(void)
     expect("OFF <-> ON six times while the side sounds: the output never steps faster than 1.3 x the tone's own slope (the 23 ms fade)", worst <= 2.0 * 3.141592653589793 * 20000.0 * 50.0 / FS * 1.3);
 }
 
-/* ------------------------------------------------------------------ the whole mix: OFF, DUEL --- */
-static void dsp_clean(uint32_t mode)                    /* the DSP as at power-on (silence everywhere), in mode (as mode_test.c) */
+/* ------------------------------------------------------------------ the whole mix: OFF --- */
+static void dsp_clean(void)                             /* the DSP as at power-on (silence everywhere) */
 {
-    memset(trk, 0, sizeof trk);
-    memset(&trk[0].mdw, 0, sizeof trk[0].mdw);
-    memset(mph, 0, sizeof mph);
+    memset(&trk, 0, sizeof trk);
+    memset(&trk.mdw, 0, sizeof trk.mdw);
+    memset(&mph, 0, sizeof mph);
     memset(&morph, 0, sizeof morph);
-    memset(&trk[0].mxw, 0, sizeof trk[0].mxw);
-    memset(ins, 0, sizeof ins);
+    memset(&trk.mxw, 0, sizeof trk.mxw);
     memset(midi_sel_on, 0, sizeof midi_sel_on);
     memset(midi_ch, 0, sizeof midi_ch);
-    memset(midi_owners, 0, sizeof midi_owners);
+    memset(&midi_owners, 0, sizeof midi_owners);
     memset(mchord, 0, sizeof mchord);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(kb_chn, 0, sizeof kb_chn);
-    mix_xf = mix_split = 0;
     vage = 0;
     mod_seed = 0x2545F491u;
     fm1_in.notes = 0;
     kb_prev = 0;
     mi_r = mi_w = 0;
-    lrry_mode_force(mode == DM_SPLIT ? DM_STEREO : DM_SPLIT);
-    lrry_mode_force(mode);
     memset(dly_buf, 0, sizeof dly_buf);
     memset(&fx, 0, sizeof fx);
-    memset(&fx_b, 0, sizeof fx_b);
     memset(&hl, 0, sizeof hl);
-    memset(&hl_b, 0, sizeof hl_b);
     lim_env = lim_env_r = LIM_T;
     dc_l = dc_r = dce_l = dce_r = 0;
     memset(&bm, 0, sizeof bm);
+    memset(lrry_vs, 0, sizeof lrry_vs);
+    memset(&pscr, 0, sizeof pscr);
+    pan_gv = mx_ok = 0;
+    rev_clear(); memset(cho_buf, 0, sizeof cho_buf);
     host_tracks_init();
-    song.sel = 0;
+    
     song.playing = 0;
     song.grid = 0;
 }
 #define SCN_N (3u * FS / CTL * CTL)
 static int32_t rl[SCN_N], rr[SCN_N], ml_[SCN_N], mr_[SCN_N];   /* the outputs; mix_l / mix_r after the stage (before the master) */
-/* mode_scn.h's render (two parts, SPREAD, every send, HALL) in mode, recorded; BASS MONO sel0 from the start, sel1 from block `at` on */
-static void scene(uint32_t mode, uint32_t sel0, uint32_t sel1, uint32_t at)
+/* a one-part stereo render (every send, HALL), recorded; BASS MONO sel0 from the start, sel1 from block `at` on */
+static int32_t scene_aw = AW_DEF;
+static void scene(uint32_t sel0, uint32_t sel1, uint32_t at)
 {
-    static const uint8_t C1[4] = {48, 55, 60, 64}, C2[3] = {67, 72, 76};
+    static const uint8_t C1[4] = {48, 55, 60, 64};
     static int32_t o[2 * CTL];
-    uint32_t k, i, b, nb = 3u * FS / CTL;
-    dsp_clean(mode);
-    host_preset(&trk[0], scn_eng("ANALOG"), 1);
-    host_preset(&trk[1], scn_eng("PHASE"), 2);
+    uint32_t i, b, nb = 3u * FS / CTL;
+    dsp_clean();
+    trk.p[P_WARMTH] = (int16_t)scene_aw;                /* (ANALOG WARMTH is the patch's: BASS MONO's own checks turn it off, scene_aw 0; 2026-11-26) */
     song.g[G_RTYPE] = 2;
     song.g[G_RLOCUT] = 0;
     song.g[G_DFDBK] = 90;
     song.g[G_DMIX] = 110;
     song.g[G_CDEPTH] = 100;
-    trk[0].p[P_VOICE] = V_POLY;
-    trk[0].p[P_SPRD] = 100;
-    trk[0].p[P_PAN] = -30;
-    trk[0].p[P_DIST] = 40;
-    trk[0].p[P_LTRIG] = 0;
-    trk[0].p[P_M1SRC] = MS_LFO;
-    trk[0].p[P_M1DST] = MD_PAN;
-    trk[0].p[P_M1AMT] = 50;
-    trk[1].p[P_VOICE] = V_POLY;
-    trk[1].p[P_PAN] = 40;
-    trk[1].p[P_ITYPE] = IT_CHORUS;
-    trk[1].p[P_IA] = 60;
-    trk[1].p[P_IB] = 90;
-    trk[1].p[P_IMIX] = 127;
-    for (k = 0; k < 2u; k++) {
-        trk[k].p[P_TRIM] = 120;
-        trk[k].p[P_CHOR] = 100;
-        trk[k].p[P_DLY] = 90;
-        trk[k].p[P_REV] = 110;
-        trk[k].p[P_SUS] = 110;
-        trk[k].p[P_REL] = 70;
-    }
+    trk.p[P_VOICE] = V_POLY;
+    trk.p[P_TRIM] = 120;
+    trk.p[P_CHOR] = 100;
+    trk.p[P_DLY] = 90;
+    trk.p[P_REV] = 110;
+    trk.p[P_SUS] = 110;
+    trk.p[P_REL] = 70;
+    XV(&trk, X_O1MODEL) = 5; XV(&trk, X_O1LVL) = 80; XV(&trk, X_O1PAN) = -40;     /* SUPER left, PULSE right, SUB in the middle: a stereo source with a low side */
+    XV(&trk, X_O2MODEL) = 3; XV(&trk, X_O2LVL) = 70; XV(&trk, X_O2PAN) = 45; XV(&trk, X_O2FINE) = 7;
+    XV(&trk, X_SUBLVL) = 40;
     bm_sel = (uint8_t)sel0;
     for (b = 0; b < nb; b++) {
         if (b == at)
             bm_sel = (uint8_t)sel1;
         if (b == 10u) {
             for (i = 0; i < 4u; i++)
-                trk_note_on(&trk[0], C1[i], 120);
-            for (i = 0; i < 3u; i++)
-                trk_note_on(&trk[1], C2[i], 110);
+                trk_note_on(&trk, C1[i], 120);
         }
         if (b == nb / 2u) {
             for (i = 0; i < 4u; i++)
-                trk_note_off(&trk[0], C1[i]);
-            for (i = 0; i < 3u; i++)
-                trk_note_off(&trk[1], C2[i]);
+                trk_note_off(&trk, C1[i]);
         }
         mix_block(o, CTL);
         for (i = 0; i < CTL; i++) {
@@ -472,12 +451,15 @@ static uint64_t hash_of(void)
 }
 static int32_t keep_l[SCN_N], keep_r[SCN_N], keep_ml[SCN_N], keep_mr[SCN_N];
 static double side_energy(const int32_t *l, const int32_t *r, uint32_t a, uint32_t b)
-{
-    double e = 0;
+{   /* (2026-11-27) the side's LOW band, what BASS MONO acts on: a one-pole low-pass at ~100 Hz on L - R, then its energy. The whole side (as before) is mostly the
+     * effects' highs with L/RRY's patches, so BASS MONO moved it by under 1 % either way; the low band is what the check is about ("the scene's low side") */
+    double e = 0, y = 0;
+    const double k = 2.0 * 3.14159265358979 * 100.0 / FS;
     uint32_t i;
-    for (i = a; i < b; i++) {
-        double s = (double)(l[i] - r[i]);
-        e += s * s;
+    for (i = 0; i < b; i++) {
+        y += ((double)(l[i] - r[i]) - y) * k;
+        if (i >= a)
+            e += y * y;
     }
     return e;
 }
@@ -488,65 +470,32 @@ static void test_mix(void)
     uint32_t i, same = 1, nd;
     double e_off, e_on;
     printf("bassmono: the whole mix\n");
-    scene(DM_STEREO, 0, 0, ~0u);
+    scene_aw = 0;                                       /* (BASS MONO's own checks: ANALOG WARMTH, the stage after it, off; 2026-11-26) */
+    memset(&aw, 0, sizeof aw);
+    scene(0, 0, ~0u);
     h0 = hash_of();
-    expect("OFF is bit for bit what it was: the busy two-part render (STEREO) hashes to the sources-before-BASS-MONO hash", h0 == MODE_STEREO_HASH);
+    expect("OFF: the stage is not run (share 0)", bm.a == 0);
     memcpy(keep_l, rl, sizeof keep_l), memcpy(keep_r, rr, sizeof keep_r), memcpy(keep_ml, ml_, sizeof keep_ml), memcpy(keep_mr, mr_, sizeof keep_mr);
 
-    scene(DM_STEREO, 5, 5, ~0u);
+    scene(5, 5, ~0u);
     h1 = hash_of();
     e_off = side_energy(keep_l, keep_r, SCN_N / 4u, SCN_N);
     e_on = side_energy(rl, rr, SCN_N / 4u, SCN_N);
     expect("ON (100 Hz): the render differs from OFF (the stage runs in STEREO), the side's energy is lower", h1 != h0 && e_on < e_off);
     printf("bassmono:   side energy ON / OFF %.3f (the scene's low side)\n", e_on / e_off);
     {   /* the mono sum: mix_block's L + R is the master of the sum, nonlinear after (limiter, soft clip): not identical; compare the fade/return below */
-        scene(DM_STEREO, 5, 0, 1500u);                  /* ON, then OFF at block 1500 (1.09 s): after the fade the render is OFF's, bit for bit */
+        scene(5, 0, 1500u);                  /* ON, then OFF at block 1500 (1.09 s): after the fade the render is OFF's, bit for bit */
         for (i = 1500u * CTL + 3000u; i < SCN_N; i++)
             same &= ml_[i] == keep_ml[i] && mr_[i] == keep_mr[i];
         expect("ON then OFF at 1.09 s: after the 23 ms fade (+ 3000 samples) the mix before the master is the never-ON mix's, bit for bit", same);
         for (i = 3u * SCN_N / 4u, nd = 0; i < SCN_N; i++)
             nd += rl[i] != keep_l[i] || rr[i] != keep_r[i];
         printf("bassmono:   (the output of that render: %u of the last %u samples differ from the never-ON render: the limiter's memory of the loud side, not the stage)\n", nd, SCN_N / 4u);
-        scene(DM_STEREO, 0, 5, 1200u);                  /* OFF, ON at block 1200: before it, bit for bit OFF's */
+        scene(0, 5, 1200u);                  /* OFF, ON at block 1200: before it, bit for bit OFF's */
         same = 1;
         for (i = 0; i < 1200u * CTL; i++)
             same &= rl[i] == keep_l[i] && rr[i] == keep_r[i];
         expect("OFF, ON at 0.87 s: until the switch every sample is OFF's, bit for bit", same);
-    }
-    scene(DM_LAYER, 0, 0, ~0u);
-    memcpy(keep_l, rl, sizeof keep_l), memcpy(keep_r, rr, sizeof keep_r);
-    scene(DM_LAYER, 5, 5, ~0u);
-    expect("LAYER runs it too (the render with 100 Hz differs from LAYER's OFF)", memcmp(keep_l, rl, sizeof rl) != 0);
-
-    scene(DM_SPLIT, 0, 0, ~0u);
-    memcpy(keep_l, rl, sizeof keep_l), memcpy(keep_r, rr, sizeof keep_r);
-    scene(DM_SPLIT, 5, 5, ~0u);
-    expect("DUEL: BASS MONO set (100 Hz) does nothing: the render is bit for bit the one without it (part 1 left, part 2 right)",
-           !memcmp(keep_l, rl, sizeof rl) && !memcmp(keep_r, rr, sizeof rr));
-    scene(DM_SPLIT, 11, 11, ~0u);
-    expect("  .. at 400 Hz too; and the stage holds no state in DUEL (share 0)", !memcmp(keep_l, rl, sizeof rl) && !memcmp(keep_r, rr, sizeof rr) && bm.a == 0);
-    {   /* the mode changed under it: STEREO (running) -> DUEL: cleared at the switch, back to STEREO: faded in from rest */
-        static int32_t o[2 * CTL];
-        uint32_t b;
-        dsp_clean(DM_STEREO);
-        host_preset(&trk[0], scn_eng("ANALOG"), 1);
-        trk[0].p[P_SPRD] = 100;
-        trk[0].p[P_VOICE] = V_POLY;
-        trk[0].p[P_TRIM] = 120;
-        bm_sel = 5;
-        trk_note_on(&trk[0], 40, 120);
-        for (b = 0; b < 400u; b++)
-            mix_block(o, CTL);
-        expect("STEREO, BASS MONO 100 Hz, a spread note sounding: the stage is running (share Q15 full)", bm.a == 32768);
-        lrry_mode_force(DM_SPLIT);
-        expect("a change to DUEL clears the stage (share 0, states 0)", bm.a == 0 && bm.z0 == 0 && bm.z1 == 0);
-        for (b = 0; b < 100u; b++)
-            mix_block(o, CTL);
-        expect("  .. and in DUEL it stays at rest", bm.a == 0);
-        lrry_mode_force(DM_STEREO);
-        for (b = 0; b < 100u; b++)
-            mix_block(o, CTL);
-        expect("back in STEREO it runs again from rest (the share fades in: full after 1024 samples)", bm.a == 32768);
     }
     bm_sel = 0;
     memset(&bm, 0, sizeof bm);
@@ -566,19 +515,27 @@ static void test_control(void)
     printf("bassmono: the control (the master-stage page, song.bm; no MENU row)\n");
     memset(nor, 0xFF, sizeof nor);
     boot();
-    lrry_mode_force(DM_STEREO);
     mp = master_page();
-    expect("a fresh unit: BASS MONO ON at 200 Hz (0.2.24: song.bm 8 = BM_HZ[7], bm_sel 8 on the audio side; nothing written for it until it is touched)", song.bm == 8 && BM_HZ[7] == 200u && BM_DEF == 8 && bm_sel == 8u && ui_ms_set[3] == 0u);
-    expect("the master page STEREO MASTER exists (0.2.25 layout round): GLO family, after SHIMMER and before COMPRESSOR, SC_GLOBAL only (no part's control), K1 BASS MONO, K2 WIDTH, K3 K4 empty", mp < NPAGES && PAGES[mp].fam == FAM_GLO &&
-           PAGES[mp].scope == SC_GLOBAL && PAGES[mp].graph == GR_MSTG && PAGES[mp].id[0] == G_BM && PAGES[mp].id[1] == G_WD && PAGES[mp].id[2] == 0xFFu && PAGES[mp].id[3] == 0xFFu &&
-           str_eq(PAGES[mp].title, "STEREO MASTER") && str_eq(PAGES[mp - 1u].title, "SHIMMER") && str_eq(PAGES[mp + 1u].title, "COMPRESSOR") && page_global(&PAGES[mp]));
+    {   /* (2026-11-27) EFFECTS PATCH, the default: the first patch's own BASS MONO (core.h FXP_ID G_BM), nothing of the unit's settings written; the unit's default
+         * (ON at 200 Hz) is EFFECTS GLOBAL's, checked below */
+        uint8_t fx[NFXP];
+        uint32_t q, want = BM_DEF;
+        ds_fx(ds_list_at(0), fx);
+        for (q = 0; q < NFXP; q++)
+            if (FXP_ID[q] == G_BM)
+                want = fx[q];
+        expect("a fresh unit (EFFECTS PATCH): BASS MONO is the first patch's own, on the audio side; nothing written for it in the unit's settings", song.bm == (int16_t)want && bm_sel == want && ui_ms_set[3] == 0u && BM_HZ[7] == 200u && BM_DEF == 8);
+    }
+    expect("the master page MIXER: FILTER + STEREO exists (layout A, owner 2026-11-24; was STEREO MASTER): GLO family, after MIXER: DIRT B, SC_GLOBAL, K1 K2 the filters' pans, K3 WIDTH, K4 BASS MONO", mp < NPAGES && PAGES[mp].fam == FAM_GLO &&
+           PAGES[mp].scope == SC_GLOBAL && PAGES[mp].id[0] == GP_TPAN && PAGES[mp].id[1] == GP_TPAN + 1u && PAGES[mp].id[2] == G_WD && PAGES[mp].id[3] == G_BM &&
+           str_eq(PAGES[mp].title, "MIXER: FILTER + STEREO") && str_eq(PAGES[mp - 1u].title, "MIXER: DIRT B"));   /* (2026-11-25: MIXER: DIRT A, MIXER: DIRT B) */   /* (2026-11-22: the patch's, no GLO page) */
     {
         const param_desc_t *d = glob_desc(G_BM);
         int16_t *vp;
         char val[16];
         const char *unit;
         ok = d == &GP[G_BM] && str_eq(d->label, "BMONO") && d->fmt == F_BMONO && d->min == 0 && d->max == (int16_t)BM_N && d->def == BM_DEF &&
-             page_desc(&PAGES[mp], 0, &vp) == d && vp == &song.bm;
+             page_desc(&PAGES[mp], 3, &vp) == d && vp == &song.bm;   /* (K4, layout A 2026-11-24) */
         unit = "";
         param_format(d, 0, val, &unit);
         ok &= !strcmp(val, "OFF") && !unit[0];
@@ -595,59 +552,46 @@ static void test_control(void)
     ok = 1;
     for (r = 0; r < MI_COUNT; r++)
         ok &= strcmp(MI_NAME[r], "BASS MONO") != 0 && strcmp(MI_NAME[r], "OUTPUT EQ") != 0;
-    expect("no MENU row is called BASS MONO or OUTPUT EQ; the AUDIO tab: CLICK, CLICK LEVEL, COUNT-IN, TUNE (4 rows, one page; 0.2.25: USB LEVEL removed)",
-           ok && mtab_rows(MTAB_AUDIO) == 4u && mtab_pages(MTAB_AUDIO) == 1u && mtab_first(MTAB_AUDIO) == MI_CLICK && menu_place(MI_TUNE, &r) == 0u && r == 3u);
+    expect("no SETTINGS row is called BASS MONO or OUTPUT EQ (BASS MONO is a card: GLO > MIXER: FILTER + STEREO)", ok);
 
     /* the knob */
     go_title(MASTER_PAGE_TITLE);
     expect("STEREO: the page is visible and the card is drawn", page_visible(mp) && !card_hidden_vp(&song.bm) && ui.page == mp);
     song.bm = 0;
     frame();
-    turn(EN_K1, 1);
+    turn(EN_K4, 1);
     frame();
-    expect("K1 right: 40 Hz (one corner a detent), the audio side after the next frame (the card's label is BMONO)", song.bm == 1 && bm_sel == 1u);
+    expect("K4 right: 40 Hz (one corner a detent), the audio side after the next frame (the card's label is BMONO)", song.bm == 1 && bm_sel == 1u);
     song.bm = 6;
     frame();
     ok = bm_sel == 6u;
-    turn(EN_K1, 1);
+    turn(EN_K4, 1);
     ok &= song.bm == 7;
-    turn(EN_K1, -1);
-    turn(EN_K1, -1);
+    turn(EN_K4, -1);
+    turn(EN_K4, -1);
     ok &= song.bm == 5;
     for (v = 0; v < 30u; v++)
-        turn(EN_K1, -1);
+        turn(EN_K4, -1);
     ok &= song.bm == 0;
     for (v = 0; v < 30u; v++)
-        turn(EN_K1, 1);
+        turn(EN_K4, 1);
     ok &= song.bm == (int16_t)BM_N;
     expect("the knob steps one corner a detent and stops at both ends (OFF .. 400 Hz)", ok);
     song.bm = 0;
 
-    /* DUEL: the card is not there (the page stays: it is the master-stage page, BASS MONO is its only card for now) */
-    song.bm = 5;
-    lrry_mode_force(DM_SPLIT);
-    expect("DUEL: the card is hidden (not drawn, its knob does nothing)", card_hidden_vp(&song.bm));
-    go_title(MASTER_PAGE_TITLE);
-    turn(EN_K1, 1);
-    expect("  .. K1 changes nothing in DUEL; the value is kept for STEREO and the stage does not run (fx.c, test 4)", song.bm == 5);
-    lrry_mode_force(DM_LAYER);
-    expect("LAYER: the card is there again", !card_hidden_vp(&song.bm));
-    lrry_mode_force(DM_STEREO);
     ok = 0;
-    {   /* SELECT in the GLO round reaches it from REVERB (SHIMMER is skipped unless TYPE is SHIM) */
-        go_title("REVERB");
+    {   /* SELECT in the GLO round reaches it from MIXER: DIRT (layout A, 2026-11-24: the master steps last in the mixer; MIXER: DIRT shows while a DIRT unit is on) */
+        XV(TSEL, X_DBTYPE) = 1;                         /* (2026-11-25: MIXER: DIRT B, the last DIRT page, shows while DIRT B is on) */
+        go_title("MIXER: DIRT B");
         turn(EN_SELECT, 1);
-        ok = ui.page == mp;                             /* (0.2.25 layout round: STEREO MASTER (BASS MONO, WIDTH) where WIDTH and MASTER were, then COMPRESSOR) */
-        turn(EN_SELECT, 1);
-        ok &= str_eq(cur_page()->title, "COMPRESSOR");  /* (0.2.21: the master compressor's page follows) */
-        turn(EN_SELECT, 1);
-        ok &= str_eq(cur_page()->title, "MODULES");
+        ok = ui.page == mp;                             /* (0.2.25 layout round: STEREO MASTER (BASS MONO, WIDTH) where WIDTH and MASTER were, the COMPRESSOR page after it is hidden: LRRY_COMP 0) */
     }
-    expect("STEREO: the GLO round (SELECT) goes REVERB, STEREO MASTER, COMPRESSOR, MODULES", ok);
+    expect("the GLO round (SELECT) goes from MIXER: DIRT B to MIXER: FILTER + STEREO", ok);
+    XV(TSEL, X_DBTYPE) = 0;
 
-    /* a DEVICE setting (0.2.24): the settings record's byte [15][21], stored + 1 (0 = the default, ON at 200 Hz) */
+    /* a DEVICE setting (0.2.24): the settings record's byte [15][21], stored + 1 (0 = the default, ON at 200 Hz). (2026-11-27: with EFFECTS GLOBAL) */
+    boot_glob = 1;
     boot();
-    lrry_mode_force(DM_STEREO);
     song.bm = 5;
     frame();
     fm1_ms += 2100u;
@@ -655,17 +599,17 @@ static void test_control(void)
     flush();
     {
         static persist_t p;
-        ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && p.favorites.factory[15][18] == 0xB7u && p.favorites.factory[15][21] == 6u && p.favorites.factory[15][29] == 0u;
+        ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && p.favorites.snd[15][18] == 0xB7u && p.favorites.snd[15][21] == 6u && p.favorites.snd[15][29] == 0u;
         expect("a change is saved ~2 s later in the settings record: byte [15][21] = setting + 1 (6 = 100 Hz), under the WIDTH / DRIVE tag; [15][29] (the retired STYLE) stays 0", ok);
         boot();
         expect("  .. a restart reads it back (100 Hz), the audio side follows", song.bm == 5 && bm_sel == 5u);
-        p.favorites.factory[15][21] = 1u;
+        p.favorites.snd[15][21] = 1u;
         st_save(OBJ_SETTINGS, &p, sizeof p);
         boot();
         expect("  .. stored 1 is OFF (the user's own choice stays OFF, it is not the default)", song.bm == 0 && bm_sel == 0u);
         ok = 1;
         for (v = 0; v < 256u; v++) {                    /* every byte value: in range; 0 and past BM_N + 1 are the default */
-            p.favorites.factory[15][21] = (uint8_t)v;
+            p.favorites.snd[15][21] = (uint8_t)v;
             st_save(OBJ_SETTINGS, &p, sizeof p);
             boot();
             ok &= song.bm >= 0 && song.bm <= (int16_t)BM_N && bm_sel <= BM_N && song.bm == (v >= 1u && v <= BM_N + 1u ? (int16_t)v - 1 : (int16_t)BM_DEF);
@@ -674,15 +618,15 @@ static void test_control(void)
         memset(&p, 0, sizeof p);
         ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0;
         for (v = 0; v < 256u; v++) {                    /* whatever an early 0.2.19 build left in [15][29] is ignored */
-            p.favorites.factory[15][21] = 0;
-            p.favorites.factory[15][29] = (uint8_t)v;
+            p.favorites.snd[15][21] = 0;
+            p.favorites.snd[15][29] = (uint8_t)v;
             st_save(OBJ_SETTINGS, &p, sizeof p);
             boot();
             ok &= song.bm == (int16_t)BM_DEF && bm_sel == (uint8_t)BM_DEF;
         }
         expect("every byte value 0..255 in [15][29] (STYLE's 0 and 1, an early build's 0x80 + n): ignored, the default", ok);
         memset(&p, 0, sizeof p);
-        p.favorites.factory[15][21] = 3;                /* a record with the byte set but no tag: the tag decides (an older key map left bytes there) */
+        p.favorites.snd[15][21] = 3;                /* a record with the byte set but no tag: the tag decides (an older key map left bytes there) */
         st_save(OBJ_SETTINGS, &p, sizeof p);
         boot();
         expect("  .. a byte [15][21] without the tag byte [15][18] is no setting: the default", song.bm == (int16_t)BM_DEF);
@@ -691,67 +635,11 @@ static void test_control(void)
     boot();
     expect("after ERASE DATA (no settings, the restart): ON at 200 Hz again", song.bm == (int16_t)BM_DEF && bm_sel == (uint8_t)BM_DEF);
 
-    /* the multis do not carry it (0.2.21, owner: a master effect is the device's, not part of a multi) */
+    /* the project: byte 65 holds no BASS MONO (the unit's since 0.2.24; the format keeps its size). Since 2026-11-23 its bit 0 is the chorus's HISS OFF (core.h G_CHS,
+     * project.c): with HISS ON it is 0, whatever BASS MONO is */
     boot();
-    lrry_mode_force(DM_STEREO);
-    song.bm = 5;
-    project_save_as(10, "BM TEST");                     /* M11 (saved over its factory multi) */
-    song.bm = 0;
-    project_load(10);
-    expect("a multi saved with BASS MONO 100 Hz does not bring it back on load (song.bm stays 0, as the unit has it)", song.bm == 0);
     song.bm = 8;
-    project_load(10);
-    expect("  .. and a load leaves the unit's own 315 Hz as it is", song.bm == 8);
-    {
-        project_t q;
-        uint32_t cut;
-        uint8_t blk[NSHOWN][MB_N], rec[MU_REC_MAX];
-        uint32_t len;
-        memset(blk, 0, sizeof blk);
-        song.bm = 5;
-        project_capture(&q);
-        len = mu_pack(rec, &q, blk, &cut);
-        ok = len > MU_G_AT && q.bm == 0 && rec[5] == (uint8_t)(morph.target == MT_BOTH);
-        expect("a save writes byte 5 bits 1..4 as 0 and project byte 65 as 0 (BASS MONO 100 Hz on the unit)", ok);
-        rec[5] = (uint8_t)((rec[5] & 1u) | 7u << 1);    /* a record of 0.2.19 / 0.2.20 with BASS MONO 125 Hz in it */
-        {
-            uint8_t amt[NSHOWN], set[6];
-            project_t q2;
-            project_capture(&q2);
-            q2.bm = 3;
-            ok = mu_unpack(&q2, blk, amt, set, rec, len) && q2.bm == 3u;
-            rec[5] = (uint8_t)((rec[5] & 1u) | 12u << 1);   /* a code past BM_N */
-            ok &= mu_unpack(&q2, blk, amt, set, rec, len) && q2.bm == 3u;
-            rec[5] |= 0x20u;                            /* a reserved bit set: not a multi this firmware loads */
-            ok &= !mu_unpack(&q2, blk, amt, set, rec, len);
-        }
-        expect("  .. an older record with BASS MONO in it loads with the unit's value kept (any code); a stray bit 5..7 in byte 5 is still no multi", ok);
-    }
-    song.bm = 0;
-    project_save_as(11, "BM OFF");
-    song.bm = 9;
-    project_load(11);
-    expect("a multi saved with OFF leaves the 400 Hz that was set", song.bm == 9);
-    ok = 1;
-    for (v = 0; v < DF_N; v++) {                        /* the factory multis: byte 5 holds no BASS MONO bit */
-        ok &= (DM_REC[DM_AT[v] + 5u] >> 1) == 0u;
-    }
-    {
-        uint32_t k;
-        for (k = 0; k < 16u && ok; k++) {
-            if (df_of(k) >= DF_N)
-                continue;
-            song.bm = 7;
-            project_load(k);
-            ok &= song.bm == 7;
-        }
-    }
-    expect("every factory multi (M01.., byte 5 bits 1..4 clear) leaves BASS MONO as it is", ok);
-
-    /* the project: byte 65 is written 0 and not read (the format keeps its size): BASS MONO is the unit's (0.2.24) */
-    boot();
-    lrry_mode_force(DM_STEREO);
-    song.bm = 8;
+    song.chs = 1;                                       /* (HISS ON) */
     {
         project_t q;
         static project_store_t store;
@@ -761,7 +649,7 @@ static void test_control(void)
         ok &= proj_import(&q, store.raw, (int)sizeof store) && q.bm == 0u;
         store.raw[65] = 12;                             /* a code past BM_N: the hash no longer matches, so it is no project */
         ok &= !proj_import(&q, store.raw, (int)sizeof store);
-        expect("the project writes 0 in byte 65 (it held BASS MONO up to 0.2.23; the format is the same); packed, imported, the hash covers the byte", ok);
+        expect("the project writes no BASS MONO in byte 65 (it held it up to 0.2.23; since 2026-11-23 bit 0 is HISS OFF: 0 with HISS ON); packed, imported, the hash covers the byte", ok);
     }
     {
         uint32_t s8 = autosave_sig();
@@ -836,9 +724,6 @@ static void test_cost(void)
 
 int main(void)
 {
-    uint64_t h = mode_stereo_scenario();                /* (the process's first render: the baseline hash, before anything else touches the DSP) */
-    printf("bassmono: STEREO scenario hash 0x%016llX (before BASS MONO: 0x%016llX)\n", (unsigned long long)h, (unsigned long long)MODE_STEREO_HASH);
-    expect("the busy two-part render (the process's first, BASS MONO OFF) is bit for bit the one of the sources before BASS MONO", h == MODE_STEREO_HASH);
     test_stage();
     test_click();
     test_mix();

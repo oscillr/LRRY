@@ -2,11 +2,11 @@
 /* L/RRY 1.1 (item 91, owner: ERASE must erase EVERYTHING the user stored): the installer's "erase data" end to end, store by store.
  *   1. a brand-new unit (blank flash) boots and saves its first settings: the reference;
  *   2. every store is filled with non-default values through the real paths (theme, preferences, favourites, MIDI MAP, button map,
- *      autosave, 2 pattern slots, all 128 patch slots, 2 user multis, a user wavetable, an FM6 voice bank, the velocity calibration, which must SURVIVE);
+ *      autosave, 2 pattern slots, all 128 patch slots, the velocity calibration, which must SURVIVE);
  *   3. the exact frame the install page sends (tests/erase_page_bytes.mjs runs web/fm1backup.js and prints it) goes to the real
  *      ERASE_ALL handler (editor_erase.c, with editor.c's framing);
  *   4. the restart as the unit does it: a CHIP RESET (fm1_reboot) that keeps the .noinit RAM (`settings` = the theme, `panel` = the
- *      button map); the first start runs (guide pending, M01 loaded, settings saved); then a power cycle (.noinit garbage);
+ *      button map); the first start runs (settings saved); then a power cycle (.noinit garbage);
  *   5. one line per store: wiped (reads as on the new unit); owner, item 103: the velocity calibration is the unit's and is KEPT.
  *   erase_reset_test "f0 7d 46 4c 50 45 52 41 53 45 20 41 4c 4c f7"
  * (erase_test.c covers the menu path, the dialog, power cuts and the token; its boot() clears `settings`, a power-on, so it
@@ -62,8 +62,6 @@ static void boot(int power_off)              /* main.c fm1_main's order. power_o
         memcpy(&settings, &keep_settings, sizeof settings);
         panel = keep_panel;
     }
-    cmp_set = 0;                             /* (.bss / .data on the unit: as at any reset; the host's power-on leaves these two) */
-    cmp_last = 0xFFFFFFFFu;
     flash_ok = 1;
     erase_at = 0;
     memset(&persist_saved, 0, sizeof persist_saved);
@@ -98,7 +96,7 @@ int main(int argc, char **argv)
 {
     static uint8_t junk[600];
     uint8_t fr[64];
-    uint32_t n = 0, i, damaged = 0;
+    uint32_t n = 0, i;
     panel_t cal;
     char *p;
     if (argc < 2) return 2;
@@ -117,28 +115,22 @@ int main(int argc, char **argv)
     settings.palette = 5u;                                   /* theme OCEAN */
     ui_prefs ^= PREF_ACCEL;                                  /* a preference (KNOB ACCEL) */
     favorites.user = 0x15u;                                  /* favourite patches */
-    favorites.factory[15][28] = (uint8_t)((favorites.factory[15][28] & ~3u) | 2u);   /* CLICK ON */
+    favorites.snd[15][28] = (uint8_t)((favorites.snd[15][28] & ~3u) | 2u);   /* CLICK ON */
     midi_map[20] = (uint16_t)(midi_map[20] ^ 0x11u);         /* a MIDI MAP line (learned CC) */
     cal = panel; i = cal.btn[B_FX]; cal.btn[B_FX] = cal.btn[B_SCL]; cal.btn[B_SCL] = (uint8_t)i;   /* a HARDWARE CALIBRATION of the buttons */
     panel = cal;
     settings_save(); settle();
     st_save(OBJ_AUTOSAVE, junk, 200);                        /* the autosave (the last session) */
-    set_engine_of(&trk[0], 0u);
-    apply_preset_to(&trk[0], 3u);
+    apply_preset_to(&trk, 3u);
     for (i = 0; i < 128u; i++)                               /* every patch slot (all 22 chunks) */
-        up_store_trk(&trk[0], i, i == 7u ? "MY BASS" : "FILL", CAT_PAD);
-    ps_save_trk(&trk[0], 2u, "ACID DUB");                    /* pattern slots */
-    ps_save_trk(&trk[0], 12u, "DEEP");
+        up_store_trk(&trk, i, i == 7u ? "MY BASS" : "FILL", CAT_PAD);
+    ps_save_trk(&trk, 2u, "ACID DUB");                    /* pattern slots */
+    ps_save_trk(&trk, 12u, "DEEP");
     song.playing = 0; transport_req = 0;
-    project_save(4u);                                        /* user multis (M05 over a factory one, M12) */
-    project_save(11u);
-    st_save(OBJ_WTAB0 + 1u, junk, sizeof junk);              /* a user wavetable (USR2) */
-    for (i = 0; i < 4096u; i++) nor[0xE7000u + i] = (uint8_t)(i * 3u);   /* an FM6 voice bank (its sector) */
     { uint8_t v[128]; for (i = 0; i < 128u; i++) v[i] = (uint8_t)(i * 5u + 1u); v[0] = 0x2Au; velo_cal_save(v, 128u); }   /* the velocity calibration */
     settle();
-    printf("filled: theme %s, settings %d, autosave %d, patches %u, patterns %d %d, multis %d %d, wavetable %d, FM6 bank %d, velocity %d\n",
-           UI_PALETTES[settings.palette].name, stored(OBJ_SETTINGS), stored(OBJ_AUTOSAVE), up_count(), ps_changed(2), ps_changed(12),
-           stored(OBJ_MULTI0 + 2u), stored(OBJ_MULTI0 + 5u), stored(OBJ_WTAB0 + 1u), !blank(0xE7000u), velo_is(0x2Au));
+    printf("filled: theme %s, settings %d, autosave %d, patches %u, patterns %d %d, velocity %d\n",
+           UI_PALETTES[settings.palette].name, stored(OBJ_SETTINGS), stored(OBJ_AUTOSAVE), up_count(), ps_changed(2), ps_changed(12), velo_is(0x2Au));
 
     /* 3. the page's frame, the real handler */
     ed_frame(fr + 1, n - 2u);
@@ -164,22 +156,8 @@ int main(int argc, char **argv)
     row("autosave (last session)", st_load(OBJ_AUTOSAVE, junk, sizeof junk) == 200 && junk[1] == 8u ? "OLD ONE LEFT" : "gone (new unit's own)",
         !(st_load(OBJ_AUTOSAVE, junk, sizeof junk) == 200 && junk[1] == 8u));
     for (i = 0; i < sizeof junk; i++) junk[i] = (uint8_t)(i * 7u + 1u);
-    row("user patches (128 slots, 22 chunks)", up_count() ? "LEFT" : "none: factory sounds", up_count() == 0u);
+    row("user patches (128 slots, 22 chunks)", up_count() ? "LEFT" : "none: the unit's own sounds", up_count() == 0u);
     row("pattern slots", ps_changed(2) || ps_changed(12) ? "LEFT" : "the 32 default patterns", !ps_changed(2) && !ps_changed(12));
-    row("user multis (M05, M12)", stored(OBJ_MULTI0 + 2u) || stored(OBJ_MULTI0 + 5u) ? "LEFT" : "factory M05, M12 back",
-        !stored(OBJ_MULTI0 + 2u) && !stored(OBJ_MULTI0 + 5u) && project_factory(4u) && project_factory(11u));
-    for (i = 0; i < DF_N; i++) {
-        uint8_t blk[NSHOWN][MB_N], amt[NSHOWN], set[6];
-        if (!mu_unpack(&proj_scratch, blk, amt, set, DM_REC + DM_AT[i], DM_LEN[i])) damaged++;
-    }
-    {
-        uint32_t fact = 0;
-        for (i = 0; i < 16u; i++) fact += project_factory(i);
-        row("factory multis M01..M16 (load, not DAMAGED)", damaged ? "DAMAGED" : "all 16 load", !damaged && fact == 16u && DF_N == 16u);
-    }
-    row("user wavetables (USR1..USR3)", stored(OBJ_WTAB0) || stored(OBJ_WTAB0 + 1u) || stored(OBJ_WTAB0 + 2u) ? "LEFT" : "EMPTY",
-        !stored(OBJ_WTAB0) && !stored(OBJ_WTAB0 + 1u) && !stored(OBJ_WTAB0 + 2u));
-    row("FM6 voice bank (B1..B32)", blank(0xE7000u) && !fm6_bank_used ? "none" : "LEFT", blank(0xE7000u) && !fm6_bank_used);
     row("button / knob map (BUTTON MAP)", !memcmp(&panel, &PANEL_DEFAULT, sizeof panel) ? "the built-in map" : "OLD MAP LEFT", !memcmp(&panel, &PANEL_DEFAULT, sizeof panel));
     { uint8_t v[160]; int n = velo_cal_load(v, sizeof v), ok = n == 128 && v[0] == 0x2Au && v[1] == 6u && v[127] == (uint8_t)(127u * 5u + 1u); row("key velocity calibration (KEPT, item 103)", ok ? "kept" : "LOST OR CHANGED", ok);  }
     printf("erase_reset: %s\n", bad ? "FAIL" : "ok");

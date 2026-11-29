@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * L/RRY phase 4.4a host check: MORPH, its randomizer (the ROLL) and the 8-slot matrix on the L/RRY parameters, through the real firmware path (mix_block: morph_begin, mod_begin, the voice).
- * Build (from lrry, the flags of LRRY/fw/onepart.sh):  ../onepart.sh 1 1 lrry_morph      (UBSan: the same line with -fsanitize=signed-integer-overflow,shift-exponent, see the report)
+ * Build (from lrry, the flags of LRRY/fw/onepart.sh):  ../onepart.sh lrry_morph      (UBSan: the same line with -fsanitize=signed-integer-overflow,shift-exponent, see the report)
  * Sections:  1 the MORPH tag of every L/RRY parameter (printed: the table of the report)   2 the fader and the ends (A at 0, B at 127, the blend, switches at the middle, determinism)
  *            3 the randomizer: 1000 rolled patches rendered (8 voices, fader at A, the middle and B): ranges, the values that never move, no wrap, no stuck note
  *            4 the matrix: every destination 1..63 and every source 1..16 routed, the render with the route against the run without it (phase 51: the L/RRY list, the spares still) */
@@ -32,7 +32,7 @@ static const struct { uint16_t id; const char *name; } LP[] = {
     {XW_BASE + X_FAPAN, "FILTER A PAN"}, {XW_BASE + X_FBPAN, "FILTER B PAN"},
     {XW_BASE + X_DATYPE, "DIRT A TYPE"}, {XW_BASE + X_DAPAN, "DIRT A PAN"}, {XW_BASE + X_DALVL, "DIRT A LEVEL"},
     {XW_BASE + X_DBTYPE, "DIRT B TYPE"}, {XW_BASE + X_DBDRV, "DIRT B DRIVE"}, {XW_BASE + X_DBPAN, "DIRT B PAN"}, {XW_BASE + X_DBLVL, "DIRT B LEVEL"},
-    {XW_BASE + X_DSER, "DIRT ROUTE"}, {XW_BASE + X_SUBPAN, "SUB PAN"},   /* (phase 50: X62 was OUTPUT MID, X63 OUTPUT SIDE is retired: not a voice parameter) */
+    {XW_BASE + X_E2PIT, "FILTER ENV PITCH"}, {XW_BASE + X_SUBPAN, "SUB PAN"},   /* (phase 50: X62 was OUTPUT MID, X63 OUTPUT SIDE is retired: not a voice parameter) */
 };
 #define NLP (sizeof LP / sizeof LP[0])
 _Static_assert(NLP == 57, "57 voice parameters");
@@ -40,19 +40,17 @@ _Static_assert(NLP == 57, "57 voice parameters");
 static void fresh(void)
 {
     uint32_t i;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    memset(eng_mem_owner, 0, sizeof eng_mem_owner);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(lrry_vs, 0, sizeof lrry_vs);
-    memset(lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
-    memset(lrry_key_ok, 0, sizeof lrry_key_ok);
+    memset(&lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
+    memset(&lrry_key_ok, 0, sizeof lrry_key_ok);
     memset(&pscr, 0, sizeof pscr);
-    memset(mph, 0, sizeof mph);
+    memset(&mph, 0, sizeof mph);
     memset(mod_cc, 0, sizeof mod_cc);
-    for (i = 0; i < NLIVE; i++)
-        pan_gv[i] = mx_ok[i] = 0;
+    pan_gv = mx_ok = 0;
     mix_l[0] = 0;
     dc_l = dc_r = dce_l = dce_r = 0;
 }
@@ -62,7 +60,7 @@ static void patch_plain(track_t *t)        /* as tests/lrry_fw_test.c: an instan
     t->p[P_LEVEL] = 112; t->p[P_TRIM] = 112; t->p[P_KTRK] = 0; t->p[P_PAN] = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_FREEA] = UF_STEPS;
-    XV(t, X_ROUTE) = 1;
+    XV(t, X_ROUTE) = 3;                           /* LAYOUT LANES (was ROUTE PARALLEL) */
     XV(t, X_LINK) = 0;
 }
 static void xset(track_t *t, uint32_t k, int v) { XV(t, k) = (int16_t)v; }
@@ -80,7 +78,7 @@ static void sec_tags(void)
 {
     int8_t o[EXT_P_LEN];
     uint32_t i, untagged = 0, m;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     fresh(); patch_plain(t);
     t->p[P_TWTYPE] = 1; XV(t, X_DATYPE) = 1; XV(t, X_DBTYPE) = 1;    /* (the gates open: filter B and both DIRT units on) */
     for (i = 0; i < EXT_P_LEN; i++)
@@ -137,17 +135,17 @@ static int play(const uint8_t *notes, int nn, int nblk, int off_blk)
     out_pk = big_pk = 0;
     mixx_pk = 0;
     for (k = 0; k < nn; k++)
-        trk_note_on(&trk[0], notes[k], 100);
+        trk_note_on(&trk, notes[k], 100);
     for (b = 0; b < nblk && b < MAXB; b++) {
         if (off_blk && b == off_blk)
             for (k = 0; k < nn; k++)
-                trk_note_off(&trk[0], notes[k]);
+                trk_note_off(&trk, notes[k]);
         mix_block(o, CTL);
         {
-            int64_t lv = LV4(part_lvl(&trk[0]));
+            int64_t lv = LV4(part_lvl(&trk));
             for (i = 0; i < CTL; i++) {
-                int64_t xl = ((int64_t)pscr[0].buf[i] * lv) >> 10, xr = ((int64_t)pscr[0].bufR[i] * lv) >> 10;
-                int64_t cl = pscr[0].buf[i], cr = pscr[0].bufR[i];
+                int64_t xl = ((int64_t)pscr.buf[i] * lv) >> 10, xr = ((int64_t)pscr.bufR[i] * lv) >> 10;
+                int64_t cl = pscr.buf[i], cr = pscr.bufR[i];
                 xl = (xl < 0 ? -xl : xl) * 4;
                 xr = (xr < 0 ? -xr : xr) * 4;
                 cl = (cl < 0 ? -cl : cl) * 16;
@@ -176,8 +174,8 @@ static int play(const uint8_t *notes, int nn, int nblk, int off_blk)
 /* ---------------------------------------------------------------------------------------------------- 2 the fader and the ends */
 static void sec_fader(void)
 {
-    track_t *t = &trk[0];
-    morph_part_t *mp = &mph[0];
+    track_t *t = &trk;
+    morph_part_t *mp = &mph;
     int16_t va[EXT_P_LEN], vb[EXT_P_LEN], vm[EXT_P_LEN];
     int8_t e1[EXT_P_LEN], e2[EXT_P_LEN];
     uint32_t i, j, moved = 0, okA = 1, okB = 1, okM = 1, nsw = 0, nsm = 0, x;
@@ -185,12 +183,12 @@ static void sec_fader(void)
     t->p[P_FREEA] = 70; t->p[P_FREEB] = 30; t->p[P_TWTYPE] = 1; t->p[P_CUT2] = 60;
     xset(t, X_O1LVL, 90); xset(t, X_O2LVL, 70); xset(t, X_O2COARSE, 7); xset(t, X_NZLVL, 10); xset(t, X_DATYPE, 1); t->p[P_DRV2] = 30;
     morph_rebase(t);
-    morph_roll_cfg(0, 0u, 1234u, 40u, MC_STEREO | MC_WILD | MC_PIT);   /* WILD so the switches differ too */
-    morph_roll_cfg(0, 1u, 4321u, 40u, MC_STEREO | MC_WILD | MC_PIT);
+    morph_roll_cfg(0u, 1234u, 40u, MC_STEREO | MC_WILD | MC_PIT);   /* WILD so the switches differ too */
+    morph_roll_cfg(1u, 4321u, 40u, MC_STEREO | MC_WILD | MC_PIT);
     for (x = 0; x < 2u; x++) {
         int16_t *v = x ? vb : va;
         mp->fader = x ? 127u : 0u;
-        morph_view_all(0, v);
+        morph_view_all(v);
         for (j = 0; j < mp->nid; j++) {
             const ment_t *en = &mp->ent[j];
             uint32_t id = en->id, n = (en->kind & 0x3Fu) == MK_SLOT ? 3u : 1u, q;
@@ -204,7 +202,7 @@ static void sec_fader(void)
         }
     }
     mp->fader = 64u;
-    morph_view_all(0, vm);
+    morph_view_all(vm);
     for (j = 0; j < mp->nid; j++) {
         const ment_t *en = &mp->ent[j];
         uint32_t id = en->id, k = en->kind & 0x3Fu;
@@ -223,7 +221,7 @@ static void sec_fader(void)
         }
     }
     mp->fader = 63u;
-    morph_view_all(0, vm);
+    morph_view_all(vm);
     for (j = 0; j < mp->nid; j++) {
         const ment_t *en = &mp->ent[j];
         if ((en->kind & 0x3Fu) == MK_STEP && va[en->id] != vb[en->id] && vm[en->id] != va[en->id])
@@ -240,7 +238,7 @@ static void sec_fader(void)
         xset(t, X_O1LVL, 0); xset(t, X_O2LVL, 0);
         morph_rebase(t);
         mp->fader = 127u;                                /* (EDITABLE B: End B's value by hand, at the B end) */
-        morph_b_set(0, XW_BASE + X_O2LVL, 100);
+        morph_b_set(XW_BASE + X_O2LVL, 100);
         play(&n, 1, 40, 0);
         for (k = 20 * CTL; k < 40 * CTL; k++) eb += (double)fw_l[k] * fw_l[k];
         trk_note_off(t, n);
@@ -255,10 +253,10 @@ static void sec_fader(void)
         fresh(); patch_plain(t);
         xset(t, X_O1LVL, 90); xset(t, X_O2LVL, 70); t->p[P_TWTYPE] = 2; xset(t, X_DATYPE, 3);
         morph_rebase(t);
-        morph_roll_cfg(0, 1u, 777u, 55u, MC_STEREO);
+        morph_roll_cfg(1u, 777u, 55u, MC_STEREO);
         memcpy(e1, morph_cur(mp, 1), P_COUNT); memcpy(e1 + XW_BASE, morph_curx(mp, 1), NX);
         morph_rebase(t);
-        morph_roll_cfg(0, 1u, 777u, 55u, MC_STEREO);
+        morph_roll_cfg(1u, 777u, 55u, MC_STEREO);
         memcpy(e2, morph_cur(mp, 1), P_COUNT); memcpy(e2 + XW_BASE, morph_curx(mp, 1), NX);
         for (i = 0, j = 0; i < EXT_P_LEN; i++)
             if (i != P_COUNT && (i < P_COUNT || i >= XW_BASE))
@@ -300,8 +298,8 @@ static const uint16_t NEVER_IDS[] = {P_LEVEL, P_TRIM, P_MUTE, P_VOICE, XW_BASE +
 static void sec_random(void)
 {
     static const uint8_t chord[8] = {36, 43, 48, 55, 60, 64, 67, 72};
-    track_t *t = &trk[0];
-    morph_part_t *mp = &mph[0];
+    track_t *t = &trk;
+    morph_part_t *mp = &mph;
     int8_t org[EXT_P_LEN];
     uint32_t r, nren = 0, range_bad = 0, never_bad = 0, rise_bad = 0, wrap = 0, clip = 0, stuck = 0, silent = 0, chains = 0;
     int32_t worst_big = 0, worst_out = 0, worst_tail = 0;
@@ -330,13 +328,13 @@ static void sec_random(void)
             }
         }
         morph_rebase(t);
-        morph_roll_cfg(0, 0u, 1u + r, amount, cfg);
-        morph_roll_cfg(0, 1u, 30001u + r, amount, cfg);
+        morph_roll_cfg(0u, 1u + r, amount, cfg);
+        morph_roll_cfg(1u, 30001u + r, amount, cfg);
         steps = (r % 5u == 4u) ? 6u : 0u;                /* ROLL CHAINED: every fifth patch 6 more steps on End B (the player's ROLL wanders) */
         for (i = 0; i < steps; i++) {
             mp->amount = (uint8_t)amount;
             morph.cfg = (uint8_t)(cfg & MC_SET);
-            morph_roll_seed(0, 1u, 5000u + r * 7u + i);
+            morph_roll_seed(1u, 5000u + r * 7u + i);
         }
         chains += steps != 0u;
         nsmart += !wild;
@@ -446,7 +444,7 @@ static uint8_t run_note = 60;
 static void run_route(setup_f set, uint32_t s, uint32_t d, int32_t amt, double *L, double *R, double *B)
 {
     uint8_t n = run_note;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     fresh(); patch_plain(t);
     xset(t, X_O1LVL, 100);
     t->p[P_LRATE] = 85; t->p[P_LWAVE] = 0;              /* LFO 1 and 2: fast sines */
@@ -460,7 +458,7 @@ static void run_route(setup_f set, uint32_t s, uint32_t d, int32_t amt, double *
     }
     morph_rebase(t);                                    /* (the MORPH source: fader at 127 below, both ends the Original) */
     morph_rebase(t);
-    mph[0].fader = 127u;
+    mph.fader = 127u;
     mod_midi(t, 0xB0u, 1u, 127u); mod_midi(t, 0xD0u, 127u, 0u); mod_midi(t, 0xB0u, 11u, 30u);   /* MODW, AT at the top, EXPR low (default is full) */
     mod_midi(t, 0xB0u, 2u, 127u); mod_midi(t, 0xB0u, 4u, 127u);                                /* BREATH, FOOT */
     play(&n, 1, MB, 90);
@@ -488,7 +486,7 @@ static double route_diff(setup_f set, uint32_t s, uint32_t d, int32_t amt)
 static int32_t value_spread(setup_f set, uint32_t s, uint32_t d, int32_t amt, int *perblock)
 {
     uint8_t n = 60;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t id;
     int b;
     int32_t lo = 1 << 30, hi = -(1 << 30);
@@ -519,6 +517,7 @@ static int32_t value_spread(setup_f set, uint32_t s, uint32_t d, int32_t amt, in
     return hi - lo;
 }
 static void s_none(track_t *t) { (void)t; }
+static void s_dly(track_t *t) { t->p[P_DLY] = 64; song.g[G_DTIME] = 3; song.g[G_DFDBK] = 80; }   /* (owner 2026-11-24: DELAY MIX and DELAY FEEDBACK: the delay on, 1/32, echoes inside the run) */
 static void s_fa(track_t *t) { t->p[P_FREEA] = 50; t->p[P_FREEB] = 40; }
 static void s_fash(track_t *t) { s_fa(t); t->p[P_LRATE] = 127; }   /* (S&H, SLEW: a new value as each LFO cycle starts: a fast LFO so cycles end inside the run) */
 static void s_fb(track_t *t) { t->p[P_TWTYPE] = 1; t->p[P_CUT2] = 50; t->p[P_RES2] = 60; XV(t, X_LINK) = 0; }
@@ -564,11 +563,12 @@ static setup_f dst_setup(uint32_t d)
     case MD_O2P1: case MD_O2P2: case MD_O2P3: return s_super2;
     case MD_NZPAN: case MD_NZLVL: return s_noise;
     case MD_RGPAN: case MD_RGLVL: return s_ring;
-    case MD_DAPAN: case MD_DALVL: return s_dapan;
-    case MD_DBPAN: case MD_DBLVL: return s_bdrv;
+    case MD_DAPAN: case MD_DALVL: case MD_DADRY: return s_dapan;   /* (DIRT A / B DRY, 2026-11-25: with the unit on) */
+    case MD_DBPAN: case MD_DBLVL: case MD_DBDRY: return s_bdrv;
     case MD_O2LVL: case MD_O2CRS: return s_o2;
     case MD_O1CRS: return s_fa;
     case MD_O1FIN: case MD_O2FIN: return s_beat;
+    case MD_DLY: case MD_DFB: return s_dly;
     case MD_O1BAL: return s_bal;
     case MD_O2BAL: return s_o2bal;
     case MD_NZBAL: return s_nzbal;
@@ -576,9 +576,9 @@ static setup_f dst_setup(uint32_t d)
     default: return s_none;
     }
 }
-static int no_reader(uint32_t d)   /* L/RRY phase 51: only the spare numbers have no reader (mod.c MD_SPARE: 42..45, 56, 62); every other destination is an L/RRY value */
+static int no_reader(uint32_t d)   /* L/RRY phase 51: only the spare numbers have no reader (mod.c MD_SPARE: 56, 62; 42 REVERB MIX since 2026-11-23, 43..45 CHORUS MIX, DELAY MIX, DELAY FEEDBACK since 2026-11-24); every other destination is an L/RRY value */
 {
-    return MD_SPARE(d);
+    return MD_SPARE(d) || d == MD_REV || d == MD_DFB;  /* (REVERB MIX moves the reverb bus; DELAY FEEDBACK the delay's later echoes, past this short run: checked by hand 2026-11-24, VEL -> DFB +60 = 4.2 x the tail's energy) */
 }
 static void sec_matrix(void)
 {

@@ -21,7 +21,7 @@ import bench_analyze as an  # noqa: E402
 import bench_record as brec  # noqa: E402
 import bench_run as br  # noqa: E402
 
-SIM = os.path.join(ROOT, "build", "host", "bench_sim")
+SIM = os.environ.get("BENCH_SIM_BIN") or os.path.join(ROOT, "build", "host", "bench_sim")   # (BENCH_SIM_BIN: a twin built elsewhere)
 bad = 0
 R = 44100
 
@@ -295,8 +295,8 @@ with contextlib.redirect_stdout(io.StringIO()):
 check("tone: the same verdict as the older tools/uac_tone_check.py on a recording with two losses", (an.tone_check(small)["breaks"] == 2) and not old_ok)
 
 # ------------------------------------------------------------------------------------------------ the recorder's pieces
-items = [{"_name": "L/RRY", "coreaudio_device_input": 2, "coreaudio_device_srate": 48000}, {"_name": "MacBook Pro Speakers", "coreaudio_device_output": 2, "coreaudio_device_srate": 48000}]
-check("rate_from_items: the L/RRY input at 48000 is read as 48000; a missing device as None", brec.rate_from_items(items) == 48000 and brec.rate_from_items(items[1:]) is None)
+items = [{"_name": "LRRY", "coreaudio_device_input": 2, "coreaudio_device_srate": 48000}, {"_name": "MacBook Pro Speakers", "coreaudio_device_output": 2, "coreaudio_device_srate": 48000}]
+check("rate_from_items: the LRRY input at 48000 is read as 48000; a missing device as None", brec.rate_from_items(items) == 48000 and brec.rate_from_items(items[1:]) is None)
 try:
     brec.require_rate("L/RRY", lambda n: 48000)
     refused = False
@@ -417,7 +417,7 @@ else:
 test SILENCE  5 s of nothing
 tail 2
 test M07-CHORDS  M07 FINAL REEL, four chords
-load multi 7 "FINAL REEL"
+load patch 1 #61 "SOUL MILL"
 at 0.0 chord C3 E3 G3 B3 vel 90
 at 3.0 chord A2 C3 E3 G3 vel 90
 at 6.0 release
@@ -475,7 +475,7 @@ tail 2
     brec.device_rate = lambda name="L/RRY": 48000
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            br.main(["--record", "--suite", suite, "--out", os.path.join(tmp, "refused"), "--runs", runsd, "--only", "SILENCE"])
+            br.main(["--record", "--port", "/dev/null", "--suite", suite, "--out", os.path.join(tmp, "refused"), "--runs", runsd, "--only", "SILENCE"])   # (a port is looked for first: a placeholder; the rate check refuses before it is opened)
         refused = False
         why = ""
     except SystemExit as e:
@@ -496,16 +496,7 @@ tail 2
         br.main(["--sim", SIM, "--record", "--suite", suite, "--runs", runsd, "--keep", "0", "--only", "SILENCE"])
     check("runner --keep 0: the audio of the old run folder is deleted after the run", not os.path.exists(os.path.join(old_run, "audio", "T.wav")))
 
-# ------------------------------------------------------------------------------------------------ the join (BENCHR1): RECORD-1, the one-core reference, the audio columns beside the core 1 counters
-nmr, tr = br.parse_suite(open(os.path.join(ROOT, "tools", "bench_suites", "RECORD-1.txt")).read())
-totr = sum(br.expand(t)[1] / 1000.0 + t.settle + 0.6 for t in tr)
-wr = {t.name: [w for w, _ in br.setup_words(t)] for t in tr}
-check("RECORD-1: 4 tests (each scene's one-core reference first, then the BENCHT4 defaults), the references say onecore-of, about 12 minutes (%.1f)" % (totr / 60),
-      nmr == "RECORD-1" and [t.name for t in tr] == ["STRESS-1CORE", "STRESS-DEF", "M07-1CORE", "M07-DEF"] and [t.onecore_of for t in tr] == ["STRESS-DEF", None, "M07-DEF", None]
-      and 11 * 60 < totr < 13 * 60)
-check("RECORD-1: the references set 'slack 400000' (the largest slack: no job is ever posted), the defaults set nothing", "slack 400000" in wr["STRESS-1CORE"] and "slack 400000" in wr["M07-1CORE"]
-      and not [w for w in wr["STRESS-DEF"] + wr["M07-DEF"] if w.split()[0] in ("slack", "calm", "pause", "lrun", "vrun", "vwin", "floor")])
-
+# ------------------------------------------------------------------------------------------------ the join (BENCHR1): the one-core reference, the audio columns beside the core 1 counters
 
 def fake(test, clicks, gaps, vcnt="PASS", posted=0, audio_v=None, fault=""):
     """a result as run_all has it after apply_audio (the counters' verdict vcnt, then raised by the audio)"""
@@ -537,21 +528,6 @@ rs = br.apply_onecore([fake("S-1C", 0, 0, audio_v="WARN", fault="sox overrun"), 
 check("one-core comparison: a capture fault in the reference: no comparison, nothing excused", "clk_vs_1c" not in rs[1] and rs[1]["verdict"] == "FAIL")
 
 if os.path.exists(SIM):
-    outr = os.path.join(tmp, "rec1")
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        try:
-            codr = br.main(["--sim", SIM, "--two-core", "--record", "--suite", "RECORD-1", "--only", "STRESS-1CORE,STRESS-DEF", "--out", outr, "--runs", os.path.join(tmp, "rec1runs"), "--keep", "5"])
-        except SystemExit as e:
-            codr = e.code
-    summr = open(os.path.join(outr, "summary.txt")).read() if os.path.exists(os.path.join(outr, "summary.txt")) else ""
-    rowsr = list(csv.DictReader(open(os.path.join(outr, "results.csv")))) if os.path.exists(os.path.join(outr, "results.csv")) else []
-    hdr = [ln for ln in summr.splitlines() if ln.startswith("test ") and "core 1" in ln]
-    check("twin, RECORD-1 --record: the main table has the audio column 'clk/gap (+vs 1c)' right after the core 1 column, a row each ('2c ok' then '0/0'), and the AUDIO section follows",
-          len(hdr) == 1 and hdr[0].index("core 1") < hdr[0].index("clk/gap") < hdr[0].index("verdict") and re.search(r"STRESS-DEF .*2c ok +0/0", summr) is not None and "AUDIO (" in summr)
-    check("twin, RECORD-1: the twin has no core 1 to switch off, so the runner says so: STRESS-1CORE 'NOT A ONE-CORE RUN' (WARN, no comparison), columns clk_vs_1c / gap_vs_1c / onecore_of in results.csv",
-          len(rowsr) == 2 and rowsr[0]["test"] == "STRESS-1CORE" and "NOT A ONE-CORE RUN" in rowsr[0]["audio_why"] and rowsr[0]["verdict"] in ("WARN",)
-          and all(k in rowsr[0] for k in ("clk_vs_1c", "gap_vs_1c", "onecore_of")) and rowsr[0]["onecore_of"] == "STRESS-DEF" and rowsr[1]["clk_vs_1c"] == "")
     # --prove-chain is parsed by the merged runner (the twin refuses it: it has no tone build); --only still selects
     with contextlib.redirect_stdout(io.StringIO()):
         try:
@@ -717,7 +693,7 @@ if os.path.exists(SIM):
     suite3 = os.path.join(tmp, "rep.txt")
     open(suite3, "w").write("""suite REP
 test M07-CHORDS  M07 FINAL REEL, four chords
-load multi 7 "FINAL REEL"
+load patch 1 #61 "SOUL MILL"
 repeat 2
 at 0.0 chord C3 E3 G3 B3 vel 90
 at 3.0 chord A2 C3 E3 G3 vel 90

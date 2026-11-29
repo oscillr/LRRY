@@ -4,14 +4,15 @@
  * and voice code: the diatonic triads and sevenths of several scales and roots as music theory has them, the
  * fixed shapes, the voicings, at most 4 notes, the names, MONO plays the root, a key's or a MIDI note's release
  * ends exactly the notes it started (CHRD / VOIC changed while held too), shared notes, live recording writes the
- * chord into one step, the ARP gets the chord as held notes, a kit (the DRUM engine, SAMPLE PERC) ignores CHRD, MIDI OUT
+ * chord into one step, the ARP gets the chord as held notes, MIDI OUT
  * of the keys, and OFF plays exactly as before. The GLOBAL scale (core.h; owner 2026-10-12): CHROMATIC by default, OFF-SCALE
- * KEYS SNAP (nearest scale note, a tie down) / PLAY, both parts the same note, DIA3 / DIA7 stack the scale and play plain
+ * KEYS SNAP (nearest scale note, a tie down) / PLAY, DIA3 / DIA7 stack the scale and play plain
  * MAJ / MAJ7 when chromatic, fixed shapes keep their intervals from the snapped root, arps and SEQUENCER steps follow the scale,
- * the settings, the patch AK block (an old SCALE read and discarded) and the factory sounds (no SCALE).
+ * the settings, the patch AK block (an old SCALE read and discarded) and the sounds (no SCALE).
  * Run by tests/run_tests.sh (needs build/gen from one firmware build). */
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
+static void vs_settle(void) { for (int i = 0; i < 8; i++) vs_block(); }   /* (VS_MAX voices start a block: the blocks that let every held-back note start) */
 
 static int gate_note(const track_t *t, uint32_t note)
 {
@@ -27,17 +28,17 @@ static uint32_t ngated(const track_t *t)
 static void reset(void)
 {
     ui_power_on();
-    memset(kb_chn, 0, sizeof kb_chn); memset(mchord, 0, sizeof mchord); memset(chord_last, 0, sizeof chord_last);
+    memset(kb_chn, 0, sizeof kb_chn); memset(mchord, 0, sizeof mchord); memset(&chord_last, 0, sizeof chord_last);
     fm1_in.notes = kb_prev = 0; mo_w = mo_r = 0; usb.config = 1;
-    trk[0].p[P_TRANS] = 0;                          /* (1.1, item 143: the power-on sound #1 BEHIVE carries TRANSPOSE -12; the chords here are tested at 0) */
-    trk[0].p[P_VOICE] = V_POLY; scale_g = 1; root_g = 0; offscale_g = OS_PLAY;   /* C major, POLY; keys as played (the root rule of the chords; SNAP has its own test) */
+    trk.p[P_TRANS] = 0;                          /* (1.1, item 143: the power-on sound #1 BEHIVE carries TRANSPOSE -12; the chords here are tested at 0) */
+    trk.p[P_VOICE] = V_POLY; scale_g = 1; root_g = 0; offscale_g = OS_PLAY;   /* C major, POLY; keys as played (the root rule of the chords; SNAP has its own test) */
     events_block(CTL);
 }
 /* the chord track 0 plays on note r: "n1 n2 n3 [n4]" compared with want (0-terminated) */
 static int chord_is(uint32_t r, const uint8_t *want)
 {
     uint8_t out[CHORD_MAX];
-    uint32_t n = chord_build(&trk[0], r, out), i;
+    uint32_t n = chord_build(&trk, r, out), i;
     for (i = 0; i < n; i++) if (want[i] != out[i]) return 0;
     return i == CHORD_MAX || !want[i];
 }
@@ -47,7 +48,7 @@ static int name_is(uint32_t r, const char *want)
     int32_t root;
     uint16_t mask;
     char b[12];
-    chord_make(&trk[0], r, out, &root, &mask);
+    chord_make(&trk, r, out, &root, &mask);
     chord_name(b, (uint32_t)root, mask);
     if (!str_eq(b, want)) printf("  name of %u: %s, want %s\n", r, b, want);
     return str_eq(b, want);
@@ -64,7 +65,7 @@ static void midi(uint32_t st, uint32_t d1, uint32_t d2)
 static int theory(void)
 {
     int bad = 0, ok;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     static const char *const MAJ3[7] = {"C", "Dm", "Em", "F", "G", "Am", "Bdim"};
     static const char *const MAJ7[7] = {"Cmaj7", "Dm7", "Em7", "Fmaj7", "G7", "Am7", "Bm7b5"};
     static const uint8_t CMAJ[7] = {60, 62, 64, 65, 67, 69, 71};
@@ -110,7 +111,7 @@ static int theory(void)
     bad += check("  a fixed shape ignores the scale (MAJ on C#: C#-F-G#)", chord_is(61, (const uint8_t[]){61, 65, 68, 0}));
     t->p[P_CHRD] = CH_DIA3; scale_g = 1;
     scale_g = 0; root_g = 7;                           /* CHROMATIC: no scale to stack (the root is no matter) */
-    bad += check("CHROMATIC: DIA3 plays the plain MAJ triad (A: A C# E, F#: F# A# C#), DIA7 the MAJ7 (C: C E G B)",
+    bad += check("one part, CHROMATIC: DIA3 plays the plain MAJ triad (A: A C# E, F#: F# A# C#), DIA7 the MAJ7 (C: C E G B)",
                  chord_is(69, (const uint8_t[]){69, 73, 76, 0}) && name_is(69, "A") && name_is(66, "F#") &&
                  (t->p[P_CHRD] = CH_DIA7, chord_is(60, (const uint8_t[]){60, 64, 67, 71})) && name_is(60, "Cmaj7"));
     t->p[P_CHRD] = CH_DIA3;
@@ -150,7 +151,7 @@ static int theory(void)
 static int shapes_voicings(void)
 {
     int bad = 0, ok;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     reset();
     t->p[P_CHRD] = CH_MAJ; bad += check("MAJ on C4: C E G", chord_is(60, (const uint8_t[]){60, 64, 67, 0}) && name_is(60, "C"));
     t->p[P_CHRD] = CH_MIN; bad += check("MIN: C Eb G (Cm)", chord_is(60, (const uint8_t[]){60, 63, 67, 0}) && name_is(60, "Cm"));
@@ -202,15 +203,15 @@ static int shapes_voicings(void)
 static int keys(void)
 {
     int bad = 0;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t before;
     reset();
     t->p[P_CHRD] = CH_DIA3;
     key_down(K_D4);
-    vs_block();                                             /* (item 144: the start limit 2 a block: the third tone a block later) */
+    vs_settle();                                            /* (item 144: the start limit VS_MAX a block: the later tones a block later) */
     bad += check("a key plays its chord (D4: D F A), MIDI OUT the three", gate_note(t, 62) && gate_note(t, 65) && gate_note(t, 69) &&
                  ngated(t) == 3u && mo_w == 3u && last_note == 62);
-    bad += check("  chord_last: Dm for the CHORD page", chord_last[0].root == 62 && chord_last[0].n == 3u);
+    bad += check("  chord_last: Dm for the CHORD page", chord_last.root == 62 && chord_last.n == 3u);
     t->p[P_CHRD] = CH_MIN7; t->p[P_VOIC] = VC_BASS;               /* changed while held */
     key_up(K_D4);
     bad += check("its release ends exactly those (CHRD / VOIC changed meanwhile), MIDI OUT their note-offs",
@@ -218,6 +219,7 @@ static int keys(void)
     t->p[P_CHRD] = CH_DIA3; t->p[P_VOIC] = VC_CLOSE;
     mo_w = mo_r = 0;
     key_down(K_C4); key_down(K_E4);                                /* C E G and E G B: E and G shared */
+    vs_settle();
     before = mo_w;
     bad += check("two chords: the shared notes sound once (C E G B)", ngated(t) == 4u && gate_note(t, 71) && before == 4u);
     key_up(K_C4);
@@ -237,6 +239,7 @@ static int keys(void)
     t->p[P_VOICE] = V_POLY;
     scale_g = 1; root_g = 0; offscale_g = OS_PLAY;
     key_down(K_C4 + 1u);
+    vs_settle();
     bad += check("OFF-SCALE PLAY, C major DIA3: the black key C# plays a chord on C# (C# F G#)",
                  ngated(t) == 3u && gate_note(t, 61) && gate_note(t, 65) && gate_note(t, 68) && !gate_note(t, 60));
     key_up(K_C4 + 1u);
@@ -260,7 +263,7 @@ static int keys(void)
 static int arp_rec(void)
 {
     int bad = 0;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t i;
     reset();
     t->p[P_CHRD] = CH_DIA7;
@@ -297,17 +300,18 @@ static int arp_rec(void)
 static int midi_in(void)
 {
     int bad = 0;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t i, free = 1;
     reset();
     t->p[P_CHRD] = CH_DIA3;
     midi(0x90, 62, 100);
-    vs_block();
+    vs_settle();
     bad += check("MIDI IN: a note plays its chord (D F A)", gate_note(t, 62) && gate_note(t, 65) && gate_note(t, 69) && ngated(t) == 3u);
     t->p[P_CHRD] = CH_OFF;
     midi(0x80, 62, 0);
     t->p[P_CHRD] = CH_DIA3;
     midi(0x90, 61, 100);
+    vs_settle();
     bad += check("MIDI IN, a note outside the scale (C#): its chord on C# (C# F G#), not snapped",
                  gate_note(t, 61) && gate_note(t, 65) && gate_note(t, 68) && !gate_note(t, 60) && ngated(t) == 3u);
     midi(0x80, 61, 0);
@@ -321,6 +325,7 @@ static int midi_in(void)
     bad += check("  its note-off ends the chord (CHRD OFF meanwhile), the table empty", !ngated(t) && free);
     t->p[P_CHRD] = CH_DIA3;
     midi(0x90, 60, 100); key_down(K_E4);                           /* MIDI C E G, key E G B */
+    vs_settle();
     bad += check("MIDI and a key share notes: C E G B once each", ngated(t) == 4u);
     midi(0x80, 60, 0);
     bad += check("  MIDI C off: C ends, E G stay for the key", !gate_note(t, 60) && gate_note(t, 64) && gate_note(t, 67));
@@ -340,18 +345,6 @@ static int midi_in(void)
     return bad;
 }
 
-static int kits(void)
-{
-    int bad = 0;
-    uint8_t out[CHORD_MAX];
-    reset();
-    song.sel = 0;
-    trk[0].eng_req = trk[0].engine = 4;                             /* a retired engine (SAMPLE, L/RRY 0.2.9; DRUM, 0.2.14: no kits at all any more): */
-    trk[0].p[P_CHRD] = CH_DIA3;                                     /* chords as any part (silent) */
-    bad += check("a retired engine: chords as on any part (no kit exception since 0.2.14)", chord_build(&trk[0], 60, out) == 3u);
-    return bad;
-}
-
 /* ARP MODE SEQ: the step pattern as the arp's rhythm (C4 / rest / E4 accent / G4, a held C3: C3 - E3 G3) */
 static uint32_t sq_vel(track_t *t)
 {
@@ -364,7 +357,7 @@ static uint32_t sq_vel(track_t *t)
 static int arp_seq_mode(void)
 {
     int bad = 0;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t i, per, got[8], vel[8];
     static const uint8_t want[8] = {48, 0, 52, 55, 48, 0, 52, 55};
     reset();
@@ -374,8 +367,9 @@ static int arp_seq_mode(void)
     t->step[3] = (step_t){{67}, 1, ST_NOTE, 0, 100};
     t->p[P_SLEN] = 4; scale_g = 0; t->p[P_AOCT] = 1; t->p[P_APROB] = 127; t->p[P_AGATE] = 64;
     t->p[P_ARATE] = 2; t->p[P_AMODE] = AM_SEQ;
+    t->p[P_ATGT] = 0;                                   /* (2026-11-27: ARP TARGET ALL, the arp plays the notes; the power-on patch's own target (OSC 2 since rule C11) moves the oscillator instead, as tests/hold_test.c) */
     per = div_samples(2);
-    t->nheld = 1; t->held[0] = 48; memset(held_key[0], 0, sizeof held_key[0]);
+    t->nheld = 1; t->held[0] = 48; memset(held_key, 0, sizeof held_key);
     t->arp_pos = 0xFFFFFFF; t->arp_idx = 0xFFFFFFFFu;
     for (i = 0; i < 8; i++) {
         arp_tick(t, per);
@@ -430,139 +424,129 @@ static int global_scale(void)
         scale_sync();
         ok &= scale_g == 7 && root_g == 5 && offscale_g == OS_PLAY; }
     bad += check("settings: SCALE, ROOT and OFF-SCALE round trip", ok);
-    bad += check("MENU > CONTROL has no SCALE LINK row", menu_n(MI_ACCEL) == 2u && MI_TAB[MI_CLICK] == MTAB_AUDIO);
+    bad += check("SETTINGS has no SCALE LINK row", menu_n(MI_ACCEL) == 2u && MI_TAB[MI_CLICK] == MTAB_RECORDING);
     reset();
     scale_g = 0; root_g = 0; offscale_g = OS_SNAP;
     /* SNAP: the nearest scale note, a tie goes down; PLAY passes; CHROMATIC has nothing to snap */
-    bad += check("CHROMATIC + SNAP: every key plays as it is", note_snap(&trk[0], 61) == 61 && note_snap(&trk[0], 66) == 66);
+    bad += check("CHROMATIC + SNAP: every key plays as it is", note_snap(&trk, 61) == 61 && note_snap(&trk, 66) == 66);
     scale_g = 1;                                            /* C major */
-    ok = note_snap(&trk[0], 61) == 60 && note_snap(&trk[0], 63) == 62 && note_snap(&trk[0], 66) == 65 && note_snap(&trk[0], 68) == 67 &&
-         note_snap(&trk[0], 70) == 69 && note_snap(&trk[0], 64) == 64;
+    ok = note_snap(&trk, 61) == 60 && note_snap(&trk, 63) == 62 && note_snap(&trk, 66) == 65 && note_snap(&trk, 68) == 67 &&
+         note_snap(&trk, 70) == 69 && note_snap(&trk, 64) == 64;
     bad += check("SNAP, C major: a black key (a tie between two white ones) goes DOWN (C# C, D# D, F# F, G# G, A# A), a scale note stays", ok);
     scale_g = 5;                                            /* C major pentatonic C D E G A */
-    ok = note_snap(&trk[0], 65) == 64 && note_snap(&trk[0], 71) == 72 && note_snap(&trk[0], 66) == 67 && note_snap(&trk[0], 70) == 69;
+    ok = note_snap(&trk, 65) == 64 && note_snap(&trk, 71) == 72 && note_snap(&trk, 66) == 67 && note_snap(&trk, 70) == 69;
     bad += check("SNAP, pentatonic: the NEAREST note (F -> E, B -> C up, F# -> G, A# -> A)", ok);
     root_g = 2; scale_g = 1;                                // D major: F# C# in, F C out
-    bad += check("SNAP follows ROOT (D major: F -> E, C -> B)", note_snap(&trk[0], 65) == 64 && note_snap(&trk[0], 60) == 59);
+    bad += check("SNAP follows ROOT (D major: F -> E, C -> B)", note_snap(&trk, 65) == 64 && note_snap(&trk, 60) == 59);
     offscale_g = OS_PLAY;
-    bad += check("PLAY: out-of-scale notes pass unchanged", note_snap(&trk[0], 65) == 65 && note_snap(&trk[0], 60) == 60);
-    /* a key and a MIDI note take the same path; both parts sound the same note */
+    bad += check("PLAY: out-of-scale notes pass unchanged", note_snap(&trk, 65) == 65 && note_snap(&trk, 60) == 60);
+    /* a key and a MIDI note take the same path (L/RRY: one part) */
     root_g = 0; scale_g = 1; offscale_g = OS_SNAP;
-    trk[0].p[P_CHRD] = trk[1].p[P_CHRD] = CH_OFF; trk[0].p[P_TRANS] = trk[1].p[P_TRANS] = 0;
+    trk.p[P_CHRD] = CH_OFF; trk.p[P_TRANS] = 0;
     song.octave = 0;
-    lrry_mode_force(DM_LAYER);
     key_down(K_C4 + 1u);                                    /* C# */
-    bad += check("SNAP, LAYER: the key C# sounds C on BOTH parts (and goes out as C on MIDI OUT)",
-                 gate_note(&trk[0], 60) && gate_note(&trk[1], 60) && !gate_note(&trk[0], 61) && !gate_note(&trk[1], 61) &&
+    bad += check("SNAP: the key C# sounds C (and goes out as C on MIDI OUT)",
+                 gate_note(&trk, 60) && !gate_note(&trk, 61) &&
                  ((midi_out_q[mo_w - 1u] >> 16) & 0xFFu) == 60u);
     key_up(K_C4 + 1u);
-    bad += check("  and its release ends them", !ngated(&trk[0]) && !ngated(&trk[1]));
-    midi(0x90, 66, 100);                                    /* F# on part 1's channel: LAYER plays both */
-    bad += check("SNAP: a MIDI note follows the same path (F# -> F on both parts)",
-                 gate_note(&trk[0], 65) && gate_note(&trk[1], 65) && !gate_note(&trk[0], 66));
+    bad += check("  and its release ends it", !ngated(&trk));
+    midi(0x90, 66, 100);                                    /* F# on the part's channel */
+    bad += check("one part, SNAP: a MIDI note follows the same path (F# -> F)",
+                 gate_note(&trk, 65) && !gate_note(&trk, 66));
     midi(0x80, 66, 0);
-    bad += check("  its note-off ends it", !ngated(&trk[0]) && !ngated(&trk[1]));
+    bad += check("  its note-off ends it", !ngated(&trk));
     offscale_g = OS_PLAY;
     key_down(K_C4 + 1u);
-    bad += check("PLAY: the key plays C# on both parts", gate_note(&trk[0], 61) && gate_note(&trk[1], 61));
+    bad += check("PLAY: the key plays C#", gate_note(&trk, 61));
     key_up(K_C4 + 1u);
     /* the chords: DIA stacks the scale; chromatic plays plain MAJ / MAJ7; fixed shapes keep their intervals from the snapped root */
     offscale_g = OS_SNAP;
-    trk[0].p[P_CHRD] = trk[1].p[P_CHRD] = CH_DIA3;
+    trk.p[P_CHRD] = CH_DIA3;
     key_down(K_D4);
-    vs_block();
-    bad += check("DIA3 in C major stacks scale degrees (D4: D F A) on both parts",
-                 gate_note(&trk[0], 62) && gate_note(&trk[0], 65) && gate_note(&trk[0], 69) && gate_note(&trk[1], 62) && gate_note(&trk[1], 65) &&
-                 gate_note(&trk[1], 69) && ngated(&trk[0]) == 3u && ngated(&trk[1]) == 3u);
+    vs_settle();
+    bad += check("one part, DIA3 in C major stacks scale degrees (D4: D F A)",
+                 gate_note(&trk, 62) && gate_note(&trk, 65) && gate_note(&trk, 69) && ngated(&trk) == 3u);
     key_up(K_D4);
-    trk[0].p[P_CHRD] = trk[1].p[P_CHRD] = CH_DIA7;
-    for (k = 0; k < NTRK * NVOICE; k++)                     /* (item 144: from silence: a note still ringing would be a re-strike, never held back) */
-        if (trk[k / NVOICE].v[k % NVOICE].active)
-            voice_kill(&trk[k / NVOICE].v[k % NVOICE]);
+    trk.p[P_CHRD] = CH_DIA7;
+    for (k = 0; k < NVOICE; k++)                     /* (item 144: from silence: a note still ringing would be a re-strike, never held back) */
+        if (trk.v[k].active)
+            voice_kill(&trk.v[k]);
     key_down(K_D4 - 2u);                                    /* C4 */
-    bad += check("  (item 144, the voices' start limit: a four-note chord from silence starts its lowest two in the key's block, the other two one block later)",
-                 ngated(&trk[0]) == 2u && !gate_note(&trk[0], 71));
-    vs_block();
-    bad += check("DIA7 in C major: C E G B", gate_note(&trk[0], 60) && gate_note(&trk[0], 64) && gate_note(&trk[0], 67) && gate_note(&trk[0], 71) &&
-                 ngated(&trk[0]) == 4u);
+    bad += check("  (item 144, the voices' start limit: a four-note chord from silence starts VS_MAX voices in the key's block, the others later)",
+                 ngated(&trk) == VS_MAX && !gate_note(&trk, 71));
+    vs_settle();
+    bad += check("DIA7 in C major: C E G B", gate_note(&trk, 60) && gate_note(&trk, 64) && gate_note(&trk, 67) && gate_note(&trk, 71) &&
+                 ngated(&trk) == 4u);
     key_up(K_D4 - 2u);
     scale_g = 0;
-    trk[0].p[P_CHRD] = CH_DIA3; trk[1].p[P_CHRD] = CH_DIA7;
+    trk.p[P_CHRD] = CH_DIA7;
     key_down(K_D4);
-    vs_block();                                             /* (item 144: part 2's fourth tone a block later) */
-    bad += check("CHROMATIC: DIA3 plays the MAJ triad (D F# A), DIA7 the MAJ7 (D F# A C#)",
-                 gate_note(&trk[0], 62) && gate_note(&trk[0], 66) && gate_note(&trk[0], 69) && ngated(&trk[0]) == 3u &&
-                 gate_note(&trk[1], 62) && gate_note(&trk[1], 66) && gate_note(&trk[1], 69) && gate_note(&trk[1], 73) && ngated(&trk[1]) == 4u);
+    vs_settle();
+    bad += check("one part, CHROMATIC: DIA7 plays the MAJ7 (D F# A C#)",
+                 gate_note(&trk, 62) && gate_note(&trk, 66) && gate_note(&trk, 69) && gate_note(&trk, 73) && ngated(&trk) == 4u);
     key_up(K_D4);
     scale_g = 1;
-    trk[0].p[P_CHRD] = trk[1].p[P_CHRD] = CH_MIN;
+    trk.p[P_CHRD] = CH_MIN;
     key_down(K_C4 + 1u);                                    /* C# snaps to C, MIN from C: C Eb G (Eb is NOT snapped again) */
-    vs_block();
-    bad += check("a FIXED shape keeps its intervals from the snapped root (MIN on C# -> C: C Eb G, Eb not re-snapped)",
-                 gate_note(&trk[0], 60) && gate_note(&trk[0], 63) && gate_note(&trk[0], 67) && ngated(&trk[0]) == 3u && gate_note(&trk[1], 63));
+    vs_settle();
+    bad += check("one part, a FIXED shape keeps its intervals from the snapped root (MIN on C# -> C: C Eb G, Eb not re-snapped)",
+                 gate_note(&trk, 60) && gate_note(&trk, 63) && gate_note(&trk, 67) && ngated(&trk) == 3u);
     key_up(K_C4 + 1u);
     ok = 1;
     for (i = 36; i < 96u; i++) {                            /* DIA3 / DIA7 with SNAP: the root is in the scale, every tone is in the scale */
         uint8_t o[CHORD_MAX];
         uint32_t n, j;
-        trk[0].p[P_CHRD] = (int16_t)(i & 1u ? CH_DIA3 : CH_DIA7);
+        trk.p[P_CHRD] = (int16_t)(i & 1u ? CH_DIA3 : CH_DIA7);
         for (k = 1; k <= (uint32_t)SCALE_D.max; k++) {
             scale_g = (int16_t)k; root_g = (int16_t)(i % 12u);
-            n = chord_build(&trk[0], i, o);
+            n = chord_build(&trk, i, o);
             for (j = 0; j < n; j++) ok &= in_mask(o[j], (int32_t)k, root_g);
         }
     }
     bad += check("SNAP: every DIA3 / DIA7 tone of every scale and root is in the scale", ok);
     /* arps use the held (snapped) notes; the SEQUENCER steps follow the global scale (degrees; semitones when chromatic) */
     scale_g = 1; root_g = 0; offscale_g = OS_SNAP;
-    trk[0].p[P_CHRD] = CH_OFF; trk[0].p[P_AMODE] = AM_UP;
+    trk.p[P_CHRD] = CH_OFF; trk.p[P_AMODE] = AM_UP;
     key_down(K_C4 + 1u);
-    bad += check("ARP: the held note is the snapped one (C# -> C)", trk[0].nheld == 1u && trk[0].held[0] == 60);
+    bad += check("ARP: the held note is the snapped one (C# -> C)", trk.nheld == 1u && trk.held[0] == 60);
     key_up(K_C4 + 1u);
-    trk[0].p[P_AMODE] = 0; trk_all_off(&trk[0]); trk[0].nheld = 0;
-    for (i = 0; i < NSTEP; i++) { trk[0].step[i] = trk[1].step[i] = (step_t){{0}, 0, ST_REST, 0, 0}; }
-    for (i = 0; i < 12u; i++) trk[0].step[i] = trk[1].step[i] = (step_t){{(uint8_t)(60 + i)}, 1, ST_NOTE, 0, 100};
-    trk[0].p[P_SLEN] = trk[1].p[P_SLEN] = 12; trk[0].p[P_AOCT] = trk[1].p[P_AOCT] = 1;
-    for (k = 0, ok = 1; k < 2u; k++)
+    trk.p[P_AMODE] = 0; trk_all_off(&trk); trk.nheld = 0;
+    for (i = 0; i < NSTEP; i++) { trk.step[i] = (step_t){{0}, 0, ST_REST, 0, 0}; }
+    for (i = 0; i < 12u; i++) trk.step[i] = (step_t){{(uint8_t)(60 + i)}, 1, ST_NOTE, 0, 100};
+    trk.p[P_SLEN] = 12; trk.p[P_AOCT] = 1;
+    for (k = 0, ok = 1; k < 1u; k++)
         for (i = 0; i < 12u; i++) {
             uint32_t list[1] = {48}, vel, m;
             uint8_t o[4];
-            trk[k].arp_idx = i;
-            m = arp_seq_notes(&trk[k], list, 1, o, &vel);
+            trk.arp_idx = i;
+            m = arp_seq_notes(&trk, list, 1, o, &vel);
             ok &= m == 1u && in_mask(o[0], 1, 0);
         }
-    bad += check("SEQUENCER steps of both parts land in the global scale", ok);
+    bad += check("SEQUENCER steps of the part land in the global scale", ok);
     scale_g = 0;
     { uint32_t list[1] = {48}, vel; uint8_t o[4];
-      trk[1].arp_idx = 1; (void)arp_seq_notes(&trk[1], list, 1, o, &vel);
+      trk.arp_idx = 1; (void)arp_seq_notes(&trk, list, 1, o, &vel);
       bad += check("  CHROMATIC: they move in semitones (the C# step gives 49)", o[0] == 49); }
     /* a note already sounding keeps its pitch when the scale changes; every note ends */
     scale_g = 1; offscale_g = OS_SNAP;
-    trk[0].p[P_CHRD] = CH_OFF;
+    trk.p[P_CHRD] = CH_OFF;
     key_down(K_C4 + 1u);
     scale_g = 0;
-    bad += check("the scale changed while a key is held: it keeps its note (C), the release ends it", gate_note(&trk[0], 60));
+    bad += check("the scale changed while a key is held: it keeps its note (C), the release ends it", gate_note(&trk, 60));
     key_up(K_C4 + 1u);
-    bad += check("  nothing hangs", !ngated(&trk[0]) && !ngated(&trk[1]));
-    /* loading a sound never touches the global scale; no factory sound carries one */
-    {   uint32_t e, nl = 0, nk = 0;
+    bad += check("  nothing hangs", !ngated(&trk));
+    /* loading a sound never touches the global scale; no sound carries one */
+    {   uint32_t nl = 0, nk = 0;
         ok = 1;
         scale_g = 7; root_g = 5; offscale_g = OS_PLAY;
-        for (k = 0; k < 2u; k++)
-            for (e = 0; e < NENGINES; e++) {
-                uint32_t n = ds_count(e);
-                if (!n) continue;
-                init_engine_of(&trk[k], e);
-                for (i = 0; i < n && i < 30u; i++) {
-                    uint32_t j;
-                    const ds_sound_t *ds = ds_get(e, i);
-                    nk += (ds->flags & DSF_KEYS) != 0;
-                    nl++;
-                    apply_preset_to(&trk[k], i);
-                    ok &= scale_g == 7 && root_g == 5 && offscale_g == OS_PLAY;
-                }
-            }
-        bad += check("loading sounds on either part leaves the global SCALE, ROOT and OFF-SCALE alone; no factory pad sets a SCALE", ok && nl > 20u && nk > 0u); }
+        for (i = 0; i < 30u && i < DS_N; i++) {
+            const ds_sound_t *ds = ds_get(i);
+            nk += (ds->flags & DSF_KEYS) != 0;
+            nl++;
+            apply_preset_to(&trk, i);
+            ok &= scale_g == 7 && root_g == 5 && offscale_g == OS_PLAY;
+        }
+        bad += check("loading sounds leaves the global SCALE, ROOT and OFF-SCALE alone; no sound sets a SCALE", ok && nl > 20u && nk > 0u); }
     scale_g = 0; root_g = 0; offscale_g = OS_SNAP;
     return bad;
 }
@@ -571,17 +555,17 @@ static int global_scale(void)
 static int snap_follow(void)
 {
     int bad = 0;
-    track_t *t = &trk[0], *d = &trk[1];
+    track_t *t = &trk;
     uint32_t i, list[16], cnt, n;
     reset();
-    for (i = 0; i < NSTEP; i++) { t->step[i] = d->step[i] = (step_t){{0}, 0, ST_REST, 0, 0}; }
-    t->step[0] = d->step[0] = (step_t){{61}, 1, ST_NOTE, 0, 100};
-    t->p[P_SLEN] = d->p[P_SLEN] = 4;
+    for (i = 0; i < NSTEP; i++) { t->step[i] = (step_t){{0}, 0, ST_REST, 0, 0}; }
+    t->step[0] = (step_t){{61}, 1, ST_NOTE, 0, 100};
+    t->p[P_SLEN] = 4;
     scale_g = 1; root_g = 0; offscale_g = OS_SNAP;
     trk_all_off(t); seq_step(t, &t->step[0], 0, div_samples(2), SEQ_ROLLED);
     bad += check("step 61, C major SNAP: sounds C (60), the stored note stays 61", t->seq_n == 1u && t->seq_notes[0] == 60 && gate_note(t, 60) && t->step[0].note[0] == 61);
     scale_g = 1; root_g = 2;
-    trk_all_off(t); seq_step(t, &t->step[0], 0, div_samples(2), SEQ_ROLLED);
+    trk_all_off(t); seq_step(t, &t->step[0], 0, div_samples(2), SEQ_ROLLED); vs_settle();
     bad += check("  ROOT D (D major has C#): the same step now sounds 61", t->seq_notes[0] == 61 && gate_note(t, 61));
     scale_g = 2; root_g = 0;
     trk_all_off(t); seq_step(t, &t->step[0], 0, div_samples(2), SEQ_ROLLED);
@@ -597,6 +581,7 @@ static int snap_follow(void)
     reset();
     scale_g = 1; root_g = 0; offscale_g = OS_SNAP; scale_last = scale_pack();
     t->p[P_CHRD] = CH_DIA3; t->p[P_AMODE] = AM_UP; t->p[P_AOCT] = 1;
+    t->p[P_ATGT] = 0;                                   /* (2026-11-27: the classic arp, ARP TARGET ALL; with the power-on patch's target the held keys sound as notes) */
     key_down(K_D4);
     t->arp_idx = 5; t->arp_pos = 77; t->arp_ph = 1;
     n = arp_list(t, list, &cnt);
@@ -622,7 +607,7 @@ static int snap_follow(void)
 
 int main(void)
 {
-    int bad = global_scale() + theory() + shapes_voicings() + keys() + arp_rec() + arp_seq_mode() + midi_in() + kits() + snap_follow();
+    int bad = global_scale() + theory() + shapes_voicings() + keys() + arp_rec() + arp_seq_mode() + midi_in() + snap_follow();
     printf("%s\n", bad ? "CHORD TEST FAILED" : "chord keys test passed");
     return bad != 0;
 }

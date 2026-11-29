@@ -8,17 +8,16 @@
 typedef struct {
     int16_t bend;                           /* signed 14-bit value, zero = centre */
     uint8_t wheel, pedal, targets;
-    uint8_t owned[NTRK];                    /* held/pedal notes per track, at most 128 per channel */
+    uint8_t owned;                          /* held/pedal notes per track, at most 128 per channel */
     uint8_t ready, semis, cents;
     uint8_t rpn_msb, rpn_lsb;
     uint8_t bank_msb, bank_lsb;             /* L/RRY: CC0 / CC32, applied at the channel's next PROGRAM CHANGE (midi_pc) */
 } midi_channel_t;
 static midi_channel_t midi_ch[16];
 /* Per channel and key 4 bits (memory trim 1; was a byte: 2,048 B, now 1,024 B; two keys a byte, the even key low): bits 0..2 track + 1 (0: not held;
- * NPART is 2), bit 3 (MIDI_PEDAL_NOTE) key released, held by its channel's pedal. Read and written by the MIDI event path only (events_block, the audio
+ * one part: always 1), bit 3 (MIDI_PEDAL_NOTE) key released, held by its channel's pedal. Read and written by the MIDI event path only (events_block, the audio
  * interrupt), so two keys sharing a byte never meet two writers. */
 static uint8_t midi_sel_on[16][64];
-_Static_assert(NPART < 8, "midi_control.c: a key's track + 1 is 3 bits");
 static uint32_t midi_note_get(uint32_t ch, uint32_t note) { return (midi_sel_on[ch][note >> 1] >> ((note & 1u) << 2)) & 15u; }
 static void midi_note_put(uint32_t ch, uint32_t note, uint32_t v)
 {
@@ -26,7 +25,7 @@ static void midi_note_put(uint32_t ch, uint32_t note, uint32_t v)
     midi_sel_on[ch][note >> 1] = (uint8_t)((midi_sel_on[ch][note >> 1] & ~(15u << sh)) | (v & 15u) << sh);
 }
 #define MIDI_OWNER(v) ((v) & 7u)                 /* a key's track + 1 */
-static uint16_t midi_owners[NTRK];           /* avoids rescanning all 2048 entries for CC123 */
+static uint16_t midi_owners;           /* avoids rescanning all 2048 entries for CC123 */
 #define MIDI_PEDAL_NOTE 8u
 
 static midi_channel_t *midi_channel(uint32_t ch)
@@ -40,15 +39,10 @@ static midi_channel_t *midi_channel(uint32_t ch)
     return c;
 }
 
-static uint32_t midi_targets(uint32_t ch)
-{
-    return midi_channel(ch)->targets | (1u << trk_index(midi_track(ch)));
-}
-
 static void midi_expression_1(track_t *t, const midi_channel_t *c)
 {
     int32_t range = ((int32_t)c->semis * 100 + c->cents) * 256 / 100;
-    midi_bend_target[trk_index(t)] = (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
+    midi_bend_target = (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
 }
 static void midi_expression(track_t *t, const midi_channel_t *c)
 {
@@ -57,16 +51,13 @@ static void midi_expression(track_t *t, const midi_channel_t *c)
 
 static void midi_expression_channel(uint32_t ch)
 {
-    uint32_t i, mask = midi_targets(ch);
-    for (i = 0; i < NPART; i++)
-        if (mask & (1u << i))
-            midi_expression(&trk[i], midi_channel(ch));
+    midi_expression(&trk, midi_channel(ch));
 }
 
 /* a MIDI note of track t sounds note: one played as itself, or a tone of one played as a chord (chord.c) */
 static int midi_note_held(const track_t *t, uint32_t note)
 {
-    uint32_t ch, id = trk_index(t) + 1u, own = id;
+    uint32_t ch, id = 1u, own = id;
     for (ch = 0; ch < 16u; ch++)
         if (MIDI_OWNER(midi_note_get(ch, note)) == own && !mchord_of(ch, note, id))
             return 1;
@@ -78,7 +69,7 @@ static int midi_local_held(const track_t *t, uint32_t note)
 {
     uint32_t k, i;
     for (k = 0; k < 27u; k++) {
-        if (kb_chn[k] && kb_trk[k] == trk_index(t))
+        if (kb_chn[k])
             for (i = 0; i < kb_chn[k]; i++)
                 if (kb_chord[k][i] == note)
                     return 1;
@@ -91,8 +82,8 @@ static void midi_release(uint32_t ch, uint32_t note)
     uint32_t id = MIDI_OWNER(midi_note_get(ch, note));
     midi_note_put(ch, note, 0);
     if (id) {
-        midi_owners[id - 1u]--;
-        if (!--midi_ch[ch].owned[id - 1u])
+        midi_owners--;
+        if (!--midi_ch[ch].owned)
             midi_ch[ch].targets &= (uint8_t)~(1u << (id - 1u));
     }
     if (id) {
@@ -107,8 +98,8 @@ static void midi_release(uint32_t ch, uint32_t note)
             m->id = 0;
         }
         for (i = 0; i < n; i++)
-            if (!midi_local_held(&trk[id - 1u], nn[i]))
-                input_off(&trk[id - 1u], nn[i]);  /* input_off also checks other MIDI owners */
+            if (!midi_local_held(&trk, nn[i]))
+                input_off(&trk, nn[i]);  /* input_off also checks other MIDI owners */
     }
 }
 
@@ -118,7 +109,7 @@ static void midi_release(uint32_t ch, uint32_t note)
  * already; counted as started either way (m->n, which its release ends) */
 static void mchord_tone(mchord_t *m, uint32_t i)
 {
-    track_t *t = &trk[(m->id - 1u) % NTRK];
+    track_t *t = &trk;
     uint32_t x = m->note[i];
     if (!midi_note_held(t, x) && !midi_local_held(t, x))
         input_on(t, x, m->vel);
@@ -127,10 +118,18 @@ static void mchord_tone(mchord_t *m, uint32_t i)
 
 /* (STRUM, item 144: a MIDI note's chord is strummed as a key's, chord.c strum_blocks: the lowest tone now, the rest by strum_block; a note-off before a
  * tone's turn cancels it) */
+/* (GitHub issue 4, 2026-11-16: a MIDI note gets the part's TRANSPOSE, as the keys do (seq.c kb_pitch). A transposed note differs from
+ * the one received, so it is kept as an mchord with the notes it started: its note-off ends exactly those, even after TRANSPOSE was turned meanwhile.
+ * With no mchord free (24 held at once) the note plays untransposed, as before) */
+static uint32_t midi_trans(const track_t *t, uint32_t note)
+{
+    return (uint32_t)clamp((int32_t)note + t->p[P_TRANS], 0, 127);
+}
+
 static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
 {
     uint8_t nn[CHORD_MAX];
-    uint32_t n = chord_build(t, note, nn), i, f = 0, sb;
+    uint32_t n = chord_build(t, midi_trans(t, note), nn), i, f = 0, sb;
     if (n > 1u || nn[0] != note)
         for (f = 0; f < MCHORD_N && mchord[f].id; f++)
             ;
@@ -148,7 +147,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
         m->vel = (uint8_t)vel;
         for (i = 0; i < n; i++)
             m->note[i] = nn[i];
-        m->id = (uint8_t)(trk_index(t) + 1u);
+        m->id = (uint8_t)1u;
         mchord_tone(m, 0);
         m->wait = (uint8_t)sb;
     } else {
@@ -164,7 +163,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
             m->vel = (uint8_t)vel;
             for (i = 0; i < n; i++)
                 m->note[i] = nn[i];
-            m->id = (uint8_t)(trk_index(t) + 1u);
+            m->id = (uint8_t)1u;
         }
     }
 }
@@ -180,12 +179,12 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
             midi_release(ch, note);
         midi_expression(t, c);
         if (t != TSEL)
-            midi_hint = (uint8_t)(trk_index(t) + 1u);
-        c->targets |= (uint8_t)(1u << trk_index(t));
+            midi_hint = (uint8_t)1u;
+        c->targets |= 1u;
         midi_play(t, ch, note, vel);
-        midi_note_put(ch, note, trk_index(t) + 1u);
-        midi_owners[trk_index(t)]++;
-        c->owned[trk_index(t)]++;
+        midi_note_put(ch, note, 1u);
+        midi_owners++;
+        c->owned++;
     } else if (id) {
         if (c->pedal)
             midi_note_put(ch, note, midi_note_get(ch, note) | MIDI_PEDAL_NOTE);
@@ -205,26 +204,26 @@ static void midi_pedal_up(uint32_t ch)
 
 /* Preset/project panic and CC120 must discard ownership so a later pedal-up
  * or note-off cannot release notes subsequently started on another patch. */
-static void __attribute__((noinline)) midi_forget_track(uint32_t track)
+static void __attribute__((noinline)) midi_forget_track(void)
 {
     uint32_t ch, note;
     for (ch = 0; ch < 16u; ch++) {
-        if (!(midi_ch[ch].targets & (1u << track)))
+        if (!(midi_ch[ch].targets & 1u))
             continue;
         for (note = 0; note < 128u; note++)
-            if (MIDI_OWNER(midi_note_get(ch, note)) == track + 1u)
+            if (MIDI_OWNER(midi_note_get(ch, note)) == 1u)
                 midi_note_put(ch, note, 0);
-        midi_ch[ch].targets &= (uint8_t)~(1u << track);
-        midi_ch[ch].owned[track] = 0;
+        midi_ch[ch].targets &= (uint8_t)~1u;
+        midi_ch[ch].owned = 0;
     }
-    midi_owners[track] = 0;
-    mchord_forget(track);
-    midi_bend_q8[track] = midi_bend_target[track] = 0;
+    midi_owners = 0;
+    mchord_forget();
+    midi_bend_q8 = midi_bend_target = 0;
 }
 
-static void midi_silence_track(uint32_t track)
+static void midi_silence_track(void)
 {
-    track_t *t = &trk[track];
+    track_t *t = &trk;
     uint32_t i;
     trk_all_off(t);
     t->nheld = t->arp_phys = t->rh_n = 0;
@@ -233,16 +232,16 @@ static void midi_silence_track(uint32_t track)
     for (i = 0; i < NVOICE; i++)
         if (t->v[i].active)
             voice_kill(&t->v[i]);             /* one-block fade, regardless of RELEASE */
-    midi_forget_track(track);
+    midi_forget_track();
 }
 
-static int midi_track_held(uint32_t track)
+static int midi_track_held(void)
 {
     uint32_t k;
-    if (midi_owners[track])
+    if (midi_owners)
         return 1;
     for (k = 0; k < 27u; k++)
-        if ((fm1_in.notes & (1u << k)) && kb_trk[k] == track)
+        if ((fm1_in.notes & (1u << k)))
             return 1;
     return 0;
 }
@@ -251,10 +250,8 @@ static int midi_track_held(uint32_t track)
  * this file had (the standard map #103, the morph's 9 CCs, the MODE's 4, the 16 learn slots). A CC sets the parameter its line names
  * as a knob would, 0..127 over the parameter's range (64: the middle of a bipolar one), and PARAMETER LOCKS records a part value as a knob
  * move (motion_capture: the selected track, armed and playing). The line's part rule says whose: MAP_R_CHANNEL the part the CC's channel
- * plays (ROUT as notes), PART1 / PART2 that part, GLOBAL any channel (also one ROUT does not play, before the routing: the MODE's
- * and the effects block); a LEARNED line is pinned to its track (midi_map.h). A number that is not in the table does nothing; the 23
- * locked standard numbers are handled by midi_control below as they always were. CC74 / CC71 (CUTOFF_SMART, RES_SMART) are the engine's own
- * cutoff / resonance (MIDI_CC_ENG); an engine without one ignores them. On the engines with no filter of their own (engine_t.ufilt: every engine since cloud job J) they
+ * plays (ROUT as notes), PART1 the part, GLOBAL any channel (also one ROUT does not play, before the routing: the effects block); a LEARNED line is pinned to its track (midi_map.h). A number that is not in the table does nothing; the 23
+ * locked standard numbers are handled by midi_control below as they always were. CC74 / CC71 (CUTOFF_SMART, RES_SMART)
  * are the multimode filter's CUT and RES (MCC_UF; L/RRY 0.2.9: 0..127 over the whole CUT dial, 30 Hz .. the open end). CC121 resets none
  * of them (RP-015: they are the sound's). A part value on an extension slot (128 + slot) is written to XV(t, slot), End A only; PARAMETER LOCKS
  * does not record it until the motion escape (id 127) is built (EXTENSION_BLOCK_PLAN 3.3). The table is in the pool (midi_map, 256 B);
@@ -275,22 +272,12 @@ static uint32_t map_line(uint32_t cc)
         map_defaults();
     return midi_map[cc & 127u];
 }
-#define MCC_UF 0xFFu
-/* per engine (ENGINES[] order): CC74's E index + 1 in the high nibble, CC71's in the low one, 0 = none; MCC_UF (0xFF): the engine's
- * multimode filter, CC74 its CUT and CC71 its RES (L/RRY 0.2.2) */
-static const uint8_t MIDI_CC_ENG[NENGINES] = {
-    MCC_UF, 0x00, MCC_UF, MCC_UF, 0x00, MCC_UF, MCC_UF, MCC_UF,   /* ANALOG UF (its CUT RES were E5 E6 until cloud job J), - (1, DIGITAL: retired), PHASE UF, LOFI UF, - (SAMPLE: retired), VOICE UF,
-                                                       * TRIO UF (was CUT RES), WHEEL UF */
-    0x00, MCC_UF, 0x00, MCC_UF, MCC_UF,               /* - (GRAIN: retired), PHYS UF, - (10, DRUM: retired in L/RRY 0.2.14), NOISE UF (was FREQ RES), FM6 UF */
-    0x00,                                             /* - (13, SLICE: retired in L/RRY 0.2.9) */
-    MCC_UF,                                           /* WAVE UF (L/RRY) */
-};
 /* a CC sets parameter id of track t as a knob would: 0..127 over its range */
 static void midi_cc_set(track_t *t, uint32_t id, uint32_t value)
 {
-    const param_desc_t *d = param_desc_of(eng_idx(t->eng_req), id);
+    const param_desc_t *d = param_desc_of(id);
     int32_t v = d->min + ((int32_t)value * (d->max - d->min) + 63) / 127;
-    if (d->max <= d->min || t->p[id] == v || id == P_DKSRC)   /* (DUCK SRC is the owner's switch: PART on one part only, params.c; a CC does not set it) */
+    if (d->max <= d->min || t->p[id] == v)
         return;
     t->p[id] = (int16_t)v;
     (void)motion_capture(t, id, (int16_t)v);
@@ -329,47 +316,40 @@ static volatile uint8_t *const ml_io;       /* ui.ml.io (midi_learn.c) */
 #define ml_heard (ml_io[1])                 /* .. the CC that came meanwhile, + 1 (0 none) */
 #define ml_free_cc(cc) (!MAP_LOCKED_CC(cc))
 
-/* L/RRY 4b, SPEC 4.4 / 3.4a: the MORPH's actions, on each part's channel (the part the channel plays, as its notes: ROUT CH1-4 channel 1
- * part 1, channel 2 part 2, the hidden parts' channels ignored; SEL the selected part):
- *   MORPH the fader 0..127; AMOUNT 0..127 -> 0..100 %; TARGET 0-42 PART 1, 43-85 PART 2, 86-127 BOTH (global; 0.2.9:
+/* L/RRY 4b, SPEC 4.4 / 3.4a: the MORPH's actions, on each part's channel (the part the channel plays, as its notes: ROUT CH1-4 channel 1 SEL the selected part):
+ *   MORPH the fader 0..127; AMOUNT 0..127 -> 0..100 %; 0.2.9:
  *   ALGORITHM's selector, ui_input.c algo_step: BOTH keeps the selected part as the edit target);
  *   ROLL (one CC, centred like the knob): 0..42 rolls End A, 43..84 nothing, 85..127 rolls End B; a roll fires when the value ENTERS its zone and again
  *   only after the value has left it. ROLL A, ROLL B (typed lines only): a value >= 64 fires once; the channel's CC re-arms below 64. UNDO: 1..63 undoes End A once,
  *   64..127 End B once (the knob's left / right), 0 re-arms. SMART, ARP, PITCH: 0-63 off, 64-127 on (global).
- * TARGET a part: a CC acts on its channel's part only; BOTH: a CC on either channel acts on both parts (morph.c
- * morph_mask). Queued for the main loop (morph.c morph_push: a roll is no work for the audio ISR).
+ * TARGET a part: a CC acts on its channel's part only). Queued for the main loop (morph.c morph_push: a roll is no work for the audio ISR).
  * The MOD WHEEL (CC1) moves the fader too, always (no switch), as the MORPH line does (same queue, same
  * TARGET rules), while it stays the matrix's MODW source (mod.c mod_midi).
  * The triggers' memory (midi_morph_fired) is a bit of the TARGET, not of the CC number: ROLL A 0, ROLL B 1, UNDO 2, ROLL's A zone 3, B zone 4 */
-#define MQ_PART_ALL 0x7Fu                                  /* (morph_push's part: every shown part, ui_input.c morph_poll) */
 static uint8_t midi_morph_fired[16];                      /* bit k: ROLL A / ROLL B / UNDO (k = target - MAP_T_ROLL_A) at or above 64 on the channel (fired) */
-static void __attribute__((noinline)) midi_morph(uint32_t ch, uint32_t pi, uint32_t code, uint32_t value)
+static void __attribute__((noinline)) midi_morph(uint32_t ch, uint32_t code, uint32_t value)
 {
     uint32_t b;
-    if (pi >= NSHOWN)
-        return;
     if (code == MAP_T_MORPH) {
-        morph_push(MQ_FADER, pi, value);
+        morph_push(MQ_FADER, value);
     } else if (code == MAP_T_AMOUNT) {
-        morph_push(MQ_AMOUNT, pi, (value * 100u + 63u) / 127u);
-    } else if (code == MAP_T_TARGET) {
-        morph_push(MQ_TARGET, pi, value < 43u ? 0u : value < 86u ? 1u : 2u);
+        morph_push(MQ_AMOUNT, (value * 100u + 63u) / 127u);
     } else if (code == MAP_T_ROLL) {
         uint32_t za = 1u << (MAP_T_ROLL - MAP_T_ROLL_A), zb = za << 1;
         if (value >= 43u)
             midi_morph_fired[ch] &= (uint8_t)~za;                 /* left the A zone: armed again */
         else if (!(midi_morph_fired[ch] & za)) {
             midi_morph_fired[ch] |= (uint8_t)za;
-            morph_push(MQ_ROLL, pi, 0u);
+            morph_push(MQ_ROLL, 0u);
         }
         if (value < 85u)
             midi_morph_fired[ch] &= (uint8_t)~zb;
         else if (!(midi_morph_fired[ch] & zb)) {
             midi_morph_fired[ch] |= (uint8_t)zb;
-            morph_push(MQ_ROLL, pi, 1u);
+            morph_push(MQ_ROLL, 1u);
         }
     } else if (code >= MAP_T_SMART) {
-        morph_push(code == MAP_T_SMART ? MQ_SMART : code == MAP_T_ARP ? MQ_ARP : MQ_PITCH, pi, value >= 64u);
+        morph_push(code == MAP_T_SMART ? MQ_SMART : code == MAP_T_ARP ? MQ_ARP : MQ_PITCH, value >= 64u);
     } else {
         b = 1u << (code - MAP_T_ROLL_A);
         if (code == MAP_T_UNDO) {
@@ -377,13 +357,13 @@ static void __attribute__((noinline)) midi_morph(uint32_t ch, uint32_t pi, uint3
                 midi_morph_fired[ch] &= (uint8_t)~b;
             } else if (!(midi_morph_fired[ch] & b)) {
                 midi_morph_fired[ch] |= (uint8_t)b;
-                morph_push(MQ_UNDO, pi, value >= 64u);
+                morph_push(MQ_UNDO, value >= 64u);
             }
         } else if (value < 64u) {
             midi_morph_fired[ch] &= (uint8_t)~b;        /* released: armed again */
         } else if (!(midi_morph_fired[ch] & b)) {
             midi_morph_fired[ch] |= (uint8_t)b;
-            morph_push(MQ_ROLL, pi, code == MAP_T_ROLL_B);
+            morph_push(MQ_ROLL, code == MAP_T_ROLL_B);
         }
     }
 }
@@ -393,9 +373,8 @@ static int __attribute__((noinline)) midi_glob_act(uint32_t code, uint32_t value
 {
     if (code >= MAP_T_G0 && code < MAP_T_G0 + G_COUNT)
         midi_glob_set(code - MAP_T_G0, value);
-    /* (L/RRY: MAP_T_BALANCE, MAP_T_XFADE, MAP_T_SPLIT and MAP_T_MODE belonged to the two-part MODE page: no action) */
     else
-        return 0;                                       /* (L/RRY: MAP_T_MODE, CC 112, is gone with the MODE) */
+        return 0;
     return 1;
 }
 /* the global lines, before the MIDI IN routing; 1: the CC is done. A learn waiting for a CC takes it instead (post routing) */
@@ -410,7 +389,7 @@ static int __attribute__((noinline)) midi_map_global(uint32_t cc, uint32_t value
 /* the line of a CC that is not a locked number, after the routing: whose parameter, then the set */
 static void __attribute__((noinline)) midi_map_cc(uint32_t ch, track_t *ct, uint32_t cc, uint32_t value)
 {
-    uint32_t l = map_line(cc), code = MAP_TARGET(l), rule = MAP_RULE(l), id, e;
+    uint32_t l = map_line(cc), code = MAP_TARGET(l), rule = MAP_RULE(l);
     track_t *t;
     if (MAP_IS_LOCKED(l))                           /* (96 97 122 124..127: not acted on) */
         return;
@@ -422,9 +401,9 @@ static void __attribute__((noinline)) midi_map_cc(uint32_t ch, track_t *ct, uint
     if (MAP_IS_EMPTY(l))
         return;
     if (MAP_WHO(l) == MAP_W_LEARNED)                /* (a learned CC is one track's, whatever channel it comes on) */
-        t = &trk[rule];
-    else if (rule == MAP_R_PART1 || rule == MAP_R_PART2)
-        t = &trk[rule - MAP_R_PART1];
+        t = &trk;
+    else if (rule == MAP_R_PART1 || rule == MAP_R_FREE2)
+        t = &trk;
     else
         t = ct;                                      /* (CHANNEL: ct, the part the channel plays) */
     if (code < P_COUNT) {
@@ -432,13 +411,9 @@ static void __attribute__((noinline)) midi_map_cc(uint32_t ch, track_t *ct, uint
     } else if (code >= XW_BASE && code < XW_BASE + NX) {
         midi_xv_set(t, code - XW_BASE, value);
     } else if (code == MAP_T_CUTOFF_SMART || code == MAP_T_RES_SMART) {
-        e = MIDI_CC_ENG[eng_idx(t->eng_req)] >> (code == MAP_T_CUTOFF_SMART ? 4 : 0) & 15u;
-        if (!e)
-            return;
-        id = e == 15u ? (code == MAP_T_CUTOFF_SMART ? P_FREEA : P_FREEB) : P_E0 + e - 1u;   /* (15: the multimode filter's CUT, RES) */
-        midi_cc_set(t, id, value);
+        midi_cc_set(t, code == MAP_T_CUTOFF_SMART ? P_FREEA : P_FREEB, value);   /* filter A's CUT, RES */
     } else if (code >= MAP_T_MORPH && code <= MAP_T_PITCH) {
-        midi_morph(ch, trk_index(t), code, value);
+        midi_morph(ch, code, value);
     } else {
         (void)midi_glob_act(code, value);           /* (a global target on a part rule: typed by hand; the editor refuses it) */
     }
@@ -447,12 +422,11 @@ static void __attribute__((noinline)) midi_map_cc(uint32_t ch, track_t *ct, uint
 static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
 {
     midi_channel_t *c = midi_channel(ch);
-    uint32_t i, mask;
+    uint32_t i;
     switch (cc) {
     case 1:
         c->wheel = (uint8_t)value;
-        if (trk_index(midi_track(ch)) < NSHOWN)       /* L/RRY: the wheel is the MORPH fader too (as the MORPH line) */
-            morph_push(MQ_FADER, trk_index(midi_track(ch)), value);
+        morph_push(MQ_FADER, value);                 /* L/RRY: the wheel is the MORPH fader too (as the MORPH line) */
         break;
     case 0:                                        /* L/RRY: BANK SELECT MSB / LSB, kept for the next PROGRAM CHANGE */
         c->bank_msb = (uint8_t)value;
@@ -461,22 +435,17 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
         c->bank_lsb = (uint8_t)value;
         break;
     case 120:                                      /* All Sound Off: ignores the pedal */
-        mask = midi_targets(ch);
-        for (i = 0; i < NTRK; i++)
-            if (mask & (1u << i))
-                midi_silence_track(i);
+        midi_silence_track();
         break;
     case 123:                                      /* All Notes Off: normal releases, honours pedal */
-        mask = midi_targets(ch);
         for (i = 0; i < 128u; i++)
             if (midi_note_get(ch, i))
                 midi_note_event(ch, i, 0);
-        for (i = 0; i < NTRK; i++)
-            if ((mask & (1u << i)) && !midi_track_held(i)) {
-                trk_all_off(&trk[i]);
-                trk[i].nheld = trk[i].arp_phys = trk[i].rh_n = 0;
-                arp_forget(&trk[i]);
-            }
+        if (!midi_track_held()) {
+            trk_all_off(&trk);
+            trk.nheld = trk.arp_phys = trk.rh_n = 0;
+            arp_forget(&trk);
+        }
         break;
     case 121:                                      /* Reset All Controllers, keep bend sensitivity */
         c->bend = 0;
@@ -514,25 +483,23 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
 
 /* L/RRY (SPEC 4.2a): PROGRAM CHANGE, with the BANK SELECT (CC0 MSB, CC32 LSB, bank = MSB << 7 | LSB) the channel last
  * sent. A recall is far too heavy for the audio ISR: it is queued here and the main loop runs it (ui.c pc_poll), as the
- * MORPH's actions. The channel's part as for its notes (ROUT CH1-4: channel 1 part 1, 2 part 2, the hidden parts' channels
- * ignored; SEL: the selected part; SEL: any).
+ * MORPH's actions. ignored; SEL: the selected part; SEL: any).
  *   A SOUND for the channel's part only: program n = patch slot n, #n + 1 of the ONE list of 128 slots (0.2.17; ui.c pc_recall),
- *   bank 0 and bank 1 alike (they were two lists before); every slot holds a sound (its record, else its factory sound). Other banks and programs
+ *   bank 0 and bank 1 alike (they were two lists before); every slot holds a sound (its record, else its sound). Other banks and programs
  *   above 127 ignored. Dropped if PCQ_N recalls are already waiting */
 #define PCQ_N 8u
-#define PCQ_MULTI 0xFFu                                    /* (the entry's part: a multi; no MIDI path sends it now) */
-static volatile uint32_t pcq_buf[PCQ_N];                   /* part | program << 8 | bank << 16 */
+static volatile uint32_t pcq_buf[PCQ_N];                   /* program << 8 | bank << 16 (the low byte stays 0) */
 static volatile uint8_t pcq_w, pcq_r;                      /* (the ISR writes pcq_w, the main loop pcq_r) */
 static void __attribute__((noinline)) midi_pc(uint32_t ch, uint32_t prog)
 {
     const midi_channel_t *c = midi_channel(ch);
-    uint32_t bank = (uint32_t)c->bank_msb << 7 | c->bank_lsb, pi = trk_index(midi_track(ch)), w = pcq_w;
-    if (pi >= NSHOWN || bank > 1u || (bank && prog >= UP_SLOTS)) {
+    uint32_t bank = (uint32_t)c->bank_msb << 7 | c->bank_lsb, w = pcq_w;
+    if (bank > 1u || (bank && prog >= UP_SLOTS)) {
         return;
     }
     if ((uint8_t)(w - pcq_r) >= PCQ_N)
         return;
-    pcq_buf[w % PCQ_N] = pi | prog << 8 | bank << 16;
+    pcq_buf[w % PCQ_N] = prog << 8 | bank << 16;
     pcq_w = (uint8_t)(w + 1u);
 }
 
@@ -567,9 +534,6 @@ static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint3
 {
     if (st == 0xB0u && midi_map_global(d1, d2))
         return;                                    /* (L/RRY step 5: the global lines, any channel) */
-    if ((st == 0x90u || st == 0x80u) &&                   /* (L/RRY DUCK, fx.c duck_note: a trigger note, before the routing drops or plays it) */
-        duck_note(ch, d1, st == 0x90u && d2, song.g[G_ROUTE] == 1 ? 1u : (uint32_t)midi_in_block(ch)))
-        return;
     if (song.g[G_ROUTE] != 1 && !midi_in_block(ch))
         return;
     if (st == 0x90u || st == 0x80u)

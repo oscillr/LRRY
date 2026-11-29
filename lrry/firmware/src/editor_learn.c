@@ -36,12 +36,12 @@ static int ed_learn_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
     if (cmd != ED_LEARN_SET)
         return 0;
     if ((n == 4u || (n == 5u && a[4] <= 1u)) && a[0] == 0u) {   /* 0, cc, track, id [, force]: learn */
-        rc = ml_learn_f(a[1], a[2], a[3], n == 5u ? a[4] : 0u, who);
+        rc = a[2] != 0u ? 2u : ml_learn_f(a[1], a[3], n == 5u ? a[4] : 0u, who);   /* (the track byte stays in the command: only 0) */
         rc = rc == 1u ? 0u : rc == 3u ? 6u : rc ? 1u : 5u;      /* (5: ML_N others, no room; 6: the number is another's) */
         ch = !rc;
     } else if (n == 2u && a[0] == 1u) {                /* 1, cc: its entry cleared */
         rc = 0;
-        ch = (uint32_t)ml_drop(a[1], NTRK, P_COUNT);
+        ch = (uint32_t)ml_drop(a[1], P_COUNT);
     } else if (n == 1u && a[0] == 2u) {                /* 2: all cleared (as MENU > MIDI > LEARN CLEAR) */
         rc = 0;
         ch = (uint32_t)ml_clear_all();

@@ -31,11 +31,8 @@ def _states():
     ids = gs.parse_ids()
     tp, names = gs.parse_tp(ids)
     xtp = gs.parse_xtp(names)
-    engines, _order = gs.parse_engines()
     default = {ids[k]: v[3] for k, v in tp.items() if k in ids and v[0] != "-"}
     default.update({v[0]: v[4] for v in xtp.values()})
-    for i, row in enumerate(engines[0]["edit"][:8]):
-        default[ids["P_E0"] + i] = row[3]
     out = {}
     for label, f in (("128", TOOLS / "lrry_sounds_128.py"), ("test", TOOLS / "lrry_sounds.py")):
         sounds = gs.build(_load("snd_" + label, f))[0]

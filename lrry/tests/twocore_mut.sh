@@ -6,7 +6,7 @@
 # usage (from lrry, after the generated headers exist in build/gen):  tests/twocore_mut.sh [name ...]      (default: all)
 FV=$(sed -n 's/^#define LRRY_VERSION_STR "\(.*\)"/\1/p' build/gen/lrry_version.h)
 OUT=${TMPDIR:-/tmp}; D=build/twocore_mut; fail=0; want="$*"
-FLAGS=(-O1 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -I$D/build/gen -I$D/firmware/src -I$D/tests -DNPART=1 -DNSHOWN=1 "-DLRRY_VERSION_SHOWN=\"$FV\"" $LRRY_CFX)
+FLAGS=(-O1 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -I$D/build/gen -I$D/firmware/src -I$D/tests "-DLRRY_VERSION_SHOWN=\"$FV\"" $LRRY_CFX)
 run_limited() {   # seconds, command ...: a mutant may hang the simulation (a wait that never ends is a detection too: it counts as "caught: timeout" and the log says so); the whole process group is stopped
   local lim=$1 pid wd rc; shift
   set -m
@@ -40,9 +40,9 @@ mut ORIGINAL firmware/src/twocore_run.c -
 mut NOWAIT firmware/src/twocore_run.c 's/^    tcr\.got = 1;$/    tcr.got = 1;\n    if (j) { tcr_add_acc(out, outR, n); tcr.open = 0; return; }   \/\/ MUTANT: core 0 adds core 1 sums without waiting for done/'
 mut DOUBLE firmware/src/voice.c 's/lrry_render_set\(ti, ~\(c1 \| open\), out, outR, n\);/lrry_render_set(ti, ~(((c1 \& (c1 - 1u))) | open), out, outR, n);   \/\/ MUTANT: the lowest voice of core 1 is played by core 0 too/; s/lrry_render_set\(ti, ~\(c1 \| open\), cl, cr, n\);/lrry_render_set(ti, ~(((c1 \& (c1 - 1u))) | open), cl, cr, n);   \/\/ MUTANT: the lowest voice of core 1 is played by core 0 too/'
 mut MISSING firmware/src/voice.c 's/lrry_render_set\(ti, ~\(c1 \| open\), out, outR, n\);/lrry_render_set(ti, ~(c1 | open | 1u), out, outR, n);   \/\/ MUTANT: voice 0 is played by neither core when it is core 0 s/; s/lrry_render_set\(ti, ~\(c1 \| open\), cl, cr, n\);/lrry_render_set(ti, ~(c1 | open | 1u), cl, cr, n);   \/\/ MUTANT: voice 0 is played by neither core when it is core 0 s/'
-mut STALE firmware/src/twocore_run.c 's/^    tc_ctx\.pp = lrry_pp\[ti\];.*$/    { static int once; if (!once) { tc_ctx.pp = lrry_pp[ti]; once = 1; } }   \/\/ MUTANT: the patch copy is not refreshed/; s/^ *c->pp = lrry_pp\[ti\];.*$/    { static int once; if (!once) { c->pp = lrry_pp[ti]; once = 1; } }   \/\/ MUTANT: the patch copy is not refreshed/'
-mut SHARED firmware/src/twocore_run.c 's/&tc_ctx\.m\[i\], tc_acc\[0\], tc_acc\[1\], CTL\);/\&tc_ctx.m[i], pscr[0].buf, pscr[0].bufR, CTL);   \/\/ MUTANT: core 1 adds into core 0 block/; s/&c->m\[i\], tc_acc\[0\], tc_acc\[1\], CTL\);/\&c->m[i], pscr[0].buf, pscr[0].bufR, CTL);   \/\/ MUTANT: core 1 adds into core 0 block/'
-mut SHARED_STATE firmware/src/twocore_run.c 's/&lrry_vs\[0\]\[tc_ctx\.id\[i\]\]/\&lrry_vs[0][i]/; s/&lrry_vs\[0\]\[c->id\[i\]\]/\&lrry_vs[0][i]/'
+mut STALE firmware/src/twocore_run.c 's/^( *)tc_ctx\.pp = lrry_pp;(.*)$/\1{ static int once; if (!once) { tc_ctx.pp = lrry_pp; once = 1; } }   \/\/ MUTANT: the patch copy is not refreshed/; s/^( *)c->pp = lrry_pp;$/\1{ static int once; if (!once) { c->pp = lrry_pp; once = 1; } }   \/\/ MUTANT: the patch copy is not refreshed/'   # (2026-11-27: one part, lrry_pp is no array any more)
+mut SHARED firmware/src/twocore_run.c 's/&tc_ctx\.m\[i\], tc_acc\[0\], tc_acc\[1\], CTL\)\);/\&tc_ctx.m[i], mix_l, mix_r, CTL));   \/\/ MUTANT: core 1 adds into core 0 block/; s/&c->m\[i\], tc_acc\[0\], tc_acc\[1\], CTL\)\);/\&c->m[i], mix_l, mix_r, CTL));   \/\/ MUTANT: core 1 adds into core 0 block/'   # (2026-11-27: the call is inside LRRY_VCALL now, CTL)); core 0's block is the part mix mix_l / mix_r)
+mut SHARED_STATE firmware/src/twocore_run.c 's/&lrry_vs\[tc_ctx\.id\[i\]\]/\&lrry_vs[i]/g; s/&lrry_vs\[c->id\[i\]\]/\&lrry_vs[i]/g'   # (2026-11-27: one part, lrry_vs[voice])
 mut PEND_OFF firmware/src/voice.c 's/if \(\(tcr_open_set\(\) >> vi\) & 1u\) \{/if (0) {/'
 mut SPLIT_NOT_SOUNDING firmware/src/voice.c 's/^    return c1;$/    return c1 | (c1 ? 0x80u : 0u);   \/\/ MUTANT: a voice that does not sound is handed over/'
 mut FADE_OFF firmware/src/twocore_run.c 's/tcr\.fade2 = 1;/tcr.fade2 = 0;/'
@@ -50,7 +50,7 @@ mut VLATE_RUN firmware/src/twocore_run.c 's/#define TCR_VLATE_RUN 0u/#define TCR
 mut VWIN_ON firmware/src/twocore_run.c 's/#define TCR_VWIN_K 0u/#define TCR_VWIN_K 8u/'
 mut NOANS_NOPAUSE firmware/src/twocore_run.c 's|tcr_pause\(TC_TICKS\(\), TCR_PW_FAULT\); /\* \[no answer\] \*/||'
 mut FAULT_NOPAUSE firmware/src/twocore_run.c 's/    if \(!tcr\.paused\) \{/    if (!tcr.paused \&\& why != TCR_PW_FAULT) {/'
-mut SILENT_NOPAUSE firmware/src/twocore_run.c 's|tcr_pause\(TC_TICKS\(\), TCR_PW_FAULT\); /\* \[silent\] \*/||'
+mut SILENT_NOPAUSE firmware/src/twocore_run.c 's|tcr_pause\(TC_TICKS\(\), TCR_PW_FAULT\); /\* \[silent\] \*/|;   /* MUTANT: no pause */|'   # (2026-11-27: an empty statement, not nothing: an else follows)
 mut WAIT_TO_HALF_END firmware/src/twocore_run.c 's/a, lim = tcr\.lim, t1;/a, lim = tcr.t0 + TCR_HALF_TICKS, t1;/; s/^    lim = tcr\.lim;$/    lim = tcr.t0 + TCR_HALF_TICKS;/'
 mut NO_HASH firmware/src/twocore_run.c 's/if \(tc_ctx_hash\(&tc_ctx\) != arg >> 16 \|\| n != CTL\)/if (n != CTL)/; s/if \(tc_ctx_hash\(c\) != arg >> 16 \|\| n != CTL\)/if (n != CTL)/'
 # cores-pipeline: the rules of the pipeline. Each must be caught. (Not with LRRY_CFX=-DLRRY_PIPELINE=0: the plain runner has none of this code.)
@@ -65,7 +65,7 @@ mut PIPE_NR_NOW firmware/src/voice.c 's/ret = lrry_pl_nr\[lrry_pl_cur \^ 1u\];/r
 mut PIPE_DL_AT_HALF_START firmware/src/twocore_run.c 's/^    tcr\.dl = tcr\.pdl;$/    tcr.dl = tcr.t0;   \/\/ MUTANT: the deadline of the job is the half start/'
 mut PIPE_NO_ADMISSION firmware/src/twocore_run.c 's/^        if \(\(int32_t\)\(dl - now\) <= 0 \|\| nofit\) \{$/        if (0) {   \/\/ MUTANT: a job goes whatever the half has left/'
 mut PIPE_STOP_DROP firmware/src/twocore_run.c 's/^            tcr_add_acc\(out, outR, n\);$/            ;   \/\/ MUTANT: a core 1 held with its job done loses the sums/' "-nomut"
-mut PIPE_PP_STALE firmware/src/voice.c 's/^( *)lrry_pp_ver\[ti\]\+\+;/\1;   \/\/ MUTANT: the patch version never moves, the hand-over keeps its first copy of the patch/'
+mut PIPE_PP_STALE firmware/src/voice.c 's/^( *)lrry_pp_ver\+\+;/\1;   \/\/ MUTANT: the patch version never moves, the hand-over keeps its first copy of the patch/'   # (2026-11-27: one part, no [ti])
 mut PIPE_PP_HASH firmware/src/twocore_run.c 's/tcr_hash_rest\(c, tcr\.pp_hash\[j & 1u\]\) << 16/tcr_hash_rest(c, 0x811C9DC5u) << 16/'
 # (not mutated: tcr_settle's guard for the pending job. In the simulation a hung core 1 is frozen BEFORE it writes anything, so settling the pending job one block early is invisible in the samples; the unit's stop leaves half-written state)
 exit $fail

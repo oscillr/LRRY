@@ -4,7 +4,7 @@
 import { BackupConnection } from "../fm1backup.js";
 import { detectUnit } from "../installer_state.js";
 import { sysexGranted, watchUnit, HINT } from "./autoconnect.js";
-import { GROUPS, CAPS_MULTI_PATTERN, CAPS_PATCH_RECORDS, isPatchKey, objectLabel, parseInfo, readArchive, captureBackup, listUnit, planRestore, runRestore, verifyRestore, describe, fileName, rawLines } from "./lrrybackup.js";
+import { GROUPS, CAPS_PATTERNS, CAPS_PATCH_RECORDS, isPatchKey, objectLabel, parseInfo, readArchive, captureBackup, listUnit, planRestore, runRestore, verifyRestore, describe, fileName, rawLines } from "./lrrybackup.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -15,10 +15,10 @@ const sel = new Set(GROUPS.map((g) => g.key)), touched = new Set();   // the gro
 const say = (id, t, cls = "") => { const e = $(id); e.textContent = t; e.className = e.className.replace(/\b(warn|good)\b/g, "").trim() + (cls ? " " + cls : ""); };
 const bar = (id, v) => { const b = $(id); b.hidden = v == null; if (v != null) b.value = v; };
 const isLrry = () => !!info && detectUnit(info.version).kind === "lrry";
-const hasCaps = () => !!info && ((info.caps ?? 0) & CAPS_MULTI_PATTERN) === CAPS_MULTI_PATTERN;
+const hasCaps = () => !!info && ((info.caps ?? 0) & CAPS_PATTERNS) === CAPS_PATTERNS;
 const hasPatchRecords = () => !!info && ((info.caps ?? 0) & CAPS_PATCH_RECORDS) !== 0;
 const objName = (id) => (isPatchKey(id) ? objectLabel(id) : String(id));
-const unitName = () => info.version.replace(/^FELUCCA /, "");
+const unitName = () => info.version;
 
 function refresh() {
   $("connect").disabled = busy || !!link && isLrry();
@@ -49,11 +49,11 @@ async function connect() {
   try {
     if (MOCK) {
       const { MockUnit } = await import("./mockunit.js");
-      const unit = new MockUnit({ caps: MOCK === "old" ? 3 : MOCK === "nopatch" ? 31 : 63, playing: MOCK === "playing", version: MOCK === "old" ? "FELUCCA L/RRY 0.2.13 bet" : "L/RRY 0.1.0-test2" });
+      const unit = new MockUnit({ caps: MOCK === "old" ? 3 : MOCK === "nopatch" ? 31 : 63, playing: MOCK === "playing", version: MOCK === "old" ? "L/RRY 0.2.13 bet" : "L/RRY 0.1.0-test2" });
       request = (r, o) => unit.request(r, o);
     } else {
       try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch { say("unit", "MIDI access with SysEx was refused. Allow it and press Connect again.", "warn"); return; }
-      const named = (p) => /felucca|l\/?rry|larry/i.test(p.name || "") && p.state !== "disconnected";
+      const named = (p) => /l\/?rry|larry/i.test(p.name || "") && p.state !== "disconnected";
       const input = [...midi.inputs.values()].find(named), output = [...midi.outputs.values()].find(named);
       if (watched !== midi) {   // (the unit may come later: watched from here on)
         watched = midi;
@@ -70,10 +70,10 @@ async function connect() {
     link = link || {};    // (mock: a placeholder so the buttons know a unit is there)
     say("unit", `Connected: ${unitName()}`, "good");
     say("unitnote", hasCaps() && hasPatchRecords()
-      ? "This firmware backs up and restores patches (one at a time), multis, pattern slots, settings and the current music."
+      ? "This firmware backs up and restores patches (one at a time), pattern slots, settings and the current music."
       : hasCaps()
-        ? "This firmware cannot back up or restore patches in this editor's form (it needs a newer L/RRY firmware). A backup from it holds multis, pattern slots, settings and the current music. Update the firmware with the installer for a complete backup."
-        : "This firmware (0.2.13 or older) cannot back up or restore patches, multis and pattern slots. A backup from it holds settings and the current music. Update the firmware with the installer for a complete backup.");
+        ? "This firmware cannot back up or restore patches in this editor's form (it needs a newer L/RRY firmware). A backup from it holds pattern slots, settings and the current music. Update the firmware with the installer for a complete backup."
+        : "This firmware (0.2.13 or older) cannot back up or restore patches and pattern slots. A backup from it holds settings and the current music. Update the firmware with the installer for a complete backup.");
     if (!hasCaps() || !hasPatchRecords()) $("unitnote").className = "small warn";
     else $("unitnote").className = "small";
   } catch (e) {
@@ -99,18 +99,16 @@ function fill(el, list, none) {
   for (const t of list) { const li = document.createElement("li"); li.textContent = t; u.append(li); }
   el.append(u);
 }
-function showContents(rootId, objects, engines, hasMulti, oldPatchChunks = 0, hasPatches = true) {
-  const d = describe(objects, engines, oldPatchChunks), root = $(rootId); root.replaceChildren();
+function showContents(rootId, objects, hasPatterns, hasPatches = true) {
+  const d = describe(objects), root = $(rootId); root.replaceChildren();
   const add = (title, list, none) => {
     const h = document.createElement("p"), holder = document.createElement("div");
     h.textContent = title; h.style.margin = "8px 0 0"; h.style.fontWeight = "700";
     root.append(h, holder); fill(holder, list, none);
   };
-  add("Saved patches", d.patches.map((p) => `${p.name || "(no name)"}  ${p.engineName}`), d.notes.length ? d.notes[0] : hasPatches ? "No saved patches (every slot holds its factory sound)." : "Not in this file (made by firmware that cannot back up patches one at a time).");
-  add(hasMulti ? `Multis (${d.multis.length})` : "Multis (not in this file)", d.multis.map((m) => `${m.label}  ${m.name || "(no name)"}`),
-      hasMulti ? "No stored multis (the factory multis show)." : "Made by firmware that cannot back up multis.");
-  add(hasMulti ? `Pattern slots (${d.patterns.length})` : "Pattern slots (not in this file)", d.patterns.map((p) => `${p.label}  ${p.name || "(no name)"}  ${p.length} steps`),
-      hasMulti ? "No stored patterns." : "Made by firmware that cannot back up pattern slots.");
+  add("Saved patches", d.patches.map((p) => `${p.name || "(no name)"}`), d.notes.length ? d.notes[0] : hasPatches ? "No saved patches (every slot holds its sound)." : "Not in this file (made by firmware that cannot back up patches one at a time).");
+  add(hasPatterns ? `Pattern slots (${d.patterns.length})` : "Pattern slots (not in this file)", d.patterns.map((p) => `${p.label}  ${p.name || "(no name)"}  ${p.length} steps`),
+      hasPatterns ? "No stored patterns." : "Made by firmware that cannot back up pattern slots.");
   return d;
 }
 
@@ -123,11 +121,11 @@ async function backup() {
     const file = await captureBackup(request, info, (d, t) => { const pc = d / Math.max(1, t) * 100; say("status-backup", `Saving backup ${Math.round(pc)}%`); bar("bar-backup", pc); });
     const name = fileName("LRRY-backup");
     download(name, file);
-    const a = readArchive(file), d = showContents("saved-list", new Map([...a.objects].map(([id, o]) => [id, o.bytes])), a.engines, a.objects.has(13), 0, a.hasPatches);
+    const a = readArchive(file), d = showContents("saved-list", new Map([...a.objects].map(([id, o]) => [id, o.bytes])), a.objects.has(21), a.hasPatches);
     $("saved").hidden = false;
     const raw = rawLines(a.problems, a.objects), warn = raw.length || a.notes.length;
     say("status-backup", warn ? "Done, with a warning." : "Done.", warn ? "warn" : "good");
-    say("result-backup", `Saved ${name} to your downloads: ${a.hasPatches ? plural(d.patches.length, "saved patch", "saved patches") : "no patches"}${a.objects.has(13) ? `, ${plural(d.multis.length, "multi")}, ${plural(d.patterns.length, "pattern slot")}` : " (this firmware cannot back up multis and pattern slots)"}, settings and the current music.${raw.length ? "\n" + raw.join("\n") : ""}${a.notes.length ? "\n" + a.notes.join("\n") : ""}`);
+    say("result-backup", `Saved ${name} to your downloads: ${a.hasPatches ? plural(d.patches.length, "saved patch", "saved patches") : "no patches"}${a.objects.has(21) ? `, ${plural(d.patterns.length, "pattern slot")}` : " (this firmware cannot back up pattern slots)"}, settings and the current music.${raw.length ? "\n" + raw.join("\n") : ""}${a.notes.length ? "\n" + a.notes.join("\n") : ""}`);
   } catch (e) { say("status-backup", "The backup failed. Nothing was saved.", "warn"); say("result-backup", e.message); }
   finally { bar("bar-backup", null); busy = false; refresh(); }
 }
@@ -138,7 +136,7 @@ function groupRows() {   // what each group would do, from the file and (when co
   return GROUPS.map((g) => {
     const inFile = archive && (g.dynamic ? archive.hasPatches : g.ids.every((id) => archive.objects.has(id)));
     let off = null;
-    if (!inFile) off = g.dynamic && archive?.oldPatchChunks ? "patches saved by an older firmware (physical chunks) are in this file but cannot be restored" : "not in this file";
+    if (!inFile) off = "not in this file";
     else if (info && g.caps && ((info.caps ?? 0) & g.caps) !== g.caps) off = g.dynamic ? "this unit's firmware cannot restore patches one at a time (update it first)" : "this unit's firmware cannot restore them (update it first)";
     return { g, off };
   });
@@ -147,8 +145,8 @@ function renderGroups() {
   const holder = $("group-rows"); holder.replaceChildren();
   $("groups").hidden = !archive;
   if (!archive) return;
-  const d = describe(new Map([...archive.objects].map(([id, o]) => [id, o.bytes])), archive.engines, archive.oldPatchChunks);
-  const counts = { patches: plural(d.patches.length, "saved patch", "saved patches"), multis: plural(d.multis.length, "multi"), patterns: plural(d.patterns.length, "pattern slot"), settings: "", music: "" };
+  const d = describe(new Map([...archive.objects].map(([id, o]) => [id, o.bytes])));
+  const counts = { patches: plural(d.patches.length, "saved patch", "saved patches"), patterns: plural(d.patterns.length, "pattern slot"), settings: "", music: "" };
   for (const { g, off } of groupRows()) {
     if (off) sel.delete(g.key); else if (!touched.has(g.key)) sel.add(g.key);
     const label = document.createElement("label"), box = document.createElement("input");
@@ -168,8 +166,8 @@ $("file").addEventListener("change", async () => {
       archive = readArchive(await f.text());
       const when = Date.parse(archive.created) ? new Date(archive.created).toLocaleString() : "an unknown date";
       const raw = rawLines(archive.problems, archive.objects);
-      say("filestate", `OK: a backup of ${archive.firmware.replace(/^FELUCCA /, "") || "a L/RRY unit"}, made ${when}. ${raw.length ? `It passed every check except ${raw.length === 1 ? "one object" : raw.length + " objects"} (below).` : "It passed every check."}${archive.notes.length ? " " + archive.notes.join(" ") : ""}`, raw.length || archive.notes.length ? "warn" : "good");
-      showContents("contents-list", new Map([...archive.objects].map(([id, o]) => [id, o.bytes])), archive.engines, archive.objects.has(13), archive.oldPatchChunks, archive.hasPatches);
+      say("filestate", `OK: a backup of ${archive.firmware || "a L/RRY unit"}, made ${when}. ${raw.length ? `It passed every check except ${raw.length === 1 ? "one object" : raw.length + " objects"} (below).` : "It passed every check."}${archive.notes.length ? " " + archive.notes.join(" ") : ""}`, raw.length || archive.notes.length ? "warn" : "good");
+      showContents("contents-list", new Map([...archive.objects].map(([id, o]) => [id, o.bytes])), archive.objects.has(21), archive.hasPatches);
       $("contents").hidden = false;
     } catch (e) { say("filestate", `Cannot use this file: ${e.message}`, "warn"); }
   } else say("filestate", "");

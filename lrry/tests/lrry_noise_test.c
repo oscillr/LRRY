@@ -2,7 +2,7 @@
  * L/RRY PHASE58: NOISE TYPE (X_NZTYPE, X63): WHITE, PINK, BROWN. The NOISE source alone (no oscillator, no SUB, no filter, centre) through the firmware's mix_block, one held note.
  * The kernel alone (lrry_nz_color on the voice's generator): WHITE's first difference has 1.414 x the RMS of the signal (flat spectrum); PINK and BROWN tilt the spectrum down (the first difference's RMS
  * over the signal's falls) and keep WHITE's loudness (RMS within 12 %, so the type switch is no jump in level). Through the voice: all three sound, the tilt keeps its order. A value above 2 plays BROWN's neighbour: clamped to BROWN (the format's range is 0..2 by the card; the voice clamps what it reads).
- * Build (from lrry): ../onepart.sh 1 1 lrry_noise */
+ * Build (from lrry): ../onepart.sh lrry_noise */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -18,11 +18,11 @@ static void play(int type, double *rms, double *tilt, double *mean)
     int b, i, n = 0;
     double sq = 0, sd = 0, sum = 0;
     scn_fresh();
-    trk[0].p[P_ATK] = 0; trk[0].p[P_DEC] = 0; trk[0].p[P_SUS] = 127; trk[0].p[P_REL] = 40;
-    trk[0].p[P_LEVEL] = 112; trk[0].p[P_TRIM] = 112; trk[0].p[P_VOICE] = V_POLY;
-    trk[0].p[P_FREEA] = UF_STEPS; trk[0].p[P_FREEC] = 0;                      /* filter A open (bypassed): the source as the voice makes it */
-    scn_x(&trk[0], X_O1LVL, 0); scn_x(&trk[0], X_SUBLVL, 0); scn_x(&trk[0], X_NZLVL, 100); scn_x(&trk[0], X_NZTYPE, type);
-    trk_note_on(&trk[0], 57, 100);
+    trk.p[P_ATK] = 0; trk.p[P_DEC] = 0; trk.p[P_SUS] = 127; trk.p[P_REL] = 40;
+    trk.p[P_LEVEL] = 112; trk.p[P_TRIM] = 112; trk.p[P_VOICE] = V_POLY;
+    trk.p[P_FREEA] = UF_STEPS; trk.p[P_FREEC] = 0;                      /* filter A open (bypassed): the source as the voice makes it */
+    scn_x(&trk, X_O1LVL, 0); scn_x(&trk, X_SUBLVL, 0); scn_x(&trk, X_NZLVL, 100); scn_x(&trk, X_NZTYPE, type);
+    trk_note_on(&trk, 57, 100);
     for (b = 0; b < NB; b++) { mix_block(o, CTL); memcpy(rec + b * CTL, mix_l, CTL * sizeof(int32_t)); }
     for (i = 60 * CTL; i < NB * CTL; i++) {
         double x = rec[i], d = rec[i] - rec[i - 1];

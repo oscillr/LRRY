@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Host experiment (not firmware, not in any default test list): the reverb of the CHOMPI sampler against L/RRY's five. Since 0.2.14 its
+ * Host experiment (not firmware, not in any default test list): the reverb of the CHOMPI sampler against L/RRY's reverbs. Since 0.2.14 its
  * "small" integer rendition is in the firmware as the sixth reverb, PLATE (fx.c, fx_bus.c rev_plate); tests/plate_render.c renders the firmware
  * against it.
  *
@@ -10,10 +10,10 @@
  * This file renders that reverb's topology (float: a plain C rendition of the same signal flow; integer: Q15 coefficients,
  * int16 lines, three sizes) and L/RRY's ROOM, SPRING, HALL, SHIM and RESO through the real mix path on the same dry
  * sources, writes WAVs and an index.html, and measures the cost with the repo's model (host instructions per sample,
- * 1.7 % CPU per 100, as reverb_test.c / drum_test.c).
+ * 1.7 % CPU per 100, as reverb_test.c).
  *
  *   build (from lrry, after host_tests.sh has made build/gen):
- *     cc -O2 -w -DLRRY_TEST_MODE=1 -Ibuild/gen -Ifirmware/src -Itests -o build/host/revcompare_test tests/revcompare_test.c -lm
+ *     cc -O2 -w -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests '-DLRRY_VERSION_SHOWN="x"' -o build/host/revcompare_test tests/revcompare_test.c -lm
  *   build/host/revcompare_test OUTDIR       (WAVs, index.html, report.txt into OUTDIR)
  *
  * The CHOMPI topology and constants below follow firmware/chompi-tape/code/src/reverb.h and fx_engine.h of
@@ -400,39 +400,40 @@ static double model_rt60(int m, int32_t size, int32_t damp)
 #define NFR (SECS * FS)
 typedef struct { const char *name, *what; } src_t;
 static const src_t SRC[3] = {
-    {"pluck", "ANALOG PLUCK chord (C major), one hit, then the tail"},
-    {"click", "DRUM KIT burst: kick, snare and hats for one bar, then the tail"},
-    {"pad", "ANALOG SOFT PAD, one held note (4 s), then the tail"}};
+    {"pluck", "POCKET FROG (a pluck) chord (C major), one hit, then the tail"},
+    {"click", "short plucked notes: a burst of 16th notes for one bar, then the tail"},
+    {"pad", "WEATHER CULT (a pad), one held note (4 s), then the tail"}};
+static uint32_t sound_by_name(const char *name)   /* the sound's number (0 when this build has no sound of that name) */
+{
+    uint32_t k;
+    for (k = 0; k < ds_count(); k++)
+        if (!strcmp(ds_get(k)->name, name)) return k;
+    return 0;
+}
 static void setup_src(int src)
 {
     static const uint8_t CHD[3] = {60, 64, 67};
     uint32_t i;
     track_t *tr;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    tr = &trk[0];
+    tr = &trk;
     if (src == 0) {
         song.g[G_BPM] = 100;
-        host_preset(tr, 0, 8);                                     /* ANALOG PLUCK */
+        host_ds_load(tr, sound_by_name("POCKET FROG"));
         for (i = 0; i < 16u; i++)
             put_step(tr, i, i == 0 ? 3u : 0u, CHD, i == 0 ? ST_NOTE : ST_REST, 0);
     } else if (src == 1) {
         song.g[G_BPM] = 100;
-        host_drums(tr);
+        host_ds_load(tr, sound_by_name("POCKET FROG"));
         for (i = 0; i < 16u; i++) {
-            uint8_t dn[3], k = 0;
-            if (i % 4u == 0u || i == 10u) dn[k++] = 36;
-            if (i == 4u || i == 12u) dn[k++] = 38;
-            if (i % 2u == 0u) dn[k++] = 42;
-            put_step(tr, i, k, dn, k ? ST_NOTE : ST_REST, 0);
+            uint8_t dn[1] = {i % 4u == 0u ? 48 : 60};
+            put_step(tr, i, 1, dn, i % 3u == 2u ? ST_REST : ST_NOTE, 0);
         }
     } else {
-        uint32_t p, pad = 1;
         const uint8_t N0 = 55;
         song.g[G_BPM] = 60;                                        /* one bar = 4 s */
-        for (p = 0; p < ENGINES[0]->npresets; p++)
-            if (!strcmp(ENGINES[0]->presets[p].name, "SOFT PAD")) pad = p;
-        host_preset(tr, 0, pad);
+        host_ds_load(tr, sound_by_name("WEATHER CULT"));
         for (i = 0; i < 16u; i++)
             put_step(tr, i, i == 0 ? 1u : 0u, &N0, i == 0 ? ST_NOTE : i < 14u ? ST_TIE : ST_REST, 0);
     }
@@ -441,8 +442,7 @@ static void setup_src(int src)
 }
 static int32_t send_peak;
 static const double STOP_S[3] = {2.3, 2.3, 3.9};
-/* the dry source is run through the engines ONCE per source (the drum voices' noise carries over between runs, so two runs
- * differ) and kept: the part mix (left, right: no reverb in it) and the reverb send. Every model then gets exactly these. */
+/* the dry source is run through the voice ONCE per source and kept: the part mix (left, right: no reverb in it) and the reverb send. Every model then gets exactly these. */
 static int32_t cap_l[NFR], cap_r[NFR], cap_s[NFR];
 static int cap_src = -1;
 static void capture(int src)
@@ -459,9 +459,8 @@ static void capture(int src)
         for (i = 0; i < CTL; i++)
             send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
         events_block(CTL);
-        blk_snap(&bs, sp_tap);
-        for (i = 0; i < NLIVE; i++)
-            mix_part(&trk[i], CTL, &bs);
+        blk_snap(&bs);
+        mix_part(&trk, CTL, &bs);
         mix_gather(CTL, &bs);
         for (i = 0; i < CTL; i++) {
             int32_t a = send_r[i] < 0 ? -send_r[i] : send_r[i];

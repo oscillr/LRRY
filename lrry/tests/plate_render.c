@@ -4,7 +4,7 @@
  * revcompare_test.c's capture()), level-matched to ROOM's wet energy so you hear character, not loudness. Writes WAVs, an index.html
  * and report.txt (RT60, levels, how close the firmware's PLATE is to the harness's: a null test on the wet).
  *
- *   cc -O2 -w -DLRRY_TEST_MODE=1 -Ibuild/gen -Ifirmware/src -Itests -o build/host/plate_render tests/plate_render.c -lm
+ *   cc -O2 -w -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests '-DLRRY_VERSION_SHOWN="x"' -o build/host/plate_render tests/plate_render.c -lm
  *   build/host/plate_render OUTDIR
  *
  * 0.2.14: the reverb low cut (LOCUT). Without PLATE_AB the set is rendered with LOCUT OFF (as before the low cut existed). With PLATE_AB=1 each

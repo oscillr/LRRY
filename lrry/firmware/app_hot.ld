@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* FELUCCA memory map for the LRRY_HOTRAM experiment (bench builds R1..R3 only; tools/build.py uses this file instead of app.ld
+/* L/RRY memory map for the LRRY_HOTRAM experiment (bench builds R1..R3 only; tools/build.py uses this file instead of app.ld
  * when LRRY_HOTRAM is 1..3). Everything is as in app.ld except where the RAM code goes:
  *   .ram_text (the flash driver, section .ram_text: no calls) and after it the hot audio functions (sections .hotx.*: build.py
- *   renames the listed functions' .text.<name> in felucca.o, tools/hot_fns.py; the C and the compiled code are bench A's) are
+ *   renames the listed functions' .text.<name> in lrry.o, tools/hot_fns.py; the C and the compiled code are bench A's) are
  *   one block, RAMCODE = 0x01C7C100..0x01C7FD4C: the top of RAM after .noinit, up to boot_info.
  * Why there: a direct call (pi32v2 "call", relocation R_PI32V2_LONG_JUMP_23M2) reaches +-4 MiB. From 0x01C00000 (app.ld's
  * RAMTEXT) the flash at 0x02000120 is 0x400120 away: out of reach (hal/fm1_flash.h calls its RAM driver through a pointer for

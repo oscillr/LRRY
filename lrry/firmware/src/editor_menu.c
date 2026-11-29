@@ -17,31 +17,24 @@
  * in 0.1 Hz, 4153..4662 = 415.3 .. 466.2 Hz, unit "Hz", a value out of range reads 440.0; v14 holds it as it is, no coarse / fine pair) */
 enum { ED_MENU_DESC = 72, ED_MENU_SET };
 /* L/RRY 0.2.14: GLO > MODULES' four switches (core.h MODS_*, ui.c mods_put) are device settings but no MENU rows (they live on the GLO page):
- * here they are the rows ED_MODS + 0..3 (ARP, SEQ, SENDS, PART FX; no MI_ row has such a number), ids 28..31, values 0 OFF / 1 ON (the
+ * here they are the rows ED_MODS + 0..2 (ARP, SEQ, SENDS; no MI_ row has such a number), ids 28..30, values 0 OFF / 1 ON (the
  * knob's order: left OFF, right ON; ON the default), their tab index MTAB_COUNT (4) named "MODULES" (no MENU tab: the device shows them
  * on GLO > MODULES). A SET switches as the page's knob does and saves the settings record */
 #define ED_MODS 0x60u
 #define ED_MODS_TAB "MODULES"
-/* L/RRY 0.2.19 (owner: BASS MONO is a SOUND setting, not a MENU one): id 33, BASS MONO, is the page GLO > MASTER's K1 (core.h G_BM, song.bm: kept with the music, the
- * multis and the autosave). Like TUNE it is described here as a setting, but its row ED_BM is no MI_ row (the MENU has none) and its tab index MTAB_COUNT + 1 is named
- * "MASTER" (no MENU tab): the editor shows it on the GLOBAL tab. A SET changes the value as the knob does; rc 0 (the music holds it, no settings to save). The unit
- * shows no page in DUEL; the value is kept and a SET is still applied */
+/* L/RRY 0.2.19 (owner: BASS MONO is a SOUND setting, not a MENU one): id 33, BASS MONO, is the page GLO > MASTER's K1 (core.h G_BM, song.bm: kept with the music, the. Like TUNE it is described here as a setting, but its row ED_BM is no MI_ row (the MENU has none) and its tab index MTAB_COUNT + 1 is named
+ * "MASTER" (no MENU tab): the editor shows it on the GLOBAL tab. A SET changes the value as the knob does; rc 0 (the music holds it, no settings to save). The unit the value is kept and a SET is still applied */
 #define ED_BM 0x64u
 #define ED_BM_TAB "MASTER"
-/* L/RRY 0.2.21 (owner: the master compressor is a DEVICE setting, page GLO > COMP): ids 34..37, THRESH, RATIO, ATTACK, RELEASE (core.h G_CT .. G_CL, song.cp[0..3]), rows ED_CP + 0..3 (no MI_ rows), tab
- * MTAB_COUNT + 1 named "MASTER" (as BASS MONO: the editor shows them on the GLOBAL tab). THRESH is a number (EDM_INT: -40 .. 0, unit "dB"; the stored index is the value + 40), the others are lists of names
- * (RATIO "1:1" is the stage off). A SET changes the value as the knob does, cmp_sync (ui.c) takes it into the settings word and the record is saved (rc as the MENU's: 0 saved, 3 RAM only, 4 queued). The unit
- * draws no card in DUEL; the values are kept and a SET is still applied */
-#define ED_CP 0x68u
-/* L/RRY 0.2.22 (owner: the sidechain's MIDI setup is a DEVICE setting, page GLO > SIDECHAIN): ids 38..41, P1 CH, P1 NOTE, P2 CH, P2 NOTE (fx.c sc_midi, the settings bytes [15][14..17]; ui_input.c sc_get / sc_put), rows
- * ED_SC + 0..3 (no MI_ rows), tab MTAB_COUNT + 2 named "SIDECHAIN" (the editor shows them on the GLOBAL tab). All four are numbers (EDM_INT): a channel 1..16, a note 0..127 (0 = ANY; the editor names it as the unit does,
- * F_DKNOTE). A SET changes the value as the knob does and saves the settings record (rc as the MENU's); no patch, multi or project holds them. Editable whatever the parts' DUCK SRC is */
-#define ED_SC 0x6Cu
-#define ED_SC_TAB "SIDECHAIN"
+/* The MASTER rows' tab index on the wire: 8, as it always was (the editor reads it; 6 and 7 are unused since the sidechain rows, ids 38..41, were removed) */
+#define ED_TAB_MASTER 8u
 /* L/RRY 0.2.23 (owner: two more master stages, DEVICE settings like COMP): id 42 WIDTH (GLO > WIDTH, 0..200 %, 100 = as it is) (core.h G_WD,
  * song.ms[0]; ui.c ms_sync), row ED_MS (no MI_ row), tab MTAB_COUNT + 1 "MASTER" (as BASS MONO and COMP: the editor's GLOBAL tab). A number (EDM_INT; unit "%"). 0.2.25: id 43, DRIVE, is gone (the saturator is removed).
- * A SET changes the value as the knob does and saves the settings record (rc as the MENU's). The unit draws no card in DUEL; the values are kept and a SET is still applied */
+ * A SET changes the value as the knob does and saves the settings record (rc as the MENU's). the values are kept and a SET is still applied */
 #define ED_MS 0x70u
+/* (owner 2026-11-23, the chorus from DUELL 1.4): id 64 HISS, the BBD chorus's faint hiss (GLO > CHORUS K3; core.h G_CHS, song.chs), row ED_CHS (no MI_ row), tab MASTER (the editor
+ * draws it in its CHORUS box). OFF / ON (EDM_ENUM). The project holds it, not the settings: a SET changes it as the knob does, rc 0 */
+#define ED_CHS (ED_MS + 1u)
 #if LRRY_CDC
 #define ED_ROW_SERIAL(row) ((row) == MI_SERIAL)       /* (the USB SERIAL row exists in developer builds only) */
 #else
@@ -49,44 +42,29 @@ enum { ED_MENU_DESC = 72, ED_MENU_SET };
 #endif
 enum { EDM_ENUM, EDM_INT, EDM_TENTHS };                /* kind: names follow; or a unit (THRESH); 0.2.22: a number in tenths of its unit (TUNE: 4400 = 440.0 Hz, shown with one decimal) */
 static const uint8_t ED_MENU[][2] = {
-    {MI_COLOR, 0}, {MI_ANIM, 3}, {MI_LEDS, 4}, {MI_HOLD, 5}, {MI_ACCEL, 6},
-                                                       /* (id 7, FX LATCH, retired in L/RRY 0.2.2: the FX hold layer is removed; never reused) */
-                                                       /* (id 9, OUTPUT EQ FLAT / LOWCUT / BASS+, retired in L/RRY 0.2.19: the low cut and BASS+ are removed; never reused) */
-                                                       /* (id 10, USB LEVEL MASTER / FIXED, retired in L/RRY 0.2.25: USB audio is always fixed; never reused) */
+    /* : in the unit's SETTINGS order (PLAYING RECORDING MORPH MODULES MIDI SYSTEM, then the GLOBAL tab's MASTER rows), so the editor lists them as
+     * the unit does; the ids never change (retired: 1 STYLE, 2 LARGE, 7 FX LATCH, 8 BPM LOCK, 9 OUTPUT EQ, 10 USB LEVEL, 18 SCOPE, 21 MIDI IN (old), 23 OVERVIEW, 24 HELP, 25 HOME OPENS,
+     * 26 CPU METER, 27 MULTI LOAD, 31 PART FX, 32 PERF LEAVE, 38..41 the sidechain's MIDI setup, 43 DRIVE). New ids: 55 CHANNEL, 57 MIDI IN, 59 .. 61 MORPH's SMART, ARP, PITCH */
+#if LRRY_VELO
+    {MI_KEYVEL, 44}, {MI_AFTERT, 45},                  /* PLAYING: KEY VELOCITY, AFTERTOUCH (OFF / SOFTER .. HARDER; developer builds with KEY SENSE only) */
+#endif
+    {MI_TUNE, 22},                                     /* TUNE: the project's G_TUNE (ALGORITHM KNOB has no editor id) */
+    {MI_CLICK, 12}, {MI_CLKLVL, 13}, {MI_COUNTIN, 14}, {MI_CHADD, 20}, {MI_PREVIEW, 19},   /* RECORDING */
+    {MI_RSMART, 59}, {MI_RARP, 60}, {MI_RPITCH, 61},   /* MORPH: MORPH SET's SMART, ARP, PITCH */
+    {ED_MODS + 0u, 28}, {ED_MODS + 1u, 29},            /* MODULES: ARP, SEQ, SENDS (no MI_ row here: ED_MODS) */
+    {ED_MODS + 2u, 30},
+    {MI_P1CH, 55}, {MI_MIDIIN, 57},                    /* MIDI: CHANNEL, MIDI IN, */
+    {MI_COLOR, 0}, {MI_LEDS, 4}, {MI_SCLLED, 16}, {MI_ANIM, 3}, {MI_SCROFF, 17},   /* SYSTEM: the look, */
+    {MI_ACCEL, 6}, {MI_HOLD, 5},                       /* the feel, */
+    {MI_RESTORE, 15},                                  /* RESTORE LAST */
 #if LRRY_CDC
     {MI_SERIAL, 11},                                   /* (developer builds only: the product has no console and no USB SERIAL row; the id stays retired there, never reused) */
 #endif
-    {MI_CLICK, 12}, {MI_CLKLVL, 13}, {MI_COUNTIN, 14},
-    {MI_RESTORE, 15},                                  /* 1.2 (Discussion #130), a row of SYSTEM */
-    {MI_SCLLED, 16},                                   /* 1.2 (Discussion #127), a row of CONTROL */
-    {MI_SCROFF, 17},                                   /* 1.1.5, a row of DISPLAY */
-                                                       /* (id 18, SCOPE OUT / MIX, retired in L/RRY 0.2.14: the scope always draws OUT; never reused) */
-    {MI_PREVIEW, 19},                                  /* 1.2 (Discussion #169), a row of CONTROL */
-    {MI_CHADD, 20},                                    /* 1.2 (#155), a row of CONTROL */
-                                                       /* (ids 1 STYLE and 2 LARGE, retired in L/RRY 0.2.2: the look is FLAT only and LARGE is gone; never reused) */
-                                                       /* (id 21, MIDI IN, retired in L/RRY 0.1: it is GLO > MIDI' MIDI IN now; never reused) */
-    {MI_TUNE, 22},                                     /* 1.2: the project's G_TUNE (was GLO > GLOBAL), AUDIO */
-                                                       /* (id 23, 1.3 HOME / L/RRY OVERVIEW SCOPE / PARTS, retired in L/RRY 0.2.14 with the OVERVIEW page; never reused) */
-                                                       /* (id 24, HELP, retired in L/RRY 0.2.2: removed for now; never reused) */
-    /* (L/RRY: ids 25 HOME OPENS and 27 MULTI LOAD (MODE RECALL) are retired with the MODE page, never reused) */
-    /* id 26 (CPU METER, L/RRY 0.2.9) is retired with the CPU bar in 1.1: no row, the id stays reserved and is never reused */
-    {ED_MODS + 0u, 28}, {ED_MODS + 1u, 29},             /* L/RRY 0.2.14: GLO > MODULES ARP, SEQ, SENDS, PART FX (OFF / ON; no MENU row: ED_MODS) */
-    {ED_MODS + 2u, 30}, {ED_MODS + 3u, 31},
-#if LRRY_VELO
-    {MI_AFTERT, 45},                                    /* L/RRY 1.0: AFTERTOUCH OFF / SOFTER / SOFT / NORMAL / HARD / HARDER (L/RRY 1.1: values 0..5), CONTROL, its own line (the keys' channel pressure; KEY VELOCITY is id 44) */
-    {MI_KEYVEL, 44},                                    /* L/RRY (job D): KEY VELOCITY OFF / SOFTER / SOFT / NORMAL / HARD / HARDER (L/RRY 1.1: values 0..5), CONTROL (developer builds with KEY SENSE only; the id is free in every other build) */
-#endif
-    /* (id 32, PERF LEAVE FADE / KEEP, retired in PHASE58 with PERFORM; never reused) */
-    {ED_BM, 33},                                        /* L/RRY 0.2.19: BASS MONO OFF / 40 .. 400 Hz, the MASTER page (the master mono below the corner; not in DUEL); no MENU row (ED_BM) */
-#if LRRY_COMP                                           /* (core.h LRRY_COMP 0, owner 2026-11-12: the COMPRESSOR is removed, the editor shows no COMP rows) */
-    {ED_CP + 0u, 34}, {ED_CP + 1u, 35},                 /* L/RRY 0.2.21: COMP THRESH, RATIO, ATTACK, RELEASE, the page GLO > COMP (a device setting; not in DUEL); no MENU rows (ED_CP) */
-    {ED_CP + 2u, 36}, {ED_CP + 3u, 37},
-#endif
-    {ED_SC + 0u, 38}, {ED_SC + 1u, 39},                 /* L/RRY 0.2.22: SIDECHAIN P1 CH, P1 NOTE, P2 CH, P2 NOTE, the page GLO > SIDECHAIN (a device setting); no MENU rows (ED_SC) */
-    {ED_SC + 2u, 40}, {ED_SC + 3u, 41},
-    {ED_MS + 0u, 42},                                   /* L/RRY 0.2.23: WIDTH (GLO > WIDTH), a device setting; not in DUEL; no MENU row (ED_MS). 0.2.25: id 43 (DRIVE, the saturator) is removed and not reused */
+    {ED_BM, 33},                                       /* the GLOBAL tab's MASTER rows: BASS MONO, */
+    {ED_MS + 0u, 42},                                  /* WIDTH (0.2.25: id 43, DRIVE, is removed and not reused), */
+    {ED_CHS, 64},                                      /* the chorus's HISS (id 65: ANALOG WARMTH for one day, 2026-11-26, now a patch value: retired, never reused) */
 };
-_Static_assert(MI_COUNT < ED_MODS && ED_MODS + 4u <= ED_BM && ED_BM < ED_CP && ED_CP + 4u <= ED_SC && ED_SC + 4u <= ED_MS, "editor_menu.c: the MODULES rows, BASS MONO, COMP, SIDECHAIN and WIDTH are no MI_ row");
+_Static_assert(MI_COUNT < ED_MODS && ED_MODS + 3u <= ED_BM && ED_BM < ED_MS, "editor_menu.c: the MODULES rows, BASS MONO and WIDTH are no MI_ row");
 #define ED_MENU_N NELEM(ED_MENU)
 
 /* rc as UI_SET: 0 applied and saved, 3 applied in RAM only (no flash, a failed write), 4 queued until STOP */
@@ -107,7 +85,7 @@ static uint32_t ed_menu_save(void)
 #endif
 }
 
-/* T0227 (flicker fix): a MENU_SET of a setting with many values (BASS MONO, WIDTH, COMP, SIDECHAIN, the MENU rows that are not two-value switches) is saved as
+/* T0227 (flicker fix): a MENU_SET of a setting with many values (BASS MONO, WIDTH, COMP, the MENU rows that are not two-value switches) is saved as
  * the unit's own knob saves it: ui.mset_dirty, written once the setting has rested ~2 s (ui_input.c morph_settings' timer; while something sounds the write waits:
  * project.c settings_poll). A slider dragged in the editor so erases the flash once, not once per step (st_erase darkens the LED rows for 17..40 ms each time).
  * MODULES: mods_put queues it the same way. -> rc 0 nothing to save (the record holds it already), 4 queued, 3 RAM only (no flash, or a failed write waiting for its retry) */
@@ -152,7 +130,20 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             ed_str("BASS MONO", PV_LEN);
             for (i = 0; i <= BM_N; i++)
                 ed_str(N_BM[i], PV_LEN);
-            ed_b(MTAB_COUNT + 1u);
+            ed_b(ED_TAB_MASTER);
+            ed_str(ED_BM_TAB, PV_LEN);
+            return 1;
+        }
+        if (row == ED_CHS) {                           /* (the chorus's HISS, OFF / ON; tab MASTER) */
+            ed_b(ED_MENU[a[0]][1]);
+            ed_b(EDM_ENUM);
+            ed_v(song.chs ? 1 : 0);
+            ed_v(0);
+            ed_v(1);
+            ed_str(GP[G_CHS].label, PV_LEN);
+            ed_str("OFF", PV_LEN);
+            ed_str("ON", PV_LEN);
+            ed_b(ED_TAB_MASTER);
             ed_str(ED_BM_TAB, PV_LEN);
             return 1;
         }
@@ -164,48 +155,7 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             ed_v(GP[G_WD].max);
             ed_str(GP[G_WD].label, PV_LEN);
             ed_str("%", PV_LEN);
-            ed_b(MTAB_COUNT + 1u);
-            ed_str(ED_BM_TAB, PV_LEN);
-            return 1;
-        }
-        if (row >= ED_SC) {                            /* (0.2.22: SIDECHAIN: P1 CH, P1 NOTE, P2 CH, P2 NOTE as numbers; tab SIDECHAIN) */
-            k = row - ED_SC;
-            ed_b(ED_MENU[a[0]][1]);
-            ed_b(EDM_INT);
-            ed_v((int32_t)sc_get(k) + ((k & 1u) ? 0 : 1));
-            ed_v((k & 1u) ? 0 : 1);
-            ed_v((k & 1u) ? 127 : 16);
-            ed_str(k == 0u ? "P1 CH" : k == 1u ? "P1 NOTE" : k == 2u ? "P2 CH" : "P2 NOTE", PV_LEN);
-            ed_str("", PV_LEN);
-            ed_b(MTAB_COUNT + 2u);
-            ed_str(ED_SC_TAB, PV_LEN);
-            return 1;
-        }
-        if (row >= ED_CP) {                            /* (0.2.21: COMP: THRESH as a number, the others as lists; tab MASTER) */
-            char nm[PV_LEN + 8], u[8];
-            const char *unit;
-            k = row - ED_CP;
-            ed_b(ED_MENU[a[0]][1]);
-            ed_b(k == 1u ? EDM_ENUM : EDM_INT);         /* (0.2.24: ATTACK and RELEASE are fine, 121 / 81 steps: numbers (the index; the editor formats them from layout.json's COMP descriptors), not lists) */
-            ed_v(song.cp[k] + (k == 0u ? -40 : 0));
-            ed_v(k == 0u ? -40 : 0);
-            ed_v(GP[G_CT + k].max - (k == 0u ? 40 : 0));
-            ed_str(GP[G_CT + k].label, PV_LEN);
-            if (k == 0u) {
-                ed_str("dB", PV_LEN);
-            } else if (k != 1u) {
-                ed_str("", PV_LEN);
-            } else {
-                for (i = 0; i <= (uint32_t)GP[G_CT + k].max; i++) {
-                    unit = "";
-                    param_format(&GP[G_CT + k], (int32_t)i, nm, &unit);
-                    str_cpy(u, unit, 8);
-                    if (u[0] && u[0] != ':')
-                        str_cpy(nm + str_len(nm), " ", 2), str_cpy(nm + str_len(nm), u, 6);
-                    ed_str(nm, PV_LEN + 8);
-                }
-            }
-            ed_b(MTAB_COUNT + 1u);
+            ed_b(ED_TAB_MASTER);
             ed_str(ED_BM_TAB, PV_LEN);
             return 1;
         }
@@ -213,19 +163,20 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             k = row - ED_MODS;
             ed_b(ED_MENU[a[0]][1]);
             ed_b(EDM_ENUM);
-            ed_v(k < 2u ? (int32_t)mods_run_get(k) : (int32_t)!((mods_get() >> k) & 1u));
+            ed_v(k < 2u ? (int32_t)mods_run_get(k) : (int32_t)fx_mode_get());
             ed_v(0);
-            ed_v(k < 2u ? 2 : 1);                      /* (L/RRY 1.1: ARP and SEQ: 0 OFF, 1 FOLLOWS PATCH, 2 KEEPS RUNNING) */
-            ed_str(MODS_NAME[k], PV_LEN);
+            ed_v(2);                                   /* (L/RRY 1.1: ARP and SEQ: 0 OFF, 1 FOLLOWS PATCH, 2 KEEPS RUNNING; 2026-11-22 EFFECTS: 0 OFF, 1 PATCH, 2 GLOBAL) */
+            ed_str(k < 2u ? MODS_NAME[k] : "EFFECTS", PV_LEN);
             ed_str("OFF", PV_LEN);
             if (k < 2u) {
                 ed_str("FOLLOWS PATCH", PV_LEN);
                 ed_str("KEEPS RUNNING", PV_LEN);
             } else {
-                ed_str("ON", PV_LEN);
+                ed_str("PATCH", PV_LEN);
+                ed_str("GLOBAL", PV_LEN);
             }
-            ed_b(MTAB_COUNT);
-            ed_str(ED_MODS_TAB, PV_LEN);
+            ed_b(MTAB_MODULES);                        /* (SETTINGS > MODULES) */
+            ed_str(MTAB_NAME[MTAB_MODULES], PV_LEN);
             return 1;
         }
         k = menu_n(row);
@@ -265,6 +216,13 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         ed_v(song.bm);
         return 1;
     }
+    if (row == ED_CHS) {                               /* (the chorus's HISS: the project's, nothing to save here) */
+        song.chs = (int16_t)clamp(v, 0, 1);
+        ed_b(0);
+        ed_b(a[0]);
+        ed_v(song.chs);
+        return 1;
+    }
     if (row >= ED_MS) {                                /* (0.2.23: WIDTH: clamped; ms_sync takes it into the settings bytes, the record saved) */
         ms_sync();                                     /* (its first look reads the bytes: before the write) */
         song.ms[0] = (int16_t)clamp(v, 0, GP[G_WD].max);
@@ -274,32 +232,15 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         ed_v(song.ms[0]);
         return 1;
     }
-    if (row >= ED_SC) {                                /* (0.2.22: SIDECHAIN: a channel 1..16 or a note 0..127, clamped; the settings record saved) */
-        k = row - ED_SC;
-        sc_put(k, (uint32_t)clamp(v - ((k & 1u) ? 0 : 1), 0, (k & 1u) ? 127 : 15));
-        ed_b(ed_menu_defer());
-        ed_b(a[0]);
-        ed_v((int32_t)sc_get(k) + ((k & 1u) ? 0 : 1));
-        return 1;
-    }
-    if (row >= ED_CP) {                                /* (0.2.21: COMP: a number or a list index, clamped; the settings record saved) */
-        k = row - ED_CP;
-        song.cp[k] = (int16_t)clamp(v + (k == 0u ? 40 : 0), 0, GP[G_CT + k].max);
-        cmp_sync();                                    /* (the settings word now: the save below writes it) */
-        ed_b(ed_menu_defer());
-        ed_b(a[0]);
-        ed_v(song.cp[k] + (k == 0u ? -40 : 0));
-        return 1;
-    }
     if (row >= ED_MODS) {                              /* (0.2.14: a MODULES switch, as its knob: 0 OFF, 1 ON; saved with the settings) */
         k = row - ED_MODS;
         if (k < 2u)                                    /* (L/RRY 1.1: ARP, SEQ: 0 OFF, 1 FOLLOWS PATCH, 2 KEEPS RUNNING; an older editor's 1 = ON is FOLLOWS PATCH) */
             mods_run_put(k, (uint32_t)clamp(v, 0, 2));
         else
-            mods_put(1u << k, v <= 0);                 /* (as the MODULES knob: it redraws and queues the save itself when the switch changes) */
+            fx_mode_put((uint32_t)clamp(v, 0, 2));     /* (2026-11-22 EFFECTS: 0 OFF, 1 PATCH, 2 GLOBAL; an older editor's 1 = ON is PATCH) */
         ed_b(ed_menu_defer());
         ed_b(a[0]);
-        ed_v(k < 2u ? (int32_t)mods_run_get(k) : (int32_t)!((mods_get() >> k) & 1u));
+        ed_v(k < 2u ? (int32_t)mods_run_get(k) : (int32_t)fx_mode_get());
         return 1;
     }
     lo = row == MI_TUNE ? TUNE_MIN : 0;                /* (a number: from its min) */

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* FELUCCA boot and main loop. Boot order: WDT first, boot-loop guard, fatal vectors,
+/* L/RRY boot and main loop. Boot order: WDT first, boot-loop guard, fatal vectors,
  * guards; then LCD, input (TIMER5 IRQ, 10 kHz), audio (ALNK0 IRQ). */
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
@@ -123,29 +123,27 @@ static void fm1_fault(const fm1_crash_t *c)
     fm1_reboot();
 }
 
-/* power-on: the parts with their default sounds (TRK_DEF); the sequencers empty */
+/* power-on: the part with the first sound; the sequencer empty */
 static void lrry_init(void)
 {
     uint32_t i;
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
+    song.chs = (int16_t)GP[G_CHS].def;           /* (the chorus's HISS, a pseudo global past G_COUNT: ON) */
     undo_depth++;                             /* (no undo copy of the power-on loads) */
-    fm6_init();                               /* every track's FM6 patch: the init voice */
-    for (i = 0; i < NTRK; i++) {
-        track_t *t = &trk[i];
+    {
+        track_t *t = &trk;
         track_defaults(t);
-        init_engine_of(t, TRK_DEF[i][0]);            /* (0.2.24: the full INIT: defaults + the first preset; set_engine_of keeps the common settings now) */
-        apply_preset_to(t, TRK_DEF[i][1]);    /* with its sends */
-        t->engine = t->eng_req;
-        eng_mem_claim(t);                     /* (zeros already: no note can come before) */
+        if (up_used(0))                       /* #01 as the PATCHES page has it: the user's own patch saved in slot #01 (owner 2026-11-21) */
+            (void)sl_load(0);
+        else
+            init_sound_at(t, ds_list_at(0));  /* else the defaults and #01 (the PATCHES list's first sound, not the first stored one: owner 2026-11-20), with its sends */
         track_defaults_steps(t);              /* (a sound load never touches them) */
-        if (TRK_DEF[i][2])
-            pat_load_def(t, TRK_DEF[i][2] - 1u);
-        pat_sig[i] = steps_sig(t);            /* a default pattern, not the user's */
-        pat_last[i] = TRK_DEF[i][2];
+        pat_sig = steps_sig(t);            /* (no pattern: not the user's) */
+        pat_last = 0;
     }
     undo_depth--;
-    song.sel = 0;
+    
     song.master_q12 = 2048;                   /* (the pot's level replaces it before the audio starts: master_boot) */
     go_main();                                /* L/RRY 3.5: the device opens on MORPH */
 }
@@ -199,9 +197,9 @@ static void fm1_main(void)
     fm1_adc_init();
     panel_init();
     lrry_init();
-#if LRRY_VELO
-    sense_cal_restore();                      /* the stored key calibration (velo_cal_load) */
-#endif
+    /* (owner 2026-11-25, as Velo does it: the keys learn from power-on, in memory only. No stored key calibration is read at boot,
+     * and none is written while playing: the store's flash save silenced the audio for ~40 ms and stalled the screen.
+     * sense_cal_restore / sense_service stay in sense.c, unused) */
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
 #if LRRY_TWOCORE
@@ -257,9 +255,6 @@ static void fm1_main(void)
                 song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
         }
         master_poll();
-#if LRRY_VELO
-        sense_service(fm1_ms, !fm1_in.notes);           /* the key calibration, stored when due and no key is held (never from the tick) */
-#endif
         {   /* OCT- + OCT+ held 5 s: enter UBOOT with RAM intact (debug / update); a countdown
              * shows from 2 s over the whole screen (the menu and the dialogs too: ui_draw), letting
              * go cancels it */
@@ -291,11 +286,12 @@ static void fm1_main(void)
             }
         }
 #if LRRY_OTA
+        ann_poll();                                     /* a screen reader's SysEx, before the editor and the updater look */
         ed_service();                                   /* web editor SysEx */
         ota_service();                                  /* M-UPGRADE handshake */
         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
             usb.ota_req = 0;
-            panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */
+            panic_req = 1u;               /* every track (bit per track) */
             scr_wake_now();                             /* (its progress on the screen) */
 #if LRRY_TWOCORE
             tc_hold_clean();                            /* (core 1 held before an update) */
@@ -330,9 +326,7 @@ static void fm1_main(void)
         lrry_dbg.page = ui.page;
         lrry_dbg.stage = 1;
         ui_input();
-        wave_service();                               /* L/RRY WAVE: a frame of a table build, if one waits (eng_wave.c) */
-        vcap_poll();                                  /* L/RRY 0.2.11: the parts' VOICE CAP (voice.c) */
-        budget_poll();                                /* L/RRY: the parts' NOTES budget (budget.c; the stricter of it and the VOICE CAP holds) */
+        budget_poll();                                /* L/RRY: the part's NOTES budget (budget.c) */
 #if LRRY_TWOCORE
         tc_watch(fm1_ms);                             /* the second core's safety net (twocore.c) */
         tc_trim_poll();                               /* (the jobs paused or core 1 stopped: notes above a part's number fade at once: twocore_run.c) */
@@ -342,14 +336,16 @@ static void fm1_main(void)
         lrry_dbg.stage = 2;
         ui_leds();
         ui_draw();
+        ui_speak();                                   /* what changed on the screen, to a listening screen reader (ui_speak.c) */
+        ann_tick(fm1_ms);
         lrry_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
             ui_input();
 #if LRRY_VELO_CAPTURE
             velocap_drain();
 #endif
-            wave_service();                     /* (the table builds use the wait: ~0.3 ms a frame) */
 #if LRRY_OTA
+            ann_poll();                         /* (the screen reader's first) */
             ed_service();                       /* editor replies without waiting for the next frame */
 #endif
         }
@@ -361,7 +357,7 @@ void fm1_cstart(void)
     uint32_t *s, *d, p3, src, wdt;
     int bg_enter;
 #if LRRY_TWOCORE
-    fm1_cpu1_halt();                           /* (after Felucca 1.6.1: a second core still running from before this reset would read the
+    fm1_cpu1_halt;                           /* (after the original firmware: a second core still running from before this reset would read the
                                                 * RAM cleared below; hal/fm1_sys.h) */
 #endif
 #if LRRY_BENCH

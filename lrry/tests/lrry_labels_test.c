@@ -3,7 +3,7 @@
  * at the smallest allowed size it wraps onto two lines). The real drawing code (ui_draw.c dot_label / card_paint) on ui_test.c's stub display; every page of the page table, with the TWIN FILTER on every TYPE, both
  * LINK states, both ROUTEs, every OSC MODEL on each oscillator and the dirt units on, and the MATRIX page's DEST card on every destination.
  * Build (from lrry, generated headers in build/gen):
- *   cc -O1 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests -DNPART=1 -DNSHOWN=1 -o lrry_labels tests/lrry_labels_test.c -lm
+ *   cc -O1 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests -o lrry_labels tests/lrry_labels_test.c -lm
  *   (MD_E1 is defined in this file: tests/ui_test.c still names a L/RRY matrix destination in a check this file does not run)
  * Output: for each label that does not fit its room at full size: page, knob, label, the width before (S 15, one line), the room, and what the drawing does (tighter spacing, or two lines) with the width after;
  * the count of labels that still do not fit. -DLBL_LIST=1 prints the whole list; the checks always run. */
@@ -98,7 +98,7 @@ static void vary(uint32_t k)
     XV(t, X_ROUTE) = (int16_t)((k >> 1) & 1u);
     XV(t, X_O1MODEL) = (int16_t)m1; XV(t, X_O2MODEL) = (int16_t)m2;
     XV(t, X_O2LVL) = 90; XV(t, X_NZLVL) = 40; XV(t, X_RGLVL) = 40; XV(t, X_SUBLVL) = 40;
-    XV(t, X_DATYPE) = (int16_t)(1 + k % 5u); XV(t, X_DBTYPE) = (int16_t)(1 + (k / 5u) % 5u); XV(t, X_DSER) = (int16_t)((k >> 2) & 1u);
+    XV(t, X_DATYPE) = (int16_t)(1 + k % 5u); XV(t, X_DBTYPE) = (int16_t)(1 + (k / 5u) % 5u);
     t->p[P_LD_FLT] = 10; t->p[P_E2FLT] = 10; t->p[P_FREEA] = 50;
 }
 int main(void)
@@ -166,29 +166,25 @@ int main(void)
     }
     for (n = 0; n < nv; n++)
         printf("VALUECUT %-34s K%u %-24s width %d room %d (a value, not part of this check)\n", V[n].scr, V[n].k, V[n].v, V[n].need, V[n].room);
-    {   /* phase 53: GLO's MIXER PAN card text, both formats behind the one switch (ui_layer.c LRRY_PAN_WORDS), and the page structure the owner asked for */
+    {   /* the pan positions' text (params.c F_PAN, owner 2026-11-18: left, center, right) and the page structure the owner asked for */
         static const int16_t PV[5] = {-30, 19, 0, -64, 63};
-        static const char *const PA[5] = {"-46", "+30", "0", "-100", "+100"}, *const PB[5] = {"LEFT 46", "RIGHT 30", "CENTER", "LEFT 100", "RIGHT 100"};
+        static const char *const PB[5] = {"L 46", "R 30", "CENTER", "L 100", "R 100"};
         const param_desc_t *pd = &XTP[X_O1PAN];
+        const char *un;
         char b[PV_LEN], msg[160];
-        int okA = 1, okB = 1, fitB = 1, okN = 1, fitN = 1, v;
+        int okB = 1, fitB = 1, okN = 1, fitN = 1, v;
         uint32_t j, firstglo = NPAGES, o1 = NPAGES, o2 = NPAGES, m1 = NPAGES, fb = NPAGES, ringed = 0, abbr = 0;
         for (j = 0; j < 5u; j++) {
-            smix_pan_text(pd, PV[j], 0, b);
-            okA &= !strcmp(b, PA[j]);
-            if (strcmp(b, PA[j])) printf("PAN A %d: %s (want %s)\n", PV[j], b, PA[j]);
-            smix_pan_text(pd, PV[j], 1, b);
-            okB &= !strcmp(b, PB[j]);
-            if (strcmp(b, PB[j])) printf("PAN B %d: %s (want %s)\n", PV[j], b, PB[j]);
+            param_format(pd, PV[j], b, &un);
+            okB &= !strcmp(b, PB[j]) && !*un;
+            if (strcmp(b, PB[j])) printf("PAN %d: %s (want %s)\n", PV[j], b, PB[j]);
         }
-        for (v = -64; v <= 63; v++) {                   /* every option B text fits the MIXER card's value room in the value face (L), as L/RRY's number does */
-            smix_pan_text(pd, v, 1, b);
+        for (v = -64; v <= 63; v++) {                   /* every pan text fits the MIXER card's value room in the value face (L) */
+            param_format(pd, v, b, &un);
             fitB &= text_w(&AF_L, b) <= UT_T4_W - 2 * UT_T4_PAD;
         }
-        snprintf(msg, sizeof msg, "MIXER PAN, L/RRY's format (switch 0): -30 -46, +19 +30, 0 0, -64 -100, +63 +100, no %% sign (default now: %d)", LRRY_PAN_WORDS);
-        ck(msg, okA);
-        ck("MIXER PAN, the words (switch 1): LEFT 46, RIGHT 30, CENTER, LEFT 100, RIGHT 100", okB);
-        ck("MIXER PAN, the words: every value -64..+63 fits the card's value room in L, nothing cut", fitB);
+        ck("PAN: L 46, R 30, CENTER, L 100, R 100, no unit", okB);
+        ck("PAN: every value -64..+63 fits the card's value room in L, nothing cut", fitB);
         for (j = 0; j < NPAGES; j++) {
             const page_t *pg = &PAGES[j];
             uint32_t s2;
@@ -196,7 +192,7 @@ int main(void)
             if (!strcmp(pg->title, "OSC 1")) o1 = j;
             if (!strcmp(pg->title, "TUNING")) o2 = j;
             if (!strcmp(pg->title, "MIXER 1/3")) m1 = j;
-            if (!strcmp(pg->title, "FILTER BALANCE")) fb = j;
+            if (!strcmp(pg->title, "FILTER BALANCE 1/2")) fb = j;
             if (strstr(pg->title, "PARAL") && !strstr(pg->title, "PARALLEL")) abbr++;
             for (s2 = 0; s2 < 4u; s2++)
                 if (pg->fam == FAM_EDIT && pg->id[s2] == XW_BASE + X_O1BAL)   /* (no balance card on EDIT; SUB PAN is back, owner) */
@@ -254,9 +250,9 @@ int main(void)
                 ct[w][0] = n; ct[w][1] = e; ct[w][2] = g;
             }
             TSEL->p[P_TWTYPE] = saved;
-            snprintf(msg, sizeof msg, "page counts (DIRT B on): FX 8 TWIN on / 6 OFF, +1 FX page; EDIT 9; GLO 10 / 9, +1 COMPRESSOR, +4 effects (got FX %u / %u, EDIT %u / %u, GLO %u / %u)", (unsigned)ct[0][0], (unsigned)ct[1][0], (unsigned)ct[0][1], (unsigned)ct[1][1], (unsigned)ct[0][2], (unsigned)ct[1][2]);
-            ck(msg, ct[0][0] == 8u + LRRY_FX_SENDS && ct[1][0] == 6u + LRRY_FX_SENDS && ct[0][1] == 9u && ct[1][1] == 9u && ct[0][2] == 10u + LRRY_COMP + 4u * LRRY_FX_SENDS && ct[1][2] == 9u + LRRY_COMP + 4u * LRRY_FX_SENDS);   /* (LRRY_FX_SENDS: CHORUS, DELAY 1/2, DELAY 2/2, REVERB; SHIMMER only with the reverb TYPE SHIM) */
-            ck("DIRT A, DIRT B 1/2, DIRT B 2/2 are no PART FX pages (page_fx_part false); INSERT 1/2 and EQ 1/2 still are", !page_fx_part(&PAGES[lt_page("DIRT A")]) && !page_fx_part(&PAGES[lt_page("DIRT B 1/2")]) && !page_fx_part(&PAGES[lt_page("DIRT B 2/2")]) && page_fx_part(&PAGES[lt_page("INSERT 1/2")]) && page_fx_part(&PAGES[lt_page("EQ 1/2")]));
+            snprintf(msg, sizeof msg, "page counts (DIRT B on): FX 8 TWIN on / 7 OFF, +1 FX page; EDIT 9; GLO 10, the same with TWIN OFF, +4 effects (got FX %u / %u, EDIT %u / %u, GLO %u / %u)", (unsigned)ct[0][0], (unsigned)ct[1][0], (unsigned)ct[0][1], (unsigned)ct[1][1], (unsigned)ct[0][2], (unsigned)ct[1][2]);
+            ck(msg, ct[0][0] == 8u + LRRY_FX_SENDS && ct[1][0] == 7u + LRRY_FX_SENDS && ct[0][1] == 9u && ct[1][1] == 9u && ct[0][2] == 10u + 4u * LRRY_FX_SENDS && ct[1][2] == ct[0][2])   /* (LAYOUT 2026-11-22: TWIN CHAIN and FILTER BALANCE show with TWIN OFF) */;   /* (LRRY_FX_SENDS: CHORUS, DELAY 1/2, DELAY 2/2, REVERB; SHIMMER only with the reverb TYPE SHIM) */
+            ck("DIRT A, DIRT B 1/2, DIRT B 2/2 are no PART FX pages (page_fx_part false)", !page_fx_part(&PAGES[lt_page("DIRT A")]) && !page_fx_part(&PAGES[lt_page("DIRT B 1/2")]) && !page_fx_part(&PAGES[lt_page("DIRT B 2/2")]));
         }
         {   /* PHASE58 (owner): the part capsule (with the A / B letter) is drawn on every page, GLO's and SCALE's too: no page is a "global screen" (ui_draw.c screen_global), and no page title or card carries the word PART */
             uint32_t pj, okg = 1, okp = 1, sv = ui.page;

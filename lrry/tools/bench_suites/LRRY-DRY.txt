@@ -1,0 +1,2764 @@
+# LRRY-DRY (written 2026-11-25 for the DIRT DRY change, owner: "make a bench test, to see the voice count updates"): what DIRT A / B DRY costs (one core, TEST SAW + DIRT, DRY 0 against 50 %),
+# and six bank patches that use DRY on both DIRT units at 4, 6, 8, 10 keys on two cores, as saved and with DRY 0. Read: NOTES (the screen) against the largest clean key count.
+suite LRRY-DRY
+
+test C_DA_DRY0_N1  TEST SAW + DIRT A, DRY 0, 1 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 0
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 0
+set 1 186 0
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DA_DRY0_N4  TEST SAW + DIRT A, DRY 0, 4 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 0
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 0
+set 1 186 0
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DA_DRY0_N8  TEST SAW + DIRT A, DRY 0, 8 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 0
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 0
+set 1 186 0
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DA_DRY64_N1  TEST SAW + DIRT A, DRY 64, 1 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 64
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 0
+set 1 186 0
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DA_DRY64_N4  TEST SAW + DIRT A, DRY 64, 4 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 64
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 0
+set 1 186 0
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DA_DRY64_N8  TEST SAW + DIRT A, DRY 64, 8 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 64
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 0
+set 1 186 0
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DAB_DRY0_N1  TEST SAW + DIRT A + B, DRY 0, 1 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 0
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 2
+set 1 186 64
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DAB_DRY0_N4  TEST SAW + DIRT A + B, DRY 0, 4 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 0
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 2
+set 1 186 64
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DAB_DRY0_N8  TEST SAW + DIRT A + B, DRY 0, 8 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 0
+set 1 97 0
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 2
+set 1 186 64
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DAB_DRY64_N1  TEST SAW + DIRT A + B, DRY 64, 1 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 64
+set 1 97 64
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 2
+set 1 186 64
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DAB_DRY64_N4  TEST SAW + DIRT A + B, DRY 64, 4 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 64
+set 1 97 64
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 2
+set 1 186 64
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test C_DAB_DRY64_N8  TEST SAW + DIRT A + B, DRY 64, 8 keys, one core
+load patch 1 #01 ""
+set 1 0 112
+set 1 1 0
+set 1 2 60
+set 1 3 110
+set 1 4 40
+set 1 5 0
+set 1 6 0
+set 1 7 0
+set 1 9 60
+set 1 10 0
+set 1 11 0
+set 1 12 0
+set 1 13 0
+set 1 14 0
+set 1 15 0
+set 1 16 0
+set 1 17 0
+set 1 18 2
+set 1 19 1
+set 1 20 64
+set 1 21 50
+set 1 22 127
+set 1 23 0
+set 1 24 0
+set 1 25 0
+set 1 26 64
+set 1 27 0
+set 1 28 0
+set 1 29 16
+set 1 30 2
+set 1 31 50
+set 1 32 64
+set 1 34 0
+set 1 35 0
+set 1 36 0
+set 1 37 0
+set 1 38 0
+set 1 39 0
+set 1 40 0
+set 1 41 0
+set 1 42 0
+set 1 43 0
+set 1 44 40
+set 1 45 82
+set 1 46 0
+set 1 47 0
+set 1 48 1
+set 1 49 0
+set 1 50 0
+set 1 51 0
+set 1 52 0
+set 1 53 0
+set 1 54 0
+set 1 55 0
+set 1 56 0
+set 1 57 0
+set 1 58 0
+set 1 59 0
+set 1 60 0
+set 1 61 0
+set 1 62 0
+set 1 63 0
+set 1 64 0
+set 1 65 0
+set 1 66 0
+set 1 67 0
+set 1 68 0
+set 1 69 0
+set 1 70 0
+set 1 71 0
+set 1 72 0
+set 1 73 10
+set 1 74 70
+set 1 75 90
+set 1 76 60
+set 1 77 51
+set 1 78 0
+set 1 79 0
+set 1 80 0
+set 1 81 0
+set 1 82 0
+set 1 83 0
+set 1 84 1
+set 1 85 0
+set 1 86 0
+set 1 87 0
+set 1 91 0
+set 1 92 1
+set 1 93 0
+set 1 94 1
+set 1 95 0
+set 1 96 64
+set 1 97 64
+set 1 101 0
+set 1 102 0
+set 1 106 0
+set 1 109 104
+set 1 114 0
+set 1 115 0
+set 1 116 0
+set 1 117 0
+set 1 118 0
+set 1 128 0
+set 1 129 1
+set 1 130 0
+set 1 131 0
+set 1 132 0
+set 1 133 0
+set 1 134 0
+set 1 135 1
+set 1 136 0
+set 1 137 0
+set 1 138 0
+set 1 139 10
+set 1 140 70
+set 1 141 0
+set 1 142 0
+set 1 143 0
+set 1 144 0
+set 1 145 0
+set 1 146 0
+set 1 147 0
+set 1 148 0
+set 1 149 0
+set 1 150 0
+set 1 151 0
+set 1 152 0
+set 1 153 127
+set 1 154 127
+set 1 155 0
+set 1 156 0
+set 1 157 0
+set 1 158 0
+set 1 159 64
+set 1 160 0
+set 1 161 0
+set 1 162 64
+set 1 163 64
+set 1 164 64
+set 1 165 0
+set 1 166 0
+set 1 167 0
+set 1 168 0
+set 1 169 0
+set 1 170 0
+set 1 171 64
+set 1 172 64
+set 1 173 64
+set 1 174 0
+set 1 175 0
+set 1 176 0
+set 1 177 0
+set 1 178 0
+set 1 179 0
+set 1 180 0
+set 1 181 0
+set 1 182 1
+set 1 183 0
+set 1 184 127
+set 1 185 2
+set 1 186 64
+set 1 187 0
+set 1 188 127
+set 1 189 0
+set 1 190 0
+set 1 191 0
+tune core1 off
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_SAVED_N04  #1 VELVET DUSK, DRY saved, 4 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_SAVED_N06  #1 VELVET DUSK, DRY saved, 6 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_SAVED_N08  #1 VELVET DUSK, DRY saved, 8 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_SAVED_N10  #1 VELVET DUSK, DRY saved, 10 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_0_N04  #1 VELVET DUSK, DRY 0, 4 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_0_N06  #1 VELVET DUSK, DRY 0, 6 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_0_N08  #1 VELVET DUSK, DRY 0, 8 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_0_N10  #1 VELVET DUSK, DRY 0, 10 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_SAVED_N04  #24 GRID FAILURE, DRY saved, 4 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_SAVED_N06  #24 GRID FAILURE, DRY saved, 6 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_SAVED_N08  #24 GRID FAILURE, DRY saved, 8 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_SAVED_N10  #24 GRID FAILURE, DRY saved, 10 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_0_N04  #24 GRID FAILURE, DRY 0, 4 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_0_N06  #24 GRID FAILURE, DRY 0, 6 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_0_N08  #24 GRID FAILURE, DRY 0, 8 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_0_N10  #24 GRID FAILURE, DRY 0, 10 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_SAVED_N04  #58 COMPANY TOWN, DRY saved, 4 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_SAVED_N06  #58 COMPANY TOWN, DRY saved, 6 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_SAVED_N08  #58 COMPANY TOWN, DRY saved, 8 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_SAVED_N10  #58 COMPANY TOWN, DRY saved, 10 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_0_N04  #58 COMPANY TOWN, DRY 0, 4 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_0_N06  #58 COMPANY TOWN, DRY 0, 6 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_0_N08  #58 COMPANY TOWN, DRY 0, 8 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_0_N10  #58 COMPANY TOWN, DRY 0, 10 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_SAVED_N04  #81 RATION CARD, DRY saved, 4 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_SAVED_N06  #81 RATION CARD, DRY saved, 6 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_SAVED_N08  #81 RATION CARD, DRY saved, 8 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_SAVED_N10  #81 RATION CARD, DRY saved, 10 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_0_N04  #81 RATION CARD, DRY 0, 4 keys, two cores
+load patch 1 #117 "RATION CARD"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_0_N06  #81 RATION CARD, DRY 0, 6 keys, two cores
+load patch 1 #117 "RATION CARD"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_0_N08  #81 RATION CARD, DRY 0, 8 keys, two cores
+load patch 1 #117 "RATION CARD"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_0_N10  #81 RATION CARD, DRY 0, 10 keys, two cores
+load patch 1 #117 "RATION CARD"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_SAVED_N04  #84 RENT IS DUE, DRY saved, 4 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_SAVED_N06  #84 RENT IS DUE, DRY saved, 6 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_SAVED_N08  #84 RENT IS DUE, DRY saved, 8 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_SAVED_N10  #84 RENT IS DUE, DRY saved, 10 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_0_N04  #84 RENT IS DUE, DRY 0, 4 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_0_N06  #84 RENT IS DUE, DRY 0, 6 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_0_N08  #84 RENT IS DUE, DRY 0, 8 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_0_N10  #84 RENT IS DUE, DRY 0, 10 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_SAVED_N04  #109 EAT THE RICH, DRY saved, 4 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_SAVED_N06  #109 EAT THE RICH, DRY saved, 6 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_SAVED_N08  #109 EAT THE RICH, DRY saved, 8 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_SAVED_N10  #109 EAT THE RICH, DRY saved, 10 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_0_N04  #109 EAT THE RICH, DRY 0, 4 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_0_N06  #109 EAT THE RICH, DRY 0, 6 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_0_N08  #109 EAT THE RICH, DRY 0, 8 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_0_N10  #109 EAT THE RICH, DRY 0, 10 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+set 1 96 0
+set 1 97 0
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+

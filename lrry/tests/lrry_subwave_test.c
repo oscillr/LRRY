@@ -2,7 +2,7 @@
  * L/RRY phase 57: SUB WAVE. One note, the SUB alone (no oscillator, no filter, centre), through the firmware's mix_block: each of WAVE 0..3 must produce its shape, OCTAVE must still halve the pitch.
  * Shape from the settled samples: crest factor (peak / rms: SINE 1.414, TRIANGLE 1.732, SQUARE 1.000, PULSE 1.732), lowest / highest (-1, -1, -1, -1/3), mean (0 for all, within the window's part cycle). The one-core / two-core
  * bit for bit check is the scene "subwave" of tests/lrry_scn.h in tests/lrry_split.sh (the hashes of lrry_split_test.c and twocore_sim.c).
- * Build (from lrry): ../onepart.sh 1 1 lrry_subwave */
+ * Build (from lrry): ../onepart.sh lrry_subwave */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -18,10 +18,10 @@ static void play(int wave, int oct, double *crest, double *lo, double *mean, dou
     int b, i, n = 0;
     double pk = 0, mx = -1e30, mn = 1e30, sum = 0, sq = 0;
     scn_fresh();
-    trk[0].p[P_ATK] = 0; trk[0].p[P_DEC] = 0; trk[0].p[P_SUS] = 127; trk[0].p[P_REL] = 40;
-    trk[0].p[P_LEVEL] = 112; trk[0].p[P_TRIM] = 112; trk[0].p[P_VOICE] = V_POLY;
-    scn_x(&trk[0], X_O1LVL, 0); scn_x(&trk[0], X_SUBLVL, 100); scn_x(&trk[0], X_SUBOCT, oct); scn_x(&trk[0], X_SUBWAVE, wave);
-    trk_note_on(&trk[0], 57, 100);
+    trk.p[P_ATK] = 0; trk.p[P_DEC] = 0; trk.p[P_SUS] = 127; trk.p[P_REL] = 40;
+    trk.p[P_LEVEL] = 112; trk.p[P_TRIM] = 112; trk.p[P_VOICE] = V_POLY;
+    scn_x(&trk, X_O1LVL, 0); scn_x(&trk, X_SUBLVL, 100); scn_x(&trk, X_SUBOCT, oct); scn_x(&trk, X_SUBWAVE, wave);
+    trk_note_on(&trk, 57, 100);
     for (b = 0; b < NB; b++) { mix_block(o, CTL); memcpy(rec + b * CTL, mix_l, CTL * sizeof(int32_t)); }
     *zc = 0;
     for (i = 40 * CTL; i < NB * CTL; i++) {

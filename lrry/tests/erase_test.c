@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* L/RRY 0.2.2: ERASE DATA (src/erase_data.c, MENU > SYSTEM > ERASE DATA; the editor's ERASE_ALL, cmd 80) against simulated NOR flash:
+/* L/RRY 0.2.2: ERASE DATA (src/erase_data.c, SETTINGS > SYSTEM > ERASE DATA; the editor's ERASE_ALL, cmd 80) against simulated NOR flash:
  *   1. the dialog: OCT+ on the row opens it, OCT- / a page button / HOME cancel and write NOTHING (the flash image is identical);
  *      YES while playing is refused (nothing written); the dialog's lines fit the card;
- *   2. YES erases the settings, favourites, autosave, patches (+ shadow copies), multis, pattern slots, user wavetables and (L/RRY 1.1, item 91)
- *      the FM6 voice bank sector (the velocity calibration is KEPT, item 103: the unit's, not user data); the stock firmware's regions are untouched; the restart is due ~0.7 s later (the main loop reboots); nothing is
+ *   2. YES erases the settings, favourites, autosave, patches (+ shadow copies) and pattern slots (the velocity calibration is KEPT, item 103: the unit's, not user data); the stock firmware's regions are untouched; the restart is due ~0.7 s later (the main loop reboots); nothing is
  *      written meanwhile (settings_poll / autosave);
- *   3. the next start is a fresh unit: VIOLET, LAYER, factory multi M01 (0.2.13: REESE SWAMP), no patches, the 32 default patterns and the factory multis back;
+ *   3. the next start is a fresh unit: ORANGE, no patches, the 32 default patterns;
  *   4. a power cut after any number of erases: every object whole or empty, the settings still valid until the very last
  *      object has gone, the unit boots; running it again finishes;
  *   5. the editor op: only the exact token "ERASE ALL" (wrong token, wrong length: rc 1, nothing written), not while playing (rc 3).
@@ -13,9 +12,6 @@
 #define UI_TEST_NO_MAIN 1
 #define LRRY_FLASH 1
 #include "ui_test.c"
-#if !LRRY_TEST_MODE
-#define MI_TEST MI_GUIDE                              /* (a release build has no TEST row: the menu page check below takes GUIDE) */
-#endif
 
 static uint8_t nor[0x100000];
 static int dead, erase_cut = -1;                    /* the power goes at the (erase_cut+1)th erase */
@@ -90,21 +86,20 @@ static void fill(void)                                /* every kind of user data
     for (i = 0; i < sizeof junk; i++)
         junk[i] = (uint8_t)(i * 7u + 1u);
     boot();
-    settings.palette = 4u;                            /* COBALT-ish: not VIOLET */
+    settings.palette = 4u;                            /* COBALT-ish: not ORANGE */
     ui_prefs = 0; ui_rec_prefs = 2u;                  /* (0.2.14: the user's KNOB ACCEL OFF, USB SERIAL ON, CLICK ON, the flag set) */
     ui_prefs2 = (uint8_t)(ui_prefs2 | PREF_DEFAULTS >> 16);
     favorites.user = 0x1234u;
-    favorites.factory[0][0] = 0x55u;
+    favorites.snd[0][0] = 0x55u;
     persist_pending = 1;
     flush();
     st_save(OBJ_AUTOSAVE, junk, sizeof junk);
-    set_engine_of(&trk[0], 0u);
-    apply_preset_to(&trk[0], 3u);
-    up_store_trk(&trk[0], 7u, "TEST A", CAT_BASS);
-    up_store_trk(&trk[0], 20u, "TEST B", CAT_LEAD);
+    apply_preset_to(&trk, 3u);
+    up_store_trk(&trk, 7u, "TEST A", CAT_BASS);
+    up_store_trk(&trk, 20u, "TEST B", CAT_LEAD);
     for (i = 0; i < 128u; i++)                        /* the cloud plan's job A: all 128 slots, the PATCH store's 22 chunks (the six new ones, 0xBA000..0xC5FFF, too) */
         if (i != 7u && i != 20u)
-            up_store_trk(&trk[0], i, "FILL", CAT_PAD);
+            up_store_trk(&trk, i, "FILL", CAT_PAD);
     {   /* the velocity calibration (OBJ_VELO, 0xC6000 / 0xC7000): 128 bytes, saved twice so both copies hold one */
         uint8_t v[128];
         uint32_t j;
@@ -114,19 +109,16 @@ static void fill(void)                                /* every kind of user data
         v[0] ^= 1u;
         velo_cal_save(v, 128u);
     }
-    ps_save_trk(&trk[0], 2u, "ACID DUB");
-    ps_save_trk(&trk[0], 12u, "DEEP");
+    ps_save_trk(&trk, 2u, "ACID DUB");
+    ps_save_trk(&trk, 12u, "DEEP");
     flush();
     song.playing = 0;
     transport_req = 0;
     song.g[G_TUNE] = 4321;                            /* (0.2.22: MASTER TUNE 432.1 Hz, kept with the projects) */
-    project_save(4u);
-    project_save(11u);
-    for (i = 0; i < 4096u; i++) {                     /* what must stay: the old sample region beyond the wavetables, the FM6 voice bank sector */
+    for (i = 0; i < 4096u; i++) {                     /* what must stay: the stock firmware's regions outside every storage object */
         nor[0xEA000u + i] = (uint8_t)(i ^ 0x5Au);      /* (0xEA000.. and 0xF0000..: the stock firmware's user region, outside every storage.c object AND outside FL_STORE_OK (0x97000..0xDFFFF, 0xE5000..0xE7FFF,
                                                         * 0xFC000..0xFEFFF): the erase cannot reach it even by a wrong address. 0xBA000 and 0xC0000 were the free range until the patch store's chunks 16..21 took 0xBA000..0xC5FFF) */
         nor[0xF0000u + i] = (uint8_t)(i ^ 0xA5u);
-        nor[0xE7000u + i] = (uint8_t)(i * 3u);
     }
 }
 static int all_gone(void)                             /* after a boot: no stored object reads valid */
@@ -146,22 +138,20 @@ static int kept_ok(void)
             return 0;
     return 1;
 }
-static int vbank_gone(void)                           /* L/RRY 1.1 (item 91): the FM6 voice bank sector is erased too */
-{
-    uint32_t i;
-    for (i = 0; i < 4096u; i++)
-        if (nor[0xE7000u + i] != 0xFFu)
-            return 0;
-    return 1;
-}
 static int velo_kept(void) { uint8_t v[160]; uint32_t j; if (velo_cal_load(v, sizeof v) != 128) return 0; for (j = 1; j < 128u; j++) if (v[j] != (uint8_t)(j * 5u + 1u)) return 0; return v[0] == 0u; }   /* (item 103) as fill() saved it: v[0] = 1 ^ 1 */
-static void open_dialog(void)
+static void open_row(uint32_t row)                    /* HOME held: SETTINGS' list, SELECT to the row's section, OCT+ opens it, the row picked */
 {
-    hold(B_HOME);                                     /* HOME held: the menu */
-    ui.menu_sel = MI_ERASE;
-    ui.menu_row[MI_TAB[MI_ERASE]] = (uint8_t)(MI_ERASE - mtab_first(MI_TAB[MI_ERASE]));
+    hold(B_HOME);
+    turn(EN_SELECT, -9);
+    turn(EN_SELECT, (int)MI_TAB[row]);
+    press(B_OCTUP);
+    ui.menu_sel = (uint8_t)row;
     ui.force = 1;
     frame();
+}
+static void open_dialog(void)
+{
+    open_row(MI_ERASE);
     press(B_OCTUP);
 }
 
@@ -172,8 +162,8 @@ int main(void)
     memset(nor, 0xFF, sizeof nor);
     fill();
     memcpy(snap, nor, sizeof nor);
-    ck("filled: settings, autosave, 128 patches (all 22 chunks), 2 pattern slots, 2 multis stored", ({ persist_t tmp_rec; st_load(OBJ_SETTINGS, &tmp_rec, sizeof tmp_rec) > 0; }) &&
-       up_count() == 128u && pt_n[12] > 0u && pt_n[PT_NCH - 1u] > 0u && ({ uint8_t v[160]; velo_cal_load(v, sizeof v) == 128 && v[0] == 0u; }) && ps_changed(2) && ps_changed(12) && project_used(4) && project_used(11));
+    ck("filled: settings, autosave, 128 patches (all 22 chunks), 2 pattern slots stored", ({ persist_t tmp_rec; st_load(OBJ_SETTINGS, &tmp_rec, sizeof tmp_rec) > 0; }) &&
+       up_count() == 128u && pt_n[12] > 0u && pt_n[PT_NCH - 1u] > 0u && ({ uint8_t v[160]; velo_cal_load(v, sizeof v) == 128 && v[0] == 0u; }) && ps_changed(2) && ps_changed(12));
 
     {   /* velo_cal_load / velo_cal_save (job D's store): the length is 1..128, a smaller buffer is refused, the record that was saved is the record loaded
          * (the two sectors are put back as they were afterwards: the flash image of the checks below is the filled one) */
@@ -195,7 +185,7 @@ int main(void)
     }
 
     /* 1: the dialog */
-    ck("ERASE DATA is the last row of the SYSTEM tab, label of at most 12 characters", MI_TAB[MI_ERASE] == MTAB_SYSTEM && MI_ERASE == MI_COUNT - 1u &&
+    ck("ERASE DATA is the last row of the SYSTEM section, label of at most 12 characters", MI_TAB[MI_ERASE] == MTAB_SYSTEM && MI_TAB[MI_ERASE + 1u] != MTAB_SYSTEM &&
        str_len(MI_NAME[MI_ERASE]) <= 12u && menu_place(MI_ERASE, 0) + 1u == mtab_pages(MTAB_SYSTEM));   /* (0.2.14: on SYSTEM's last page) */
     for (i = 0; i < 5u; i++)
         if (text_w(&AF_S, ERASE_LINES[i]) > 200)
@@ -224,8 +214,8 @@ int main(void)
     {
         static const struct { uint8_t btn, fam; const char *name; } PB[] = {
             {B_EDIT, FAM_EDIT, "EDIT"}, {B_FX, FAM_FX, "FX"}, {B_ENV, FAM_ENV, "ENV"}, {B_LFO, FAM_LFO, "LFO"}, {B_ARP, FAM_ARP, "ARP"},
-            {B_SEQ, FAM_SEQ, "SEQ"}, {B_SCL, FAM_SCL, "SCL"}, {B_GLO, FAM_GLO, "GLO"}, {B_SAVE, FAM_SAVE, "SAVE"}};
-        static const char *const CTX[] = {"DISPLAY tab", "CONTROL tab", "AUDIO tab", "SYSTEM tab", "ABOUT", "TEST screen", "ERASE DATA dialog"};
+            {B_SEQ, FAM_SEQ, "SEQ"}, {B_GLO, FAM_GLO, "GLO"}, {B_SAVE, FAM_SAVE, "SAVE"}};
+        static const char *const CTX[] = {"PLAYING section", "RECORDING section", "MORPH section", "MODULES section", "ABOUT", "TEST screen", "ERASE DATA dialog"};
         uint32_t c, b, good = 0, n = 0;
         char what[96];
         memcpy(snap, nor, sizeof nor);
@@ -257,8 +247,8 @@ int main(void)
                 }
             }
         }
-        ck("a page button (EDIT FX ENV LFO ARP SEQ SCL GLO, SAVE) in the MENU (4 tabs, ABOUT, TEST, ERASE DATA's dialog): menu closed, its page open, flash untouched",
-           good == n && n == 63u);
+        ck("a page button (EDIT FX ENV LFO ARP SEQ GLO, SAVE) in SETTINGS (4 sections, ABOUT, TEST, ERASE DATA's dialog): menu closed, its page open, flash untouched",
+           good == n && n == 56u);
         go_main();
         ui.menu = 1; ui.menu_sel = MI_COLOR; ui.force = 1; frames(48);
         press(B_HOME);
@@ -303,10 +293,10 @@ int main(void)
     boot();
     song.playing = 0;
     open_dialog();
-    ck("YES: everything stored is gone (settings, autosave, patches, multis, pattern slots), the restart pending", ui.confirm == CF_ERASE_ALL);
+    ck("YES: everything stored is gone (settings, autosave, patches, pattern slots), the restart pending", ui.confirm == CF_ERASE_ALL);
     press(B_OCTUP);
     ck("  the dialog closes with ERASED, RESTARTING; every storage object reads empty", !ui.confirm && msg_is("ERASED, RESTARTING") && erase_busy() && all_gone());
-    ck("  the stock firmware's regions (0xEA000, 0xF0000) are untouched; the FM6 voice bank sector is erased, the velocity calibration is KEPT (item 103)", kept_ok() && velo_kept() && vbank_gone());
+    ck("  the stock firmware's regions (0xEA000, 0xF0000) are untouched; the velocity calibration is KEPT (item 103)", kept_ok() && velo_kept());
     ck("  the restart is not due at once (the message is seen), nothing is written meanwhile", !erase_restart_due());
     {
         uint32_t p0 = n_prog, e1 = n_erase;
@@ -323,18 +313,17 @@ int main(void)
     fm1_ms += 800u;
     ck("  ~0.7 s later the restart is due (main.c reboots; the browser build reloads)", erase_restart_due());
     boot();
-    ck("the next start is a new unit: no valid settings (first start), VIOLET", first_boot_pending == 1u && settings.palette == UI_DEFAULT_INDEX &&
-       str_eq(UI_PALETTES[settings.palette].name, "VIOLET"));
+    ck("the next start is a new unit: no valid settings (first start), ORANGE", first_boot_pending == 1u && settings.palette == UI_DEFAULT_INDEX &&
+       str_eq(UI_PALETTES[settings.palette].name, "ORANGE"));
     if (autosave_boot(1))
         first_boot_pending = 0;
     ck("  no autosave to restore", first_boot_pending == 1u);
-    ck("  MASTER TUNE is 440.0 Hz again (0.2.22: G_TUNE 4400; the projects that held 432.1 are gone)", song.g[G_TUNE] == 4400 && menu_get(MI_TUNE) == 247u &&
+    ck("  MASTER TUNE is 440.0 Hz again (0.2.22: G_TUNE 4400; the 432.1 Hz that was set is gone)", song.g[G_TUNE] == 4400 && menu_get(MI_TUNE) == 247u &&
        str_eq(menu_vname(MI_TUNE, menu_get(MI_TUNE)), "440.0"));
     ck("  0.2.14's defaults: KNOB ACCEL ON, CLICK REC, USB SERIAL OFF (the user's OFF / ON / ON before the erase gone)",
        (ui_prefs & PREF_ACCEL) && (ui_prefs & PREF_SERIAL_OFF) && rp_get(RP_CLICK) == 1u && (ui_prefs2 & (PREF_DEFAULTS >> 16)));
     frames(160);
-    ck("  MODE is LAYER and factory multi M01 (REESE SWAMP since 0.2.13) is loaded", lrry_mode_req == DM_LAYER && project_cur_slot() == 0u && first_boot_pending == 0u &&
-       str_eq(proj_name, "REESE SWAMP"));
+    ck("  a fresh unit: the restored start is an ordinary one", first_boot_pending == 0u);
     ck("  no patches, no user favourites; the pattern slots hold their 32 defaults again (none saved, none empty)", up_count() == 0u && !ps_changed(2) && !ps_changed(12) && favorites.user == 0u &&
        ({ char b0[13], b1[13]; ps_name(2, b0); ps_name(31, b1); str_eq(b0, PATTERNS[2].name) && str_eq(b1, PATTERNS[31].name); }));
     {   /* the sixteen new patch chunks (OBJ_PATCHX0..15, 0xA6000..0xC5FFF) are blank sectors again, the planted sectors outside every object untouched */
@@ -349,8 +338,6 @@ int main(void)
            blank && kept_ok() && velo_kept() &&
            !memcmp(nor + st_sector(OBJ_VELO, 0), snap + st_sector(OBJ_VELO, 0), 4096u) && !memcmp(nor + st_sector(OBJ_VELO, 1), snap + st_sector(OBJ_VELO, 1), 4096u));
     }
-    ck("  the factory multis M01..M16 show again (nothing stored in the slots; M05 and M12 were saved over)",
-       project_factory(0) && project_factory(3) && project_factory(4) && project_factory(9) && project_factory(11) && project_factory(15));
     frames(2400);
     ck("  the settings are written again (the next start is an ordinary one)", ({ persist_t tmp_rec; st_load(OBJ_SETTINGS, &tmp_rec, sizeof tmp_rec) > 0; }));
 
@@ -404,51 +391,36 @@ int main(void)
         persist_pending = 1;
         flush();
         pal0 = settings.palette;
-        hold(B_HOME);
-        ui.menu_sel = MI_COLOR;
-        ui.force = 1;
-        frame();
+        open_row(MI_COLOR);
         turn(EN_K1, 1);
         pal1 = settings.palette;
         ck("MENU > COLOR: turned, the menu stays open, the palette changed", ui.menu == 1u && pal1 != pal0);
         frames(500);
         boot();
         ck("  a power cut 0.5 s after the turn: not saved yet (the knob may still be moving)", settings.palette == pal0);
-        hold(B_HOME);
-        ui.menu_sel = MI_COLOR;
-        ui.force = 1;
-        frame();
+        open_row(MI_COLOR);
         turn(EN_K1, 1);
         pal1 = settings.palette;
         frames(2200);
         ck("  after the knob rests 2 s: written, with the menu still open", ui.menu == 1u && !persist_pending && persist_saved.palette == palette_to_stored(pal1));
         boot();
         ck("  a power cycle with the menu never left: the colour is kept", settings.palette == pal1);
-        hold(B_HOME);
-        ui.menu_sel = MI_ACCEL;
-        ui.force = 1;
-        frame();
+        open_row(MI_ACCEL);
         e0 = n_erase;
-        press(B_OCTDN);                                 /* (0.2.14: ON on a new unit; OFF is the change) */
+        turn(EN_K1, -1);                                /* (ON on a new unit; OFF is the change) */
         ck("MENU > KNOB ACCEL (a two-value switch): saved at once", ui.menu == 1u && !(ui_prefs & PREF_ACCEL) && n_erase > e0 && !persist_pending);
         boot();
         ck("  a power cycle right after: OFF is kept (and the colour)", !(ui_prefs & PREF_ACCEL) && settings.palette == pal1);
-        hold(B_HOME);
-        ui.menu_sel = MI_PREVIEW;
-        ui.force = 1;
-        frame();
-        press(B_OCTUP);
+        open_row(MI_PREVIEW);
+        turn(EN_K1, 1);
         ui.menu_sel = MI_COLOR;
         turn(EN_K1, 1);
         pal0 = settings.palette;
         frames(2200);
         boot();
         ck("  several settings changed in one visit (STEP PREVIEW, COLOR): all kept", (ui_prefs2 & (PREF_PREVIEW >> 16)) && !(ui_prefs & PREF_ACCEL) && settings.palette == pal0);
-        hold(B_HOME);
-        ui.menu_sel = MI_ACCEL;
-        ui.force = 1;
-        frame();
-        press(B_OCTUP);
+        open_row(MI_ACCEL);
+        turn(EN_K1, 1);
         press(B_HOME);
         ck("leaving the menu after a change shows no message", !ui.menu && ui.msg_t == 0u);
     }

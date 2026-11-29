@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* L/RRY pattern slots P01..P32 (SAVE > PATTERNS): ONE list of 32 patterns for the whole device (job F3, owner rule A8): independent
- * of the sounds and shared by both parts (any slot loads onto either part; the arp's SEQ mode plays the part's own steps, which came
- * from a slot like any other). NO slot is empty and none is protected: the 32 default patterns (engines.c PATTERNS[], PATTERNS_PROPOSAL.md)
+/* L/RRY pattern slots P01..P32 (SAVE > PATTERNS): ONE list of 32 patterns for the whole device (job F3, owner rule A8): independent the arp's SEQ mode plays the part's own steps, which came
+ * from a slot like any other). NO slot is empty and none is protected: the 32 default patterns (seq.c PATTERNS[], PATTERNS_PROPOSAL.md)
  * are installed as ordinary slots on a first start, after ERASE DATA and when a stored object is not of this format; SAVE overwrites any
  * slot; ERASE of a slot gives its default back. A slot holds a part's step pattern only: all NSTEP (64) steps (notes, time, accent,
  * slide, RATCH, NUDGE, velocity, CHANCE) and the part's LEN, DIV, SWING, GATE and QUANTIZE, so the pattern plays back with its own
@@ -22,13 +21,13 @@
  *           0: nothing (no note, velocity 0, chance 0, nudge 0)   1: note, velocity (one note, nothing else)
  *           2: n | c << 3 (notes in use, note bytes stored), velocity, chance byte, nudge byte (4 bits), c notes   (3: never written)
  *           The empty step the track starts with (time REST, no flags: c0 = 2) after the last real one is not stored.
- *   The expanded form of a step is the 9-byte one of FUN11 and the multis (ps_pack_step / ps_unpack_step; the editor: stored.js).
+ the editor: stored.js).
  *
  * Where: each object has its A/B sector pair as every storage.c object (the commit record last, the newest valid copy wins: a power
  * cut during a write leaves the slots as they were). Flash 0xD6000..0xDBFFF (fm1_flash.h FL_PSLOT_*), the six sectors at the end of
  * the user sample region (storage.c's flash map), just below the user preset banks. The object ids and sectors are those of the
  * 16-slot format. A payload ends at 3584 + 256 = 0xF00: a sector's tail from 0xF00 stays erased (where the update loader and the
- * SPL look for update records, as fm6_vbank.c keeps it). The stock firmware's "USR" region (0xEA000..0xFBFFF) is never written.
+ * SPL look for update records). The stock firmware's "USR" region (0xEA000..0xFBFFF) is never written.
  *
  * RAM: a mirror of the three objects (.pool, the same 3 x 3584 bytes as the 16-slot format), so the list never reads flash. SAVE and
  * ERASE change the mirror at once (jam: while playing too); the flash write waits until nothing plays (ps_poll, from settings_poll: no
@@ -255,7 +254,7 @@ static int ps_obj_ok(uint32_t o, const uint8_t *b, uint32_t len)
     return at == len;
 }
 
-/* ---- the defaults: engines.c PATTERNS[k] as a source of steps */
+/* ---- the defaults: seq.c PATTERNS[k] as a source of steps */
 static void ps_def_get(const void *ctx, uint32_t i, uint8_t *b9)
 {
     uint32_t k = *(const uint32_t *)ctx;

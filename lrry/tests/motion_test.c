@@ -6,59 +6,57 @@
 
 static int motion_recording(void)
 {
-    int bad = 0; ui_power_on(); track_t *t = &trk[0];
-    t->p[P_REV] = 23; song.sel = 0; song.rec = 1;
+    int bad = 0; ui_power_on(); track_t *t = &trk;
+    t->p[P_ATK] = 23; song.rec = 1;
     seq_start(); seq_tick(t, CTL); /* first real step */
-    t->p[P_REV] = 92;
-    bad += check("motion records the selected armed track at its current step", !motion_capture(t, P_REV, 92) &&
+    t->p[P_ATK] = 92;
+    bad += check("motion records the selected armed track at its current step", !motion_capture(t, P_ATK, 92) &&
         motion.count == 1u && motion.event[0].place == 0u && motion.event[0].value == 92);
-    t->p[P_REV] = 110; motion_capture(t, P_REV, 110);
+    t->p[P_ATK] = 110; motion_capture(t, P_ATK, 110);
     bad += check("same step/parameter overwrites rather than consuming capacity", motion.count == 1u && motion.event[0].value == 110);
-    bad += check("sounding values never replace the original patch base", t->p[P_REV] == 110 && motion_base_value(t, P_REV) == 23);
+    bad += check("sounding values never replace the original patch base", t->p[P_ATK] == 110 && motion_base_value(t, P_ATK) == 23);
     project_t q; project_store_t packed;
     project_capture(&q);
-    bad += check("project snapshot saves base + independent events while sounding", q.t[0].p[P_REV] == 23 && q.motion.event[0].value == 110 &&
+    bad += check("project snapshot saves base + independent events while sounding", q.t[0].p[P_ATK] == 23 && q.motion.event[0].value == 110 &&
         proj_pack(&packed, &q) && sizeof packed == 3840u);
     seq_stop();
-    bad += check("stop before another step restores the original parameter", t->p[P_REV] == 23);
+    bad += check("stop before another step restores the original parameter", t->p[P_ATK] == 23);
     seq_start(); seq_tick(t, CTL);
-    bad += check("recorded motion plays back at step zero", t->p[P_REV] == 110);
+    bad += check("recorded motion plays back at step zero", t->p[P_ATK] == 110);
     motion_set_enabled(t, 0);
-    bad += check("bypass restores base without deleting automation", t->p[P_REV] == 23 && motion_count(t) == 1u && !motion_enabled(t));
+    bad += check("bypass restores base without deleting automation", t->p[P_ATK] == 23 && motion_count(t) == 1u && !motion_enabled(t));
     motion_set_enabled(t, 1); motion_step(t, 0, &motion, 1);
-    song.rec = 0; t->p[P_REV] = 37; motion_capture(t, P_REV, 37); seq_stop();
-    bad += check("manual edits outside recording become the new base", t->p[P_REV] == 37);
-    song.rec = 3; seq_start(); seq_tick(t, CTL);
-    trk[1].p[P_REV] = 45; motion_capture(&trk[1], P_REV, 45);
-    bad += check("only the selected track captures knob motion", motion_count(&trk[1]) == 0u);
-    bad += check("transport and engine-switch parameters cannot be captured", !motion_param(P_SLEN) && !motion_param(P_AMODE) &&
+    song.rec = 0; t->p[P_ATK] = 37; motion_capture(t, P_ATK, 37); seq_stop();
+    bad += check("manual edits outside recording become the new base", t->p[P_ATK] == 37);
+    song.rec = 1; seq_start(); seq_tick(t, CTL);
+    bad += check("transport parameters cannot be captured", !motion_param(P_SLEN) && !motion_param(P_AMODE) &&
         motion_set_event(t, 0, P_SLEN, 8) == 1);
     seq_stop(); motion_clear(t);
-    t->p[P_REV] = 42; song.rec = 1; seq_start(); seq_tick(t, CTL);
-    motion_clear(t); t->p[P_REV] = 70; motion_capture(t, P_REV, 70); seq_stop();
-    bad += check("clearing then recording mid-play keeps the correct new base", t->p[P_REV] == 42);
+    t->p[P_ATK] = 42; song.rec = 1; seq_start(); seq_tick(t, CTL);
+    motion_clear(t); t->p[P_ATK] = 70; motion_capture(t, P_ATK, 70); seq_stop();
+    bad += check("clearing then recording mid-play keeps the correct new base", t->p[P_ATK] == 42);
     return bad;
 }
 static int motion_capacity(void)
 {
     int bad = 0; ui_power_on();
     for (uint32_t i = 0; i < MOTION_MAX; i++)          /* (128 since 1.2: two ids on each of the 64 steps) */
-        bad += motion_set_event(&trk[0], i % NSTEP, i < NSTEP ? P_REV : P_DLY, (int16_t)(i % NSTEP));
+        bad += motion_set_event(&trk, i % NSTEP, i < NSTEP ? P_ATK : P_DEC, (int16_t)(i % NSTEP));
     motion_store_t saved = motion;
-    bad += check("full event pool refuses append without overwriting earlier events", motion_set_event(&trk[1], 0, P_REV, 90) == 2 &&
+    bad += check("full event pool refuses append without overwriting earlier events", motion_set_event(&trk, 0, P_SUS, 90) == 2 &&
         !memcmp(&motion, &saved, sizeof saved));
-    bad += check("full pool still permits a targeted overwrite", !motion_set_event(&trk[0], 12, P_REV, 100) && motion.count == MOTION_MAX);
-    motion_delete_event(&trk[0], 12, P_REV);
-    bad += check("deleting one event releases one slot", motion.count == MOTION_MAX - 1u && !motion_set_event(&trk[1], 0, P_REV, 90));
+    bad += check("full pool still permits a targeted overwrite", !motion_set_event(&trk, 12, P_ATK, 100) && motion.count == MOTION_MAX);
+    motion_delete_event(&trk, 12, P_ATK);
+    bad += check("deleting one event releases one slot", motion.count == MOTION_MAX - 1u && !motion_set_event(&trk, 0, P_SUS, 90));
     saved = motion; motion_store_t invalid = motion; invalid.count = MOTION_MAX + 1;
-    bad += check("invalid restore leaves the pool intact", motion_replace_track(&trk[0], &invalid) != 0 && !memcmp(&motion, &saved, sizeof saved));
-    motion_clear(&trk[0]);
-    bad += check("track clear keeps every other track's events", motion.count == 1u && motion.event[0].place >> 6 == 1u);
+    bad += check("invalid restore leaves the pool intact", motion_replace_track(&trk, &invalid) != 0 && !memcmp(&motion, &saved, sizeof saved));
+    motion_clear(&trk);
+    bad += check("track clear empties the pool", motion.count == 0u);
     return bad;
 }
 static int probability_playback(void)
 {
-    int bad = 0; ui_power_on(); track_t *t = &trk[0];
+    int bad = 0; ui_power_on(); track_t *t = &trk;
     step_t s = {{60, 64, 0, 0}, 2, ST_NOTE, 0, 90, 0};
     bad += check("zero-initialized probability remains legacy 100 percent", step_chance(&s) == 100u);
     step_set_chance(&s, 0); seq_step(t, &s, 0, div_samples(2), 0);
@@ -72,26 +70,33 @@ static int probability_playback(void)
 }
 static int compact_project(void)
 {
-    int bad = 0; ui_power_on(); track_t *t = &trk[0];
+    int bad = 0; ui_power_on(); track_t *t = &trk;
     t->step[3] = (step_t){{60, 67}, 2, ST_NOTE, SF_ACCENT, 110, 0x81, 0x80, 0};
-    step_set_chance(&t->step[3], 25); t->p[P_M5SRC] = MS_LFO; t->p[P_M5DST] = MD_PAN; t->p[P_M5AMT] = 40; t->p[P_ED_FLT] = -50;   /* (L/RRY: a matrix slot 5 value on Felucca's OP ENV id; item 138: a whole route, a load packs away a slot whose SRC is OFF) */
-    motion_set_event(t, 3, P_REV, 110);
+    for (uint32_t k = 0; k < NMSLOT; k++)                /* (2026-11-27: an empty matrix first: the power-on patch uses all 8 slots, so the retired card's route had no slot to move into
+                                                         * (mod.c mod_legacy_move counts it as not moved, by design); the test is about the project's round trip) */
+        t->p[MSLOT_ID(k)] = t->p[MSLOT_ID(k) + 1u] = t->p[MSLOT_ID(k) + 2u] = 0;
+    step_set_chance(&t->step[3], 25); t->p[P_M5SRC] = MS_LFO; t->p[P_M5DST] = MD_PAN; t->p[P_M5AMT] = 40; t->p[P_ED_FLT] = -50;   /* (item 138: a matrix route in slot 5 and one on a retired DEST card's id; a load packs away a slot whose SRC is OFF) */
+    motion_set_event(t, 3, P_ATK, 110);
     project_t before, after; project_store_t packed, corrupt;
     project_capture(&before);
     bad += check("FUN11 fits the flash object", sizeof(project_store_t) == 3840u && proj_pack(&packed, &before));
     bad += check("FUN11 round trip preserves signed values/matrix 5..8/probability/motion (parts A B)",
-        proj_import(&after, &packed, sizeof packed) && !memcmp(&before.t, &after.t, NSHOWN * sizeof before.t[0]) &&
+        proj_import(&after, &packed, sizeof packed) && !memcmp(&before.t, &after.t, sizeof before.t) &&
         !memcmp(&before.motion, &after.motion, sizeof before.motion));
     corrupt = packed; corrupt.raw[112] ^= 1u;
     bad += check("FUN7 torn or corrupted payload is refused", !proj_import(&after, &corrupt, sizeof corrupt));
     corrupt = packed; corrupt.raw[68] = 255; uint32_t sum = proj_hash(corrupt.raw, sizeof corrupt - 4u);
     memcpy(corrupt.raw + sizeof corrupt - 4u, &sum, 4);
     bad += check("compact parameter range is validated even with a correct hash", !proj_import(&after, &corrupt, sizeof corrupt));
-    corrupt = packed; uint32_t probability_byte = 68u + P_COUNT + 1u + NX + 1u + 7u + 2u + 8u;   /* (PROJ_REV 7: End B block 7 bytes; REV 6: the slots and the edit list sit after the values) */ corrupt.raw[probability_byte] = 127;
+    corrupt = packed; uint32_t probability_byte = 68u + P_COUNT + 1u + NX;   /* (PROJ_REV 8: after the values and the slots, End B: AMOUNT + 1, then (when not 0) the bitmap and a byte a value) */
+    if (packed.raw[probability_byte]) { uint32_t q, nb = 0; for (q = 0; q < XB_BM; q++) nb += (uint32_t)__builtin_popcount(packed.raw[probability_byte + 1u + q]); probability_byte += XB_BM + nb; }
+    probability_byte += 1u + 2u + 8u;                  /* (the AMOUNT byte, the reserved byte and the sound, then the first step's probability: its 9th byte) */
+    corrupt.raw[probability_byte] = 127;
     sum = proj_hash(corrupt.raw, sizeof corrupt - 4u); memcpy(corrupt.raw + sizeof corrupt - 4u, &sum, 4);
     bad += check("invalid probability is refused even with a correct hash", !proj_import(&after, &corrupt, sizeof corrupt));
-    project_save(1); motion_clear(t); t->p[P_M5AMT] = 0; step_set_chance(&t->step[3], 100);
-    project_load(1);
+    motion_clear(t); t->p[P_M5AMT] = 0; step_set_chance(&t->step[3], 100);
+    (void)proj_import(&after, &packed, sizeof packed);  /* (the valid project again: a refused import leaves its output half written; the firmware imports into a scratch copy) */
+    project_restore_runtime(&after);                     /* (the packed and imported project put back onto the part, as the autosave's load does) */
     {   /* item 138: L/RRY 1.1 project load (project.c project_restore_runtime): the matrix is packed and the retired DEST card's route (ED_FLT -50) moves into a free slot
          * (mod.c mod_legacy_move): the same sound, so the routes are looked for by SRC / DST, not by their slot */
         uint32_t k, r5 = 0, rf = 0;
@@ -100,74 +105,44 @@ static int compact_project(void)
             r5 += q[0] == MS_LFO && q[1] == MD_PAN && q[2] == 40;
             rf += q[0] == MS_ENV && q[1] == MD_CUT && q[2] == -50;
         }
-        bad += check("actual project save/load restores motion, chance and operator settings", motion_count(t) == 1u &&
+        bad += check("a project restored onto the part brings back motion, chance and the matrix", motion_count(t) == 1u &&
             step_chance(&t->step[3]) == 25u && r5 == 1u && rf == 1u && t->p[P_ED_FLT] == 0);
     }
     return bad;
 }
-/* a project of 89 parameters (before the chord keys P_CHRD / P_VOIC; Felucca's FUN10 frame, "FUNA"): L/RRY 0.2.14 reads no such
- * store (it used to map the engine's values by count and move the motion ids): it is refused. m: its events as that firmware numbered them */
-static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_store_t *m)
+/* a project written now: P_COUNT at byte 66, and it loads */
+static int fun11_now(void)
 {
-    uint8_t *b = out->raw; uint32_t pos = 68u, t, i, magic = 0x46554E41u, size = PROJ_STORE_SIZE, sum;
-    memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
-    memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = 89;
-    for (t = 0; t < NTRK; t++) {
-        for (i = 0; i < 89u; i++) b[pos++] = (uint8_t)(q->t[t].p[i < 81u ? i : P_E0 + i - 81u] + 64);
-        b[pos++] = q->t[t].engine; b[pos++] = q->t[t].preset;
-        for (i = 0; i < NSTEP; i++) {
-            const step_t *s = &q->t[t].step[i];
-            memcpy(b + pos, s->note, 4); pos += 4;
-            b[pos++] = (uint8_t)(s->n | s->time << 3 | s->flags << 5);
-            b[pos++] = s->vel; b[pos++] = 0; b[pos++] = 0; b[pos++] = s->probability;
-        }
-    }
-    pos += 84u;                                         /* (the song chain block of that format: not read here) */
-    memcpy(b + pos, m, sizeof *m);
-    sum = proj_hash(b, PROJ_STORE_SIZE - 4u); memcpy(b + PROJ_STORE_SIZE - 4u, &sum, 4);
-}
-static int fun7_89(void)
-{
-    int bad = 0, ok; ui_power_on(); track_t *t = &trk[0];
-    project_t before, after; project_store_t old; motion_store_t m;
-    t->p[P_REV] = 20;
+    int bad = 0; ui_power_on(); track_t *t = &trk;
+    project_t before, after; project_store_t old;
+    t->p[P_ATK] = 20;
     t->step[2] = (step_t){{60, 64, 67}, 3, ST_NOTE, 0, 100};
     project_capture(&before);
     after = before;
-    memset(&m, 0, sizeof m);
-    m.count = 1; m.on = 1;
-    m.event[0] = (motion_event_t){3, P_REV, 90};
-    pack_fun7_89(&old, &before, &m);
-    ok = !proj_import(&after, &old, sizeof old);
-    bad += check("89 parameters in a FUN10 frame (Felucca): refused, nothing mapped by count (0.2.14)", ok);
-    bad += check("  a project written now: P_COUNT at byte 66, loads", proj_pack(&old, &before) && old.raw[66] == P_COUNT &&
-        proj_import(&after, &old, sizeof old) && !memcmp(&before.t, &after.t, NSHOWN * sizeof before.t[0]));
+    bad += check("a project written now: P_COUNT at byte 66, loads", proj_pack(&old, &before) && old.raw[66] == P_COUNT &&
+        proj_import(&after, &old, sizeof old) && !memcmp(&before.t, &after.t, sizeof before.t));
     return bad;
 }
 static int loads(void)
 {
-    int bad = 0; ui_power_on(); track_t *t = &trk[0];
+    int bad = 0; ui_power_on(); track_t *t = &trk;
     int16_t v;
-    uint32_t e0 = t->eng_req, e1 = e0 == ENGI_FM6 ? 0u : ENGI_FM6;
-    t->p[P_REV] = 21; motion_set_event(t, 0, P_REV, 100); t->step[0] = (step_t){{60}, 1, ST_NOTE, 0, 100};
-    motion_set_lock(t, 1, P_E0, motion_base_value(t, P_E0));
+    t->p[P_ATK] = 21; motion_set_event(t, 0, P_ATK, 100); t->step[0] = (step_t){{60}, 1, ST_NOTE, 0, 100};
+    motion_set_lock(t, 1, P_REL, motion_base_value(t, P_REL));
     apply_preset_to(t, 1);
-    bad += check("1.1.5: a sound load of the same engine keeps the motion (both kinds, the engine's own E1 too), the pattern",
-                 motion_count(t) == 2u && motion_lock_get(t, 1, P_E0, &v) && motion_enabled(t) && t->step[0].note[0] == 60);
+    bad += check("1.1.5: a sound load keeps the motion (both kinds), the pattern",
+                 motion_count(t) == 2u && motion_lock_get(t, 1, P_REL, &v) && motion_enabled(t) && t->step[0].note[0] == 60);
     undo_swap();                                   /* (back to the sound before it: REV 21) */
-    set_engine_of(t, e1);
-    bad += check("  another engine: the motion on the common parameters (REV) stays, the engine's own (E1) goes, PLAY ON",
-                 motion_count(t) == 1u && !motion_lock_get(t, 1, P_E0, &v) && motion_enabled(t) && t->step[0].note[0] == 60);
-    undo_swap(); bad += check("sound undo restores the original motion pool and base", motion_count(t) == 2u && t->p[P_REV] == 21 &&
-                              t->eng_req == e0);
-    undo_swap(); bad += check("sound redo restores the loaded motion state", motion_count(t) == 1u && t->eng_req == e1);
+    bad += check("sound undo restores the original motion pool and base", motion_count(t) == 2u && t->p[P_ATK] == 21);
+    undo_swap(); bad += check("sound redo restores the loaded motion state", motion_count(t) == 2u && motion_enabled(t));
     undo_swap();                                   /* (L/RRY has no song mode: the SONG checks that were here went with it) */
     return bad;
 }
 static int repeat_mode(void)
 {
-    int bad = 0; ui_power_on(); track_t *t = &trk[0];
+    int bad = 0; ui_power_on(); track_t *t = &trk;
     t->p[P_AMODE] = 6; t->p[P_AOCT] = 4; t->p[P_APROB] = 127;
+    t->p[P_ATGT] = 0;                              /* (2026-11-27: ARP TARGET ALL, the classic arp; the power-on patch targets OSC 2) */
     arp_add(t, 72); arp_add(t, 60);
     arp_tick(t, CTL);
     bad += check("REPEAT retriggers the last played note without octave traversal", t->arp_note == 60);
@@ -189,6 +164,7 @@ static void arp_fresh(track_t *t, int32_t mode, int32_t oct, const uint8_t *note
         arp_off(t);
     t->nheld = 0; t->arp_phys = 0;
     t->p[P_AMODE] = (int16_t)mode; t->p[P_AOCT] = (int16_t)oct; t->p[P_APROB] = 127;
+    t->p[P_ATGT] = 0;                              /* (2026-11-27: ARP TARGET ALL, as repeat_mode) */
     for (i = 0; i < n; i++)
         arp_add(t, notes[i]);
 }
@@ -214,7 +190,7 @@ static int arp_new_modes(void)
     uint8_t a[32], b[32];
     track_t *t;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     ok = TP[P_AMODE].max == 15 && str_eq(TP[P_AMODE].names[6], "REPEAT") && str_eq(TP[P_AMODE].names[7], "DNUP") &&
          str_eq(TP[P_AMODE].names[8], "UP+8") && str_eq(TP[P_AMODE].names[9], "CONV") &&
          str_eq(TP[P_AMODE].names[10], "DIVG") && str_eq(TP[P_AMODE].names[11], "PINKY") &&
@@ -352,7 +328,7 @@ static int arp_new_modes(void)
     ok &= arp_plays(t, (const uint8_t[]){67}, 1);      /* (CHORD's other notes ended) */
     bad += check("ARP REPEAT switched to THUMB and back, CHORD to REPEAT: each plays its own", ok);
     /* recording: CHORD writes its notes into one step, as the keys' chords (POLY) */
-    song.sel = 0; song.rec = 1;
+    song.rec = 1;
     t->p[P_VOICE] = V_POLY;
     for (i = 0; i < NSTEP; i++)
         t->step[i] = (step_t){0};
@@ -383,12 +359,11 @@ static track_t *lock_track(int32_t sw)
     track_t *t;
     uint32_t i;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     track_defaults_steps(t);
     t->p[P_SLEN] = 8;
-    t->p[P_SSWING] = (int16_t)sw;
-    song.g[G_SWING] = 0;
-    t->p[P_REV] = 20;
+    song.g[G_SWING] = (int16_t)sw;   /* (2026-11-24: one swing, TEMPO's) */
+    t->p[P_ATK] = 20;
     for (i = 0; i < 8u; i++)
         t->step[i] = (step_t){{60}, 1, ST_NOTE, 0, 100};
     return t;
@@ -403,8 +378,8 @@ static int lock_passes(track_t *t, const int16_t *want)
         for (i = 0; i < 8u; i++) {
             if (pass || i)
                 lock_next(t);
-            if (t->seq_idx != i || t->p[P_REV] != want[i]) {
-                printf("motion:   pass %u step %u: REV %d, wanted %d\n", pass, i, t->p[P_REV], want[i]);
+            if (t->seq_idx != i || t->p[P_ATK] != want[i]) {
+                printf("motion:   pass %u step %u: REV %d, wanted %d\n", pass, i, t->p[P_ATK], want[i]);
                 return 0;
             }
         }
@@ -417,29 +392,29 @@ static int lock_playback(void)
     uint32_t n;
     track_t *t = lock_track(0);
     project_t q;
-    ok = !motion_set_lock(t, 2, P_REV, 100) && !motion_set_event(t, 4, P_REV, 60) && !motion_set_lock(t, 6, P_REV, 90);
+    ok = !motion_set_lock(t, 2, P_ATK, 100) && !motion_set_event(t, 4, P_ATK, 60) && !motion_set_lock(t, 6, P_ATK, 90);
     bad += check("a lock is one of the shared 64 records, bit 7 of its id (MOTION_LOCK)", ok && motion.count == 3u &&
-        motion.event[0].param == (P_REV | MOTION_LOCK) && motion.event[1].param == P_REV && motion_lock_count(t) == 2u &&
-        motion_count(t) == 3u && motion_lock_steps(0) == ((1u << 2) | (1u << 6)));
+        motion.event[0].param == (P_ATK | MOTION_LOCK) && motion.event[1].param == P_ATK && motion_lock_count(t) == 2u &&
+        motion_count(t) == 3u && motion_lock_steps() == ((1u << 2) | (1u << 6)));
     bad += check("lock: its value on its step only, back after it (the sound's own, or the automation held)",
         lock_passes(t, want));
     lock_next(t); lock_next(t); lock_next(t);
     project_capture(&q);
     bad += check("  a lock sounding: the sound's own value is the base, a project saves that", t->seq_idx == 2u &&
-        t->p[P_REV] == 100 && motion_base_value(t, P_REV) == 20 && q.t[0].p[P_REV] == 20);
+        t->p[P_ATK] == 100 && motion_base_value(t, P_ATK) == 20 && q.t[0].p[P_ATK] == 20);
     motion_set_enabled(t, 0);
-    bad += check("  AUTOMATION PLAY OFF: the sound's own value at once, the locks kept", t->p[P_REV] == 20 &&
+    bad += check("  AUTOMATION PLAY OFF: the sound's own value at once, the locks kept", t->p[P_ATK] == 20 &&
         motion_lock_count(t) == 2u);
     motion_set_enabled(t, 1);
     lock_next(t); lock_next(t); lock_next(t); lock_next(t);
     seq_stop();
-    bad += check("  STOP while a lock sounds puts the sound's own value back", t->p[P_REV] == 20);
+    bad += check("  STOP while a lock sounds puts the sound's own value back", t->p[P_ATK] == 20);
     t = lock_track(100);
-    motion_set_lock(t, 2, P_REV, 100); motion_set_event(t, 4, P_REV, 60); motion_set_lock(t, 6, P_REV, 90);
+    motion_set_lock(t, 2, P_ATK, 100); motion_set_event(t, 4, P_ATK, 60); motion_set_lock(t, 6, P_ATK, 90);
     bad += check("  with SWING 100: the same values step by step", lock_passes(t, want));
     seq_stop();
     t = lock_track(0);                                   /* the chance: a step that does not play applies no lock */
-    motion_set_lock(t, 2, P_REV, 100);
+    motion_set_lock(t, 2, P_ATK, 100);
     step_set_chance(&t->step[2], 0);
     {
         static const int16_t w0[8] = {20, 20, 20, 20, 20, 20, 20, 20};
@@ -457,34 +432,34 @@ static int lock_playback(void)
     for (n = 0, ok = 1; n < 400u; n++) {
         lock_next(t);
         if (t->seq_idx == 2u)
-            ok &= (t->p[P_REV] == 100) == (t->seq_n != 0u);
+            ok &= (t->p[P_ATK] == 100) == (t->seq_n != 0u);
     }
     bad += check("  CHANCE 50 %: the lock applies exactly when the step's notes play", ok);
     seq_stop();
     t = lock_track(0);                                   /* RATCH x3: the lock over all its parts */
-    motion_set_lock(t, 2, P_REV, 100);
+    motion_set_lock(t, 2, P_ATK, 100);
     step_set_ratchet(&t->step[2], 3);
     seq_start(); seq_tick(t, CTL);
     lock_next(t); lock_next(t);
     {
         uint32_t v0 = vage;
         for (ok = t->seq_idx == 2u; t->seq_idx == 2u;) {
-            ok &= t->p[P_REV] == 100;
+            ok &= t->p[P_ATK] == 100;
             seq_tick(t, CTL);
         }
         bad += check("  RATCH x3: its 3 parts all with the lock, back at the next step", ok && vage - v0 >= 3u &&
-            t->p[P_REV] == 20);
+            t->p[P_ATK] == 20);
     }
     seq_stop();
-    t = lock_track(0);                                   /* an engine parameter, read by the note-on */
-    t->p[P_E6] = 10;
-    motion_set_lock(t, 1, P_E6, 90);
-    motion_set_lock(t, 1, P_E6, 300);                    /* (out of its range: refused, the lock as it was) */
+    t = lock_track(0);                                   /* a sound parameter, read by the note-on */
+    t->p[P_SUS] = 10;
+    motion_set_lock(t, 1, P_SUS, 90);
+    motion_set_lock(t, 1, P_SUS, 300);                    /* (out of its range: refused, the lock as it was) */
     seq_start(); seq_tick(t, CTL); lock_next(t);
-    bad += check("  an engine parameter: set at the step's start (before its notes), in its range", t->p[P_E6] == 90 &&
+    bad += check("  a value of the envelope: set at the step's start (before its notes), in its range", t->p[P_SUS] == 90 &&
         t->seq_n == 1u);
     lock_next(t);
-    bad += check("  .. and back at the next step", t->p[P_E6] == 10);
+    bad += check("  .. and back at the next step", t->p[P_SUS] == 10);
     seq_stop();
     return bad;
 }
@@ -493,18 +468,19 @@ static int lock_edit(void)
     int bad = 0;
     int16_t v;
     track_t *t = lock_track(0);
-    motion_set_event(t, 3, P_REV, 50);
+    motion_set_event(t, 3, P_ATK, 50);
     bad += check("a lock replaces an automation event of its step and id (one record, either kind)",
-        !motion_set_lock(t, 3, P_REV, 70) && motion.count == 1u && motion_lock_get(t, 3, P_REV, &v) && v == 70);
-    motion_set_event(t, 3, P_REV, 40);
+        !motion_set_lock(t, 3, P_ATK, 70) && motion.count == 1u && motion_lock_get(t, 3, P_ATK, &v) && v == 70);
+    motion_set_event(t, 3, P_ATK, 40);
     bad += check("  .. and back (an automation event over a lock)", motion.count == 1u && !motion_lock_count(t));
-    motion_set_lock(t, 3, P_ATK, 9); motion_set_lock(t, 5, P_ATK, 9); motion_set_lock(&trk[1], 3, P_REV, 1);
-    bad += check("clear a step's locks: its automation and the other steps' and tracks' stay",
-        motion_clear_locks(t, 3) == 1u && motion.count == 3u && motion_lock_count(t) == 1u && motion_lock_count(&trk[1]) == 1u);
+    motion_set_lock(t, 3, P_DEC, 9); motion_set_lock(t, 5, P_DEC, 9);
+    bad += check("clear a step's locks: its automation and the other steps' stay",
+        motion_clear_locks(t, 3) == 1u && motion.count == 2u && motion_lock_count(t) == 1u);
     bad += check("clear every step's locks (NSTEP)", motion_clear_locks(t, NSTEP) == 1u && !motion_lock_count(t) &&
         motion_count(t) == 1u);
-    motion_delete_event(&trk[1], 3, P_REV);
-    bad += check("delete an event deletes a lock too (either kind)", !motion_count(&trk[1]));
+    motion_set_lock(t, 3, P_DEC, 9);
+    motion_delete_event(t, 3, P_DEC);
+    bad += check("delete an event deletes a lock too (either kind)", !motion_lock_count(t));
     return bad;
 }
 static int lock_project(void)
@@ -514,118 +490,23 @@ static int lock_project(void)
     project_t before, after;
     project_store_t a, b;
     uint32_t i, ok = 1;
-    motion_set_event(t, 1, P_REV, 33);                   /* no lock: as every project before 1.1 */
+    motion_set_event(t, 1, P_ATK, 33);                   /* no lock: as every project before 1.1 */
     project_capture(&before);
     ok = proj_pack(&a, &before) && proj_import(&after, &a, sizeof a) && proj_pack(&b, &after) && !memcmp(&a, &b, sizeof a);
     for (i = 0; i < before.motion.count; i++)
         ok &= before.motion.event[i].param < 128u && !(before.motion.event[i].param & MOTION_LOCK);
     bad += check("a project without locks: the bytes as before (ids < 128), the same round trip", ok);
-    motion_set_lock(t, 2, P_REV, 101); motion_set_lock(t, 7, P_E6, 77);
+    motion_set_lock(t, 2, P_ATK, 101); motion_set_lock(t, 7, P_SUS, 77);
     project_capture(&before);
-    ok = proj_pack(&a, &before) && proj_import(&after, &a, sizeof a) && !memcmp(&before.t, &after.t, NSHOWN * sizeof before.t[0]) &&
+    ok = proj_pack(&a, &before) && proj_import(&after, &a, sizeof a) && !memcmp(&before.t, &after.t, sizeof before.t) &&
          !memcmp(&before.motion, &after.motion, sizeof before.motion);   /* (L/RRY: FUN11 keeps parts A B) */
     bad += check("FUN9 round trip keeps the locks (bit 7 of the id byte), their values and steps", ok &&
-        after.motion.event[1].param == (P_REV | MOTION_LOCK) && after.motion.event[2].value == 77);
-    project_save(2);
+        after.motion.event[1].param == (P_ATK | MOTION_LOCK) && after.motion.event[2].value == 77);
     motion_clear(t);
-    project_load(2);
+    project_restore_runtime(&after);
     bad += check("  saved and loaded: the locks play again", motion_lock_count(t) == 2u && lock_passes(t,
         (const int16_t[8]){20, 33, 101, 33, 33, 33, 33, 33}));
     seq_stop();
-    return bad;
-}
-/* the UI: hold a step, turn a knob (ui_input.c lock_*) */
-static void lk_down(uint32_t k) { fm1_in.notes |= 1u << k; host_notes |= 1u << k; frame(); }
-static void lk_up(uint32_t k) { fm1_in.notes &= ~(1u << k); frame(); }
-static int lock_ui(void)
-{
-    int bad = 0, ok;
-    int16_t v;
-    track_t *t;
-    uint32_t kn;
-    /* the roll: the step being entered is the one held */
-    ui_power_on();
-    t = &trk[0];
-    track_defaults_steps(t);
-    go_main_to(HP_MORPH);
-    open_family(FAM_SEQ);
-    frame();
-    for (kn = 0; kn < 27u && kb_map(t, kn) > 127u; kn++)
-        ;
-    lk_down(kn);                                         /* (1.2, #133: not armed, a key only plays: no step held) */
-    ok = !ui.entry_open && !lock_held() && !t->step[0].n;
-    turn(EN_K3, 4);
-    lk_up(kn);
-    bad += check("the roll, not armed: a key held writes no step and holds none; KNOB 3 locks nothing",
-                 ok && !motion_lock_count(t) && !t->step[0].n && ui.cursor == 0u);
-    song.rec = 1;                                        /* armed, stopped: step recording */
-    lk_down(kn);
-    ok = ui.entry_open && lock_held() == 1u && t->step[0].n == 1u;
-    turn(EN_K3, 4);                                      /* ANALOG's HOME: E5 E6 ATK REL */
-    bad += check("the roll, armed (step recording): a note key held (the entry) is the step held; KNOB 3 locks ATK, TIME untouched", ok &&
-        motion_lock_get(t, 0, P_ATK, &v) && v == t->p[P_ATK] + 4 && t->step[0].time == ST_NOTE);
-    lk_up(kn);
-    bad += check("  let go: the note and the lock on step 1, the cursor on", ui.cursor == 1u && t->step[0].n == 1u &&
-        motion_lock_count(t) == 1u && motion_lock_steps(0) == 1u);
-    cursor_set(0);
-    press(B_EDIT);
-    bad += check("  [EDIT] alone clears the step and its locks", !t->step[0].n && !motion_lock_count(t));
-    song.rec = 0;
-    open_family(FAM_FX);                                 /* the lock's knobs: the sound page shown last */
-    open_family(FAM_SEQ);
-    frame();
-    bad += check("from FX: the knobs lock DIST CHO DLY REV", lock_id(0) == P_DIST && lock_id(3) == P_REV);
-    return bad;
-}
-/* 1.1.5: lock edits by hand are one undo (SAVE held), redo too */
-static int lock_undo(void)
-{
-    int bad = 0;
-    int16_t v;
-    track_t *t;
-    uint32_t kn;
-    ui_power_on();
-    t = &trk[0];
-    track_defaults_steps(t);
-    t->p[P_SLEN] = 16;
-    go_main_to(HP_MORPH);
-    open_family(FAM_SEQ);
-    frame();
-    for (kn = 0; kn < 27u && kb_map(t, kn) > 127u; kn++)
-        ;
-    song.rec = 1;                                        /* armed, stopped: step recording; the key held is step 1 */
-    lk_down(kn);
-    turn(EN_K1, 3);
-    turn(EN_K1, 2);
-    lk_up(kn);
-    bad += check("lock undo: a step held, KNOB 1 turned twice: one lock", motion_lock_get(t, 0, P_E1, &v) &&
-        v == motion_base_value(t, P_E1) + 5);
-    hold(B_SAVE);
-    bad += check("  SAVE held: the lock is gone (one undo for the whole turn)", !motion_lock_count(t));
-    hold(B_SAVE);
-    bad += check("  held again (redo): the lock is back at its value", motion_lock_get(t, 0, P_E1, &v) &&
-        v == motion_base_value(t, P_E1) + 5);
-    frames(2000);
-    cursor_set(0);
-    lk_down(kn);
-    press(B_EDIT);
-    lk_up(kn);
-    bad += check("  a step held + [EDIT] clears it", !motion_lock_count(t) && str_eq(ui.msg, "LOCKS CLEARED"));
-    hold(B_SAVE);
-    bad += check("  SAVE held brings it back", motion_lock_get(t, 0, P_E1, &v) && v == motion_base_value(t, P_E1) + 5);
-    frames(2000);
-    cursor_set(0);
-    lk_down(kn);
-    press(B_EDIT);
-    lk_up(kn);
-    cursor_set(0);
-    lk_down(kn);
-    press(B_EDIT);                                       /* (no lock there now: NO LOCKS, the undo copy kept) */
-    lk_up(kn);
-    hold(B_SAVE);
-    bad += check("  [EDIT] on a step without locks takes no undo copy (the clear before stays undoable)",
-        motion_lock_count(t) == 1u);
-    song.rec = 0;
     return bad;
 }
 /* 1.1.5: SEQ > AUTO LIST (ui_events.c); 1.2: the AUTOMATION page, its rows: PLAY, QUANTIZE, the records (and CHANCE / RATCH / NUDGE), + ADD */
@@ -638,8 +519,8 @@ static int auto_list(void)
     track_t *t;
     uint32_t id0, id1, i;
     ui_power_on();
-    song.sel = 0;
-    t = &trk[0];
+    
+    t = &trk;
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
     go_main_to(HP_MORPH);
@@ -694,13 +575,13 @@ static int auto_list(void)
     turn(EN_K4, 2); turn(EN_K4, 2); turn(EN_K4, 2);
     ok = motion.event[0].value == v + 6;
     bad += check("  KNOB 4 turned on (three turns)", ok);
-    for (i = 0; motion.count < MOTION_MAX; i++)          /* the 128 used (track 2) */
-        motion_set_event(&trk[1], i % NSTEP, i < NSTEP ? P_REV : P_DLY, 10);
-    turn(EN_K1, 5);
+    for (i = 0; motion.count < MOTION_MAX && i < 4u * NSTEP; i++)          /* the 128 used */
+        motion_set_event(t, i % NSTEP, (uint8_t[]){P_DEC, P_SUS, P_REL, P_E2DEC}[(i / NSTEP) % 4u], 10);
+    turn(EN_K1, 200);                                    /* (to the + ADD row, the last) */
     press(B_OCTUP);
-    bad += check("  the 128 used: OCT+ adds nothing, PARAMETER LOCKS FULL", motion_count(t) == 1u &&
+    bad += check("  the 128 used: OCT+ adds nothing, PARAMETER LOCKS FULL", motion.count == MOTION_MAX &&
         str_eq(ui.msg, "PARAMETER LOCKS FULL") && !act_ready());
-    motion_clear(&trk[1]);
+    motion_clear(t);
     for (i = 0; i < P_COUNT; i++)                        /* names: an id each, none of DIGITAL's, lanes on DRUM only */
         if (ev_id_ok(t, i) && !motion_param(i))
             break;
@@ -714,12 +595,8 @@ static int auto_list(void)
 }
 int main(void)
 {
-    int bad = motion_recording() + motion_capacity() + probability_playback() + compact_project() + fun7_89() + loads() + repeat_mode();
+    int bad = motion_recording() + motion_capacity() + probability_playback() + compact_project() + fun11_now() + loads() + repeat_mode();
     bad += arp_new_modes();
     bad += lock_playback() + lock_edit() + lock_project() + auto_list();
-#ifdef MOTION_TEST_STALE
-    /* Felucca-era groups that need the DRUM grid (track 4) or SAVE held = undo, both gone in L/RRY: compiled, not run. Port, then move up. */
-    bad += lock_ui() + lock_undo();
-#endif
     printf("%s\n", bad ? "MOTION TEST FAILED" : "motion/chance/compact storage tests passed"); return bad != 0;
 }

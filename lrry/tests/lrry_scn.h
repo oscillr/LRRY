@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * L/RRY phase 4.3b: the scenes the one-core / two-core comparison renders. Included by tests/twocore_sim.c (two cores, the unit's protocol on threads) and tests/lrry_split_test.c (the
- * same scenes on one core, no LRRY_TWOCORE: the reference), after hostsim.c. A scene sets a patch on trk[0] (lrry_scn_setup) and then, before every block, notes and parameter moves
- * that depend on the block number and the scene's own random numbers only (lrry_scn_events), never on what the engine did, so the script is the same for every run of a scene.
+ * same scenes on one core, no LRRY_TWOCORE: the reference), after hostsim.c. A scene sets a patch on trk (lrry_scn_setup) and then, before every block, notes and parameter moves
+ * that depend on the block number and the scene's own random numbers only (lrry_scn_events), never on what the voices did, so the script is the same for every run of a scene.
  * lrry_scn_run renders it through the firmware's mix_block, one block at a time, through a caller's block function (the simulation's runner adds its hand-over to it).
  *   plain     one SAW, random notes (1 to 3 a block, a third of them note-offs), all notes off now and then: note on / off at every position, steals across voices 3 / 4
  *   full      SUPER + PULSE, filter A 24 dB with the cutoff moved every block, filter B SVF HP, dirt A and B, pans, SUB, noise, LFO 1 and the matrix (CUT, OSC 1 PAN, SIDE), random notes
  *   steal     a chord of 6 held, then 20 notes in a run over 8 voices with a long release: steals of released and held voices, across the core boundary
  *   silence   long silence, a single note (voice 0), two notes, a note burst of 8 at once, silence again: blocks where voices 4..7 have nothing to render, then everything
  *   burst     8 notes at once (the note-start stagger: 2 a block), held, released together, again, long release
- *   ladcomb   filter B LADDER, then COMB (from block 700), CRUSH dirt, notes in a rhythm: the COMB lines (engine memory slices of each voice) and the ladder state
+ *   ladcomb   filter B LADDER, then COMB (from block 700), CRUSH dirt, notes in a rhythm: the COMB lines (memory slices of each voice) and the ladder state
  *   subwave   (phase 57) the SUB alone, no oscillator: WAVE SINE, TRIANGLE, SQUARE, PULSE in turn every 500 blocks, OCTAVE moved every 125, random notes
  *   mono      a mono mix: every pan 0 and no stereo source (left equals right); a sustained chord with legato retriggers: voices 4..7 add to left and right alike */
 #ifndef LRRY_SCN_H
@@ -25,22 +25,20 @@ static void scn_x(track_t *t, uint32_t k, int v) { XV(t, k) = (int16_t)v; }
 static void scn_fresh(void)
 {
     uint32_t i;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    memset(eng_mem_owner, 0, sizeof eng_mem_owner);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(lrry_vs, 0, sizeof lrry_vs);
     memset(&pscr, 0, sizeof pscr);
-    for (i = 0; i < NLIVE; i++)
-        pan_gv[i] = mx_ok[i] = 0;
+    pan_gv = mx_ok = 0;
     mix_l[0] = 0;
     dc_l = dc_r = dce_l = dce_r = 0;
 }
 
 static void scn_setup(uint32_t id)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     scn_fresh();
     scn_rs = 0x1234567u + 7919u * id;
     t->p[P_ATK] = 0; t->p[P_DEC] = 0; t->p[P_SUS] = 127; t->p[P_REL] = 40;
@@ -56,7 +54,7 @@ static void scn_setup(uint32_t id)
         scn_x(t, X_NZLVL, 12); scn_x(t, X_NZPAN, 20); scn_x(t, X_SUBLVL, 40);
         t->p[P_FREEA] = 70; t->p[P_FREEB] = 40; t->p[P_FREED] = 2; t->p[P_KTRK] = 20; scn_x(t, X_FAPAN, -30);
         t->p[P_TWTYPE] = 3; t->p[P_CUT2] = 50; t->p[P_RES2] = 30; scn_x(t, X_FBPAN, 40);
-        scn_x(t, X_DATYPE, 1); t->p[P_DRV2] = 40; scn_x(t, X_DAPAN, -50); scn_x(t, X_DBTYPE, 3); scn_x(t, X_DBDRV, 30); scn_x(t, X_DSER, 1);
+        scn_x(t, X_DATYPE, 1); t->p[P_DRV2] = 40; scn_x(t, X_DAPAN, -50); scn_x(t, X_DBTYPE, 3); scn_x(t, X_DBDRV, 30);
         scn_x(t, X_SUBPAN, -25);   /* (phase 50: was MID 70 / SIDE 90, the stage is removed) */
         t->p[P_LRATE] = 90; t->p[P_LWAVE] = 0;
         t->p[P_M1SRC] = MS_LFO; t->p[P_M1DST] = MD_CUT; t->p[P_M1AMT] = 50;
@@ -97,21 +95,21 @@ static void scn_notes_random(uint32_t b, uint32_t nmax)
     for (k = 0; k < n; k++) {
         uint32_t note = 36u + scn_rnd() % 48u;
         if (scn_rnd() % 3u == 0)
-            trk_note_off(&trk[0], note);
+            trk_note_off(&trk, note);
         else
-            trk_note_on(&trk[0], note, 100);
+            trk_note_on(&trk, note, 100);
     }
     if (b % 200u == 199u) {
         uint32_t q;
         for (q = 0; q < 128u; q++)
-            trk_note_off(&trk[0], q);
+            trk_note_off(&trk, q);
     }
 }
 
 /* the notes and parameter moves of block b, called before mix_block */
 static void scn_events(uint32_t id, uint32_t b)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     uint32_t q, k;
     switch (id) {
     case SC_PLAIN:

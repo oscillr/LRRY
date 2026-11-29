@@ -24,8 +24,8 @@ static void velocap_note(uint32_t key, uint32_t vel)       /* the event step (ke
     uint32_t f = 0, c = 0, i;
     if (!vc.on)
         return;
-    if (key >= VC_NKEY || vn.wr - vn.rd >= VN_N) {
-        vn.lost += key < VC_NKEY;
+    if (key >= VC_NKEY + 7u || vn.wr - vn.rd >= VN_N) {      /* (the note-ons of the top 7 keys too: their velocity is the PA10 probe's, owner 2026-11-25) */
+        vn.lost += key < VC_NKEY + 7u;
         return;
     }
     sense_cal_get(key, &f, &c);
@@ -89,8 +89,21 @@ static void velocap_con(const char *p)                     /* console word (cons
         vn.rd = vn.wr;
         vc.on = 1;
         con_puts("OK velocap on\r\n");
+    } else if (con_word(&p, "led")) {                        /* the guided session: light the key to press (owner 2026-11-25), `led off` clears */
+        uint32_t k = 0;
+        if (con_word(&p, "off"))
+            vc.led = 0;
+        else {
+            while (*p == ' ')
+                p++;
+            while (*p >= '0' && *p <= '9')
+                k = k * 10u + (uint32_t)(*p++ - '0');
+            vc.led = k < VC_NKEY + 7u ? (uint8_t)(k + 1u) : 0u;
+        }
+        con_puts("OK velocap led\r\n");
     } else if (con_word(&p, "off")) {
         vc.on = 0;
+        vc.led = 0;
         con_puts("OK velocap off\r\n");
     } else
         con_puts(vc.on ? "OK velocap is on\r\n" : "OK velocap is off\r\n");

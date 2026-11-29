@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     L/RRY installer page. Adapted from Felucca's installer (web/index_pkg.html):
+     L/RRY installer page. Adapted from the base firmware's installer (web/index_pkg.html):
      Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments.
-     It keeps Felucca's install method (fm1ota.js: the running firmware stages an update loader, the loader
+     It keeps that install method (fm1ota.js: the running firmware stages an update loader, the loader
      writes the package; fm1pkg.js: package checks; fm1backup.js: the complete backup).
      Serve the folder lrry/web/ with any static web server and open /install/ (the three .js files
      are imported from the folder above). Chrome or Edge only (WebMIDI with SysEx). -->
@@ -49,12 +49,15 @@
   .card .lock { color: var(--dim); font-size: 13px; min-height: 1.2em; margin: 0 0 8px; }
   .retwarn { border: 2px solid #e08a00; padding: 8px 12px; margin: 8px 0 12px; font-weight: 700; }
 </style>
+<link rel="stylesheet" href="../brand.css">
 </head>
 <body>
+<nav class="sitenav"><a href="../emu/">Web Emulator</a><a href="../install/" aria-current="page">Installer</a><a href="../editor/">Editor</a><a href="../cheatsheet/">Cheat Sheet</a><a class="try" href="https://oscillr.github.io/DUELL/" target="_blank" rel="noopener" title="DUELL, the other FM-1 firmware by OSCILL/R">Try <img src="https://oscillr.github.io/DUELL/editor/img/duell-logo-white.png" alt="DUELL"> by OSCILL/R</a></nav>
+<style>.sitenav{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 16px;background:#000;border-bottom:1px solid #35343a;font:600 15px/1.3 "Barlow Semi Condensed",-apple-system,"Helvetica Neue",Arial,sans-serif;position:relative;z-index:50}.sitenav a{color:#fffbff;text-decoration:none;letter-spacing:.02em}.sitenav a:hover{color:#FF6A1A}.sitenav a[aria-current]{color:#FF6A1A}.sitenav a{display:flex;align-items:center}.sitenav a.try{margin:-4px 0 -4px auto;align-items:baseline;gap:.35em;padding:3px 13px;border:1px solid #de38ff;border-radius:999px;color:#fffbff;font-weight:400;white-space:nowrap}.sitenav a.try img{display:block;height:.7em;width:auto}.sitenav a.try:hover{background:#de38ff;color:#fffbff}@media print{.sitenav{display:none}}</style>
+
 <div id="banner" role="alert" hidden></div>
+<header class="brandhead"><a href="../"><img class="logo" src="../editor/img/lrry-logo-white.png" alt="L/RRY"></a><img class="desc" src="../editor/img/stereo-field-morphing-white.png" alt="Stereo-Field Morphing Synthesizer by OSCILL/R"></header>
 <main>
-  <h1>L/RRY</h1>
-  <p class="tag">Stereo-Field Morphing Synthesizer<br>by OSCILL/R</p>
   <p><b><span class="ver">L/RRY</span> installer</b> for the M-VAVE FM-1.</p>
 
   <div class="box" id="notreleased">
@@ -72,7 +75,7 @@
     <div class="card backup" id="card-backup">
       <h2>BACK UP</h2>
       <p>Reads the unit and saves a file with your current sounds and settings to this computer. Nothing is written to the FM-1. It needs a firmware that supports
-      backups (Felucca or L/RRY). The official M-VAVE firmware cannot be backed up from this page.</p>
+      backups (L/RRY or an earlier FM-1 firmware). The official M-VAVE firmware cannot be backed up from this page.</p>
       <p class="small">The file holds every patch, the settings, the PATTERN slots and the current music. A backup is restored in the editor (its Backup page).</p>
       <p><button id="backup" disabled>Save a backup file</button></p>
       <p class="lock" id="lock-backup"></p>
@@ -103,7 +106,7 @@
       <p class="small"><b id="erase-detect"></b> <button id="detect" type="button" disabled>Check the unit</button></p>
       <label><input type="checkbox" id="erase-after"> <b id="erase-label">Erase my saved data after installing (start from scratch)</b></label>
       <p class="small" id="erase-smart"></p>
-      <p class="small" id="erase-help">Erases your settings (theme, scale, MIDI channels, favourites), the autosave, your patches, your multis and your patterns. The factory sounds, multis and patterns come back. This cannot be undone: back up first. Left off, your saved data stays and the unit comes back as you left it.</p>
+      <p class="small" id="erase-help">Erases your settings (theme, scale, MIDI channels, favourites), the autosave, your patches and your patterns. The unit's own sounds and patterns come back. This cannot be undone: back up first. Left off, your saved data stays and the unit comes back as you left it.</p>
       <p class="small" id="erase-lock"></p>
       <p><b>Do not switch off or unplug the unit while it installs.</b> <a href="../editor/backup.html">Back up first (recommended)</a></p>
       <p><button id="go" disabled>Install <span class="ver">L/RRY</span></button></p>
@@ -117,15 +120,33 @@
   </div>
 
   <section>
+    <h2>Switch to DUELL</h2>
+    <div class="card duell" id="card-duell">
+      <h2>INSTALL DUELL</h2>
+      <p>DUELL is OSCILL/R's other firmware for the FM-1. This installs the current <span id="duell-ver">DUELL</span> straight from here, from <a href="https://oscillr.github.io/DUELL/install/" target="_blank" rel="noopener">DUELL's own page</a>. Your L/RRY music and sounds are backed up first; DUELL cannot open them. Keep the cable connected until DONE.</p>
+      <p><button id="duell-go" disabled>Back up and install DUELL</button></p>
+      <p class="lock" id="lock-duell"></p>
+      <progress class="bar" id="bar-duell" max="100" value="0" hidden></progress>
+      <p class="status" id="status-duell"></p>
+      <p class="result" id="result-duell"></p>
+      <p class="small" id="duellstate">Looking for DUELL ...</p>
+    </div>
+  </section>
+
+  <section>
     <h2>Go back to the official firmware</h2>
     <div class="card return" id="card-return">
       <h2>RETURN TO OFFICIAL FIRMWARE</h2>
       <p class="retwarn">This writes the official M-VAVE firmware back. L/RRY will be removed. Keep the cable connected until DONE.</p>
-      <p>Download the official FM-1 firmware (<code>FM-1.fwsc</code>, V15) yourself from M-VAVE's download page:
-      <a href="https://www.m-vave.com/download" target="_blank" rel="noopener">m-vave.com/download</a>. This project does not host or redistribute M-VAVE's files.
-      Select the unmodified file here; the page checks it in your browser (it is never uploaded) and only accepts V15.</p>
+      <p class="small"><b id="stock-pick"></b> <button id="detect-return" type="button" disabled>Check which version</button></p>
+      <p>Download the official FM-1 firmware (<code>FM-1.fwsc</code>) yourself:</p>
+      <ul>
+        <li id="pick-v16">V16 from M-VAVE's download page, <a href="https://www.m-vave.com/download" target="_blank" rel="noopener">m-vave.com/download</a></li>
+        <li id="pick-v15">V15, which M-VAVE no longer offers, from the Internet Archive's copy of M-VAVE's file: <a href="https://web.archive.org/web/20261009203224id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc" target="_blank" rel="noopener">FM-1.fwsc (V15)</a></li>
+      </ul>
+      <p>This project does not host or redistribute M-VAVE's files. Select the unmodified file here; the page checks it in your browser (it is never uploaded). Your FM-1 takes back only the version whose start-up area it already has.</p>
       <p><label>Official FM-1.fwsc<br><input id="stock-file" type="file" accept=".fwsc"></label></p>
-      <p><button id="stock-go" disabled>Back up and return to official V15</button></p>
+      <p><button id="stock-go" disabled>Back up and return to the official firmware</button></p>
       <p class="lock" id="lock-return"></p>
       <progress class="bar" id="bar-return" max="100" value="0" hidden></progress>
       <p class="status" id="status-return"></p>
@@ -138,7 +159,7 @@
 
   <p class="small" style="margin-top:32px"><a href="https://github.com/oscillr/LRRY/blob/main/docs/RECOVERY.md">Recovery</a> · <a href="https://github.com/oscillr/LRRY/blob/main/docs/TROUBLESHOOTING.md">Troubleshooting</a> · <a href="https://github.com/oscillr/LRRY/blob/main/docs/INSTALL.md">Install guide</a> · <a href="https://github.com/oscillr/LRRY/blob/main/docs/KNOWN_ISSUES.md">Known issues</a></p>
   <pre id="log"></pre>
-  <p class="small"><span class="ver">L/RRY</span> installer. L/RRY is free software under the GPL-3.0, with <b>no warranty</b>. It is a fork of Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments, with the SHIM and RESO reverbs from JIANT.
+  <p class="small"><span class="ver">L/RRY</span> installer. L/RRY is free software under the GPL-3.0, with <b>no warranty</b>. Its sound engine is OSCILL/R's own design; the device code around it started from Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments. The SHIM and RESO reverbs are from JIANT.
     The package also holds three JieLi AC79 SDK files (uboot.boot, cfg_tool.bin, eq_cfg_hw.bin; JieLi Technology, Apache-2.0).
     <a href="./LICENSES/">Licence texts</a> · <a href="https://github.com/oscillr/LRRY/blob/main/lrry/LICENSING.md">LICENSING.md</a> · <a href="https://github.com/oscillr/LRRY/blob/main/LICENSE">GPL-3.0</a> · <a href="https://github.com/oscillr/LRRY">Source code</a>.<br>
     M-VAVE and FM-1 are trademarks of their respective owners. L/RRY is independent and not affiliated with, endorsed by or supported by them.</p>
@@ -146,12 +167,14 @@
 <script type="module">
 import { productOf, logicalImage, sha256hex, validateStockPackage } from "../fm1pkg.js";
 import { Updater } from "../fm1ota.js";
-import { BackupConnection, captureBackup, eraseAllData, parseInfo } from "../fm1backup.js";
-import { uiState, TEXT, SWITCH_OFF_ON, ERASE, eraseOutcome, SMART, detectUnit, eraseDecision } from "../installer_state.js";
+import { BackupConnection, eraseAllData } from "../fm1backup.js";   // (parseInfo comes from lrrybackup.js below: one name, the same INFO reading with caps)
+// (2026-11-16, GitHub issue 5) the backup is the editor's own (L/RRY patch records, patterns), so a file from here restores in the editor
+import { captureBackup, parseInfo, fileName } from "../editor/lrrybackup.js";
+import { uiState, TEXT, SWITCH_OFF_ON, ERASE, eraseOutcome, SMART, detectUnit, eraseDecision, stockPick } from "../installer_state.js";
 
 const $ = (id) => document.getElementById(id);
 // the version comes from lrry-version.json next to this page (make_site.py / tools/build.py write it from the VERSION file)
-const PKG_URLS = ["./lrry-latest.fwsc", "./lrry-0.1-beta.fwsc", "./felucca-0.1-beta.fwsc"];   // newest first; the versioned name is added when the version is known
+const PKG_URLS = ["./lrry-latest.fwsc", "./lrry-0.1-beta.fwsc"];   // newest first; the versioned name is added when the version is known
 let VERSION = "L/RRY";                                                                            // fallback text when lrry-version.json is missing
 const showVersion = (v) => {
   VERSION = `L/RRY ${v}`;                                    // L/RRY 4.8: "L/RRY 0.1.0-test1", as the firmware's version string (no beta)
@@ -174,9 +197,11 @@ const result = (card, t, bad = false) => { const e = $("result-" + card); e.text
 
 // busy: null | "backup" | "install" | "return". Only one action can run; everything else is locked meanwhile.
 let image = null, product = null, stock = null, busy = null, ready = false;
+// startArea (2026-11-29): which official file this FM-1 takes back (INFO 5D 01: 1 V15, 2 V16, 0 neither; "old": an L/RRY without the tag; undefined: not asked)
+let startArea, duell = null;
 // what the unit runs (installer_state.js detectUnit), null until the page really talked to it; touched: the user clicked the erase box
 let detected = null, touched = false, probing = false, midiAccess = null;
-const BTN = { backup: "backup", install: "go", return: "stock-go" };
+const BTN = { backup: "backup", install: "go", return: "stock-go", duell: "duell-go" };
 
 function showErase() {
   const d = eraseDecision({ detected, touched, current: $("erase-after").checked });
@@ -184,8 +209,16 @@ function showErase() {
   $("erase-detect").textContent = d.line;
   $("erase-smart").textContent = d.help;
 }
+// the return card: which official file (one link when the unit said; both while unknown)
+function showPick() {
+  const p = stockPick(startArea);
+  $("stock-pick").textContent = p.line;
+  $("pick-v15").hidden = p.want === "V16";
+  $("pick-v16").hidden = p.want === "V15";
+  $("detect-return").hidden = startArea !== undefined;
+}
 function refresh() {
-  const u = uiState({ busy, ready, hasImage: !!image, hasStock: !!stock });
+  const u = uiState({ busy, ready, hasImage: !!image, hasStock: !!stock, hasDuell: !!duell });
   for (const a of Object.keys(BTN)) {
     $(BTN[a]).disabled = !u.buttons[a].enabled;
     $("lock-" + a).textContent = u.buttons[a].note;
@@ -199,8 +232,9 @@ function refresh() {
   $("erase-after").disabled = u.eraseBox.disabled;
   $("erase-lock").textContent = u.eraseBox.note || (probing ? SMART.checking : "");
   if (probing) for (const a of Object.keys(BTN)) $(BTN[a]).disabled = true;      // the check uses the unit's MIDI ports: nothing else starts meanwhile
-  $("detect").disabled = !ready || !!busy || probing;
+  $("detect").disabled = $("detect-return").disabled = !ready || !!busy || probing;
   showErase();
+  showPick();
 }
 // start an action: clears every card's status and result (so the other cards show nothing while this one runs), locks the rest
 function begin(card) {
@@ -215,13 +249,13 @@ if (!navigator.requestMIDIAccess) {
   $("browser").classList.add("warn");
 } else { ready = true; $("browser").textContent = "Browser OK (WebMIDI available)."; }
 
-// a package is accepted only if it is a Felucca-loader package (FM-1_9xx), as web/make_site.py insists
+// a package is accepted only if it carries our loader (FM-1_9xx), as web/make_site.py insists
 async function acceptPackage(bytes, source) {
   try {
     const id = productOf(bytes);
-    if (!/^FM-1_9\d{2,3}$/.test(id)) throw new Error(`identity ${id || "(none)"} is not a L/RRY/Felucca package (expected FM-1_9xx or FM-1_9xxx)`);
-    if (!/L\/RRY LOADER 1\.0|FELUCCA-LOADER-1/.test(new TextDecoder("latin1").decode(bytes)))   // our loader's marker; the second is the marker of builds before 2026-11-07
-      throw new Error("no Felucca update loader in this file (never install a package made from an official file)");
+    if (!/^FM-1_9\d{2,3}$/.test(id)) throw new Error(`identity ${id || "(none)"} is not a L/RRY package (expected FM-1_9xx or FM-1_9xxx)`);
+    if (!/L\/RRY LOADER 1\.0/.test(new TextDecoder("latin1").decode(bytes)))   // our loader's marker
+      throw new Error("no L/RRY update loader in this file (never install a package made from an official file)");
     image = logicalImage(bytes); product = id;
     document.querySelectorAll(".needpkg").forEach((e) => { e.hidden = false; }); $("notreleased").hidden = true;   // a package exists: show the install card
     const sha = await sha256hex(bytes);
@@ -285,12 +319,15 @@ async function probeUnit(midi) {
   const outs = [...midi.outputs.values()];
   let talked = false;
   for (const input of midi.inputs.values()) {
-    if (input.state === "disconnected" || !/fm-1|felucca|l\/?rry|larry|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
+    if (input.state === "disconnected" || !/fm-1|l\/?rry|larry|ota|felucca update|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear (felucca update: macOS may keep an older name for the loader port, as fm1ota.js)
     const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
     if (!output) continue;
     try { await input.open(); await output.open(); } catch { continue; }
     const link = new BackupConnection(input, output);
-    try { const v = infoString(await link.request([1, []], { timeout: 1500 })); talked = true; if (detectUnit(v).kind === "lrry") return v; }
+    try {
+      const a = await link.request([1, []], { timeout: 1500 }), v = infoString(a); talked = true;
+      if (detectUnit(v).kind === "lrry") { let caps = 0, area; try { const i = parseInfo(a); caps = i.caps || 0; area = i.startArea; } catch { /* (an older INFO) */ } return { v, caps, area }; }
+    }
     catch { /* no answer on this port */ }
     finally { link.close(); }
   }
@@ -300,9 +337,11 @@ async function checkUnit(midi) {
   if (busy || probing) return;
   probing = true; refresh();
   try {
-    const v = await probeUnit(midi);
+    const r = await probeUnit(midi), v = r && typeof r === "object" ? r.v : r;
     // nothing answered: the unit may still be there (official firmware, update mode), so this is "not L/RRY (or no answer)", not "unknown"
     detected = detectUnit(v);
+    if (r && typeof r === "object" && detected.kind === "lrry") detected.eraseFirst = !!(r.caps & 64);   // (owner 2026-11-21) this L/RRY erases inside the install: one restart
+    startArea = r && typeof r === "object" ? (r.area === undefined ? "old" : r.area) : undefined;
   } catch { detected = detectUnit(null); }
   finally { probing = false; refresh(); }
 }
@@ -311,16 +350,18 @@ function watchUnit(midi) {
   midi.onstatechange = (e) => {
     const p = e.port;
     if (busy || probing || !p) return;
-    if (p.state === "disconnected") { detected = null; refresh(); }                        // unplugged: the old answer is stale
+    if (p.state === "disconnected") { detected = null; startArea = undefined; refresh(); }   // unplugged: the old answer is stale
     else if (p.state === "connected" && p.connection === "closed") setTimeout(() => checkUnit(midi), 1500);   // a unit appeared (our own opens report "open": ignored)
   };
 }
 $("erase-after").addEventListener("change", () => { touched = true; showErase(); });      // only a click fires this, not the page's own changes
-$("detect").addEventListener("click", async () => {
-  if (busy || probing) return;
-  try { if (!midiAccess) watchUnit(await navigator.requestMIDIAccess({ sysex: true })); } catch { result("install", ERR.denied, true); return; }
-  await checkUnit(midiAccess);
-});
+for (const [btn, card] of [["detect", "install"], ["detect-return", "return"]])
+  $(btn).addEventListener("click", async () => {
+    if (busy || probing) return;
+    try { if (!midiAccess) watchUnit(await navigator.requestMIDIAccess({ sysex: true })); } catch { result(card, ERR.denied, true); return; }
+    await checkUnit(midiAccess);
+    if (card === "return") checkStockFile();
+  });
 (async () => {       // a silent check at load, only when MIDI was allowed before
   try {
     if (!ready || !navigator.permissions) return;
@@ -331,7 +372,7 @@ $("detect").addEventListener("click", async () => {
   } catch { /* stays "not checked yet" */ }
 })();
 
-// ---- install (same flow as Felucca's installer)
+// ---- install
 // The optional erase (the box in the INSTALL card; ticked or not by what the unit runs, see eraseDecision): after the install finished and the unit restarted into L/RRY,
 // connect to it and send ERASE_ALL (fm1backup.js; the unit checks the token and refuses while it plays). Anything but the unit's
 // rc 0 is reported as "installed, data NOT erased, use MENU > SYSTEM > ERASE DATA": never "erased" unless the unit said so.
@@ -362,6 +403,9 @@ $("go").addEventListener("click", async () => {
     if (ota) {
       ota.link.close();
       if (await up.resume(image, step, product)) installed = true; else result("install", ERR.stopped, true);
+    } else if (wantErase && detected && detected.eraseFirst) {      // (owner 2026-11-21) erased by the unit inside the install: one restart, and the install only goes on once the erase is done
+      await up.install(image, product, step, { eraseFirst: true });
+      result("install", ERASE.done + " " + SWITCH_OFF_ON); return;
     } else { await up.install(image, product, step); installed = true; }
     if (installed && !wantErase) result("install", TEXT.done.install);
     else if (installed) { const o = await eraseAfterInstall(midi); result("install", o.text + " " + SWITCH_OFF_ON, o.bad); }
@@ -372,15 +416,14 @@ $("go").addEventListener("click", async () => {
 // ---- backup
 function saveArchive(archive) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], { type: "application/json" }));
-  const a = document.createElement("a"); a.href = url; a.download = `LRRY-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const a = document.createElement("a"); a.href = url; a.download = fileName("LRRY-backup");
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function archiveInfo(a) {
-  const { version, tags, caps, patchCap } = parseInfo(a);
-  // the firmware reports "FELUCCA <version string>", L/RRY's too. A complete backup needs the preferences, motion and backup tags
-  // (the song-rows byte is not compared: Felucca sent 16, L/RRY sends 0) and the backup tag's bit 0.
-  const supported = /^FELUCCA /i.test(version) && tags.has(0x55) && tags.has(0x4d) && caps !== null && !!(caps & 1);
-  return { version, supported, caps: caps ?? 0, patchCap };
+  const info = parseInfo(a);
+  // (2026-11-16) L/RRY reports "L/RRY <version>" ; a backup needs the backup tag's bit 0
+  const supported = /^L\/RRY /i.test(info.version) && info.caps !== null && !!(info.caps & 1);
+  return { ...info, supported, caps: info.caps ?? 0 };
 }
 // card = the card that shows the progress ("backup", or "return" when the return makes its backup first)
 async function doBackup(up, card) {
@@ -391,11 +434,12 @@ async function doBackup(up, card) {
   try {
     const info = archiveInfo(await link.request([1, []]));
     if (!detected) { detected = detectUnit(info.version); refresh(); }      // the backup just talked to the unit: reuse its answer
+    if (detectUnit(info.version).kind === "lrry") { startArea = info.startArea === undefined ? "old" : info.startArea; refresh(); }
     if (!info.supported) { result(card, "This firmware cannot make a complete backup (the official firmware, or an old build). Nothing was saved.", card === "backup"); return false; }
-    const archive = await captureBackup((r, o) => link.request(r, o), info.version,
+    const archive = await captureBackup((r, o) => link.request(r, o), info,
       (d, t) => { const pc = d / Math.max(1, t) * 100; say(card, `Saving backup ${Math.round(pc)}%`); if (card === "backup") $("bar-backup").value = pc; });
     saveArchive(archive);
-    result(card, "Backup saved to your downloads." + (info.caps & 4 ? "" : " MULTIs and PATTERN slots are not in it (this firmware cannot save them)."));
+    result(card, "Backup saved to your downloads." + (info.caps & 4 ? "" : " PATTERN slots are not in it (this firmware cannot save them)."));
     return true;
   } finally { link.close(); }
 }
@@ -410,15 +454,21 @@ $("backup").addEventListener("click", async () => {
   finally { end("backup"); }
 });
 
-// ---- return to the official V15 (Felucca's flow, unchanged in method)
-$("stock-file").addEventListener("change", async () => {
-  stock = null; refresh();
-  const f = $("stock-file").files[0]; if (!f) return;
-  try {
-    stock = await validateStockPackage(new Uint8Array(await f.arrayBuffer()));
-    $("stockstate").textContent = "Official V15 verified.";
-  } catch (e) { $("stockstate").textContent = "Cannot use this file: " + e.message; }
+// ---- return to the official V15 or V16
+let stockChecked = null;           // the verified file, kept while the user changes nothing
+function checkStockFile() {
+  const want = stockPick(startArea).want;
+  stock = null;
+  if (stockChecked && want && stockChecked.version !== want) $("stockstate").textContent = `This is ${stockChecked.version}, but your FM-1 takes back ${want}: download ${want} (link above) and select that file.`;
+  else if (stockChecked && startArea === 0) $("stockstate").textContent = "Official " + stockChecked.version + " verified, but your FM-1 takes back neither version (see above).";
+  else if (stockChecked) { stock = stockChecked; $("stockstate").textContent = "Official " + stock.version + " verified."; }
   refresh();
+}
+$("stock-file").addEventListener("change", async () => {
+  stock = stockChecked = null; $("stockstate").textContent = ""; refresh();
+  const f = $("stock-file").files[0]; if (!f) return;
+  try { stockChecked = await validateStockPackage(new Uint8Array(await f.arrayBuffer())); checkStockFile(); }
+  catch (e) { $("stockstate").textContent = "Cannot use this file: " + e.message; refresh(); }
 });
 $("stock-go").addEventListener("click", async () => {
   if (!stock || busy) return;
@@ -427,23 +477,68 @@ $("stock-go").addEventListener("click", async () => {
   try {
     let midi;
     try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch { result("return", ERR.denied, true); return; }
-    const up = new Updater(midi, log), step = progress("return", 74 + 1167);
+    const up = new Updater(midi, log), step = progress("return", 74 + selected.blocks);
     const loader = await up.find((id) => id.model === "ota-FM-1");
     if (loader) {
       loader.link.close();
       if (!$("stock-recovery").checked) { result("return", "The FM-1 is in update mode, so no backup can be made now. Tick \"Resume an interrupted return\" only if you already saved a backup.", true); return; }
-      if (!confirm("Return to official V15? L/RRY music cannot be opened by the official firmware.")) return;
+      if (!confirm("Return to official " + selected.version + "? L/RRY music cannot be opened by the official firmware.")) return;
       if (await up.resume(selected.image, step, selected.product)) result("return", TEXT.done.return); else result("return", ERR.stopped, true);
     } else {
       say("return", "Backing up before the return (nothing is written yet)");
-      if (!(await doBackup(up, "return"))) { if (!confirm("No backup was made. Return to official V15 anyway?")) return; }
-      else if (!confirm("The backup file was downloaded. Has it been saved on this computer? Continue to return to official V15.")) return;
+      if (!(await doBackup(up, "return"))) { if (!confirm("No backup was made. Return to official " + selected.version + " anyway?")) return; }
+      else if (!confirm("The backup file was downloaded. Has it been saved on this computer? Continue to return to official " + selected.version + ".")) return;
+      const want = stockPick(startArea).want;
+      if ((want && want !== selected.version) || startArea === 0) { checkStockFile(); result("return", $("stockstate").textContent + " Nothing was written.", true); return; }
       result("return", "");
       await up.install(selected.image, selected.product, step);
       result("return", TEXT.done.return);
     }
-  } catch (e) { fail("return", e); }
+  } catch (e) {
+    fail("return", e);
+    // (2026-11-16, GitHub issue 5) the unit refuses a file whose start area differs from its own: it shows Failed -5 and writes nothing.
+    // (2026-11-29, GitHub #1 / #3; owner: "Same area only") the unit keeps its start area: the V15 unit takes V15, the V16 unit V16 (ota.c ota_isd_find; also a start area
+    // whose chip settings M-VAVE's Open V14 workbench rewrote, from this firmware on; L/RRY 0.1.0 needs the exact one)
+    if (e && e.code === "stopped") result("return", ERR.stopped + " If the FM-1 screen showed Failed -5: nothing was written and L/RRY is still installed. Your FM-1 takes back only the version whose start-up area it already has: choose the other file (V15 or V16) and press this button again. If it refuses both, install the current L/RRY with the card above first, then try again.", true);
+  }
   finally { end("return"); }
+});
+
+// ---- DUELL, OSCILL/R's other firmware (2026-11-29, owner: "don't offer other firmware than ours and the original ones"): fetched from DUELL's own
+// page (oscillr.github.io/DUELL/install/, the same site), checked (identity FM-1_90x, DUELL's: FM-1_901 in 1.3.7; the shared loader tag L/RRY accepts: ota.c), backed up first, installed
+const DUELL_SITE = "https://oscillr.github.io/DUELL/install/";
+(async () => {
+  try {
+    let v = "";
+    try { const r = await fetch(DUELL_SITE + "duell-version.json", { cache: "no-store" }); if (r.ok) v = String((await r.json()).version || ""); } catch { /* no version file */ }
+    const r = await fetch(DUELL_SITE + "duell-latest.fwsc", { cache: "no-store" });
+    if (!r.ok) throw new Error("not found");
+    const bytes = new Uint8Array(await r.arrayBuffer()), id = productOf(bytes);
+    if (!/^FM-1_90\d$/.test(id) || !/FELUCCA-LOADER-1/.test(new TextDecoder("latin1").decode(bytes))) throw new Error("not a DUELL package");
+    duell = { image: logicalImage(bytes), product: id, version: /^\d+\.\d+(\.\d+)?$/.test(v) ? "DUELL " + v : "DUELL" };
+    $("duell-ver").textContent = duell.version;
+    $("duellstate").textContent = `Ready: ${duell.version} · ${bytes.length} bytes · SHA-256 ${await sha256hex(bytes)}`;
+  } catch { duell = null; $("duellstate").textContent = "DUELL could not be loaded from its page. Check the internet connection and reload this page."; }
+  refresh();
+})();
+$("duell-go").addEventListener("click", async () => {
+  if (!duell || busy) return;
+  const d = duell;
+  begin("duell");
+  try {
+    let midi;
+    try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch { result("duell", ERR.denied, true); return; }
+    const up = new Updater(midi, log), step = progress("duell", 74 + 1167);
+    const ota = await up.find((id) => /^ota-/i.test(id.model));
+    if (ota) { ota.link.close(); result("duell", "The FM-1 is in update mode: finish the interrupted install with the card it started from first.", true); return; }
+    say("duell", "Backing up before the install (nothing is written yet)");
+    if (!(await doBackup(up, "duell"))) { if (!confirm("No backup was made. Install " + d.version + " anyway? L/RRY music and sounds will not be on the unit any more.")) return; }
+    else if (!confirm("The backup file was downloaded. Has it been saved on this computer? Continue to install " + d.version + ".")) return;
+    result("duell", "");
+    await up.install(d.image, d.product, step);
+    result("duell", TEXT.done.duell);
+  } catch (e) { fail("duell", e); }
+  finally { end("duell"); }
 });
 refresh();
 </script>

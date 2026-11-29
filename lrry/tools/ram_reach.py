@@ -4,9 +4,9 @@
 
   ram_reach.py build/lrry_ram.o tc_job_run fm1_c1_main
 
-Follows every relocation (calls, addresses taken in code, pointers in data tables such as the engine descriptors) from the named roots, section by section, and
+Follows every relocation (calls, addresses taken in code, pointers in data tables) from the named roots, section by section, and
 prints how many functions are reached, in which place they are (hot block, range X, range Z, flash) and how each flash one is reached. A function that hangs only on
-the engine table (note_on, desc) is reached by pointer, not called by the job. Device bytes (the object's section sizes). Run it on a LRRY_TWOCORE=1 LRRY_RAMPLACE=1
+a pointer table is reached by pointer, not called by the job. Device bytes (the object's section sizes). Run it on a LRRY_TWOCORE=1 LRRY_RAMPLACE=1
 build (OUT/lrry_ram.o; tools/build.py leaves it there)."""
 import sys, struct, collections
 import os

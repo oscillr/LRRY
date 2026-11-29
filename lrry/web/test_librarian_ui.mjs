@@ -9,7 +9,6 @@ import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, readdi
 import { tmpdir } from "node:os";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { synthBank } from "./test_dx7_synth.mjs";
 
 const WEB = fileURLToPath(new URL(".", import.meta.url));
 const CHROME = process.argv[2] || process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -90,9 +89,7 @@ const HELPERS = `window.__t = {
 const clickBtn = (text, root) => ev(`__t.click(${JSON.stringify(text)}, ${root ? JSON.stringify(root) : "undefined"})`);
 const rows = () => waitFor(`document.querySelectorAll(".plist li[data-slot]").length === 128`, "the 128 rows");
 const msg = () => ev(`document.getElementById("msg").textContent`);
-const b64 = (path) => readFileSync(path).toString("base64");
-// synthetic DX7 banks (web/test_dx7_synth.mjs): A = 32 clean voices, B = voice 31 damaged (bytes >= 128)
-const bank = (name) => Buffer.from(name === "TEST BANK B.syx" ? synthBank(1, [30]).bytes : synthBank(0).bytes).toString("base64");
+
 
 try {
   // ============================================================================ open the page, the PATCHES tab
@@ -107,9 +104,9 @@ try {
 
   // ---- select, hide rule, export one patch
   await ev(`document.querySelector('.plist li[data-slot="0"]').click()`);
-  ok(await ev(`!!__t.btn("Restore factory sound...", ".pdetail") && !!__t.btn("Move to...", ".pdetail") && !!__t.btn("Download file", ".pdetail")`), "detail: a saved slot offers Restore, Move to and Export");
+  ok(await ev(`!!__t.btn("Revert patch...", ".pdetail") && !!__t.btn("Move to...", ".pdetail") && !!__t.btn("Download file", ".pdetail")`), "detail: a saved slot offers Restore, Move to and Export");
   await ev(`document.querySelector('.plist li[data-slot="9"]').click()`);
-  ok(await ev(`!__t.btn("Restore factory sound...", ".pdetail") && !__t.btn("Move to...", ".pdetail") && !!__t.btn("Copy to...", ".pdetail")`), "detail: a slot on its factory sound shows no Restore and no Move (they do not apply), Copy to is still there");
+  ok(await ev(`!__t.btn("Revert patch...", ".pdetail") && !__t.btn("Move to...", ".pdetail") && !!__t.btn("Copy to...", ".pdetail")`), "detail: a slot on its sound shows no Restore and no Move (they do not apply), Copy to is still there");
   await ev(`document.querySelector('.plist li[data-slot="0"]').click()`);
   await ev(`__t.click("Download file", ".pdetail")`);
   await waitFor(`window.__app.downloads?.length === 1`, "a download");
@@ -123,7 +120,7 @@ try {
   await ev(`__t.click("Download selection", ".pdetail")`);
   await waitFor(`window.__app.downloads?.length === 2`, "the selection download");
   const sel = JSON.parse(await ev(`window.__app.downloads[1].text`));
-  ok(sel.patches.length === 6 && sel.patches.filter((p) => p.saved).length === 3 && sel.patches.filter((p) => p.approximate).length === 3, "export selection: 6 patches, the saved ones whole, the factory ones as approximate copies");
+  ok(sel.patches.length === 6 && sel.patches.filter((p) => p.saved).length === 3 && sel.patches.filter((p) => p.approximate).length === 3, "export selection: 6 patches, the saved ones whole, the unsaved ones as approximate copies");
   // ---- bank
   await ev(`__t.click("Download all...", ".patches")`);
   await waitFor(`!!document.querySelector("dialog[open]")`, "bank dialog");
@@ -136,7 +133,7 @@ try {
   await clickBtn("Download");
   await waitFor(`window.__app.downloads?.length === 4`, "the full bank download");
   const full = JSON.parse(await ev(`window.__app.downloads[3].text`));
-  ok(full.patches.length === 128 && full.patches.filter((p) => p.saved).length === 4, "export bank with the factory sounds ticked: 128 patches (4 whole, the rest copies of the values)");
+  ok(full.patches.length === 128 && full.patches.filter((p) => p.saved).length === 4, "export bank with the unit's sounds ticked: 128 patches (4 whole, the rest copies of the values)");
 
   // ============================================================================ import a patch file by dropping it on the tab
   const fileText = JSON.stringify(bk);
@@ -144,10 +141,10 @@ try {
   await waitFor(`!!document.querySelector("dialog.imp[open]")`, "the import dialog");
   await shot("02-import-preview");
   ok(await ev(`!document.querySelector(".dropping") && !document.body.classList.contains("dragfiles")`), "drop: no drop-target outline is left behind on the columns after the drop");
-  ok(await ev(`document.querySelectorAll("dialog.imp .improw").length === 4 && [...document.querySelectorAll("dialog.imp .improw .n")].map((x) => x.textContent).join() === "WARM PAD,SUB BASS,BELL,WAVE LEAD"`), "import preview: the four patches by name, engine and category");
-  ok(await ev(`[...document.querySelectorAll("dialog.imp .improw")].map((r) => r.children[2].textContent + "/" + r.children[3].textContent).join()`) === "ANALOG/PAD,ANALOG/BASS,FM6/KEYS,WAVE/LEAD", "  with engine and category");
+  ok(await ev(`document.querySelectorAll("dialog.imp .improw").length === 4 && [...document.querySelectorAll("dialog.imp .improw .n")].map((x) => x.textContent).join() === "WARM PAD,SUB BASS,BELL,HIGH LEAD"`), "import preview: the four patches by name and category");
+  ok(await ev(`[...document.querySelectorAll("dialog.imp .improw")].map((r) => r.children[2].textContent).join()`) === "PAD,BASS,KEYS,LEAD", "  with the category");
   ok(await ev(`document.querySelector("dialog.imp select").value === "same" && document.querySelector("dialog.imp .sum").textContent.includes("4 saved patches will be replaced")`), "  default target: the same slot numbers as the file; the slots it replaces are counted");
-  ok(await ev(`[...document.querySelectorAll("dialog.imp .rep")].map((x) => x.textContent).join(" | ")`) === '#1 "WARM PAD" (saved) | #2 "SUB BASS" (saved) | #6 "BELL" (saved) | #65 "WAVE LEAD" (saved)', "  the overwrite list names each slot and what it holds");
+  ok(await ev(`[...document.querySelectorAll("dialog.imp .rep")].map((x) => x.textContent).join(" | ")`) === '#1 "WARM PAD" (saved) | #2 "SUB BASS" (saved) | #6 "BELL" (saved) | #65 "HIGH LEAD" (saved)', "  the overwrite list names each slot and what it holds");
   ok(await ev(`[...document.querySelectorAll("dialog.imp label.chk")].some((l) => l.textContent.includes("safety copy") && l.querySelector("input").checked)`), "  with four saved patches to replace a safety copy is offered (on)");
   // choose 'from slot 20, skipping saved'
   await ev(`(() => { const s = document.querySelector("dialog.imp select"); s.value = "from"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -161,37 +158,17 @@ try {
   await ev(`__t.click("Import 4")`);
   await waitFor(`/written and read back/.test(document.querySelector("dialog.imp")?.textContent || "")`, "the import to finish");
   await shot("03-import-done");
-  ok(await ev(`window.__app.mock.patches.get(19)?.name === "WARM PAD" && window.__app.mock.patches.get(39)?.name === "SUB BASS" && window.__app.mock.patches.get(40)?.name === "BELL" && window.__app.mock.patches.get(22)?.name === "WAVE LEAD"`), "import: the four patches are in slots #20, #40, #41 and #23 on the unit");
-  ok(await ev(`window.__app.mock.patches.get(40).fm6 && window.__app.mock.patches.get(40).eng === 12`), "  the FM6 patch came with its patch (lossless)");
+  ok(await ev(`window.__app.mock.patches.get(19)?.name === "WARM PAD" && window.__app.mock.patches.get(39)?.name === "SUB BASS" && window.__app.mock.patches.get(40)?.name === "BELL" && window.__app.mock.patches.get(22)?.name === "HIGH LEAD"`), "import: the four patches are in slots #20, #40, #41 and #23 on the unit");
   await clickBtn("Close");
   await waitFor(`!document.querySelector("dialog[open]")`, "the dialog to close");
   ok(await ev(`document.querySelector('.plist li[data-slot="39"] .n').textContent === "SUB BASS" && document.querySelector('.plist li[data-slot="39"]').classList.contains("saved")`), "  and the list shows them without a reload");
-
-  // ============================================================================ a DX7 bank dropped on the tab
-  await ev(`__t.dropFiles(".patches", [["TEST BANK B.syx", ${JSON.stringify(bank("TEST BANK B.syx"))}]])`);
-  await waitFor(`!!document.querySelector("dialog.imp[open]")`, "the DX7 dialog");
-  ok(await ev(`document.querySelectorAll("dialog.imp .improw").length === 32 && document.querySelectorAll("dialog.imp .improw.off").length === 1 && /damaged/.test(document.querySelector("dialog.imp .improw.off").textContent)`), "dx7: 32 voices listed with their names, the damaged one is greyed out and cannot be picked");
-  ok(await ev(`/DX7 sysex import/.test(document.querySelector("dialog.imp").textContent) && ![...document.querySelectorAll("dialog.imp .improw .n")].some((n) => /DX7/i.test(n.textContent))`), "  'DX7 sysex import' is the source label; no voice is named DX7");
-  await shot("04-dx7-preview");
-  await ev(`(() => { const all = document.querySelector("dialog.imp .imphead input"); all.click(); })()`);
-  ok(await ev(`document.querySelectorAll("dialog.imp .improw:not(.off)").length === 0 && document.querySelector("dialog.imp #impgo").disabled`), "  'all' off: nothing selected, Import is off");
-  await ev(`[0, 1, 2].forEach((i) => document.querySelectorAll("dialog.imp .improw input[type=checkbox]")[i].click())`);
-  await ev(`(() => { const i = document.querySelector("dialog.imp input[type=number]"); i.value = "100"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-  ok(await ev(`[...document.querySelectorAll("dialog.imp .improw input[type=number]")].slice(0, 3).map((x) => x.value).join()`) === "100,101,102", "  three voices picked, to slots #100..#102");
-  const names3 = await ev(`[...document.querySelectorAll("dialog.imp .improw:not(.off) .n")].map((x) => x.textContent)`);
-  await ev(`__t.click("Import 3")`);
-  await waitFor(`/written and read back/.test(document.querySelector("dialog.imp")?.textContent || "")`, "the DX7 import");
-  await clickBtn("Close");
-  console.log("   (debug)", JSON.stringify(names3), await ev(`JSON.stringify([99, 100, 101].map((s) => { const p = window.__app.mock.patches.get(s); return p && [p.name, p.eng, !!p.fm6]; }))`));
-  ok(await ev(`[99, 100, 101].every((s) => window.__app.mock.patches.get(s)?.eng === 12 && window.__app.mock.patches.get(s).fm6)`) && (await ev(`[99, 100, 101].map((s) => window.__app.mock.patches.get(s).name)`)).join() === names3.join(), "dx7: the three voices are FM6 patches with the voice's own name in slots #100..#102, each carrying its patch");
-  ok(await ev(`window.__app.mock.patches.get(99).p[45] === 71`), "  with the neutral MULTI FILTER (6.8 kHz)");
 
   // ============================================================================ drag a slot onto a slot: copy, then swap (shift)
   await ev(`document.querySelector('.plist li[data-slot="0"]').scrollIntoView()`);
   const dtypes = await ev(`__t.dragSlot('.plist li[data-slot="0"]', '.plist li[data-slot="49"]')`);
   ok(dtypes.includes("application/x-lrry-slot"), "drag: a slot row starts a drag with the slot type");
   await waitFor(`!!document.querySelector("dialog[open]")`, "the copy confirmation");
-  ok(await ev(`/Copy #1 to #50/.test(document.querySelector("dialog[open] h2").textContent) && /factory sound/.test(document.querySelector("dialog[open]").textContent)`), "drag onto another slot: a copy is asked for, naming what it replaces");
+  ok(await ev(`/Copy #1 to #50/.test(document.querySelector("dialog[open] h2").textContent) && /the unit's sound/.test(document.querySelector("dialog[open]").textContent)`), "drag onto another slot: a copy is asked for, naming what it replaces");
   await clickBtn("Copy");
   await waitFor(`window.__app.mock.patches.get(49)?.name === "WARM PAD"`, "the copy"); await waitFor(`/Copied #1 to #50/.test(document.getElementById("msg").textContent)`, "the copy message"); await rows();
   ok(await ev(`window.__app.mock.patches.get(0).name === "WARM PAD" && JSON.stringify([...window.__app.mock.recordOf(window.__app.mock.patches.get(49)).slice(4)]) === JSON.stringify([...window.__app.mock.recordOf(window.__app.mock.patches.get(0)).slice(4)])`), "  #50 holds the same record as #1, #1 stays");
@@ -209,7 +186,7 @@ try {
   await waitFor(`document.querySelectorAll(".pwide .tile").length === 128`, "the wide view");
   await shot("05-wide-view");
   ok(await ev(`(() => { const o = document.querySelector(".pwide").getBoundingClientRect(), t = document.getElementById("top").getBoundingClientRect(); return o.top >= t.bottom - 1 && o.width > 1500 && getComputedStyle(document.querySelector(".pgrid")).gridTemplateColumns.split(" ").length === 16 && !!document.querySelector("#top img.hdr"); })()`), "wide view: an overlay under the header (the header image stays), the full width, 16 slots to a row");
-  ok(await ev(`document.querySelector('.pwide .tile[data-slot="1"]').classList.contains("saved") && !document.querySelector('.pwide .tile[data-slot="2"]').classList.contains("saved") && document.querySelector('.pwide .tile[data-slot="1"] .n').textContent === "WARM PAD"`), "  saved patches are drawn strong, factory sounds plain");
+  ok(await ev(`document.querySelector('.pwide .tile[data-slot="1"]').classList.contains("saved") && !document.querySelector('.pwide .tile[data-slot="2"]').classList.contains("saved") && document.querySelector('.pwide .tile[data-slot="1"] .n').textContent === "WARM PAD"`), "  saved patches are drawn strong, the unit's sounds plain");
   const before = await ev(`[window.__app.mock.patches.get(1).name, window.__app.mock.patches.get(0).name]`);
   await ev(`__t.dragSlot('.pwide .tile[data-slot="1"]', '.pwide .tile[data-slot="0"]')`);
   await waitFor(`!!document.querySelector("dialog[open]")`, "swap confirm in the wide view");
@@ -236,67 +213,35 @@ try {
   await ev(`__t.click("Copy to...", ".pdetail")`);
   await waitFor(`!!document.querySelector("dialog[open] input[type=number]")`, "the Copy to dialog");
   await ev(`(() => { const i = document.querySelector("dialog[open] input[type=number]"); i.value = "70"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-  ok(await ev(`/#65 "WAVE LEAD" -> #70/.test(document.querySelector("dialog[open] ul.effects").textContent)`), "Copy to...: the dialog lists what changes for the typed slot");
+  ok(await ev(`/#65 "HIGH LEAD" -> #70/.test(document.querySelector("dialog[open] ul.effects").textContent)`), "Copy to...: the dialog lists what changes for the typed slot");
   await clickBtn("Copy");
-  await waitFor(`window.__app.mock.patches.get(69)?.name === "WAVE LEAD"`, "the copy to #70"); await waitFor(`/Copied to #70/.test(document.getElementById("msg").textContent)`, "the copy message"); await rows();
+  await waitFor(`window.__app.mock.patches.get(69)?.name === "HIGH LEAD"`, "the copy to #70"); await waitFor(`/Copied to #70/.test(document.getElementById("msg").textContent)`, "the copy message"); await rows();
   ok(true, "Copy to...: #65 copied to #70 without the mouse");
   // (the copy left #70 selected: a second click on it would deselect, so the test goes straight on)
   await ev(`__t.click("Move to...", ".pdetail")`);
   await waitFor(`!!document.querySelector("dialog[open] input[type=number]")`, "the Move to dialog");
   await ev(`(() => { const i = document.querySelector("dialog[open] input[type=number]"); i.value = "90"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await clickBtn("Move");
-  await waitFor(`window.__app.mock.patches.get(89)?.name === "WAVE LEAD" && !window.__app.mock.patches.has(69)`, "the move"); await waitFor(`/Moved to #90/.test(document.getElementById("msg").textContent)`, "the move message"); await rows();
-  ok(true, "Move to...: #70 moved to #90 (#70 shows its factory sound again)");
+  await waitFor(`window.__app.mock.patches.get(89)?.name === "HIGH LEAD" && !window.__app.mock.patches.has(69)`, "the move"); await waitFor(`/Moved to #90/.test(document.getElementById("msg").textContent)`, "the move message"); await rows();
+  ok(true, "Move to...: #70 moved to #90 (#70 shows its sound again)");
   // arrow keys in the list
   await ev(`document.querySelector('.plist li[data-slot="3"]').focus(); document.querySelector('.plist li[data-slot="3"]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); 1`);
   ok(await ev(`document.activeElement === document.querySelector('.plist li[data-slot="4"]')`), "list: the arrow keys move between slots (one tab stop for the list)");
 
   // ============================================================================ a drop on a part column loads there, live, without saving
   const writesBefore = await ev(`window.__app.mock.log.filter((x) => /write|store|put|restore/.test(x)).length`);
-  await ev(`__t.dropFiles('.col.part[data-part="1"]', [["w.lrry-patches.json", null, ${JSON.stringify(JSON.stringify({ ...bk, patches: [bk.patches[2]] }))}]])`);
+  await ev(`__t.dropFiles('.col.part[data-part="0"]', [["w.lrry-patches.json", null, ${JSON.stringify(JSON.stringify({ ...bk, patches: [bk.patches[2]] }))}]])`);
   await waitFor(`!!document.querySelector("dialog[open]")`, "the live load question");
-  ok(await ev(`/Load into PART 2/.test(document.querySelector("dialog[open] h2").textContent) && /not saved in any slot/.test(document.querySelector("dialog[open]").textContent)`), "drop on a part: asks, and says it is not saved in any slot");
+  ok(await ev(`/Load into PART 1/.test(document.querySelector("dialog[open] h2").textContent) && /not saved in any slot/.test(document.querySelector("dialog[open]").textContent)`), "drop on a part: asks, and says it is not saved in any slot");
   await clickBtn("Load");
-  await waitFor(`/is loaded in PART 2 \\(not saved\\)/.test(document.getElementById("msg").textContent)`, "the live load");
-  ok(await ev(`window.__app.mock.parts[1].eng === 12 && window.__app.mock.parts[1].fm6?.length === 128 && window.__app.unit.parts[1].name === "BELL"`), "  PART 2 now plays the FM6 sound with its patch (FM6_PUT)");
+  await waitFor(`/is loaded in PART 1 \\(not saved\\)/.test(document.getElementById("msg").textContent)`, "the live load");
+  ok(await ev(`window.__app.unit.parts[0].name === "BELL"`), "  PART 1 now plays the sound (BELL)");
   ok(await ev(`window.__app.mock.log.filter((x) => /write|store|put|restore/.test(x)).length === ${writesBefore}`), "  nothing was written to a slot (no store, no write)");
   await shot("06-after-part-drop");
-  // a dx7 voice on a part
-  await ev(`__t.dropFiles('.col.part[data-part="0"]', [["TEST BANK A.syx", ${JSON.stringify(bank("TEST BANK A.syx"))}]])`);
-  await waitFor(`!!document.querySelector("dialog[open] select")`, "the voice picker");
-  await ev(`(() => { const s = document.querySelector("dialog[open] select"); s.value = "2"; })()`);
-  await clickBtn("Load");
-  await waitFor(`/is loaded in PART 1 \\(not saved\\)/.test(document.getElementById("msg").textContent)`, "the DX7 voice live load");
-  ok(await ev(`window.__app.mock.parts[0].eng === 12 && window.__app.mock.parts[0].p[45] === 71 && window.__app.mock.log.filter((x) => /write|store|put|restore/.test(x)).length === ${writesBefore}`), "drop of a DX7 bank on a part: pick a voice, PART 1 plays it, nothing is saved");
   // a slot dragged to a part
-  await ev(`__t.dragSlot('.plist li[data-slot="1"]', '.col.part[data-part="1"]')`);
-  await waitFor(`/#2 .* is loaded in PART 2/.test(document.getElementById("msg").textContent)`, "a slot dropped on a part");
+  await ev(`__t.dragSlot('.plist li[data-slot="1"]', '.col.part[data-part="0"]')`);
+  await waitFor(`/#2 .* is loaded in PART 1/.test(document.getElementById("msg").textContent)`, "a slot dropped on a part");
   ok(true, "drag of a slot onto a part: loaded there (UP_LOAD), not saved");
-
-  // ============================================================================ the wavetables tab
-  await ev(`document.querySelector('.col.glob [data-key="tables"]').click()`);
-  await waitFor(`document.querySelectorAll(".col.glob .card").length >= 3`, "the wavetable cards");
-  const wav = b64(join(WEB, "editor", "test_saw_sweep_2048x64.wav"));
-  await ev(`__t.dropFiles(".col.glob .card:nth-of-type(1)", [["saw sweep.wav", ${JSON.stringify(wav)}]])`);
-  await waitFor(`/19 frames x 64 harmonics/.test(document.querySelector(".col.glob .card").textContent)`, "the WAV conversion");
-  await shot("07-wavetable-drop");
-  ok(await ev(`document.querySelector(".col.glob .card input[type=text]").value.length > 0 && !document.querySelector(".col.glob .card button").disabled`), "wavetables: a WAV dropped on a slot is converted and can be sent");
-  await ev(`__t.click("Save to unit", ".col.glob .card:nth-of-type(1)")`);
-  await waitFor(`window.__app.mock.tables[0]`, "the table on the unit");
-  await waitFor(`!document.querySelector(".col.glob .card button[disabled]") || true`, "ok");
-  await sleep(150);
-  await ev(`__t.click("Download file", ".col.glob .card:nth-of-type(1)")`);
-  await waitFor(`window.__app.downloads.some((d) => /lrry-wavetable/.test(d.name))`, "the table export");
-  const tf = JSON.parse(await ev(`window.__app.downloads.find((d) => /lrry-wavetable/.test(d.name)).text`));
-  ok(tf.format === "lrry-wavetable" && tf.version === 1 && tf.frames === 19 && tf.harmonics === 64 && tf.data.length > 1000 && tf.data.length < 2000, "wavetables: Download file saves a small lrry-wavetable file (about 1.6 KB)");
-  await ev(`__t.dropFiles(".col.glob .card:nth-of-type(3)", [["t.json", null, ${JSON.stringify(JSON.stringify(tf))}]])`);
-  await waitFor(`/a wavetable file/.test(document.querySelector(".col.glob .card:nth-of-type(3)").textContent)`, "the table file read");
-  await ev(`__t.click("Save to unit", ".col.glob .card:nth-of-type(3)")`);
-  await waitFor(`window.__app.mock.tables[2]`, "USR3 written");
-  ok(await ev(`window.__app.mock.tables[2].data.length === 1216 && window.__app.mock.tables[2].data.every((b, i) => b === window.__app.mock.tables[0].data[i])`), "  the exported file dropped on USR3 gives the same 1216 bytes (the tables are shared by file)");
-  await ev(`__t.dropFiles(".col.glob .gbody", [["t2.json", null, ${JSON.stringify(JSON.stringify({ ...tf, data: "AAAA" + tf.data.slice(4) }))}]])`);
-  await waitFor(`/checksum/.test(document.querySelector(".col.glob").textContent)`, "the checksum error");
-  ok(true, "wavetables: a damaged file anywhere on the tab is refused with the reason (checksum)");
 
   // ============================================================================ a file dropped on the page outside the library does not leave the editor
   const stay = await ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File(["x"], "x.txt")); const e = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }); document.getElementById("top").dispatchEvent(e); return e.defaultPrevented; })()`);
@@ -306,20 +251,20 @@ try {
   await open("?mock=1");
   await ev(`document.querySelector('.col.glob [data-key="patches"]').click()`);
   await rows();
-  await ev(`window.__app.unit.loadSlot(0, 64)`);                  // PART 1 now plays WAVE LEAD: the form must not take its name, or its sound
+  await ev(`window.__app.unit.loadSlot(0, 64)`);                  // PART 1 now plays HIGH LEAD: the form must not take its name, or its sound
   const Q = {
     name: `document.querySelector('.pdetail input[aria-label="Patch name"]')`, cat: `document.querySelector('.pdetail select[aria-label="Category for the stored patch"]')`,
     slot: `document.querySelector('.pdetail select[aria-label="Slot to save into"]')`, save: `__t.btn("Save to unit", ".pdetail") || __t.btn("Replace", ".pdetail")`,
   };
   const pick = (v) => ev(`(() => { const s = ${Q.slot}; s.value = ${JSON.stringify(String(v))}; s.dispatchEvent(new Event("change", { bubbles: true })); return s.value; })()`);
-  const mockSlot = (n) => ev(`(() => { const v = window.__app.mock.patches.get(${n}); return v ? JSON.stringify({ name: v.name, eng: v.eng, cat: v.cat, p: [...window.__app.mock.recordOf(v).slice(4, 6), ...window.__app.mock.recordOf(v).slice(19)] }) : null; })()`);
+  const mockSlot = (n) => ev(`(() => { const v = window.__app.mock.patches.get(${n}); return v ? JSON.stringify({ name: v.name, cat: v.cat, p: [...window.__app.mock.recordOf(v).slice(4, 6), ...window.__app.mock.recordOf(v).slice(19)] }) : null; })()`);
   await ev(`document.querySelector('.plist li[data-slot="1"]').click()`);
   ok(await ev(`${Q.name}.value`) === "SUB BASS", "save form: a click on #2 SUB BASS puts its own name in the name field (not the part's sound)");
   ok(await ev(`${Q.cat}.value`) === "1", "save form: its category is the patch's own (BASS)");
   ok(await ev(`${Q.slot}.value`) === "" && await ev(`${Q.slot}.selectedOptions[0].text`) !== "" , "save form: no slot is pre-selected");
   ok(await ev(`(${Q.save}).disabled === true`), "save form: 'Save to unit' is disabled until a slot is chosen");
   await ev(`document.querySelector('.plist li[data-slot="5"]').click()`);
-  ok(await ev(`${Q.name}.value`) === (await ev(`document.querySelector('.plist li[data-slot="5"] .n').textContent`)) && await ev(`${Q.slot}.value`) === "", "save form: a click on #6 (a factory sound) follows it too, and still no slot");
+  ok(await ev(`${Q.name}.value`) === (await ev(`document.querySelector('.plist li[data-slot="5"] .n').textContent`)) && await ev(`${Q.slot}.value`) === "", "save form: a click on #6 (the unit's sound) follows it too, and still no slot");
   await ev(`document.querySelector('.plist li[data-slot="1"]').click()`);
   const slot1Before = await mockSlot(0), subBass = await mockSlot(1);
   await pick(0);
@@ -328,8 +273,8 @@ try {
   await ev(`(${Q.save}).click()`);
   await waitFor(`window.__app.mock.patches.get(0)?.name === "SUB BASS"`, "slot 1 holds the clicked patch");
   const after = JSON.parse(await mockSlot(0)), sb = JSON.parse(subBass);
-  ok(after.name === "SUB BASS" && after.eng === sb.eng && JSON.stringify(after.p) === JSON.stringify(sb.p) && JSON.stringify(after) !== before, "save to #1: the SELECTED patch's data and name are stored there (not PART 1's WAVE LEAD)");
-  // own slot, own name: the stored patch stays what it is (the part still plays WAVE LEAD)
+  ok(after.name === "SUB BASS" && JSON.stringify(after.p) === JSON.stringify(sb.p) && JSON.stringify(after) !== before, "save to #1: the SELECTED patch's data and name are stored there (not PART 1's HIGH LEAD)");
+  // own slot, own name: the stored patch stays what it is (the part still plays HIGH LEAD)
   await waitFor(`/Saved "SUB BASS" to the unit.s slot #1/.test(document.getElementById("msg").textContent)`, "the save message");
   ok(await ev(`${Q.name}.value`) === "SUB BASS" && await ev(`${Q.slot}.value`) === "", "save form: after a save the form is fresh again (no slot kept)");
   await pick(1);
@@ -343,7 +288,7 @@ try {
   await ev(`(${Q.save}).click()`);
   await waitFor(`window.__app.mock.patches.get(20)?.name === "MY BASS 2"`, "slot 21 holds the renamed copy");
   const cp = JSON.parse(await mockSlot(20));
-  ok(cp.cat === 2 && cp.eng === sb.eng && JSON.stringify(cp.p) === JSON.stringify(sb.p), "save under a new name and category: slot #21 holds the patch's data with the typed name and category");
+  ok(cp.cat === 2 && JSON.stringify(cp.p) === JSON.stringify(sb.p), "save under a new name and category: slot #21 holds the patch's data with the typed name and category");
   ok(JSON.parse(await ev(`JSON.stringify(window.__app.mock.parts[0].name ?? "")`)) !== "MY BASS 2", "  and PART 1's sound was not touched");
   // deselect: a second click on the selected row
   await ev(`document.querySelector('.plist li[data-slot="3"]').click()`);

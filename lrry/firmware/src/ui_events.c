@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca SEQ > PARAMETER LOCKS (1.1.5 AUTO LIST; 1.2, Discussion #153: the PARAMETER LOCKS page, CHANCE and RATCH merged into it;
+/* L/RRY SEQ > PARAMETER LOCKS (1.1.5 AUTO LIST; 1.2, Discussion #153: the PARAMETER LOCKS page, CHANCE and RATCH merged into it;
  * 1.2, #162: NUDGE and QUANTIZE too; 1.5, #173: VEL; included by ui.c): the selected track's automation as a list.
  * The rows:
  *   PLAY     the first: the track's automation ON / OFF (KNOB 4; OFF keeps it) and its counts; OCT+ CLEAR asks
@@ -25,7 +25,7 @@
  *          yet); on + ADD, CHANCE, RATCH and NUDGE come first
  *   KNOB 4 the value (PLAY, QUANTIZE: ON / OFF; NUDGE -8..+7 sixteenths of the step, "QUANTIZE IS ON" while it is;
  *          VEL 1..127)
- *   OCT+   on + ADD: a lock on the step and parameter KNOB 2 / 3 set there (the SEQ cursor's step and the engine's
+ *   OCT+   on + ADD: a lock on the step and parameter KNOB 2 / 3 set there (the SEQ cursor's step and the
  *          first control, ui.c lock_id, to begin with), at the sound's own value; CHANCE 50 %, RATCH x2 or
  *          NUDGE +4/16 on that step, VEL: SHOW / HIDE the VEL rows; on a record: its kind LOCK <-> AUTO (an automation
  *          event holds its value until the next one, a lock sounds on its step only); on PLAY: CLEAR (the dialog)
@@ -50,7 +50,7 @@ enum { EVK_TOP, EVK_REC, EVK_CHANCE, EVK_RATCH, EVK_ADD, EVK_NUDGE, EVK_QNT, EVK
 static int ev_sid(uint32_t id) { return id >= EV_VEL && id <= EV_RATCH; }   /* a step's own field */
 static int ev_skd(uint32_t k) { return k == EVK_CHANCE || k == EVK_RATCH || k == EVK_NUDGE || k == EVK_VEL; }
 
-/* id has a row's name on track t: motion records it, and the track's sound has it (the engine's own E1..E8 that it labels); CHANCE, RATCH, NUDGE, VEL always */
+/* id has a row's name on track t: motion records it, and the track's sound has it (the oscillator controls that it labels); CHANCE, RATCH, NUDGE, VEL always */
 static int ev_id_ok(const track_t *t, uint32_t id)
 {
     const param_desc_t *d;
@@ -199,7 +199,7 @@ static uint32_t ev_list(uint16_t *rw)
 {
     const track_t *t = TSEL;
     uint8_t idx[MOTION_MAX];
-    uint32_t m = motion_rows(song.sel, idx), len = ev_len(t), n = 0, j = 0, s, k;
+    uint32_t m = motion_rows(idx), len = ev_len(t), n = 0, j = 0, s, k;
     static const uint8_t SK[4] = {EVK_CHANCE, EVK_RATCH, EVK_NUDGE, EVK_VEL};
     rw[n++] = EVC(EVK_TOP, 0);
     rw[n++] = EVC(EVK_QNT, 0);
@@ -441,7 +441,7 @@ static void ev_oct(void)
         if (!motion_count(t))
             ui_message("NOTHING TO CLEAR");
         else
-            confirm_open(CF_CLEAR_MOTION, song.sel);
+            confirm_open(CF_CLEAR_MOTION, 0u);
         return;
     }
     if (k == EVK_ADD) {

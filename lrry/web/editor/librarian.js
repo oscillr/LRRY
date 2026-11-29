@@ -25,7 +25,7 @@ export async function rawInfo(u, slot) {                         // -> { saved, 
   if (a[2]) throw rcError(a[2]);
   return { saved: !!a[3], len: a[4] | a[5] << 7, crc: bkR32(a, 6) };
 }
-export async function rawRead(u, slot) {                         // -> null (the slot holds its factory sound) or the record's bytes (CRC checked)
+export async function rawRead(u, slot) {                         // -> null (the slot holds its sound) or the record's bytes (CRC checked)
   const info = await rawInfo(u, slot);
   if (!info.saved) return null;
   const out = new Uint8Array(info.len);
@@ -51,7 +51,7 @@ export async function rawWrite(u, slot, bytes, onProgress = () => {}) {   // beg
   } catch (e) { await u.req(CMD.PATCH_RAW, [5, slot]).catch(() => {}); throw e; }
 }
 
-// ---- reading slots into items. A saved slot is its record (lossless); a slot that holds its factory sound is an approximate copy of its values (UP_GET)
+// ---- reading slots into items. A saved slot is its record (lossless); a slot that holds its sound is an approximate copy of its values (UP_GET)
 export async function upGet(u, slot) { return parseUpGet(await u.req(CMD.UP_GET, [slot], 3000), L.P_COUNT); }
 export async function readItem(u, slot, listed) {
   const li = listed ?? u.slots?.[slot];
@@ -61,10 +61,10 @@ export async function readItem(u, slot, listed) {
     if (rec) return itemFromRecord(rec, { number });
   } else if (li?.saved) {                                        // a unit without PATCH_RAW: what UP_GET shows (the page says it is a copy of the values)
     const g = await upGet(u, slot);
-    return itemApprox({ number, name: g.name, engine: g.eng, cat: g.cat, values: g.values });
+    return itemApprox({ number, name: g.name, cat: g.cat, values: g.values });
   }
   const g = await upGet(u, slot);
-  return itemApprox({ number, name: g.name, engine: g.eng, cat: g.cat, values: g.values });
+  return itemApprox({ number, name: g.name, cat: g.cat, values: g.values });
 }
 export async function readItems(u, slots, onProgress = () => {}) {
   if (!u.slots) await u.listSlots();
@@ -82,8 +82,8 @@ export async function writeItem(u, slot, item, onProgress) {
   if (item.kind === "record") {
     if (!hasRaw(u)) throw new UnitError("This unit's firmware cannot take a patch whole (it needs 0.2.19). Update it with the installer.");
     await rawWrite(u, slot, item.record, onProgress);
-  } else {                                                      // an approximate copy: UP_PUT (End B, the arp block and an FM6 sound's own patch are not part of it)
-    const a = await u.req(CMD.UP_PUT, upPutArgs(slot, item.engine, item.name, item.values, item.cat), 8000);
+  } else {                                                      // an approximate copy: UP_PUT (End B and the arp block are not part of it)
+    const a = await u.req(CMD.UP_PUT, upPutArgs(slot, item.name, item.values, item.cat), 8000);
     if (a[1] === 1) throw new UnitError("The unit refused the values or the name.", 1);
     if (a[1]) throw rcError(a[1]);
   }
@@ -92,13 +92,13 @@ export async function writeItem(u, slot, item, onProgress) {
 export async function verifyItem(u, slot, item) {
   if (item.kind === "record") { const i = await rawInfo(u, slot); return i.saved && i.len === item.record.length && i.crc === item.crc; }
   const g = await upGet(u, slot);
-  return g.saved && g.name === item.name && g.eng === item.engine && g.values.every((v, i) => v === item.values[i]);
+  return g.saved && g.name === item.name && g.values.every((v, i) => v === item.values[i]);
 }
 
 // ---- plans. A write is { slot, item }; `replaces` is what the slot holds now.
 export function describeSlot(u, slot) {
   const s = u.slots?.[slot];
-  return { slot, label: `#${slot + 1}`, name: s?.name ?? "", saved: !!s?.saved, engine: s ? L.ENG[s.eng]?.name : "", category: CATEGORIES[s?.cat] || "" };
+  return { slot, label: `#${slot + 1}`, name: s?.name ?? "", saved: !!s?.saved, category: CATEGORIES[s?.cat] || "" };
 }
 // targets for a list of items: { mode: "same" (the item's own number), "from" (consecutive from `start`, 0-based), "pick" (explicit array) }
 export function chooseTargets(u, items, { mode = "from", start = 0, skipSaved = false, picks = [] } = {}) {
@@ -129,7 +129,7 @@ export function makePlan(u, items, targets) {
   return { writes, problems, savedLost: writes.filter((w) => w.replaces.saved).length };
 }
 export const confirmLines = (plan, max = 12) => {
-  const lines = plan.writes.slice(0, max).map((w) => `${w.replaces.label} ${w.replaces.saved ? `"${w.replaces.name}" (saved)` : `"${w.replaces.name}" (factory sound)`} becomes "${w.item.name}"`);
+  const lines = plan.writes.slice(0, max).map((w) => `${w.replaces.label} ${w.replaces.saved ? `"${w.replaces.name}" (saved)` : `"${w.replaces.name}" (the unit's sound)`} becomes "${w.item.name}"`);
   if (plan.writes.length > max) lines.push(`... and ${plan.writes.length - max} more slots.`);
   return lines;
 };
@@ -157,16 +157,16 @@ export async function runPlan(u, plan, { safety = null, safetyAt = 4, onProgress
   return res;
 }
 
-// ---- copy, move, swap. What a slot "holds" for these is its saved record; a slot on its factory sound holds nothing of the user's.
-//   copy a -> b: b becomes a (a record whole; a factory sound as an approximate copy)
-//   swap a <-> b: two saved records change places; a saved record and a factory slot: the record moves (the old place shows its own factory sound again, b's
-//   factory sound is not carried over); two factory slots: nothing to swap
-// a stored patch's CATEGORY (0.2.25): the record read whole, byte 6 changed, written whole (the unit checks it at commit); a factory slot cannot be given one
+// ---- copy, move, swap. What a slot "holds" for these is its saved record; a slot on its sound holds nothing of the user's.
+//   copy a -> b: b becomes a (a record whole; the unit's sound as an approximate copy)
+//   swap a <-> b: two saved records change places; a saved record and an unsaved slot: the record moves (the old place shows its own sound again, b's
+//   own sound is not carried over); two unsaved slots: nothing to swap
+// a stored patch's CATEGORY (0.2.25): the record read whole, byte 6 changed, written whole (the unit checks it at commit); an unsaved slot cannot be given one
 export async function setCategory(u, slot, cat) {
   if (!hasRaw(u)) throw new UnitError("Changing a category needs firmware 0.2.19 or newer.");
   if (!(cat >= 1 && cat < CATEGORIES.length)) throw new UnitError("Pick a category.");
   const rec = await rawRead(u, slot);
-  if (!rec) throw new UnitError("This slot holds a factory sound: its category is fixed. Store a sound in it first.");
+  if (!rec) throw new UnitError("This slot holds no saved patch: its category is fixed. Store a sound in it first.");
   if (rec[6] === cat) return;
   const b = rec.slice(); b[6] = cat;
   await rawWrite(u, slot, b);
@@ -174,7 +174,7 @@ export async function setCategory(u, slot, cat) {
 }
 // SAVE TO UNIT from the PATCHES form: the patch in slot `src` (read whole, as the unit holds it) is stored in slot `dst` under `name` and `cat`. Nothing of the
 // parts is read or sent: the sound a part plays has no say in it. A saved patch is its record with the name (bytes 7..18) and the category (byte 6) changed
-// and written back through PATCH_RAW; a factory sound goes as the copy of its values (UP_PUT, as in a copy). The result is read back.
+// and written back through PATCH_RAW; the unit's sound goes as the copy of its values (UP_PUT, as in a copy). The result is read back.
 export async function saveAs(u, src, dst, { name, cat = null } = {}) {
   const nm = String(name ?? "").replace(/[^ -~]/g, "").trim().slice(0, 12);
   if (!nm) throw new UnitError("Give the patch a name (1 to 12 characters).");
@@ -210,11 +210,11 @@ export async function swapSlots(u, a, b) {
   await u.listSlots();
   return { moved: true, both: sa && sb };
 }
-// move a saved patch: written to b (what b held is gone), read back, and a shows its own factory sound again
+// move a saved patch: written to b (what b held is gone), read back, and a shows its own sound again
 export async function moveSlot(u, a, b) {
   u.guard();
   const it = await readItem(u, a);
-  if (!u.slots[a].saved) throw new UnitError(`#${a + 1} holds a factory sound; there is nothing to move.`);
+  if (!u.slots[a].saved) throw new UnitError(`#${a + 1} holds the unit's sound; there is nothing to move.`);
   await writeItem(u, b, it);
   if (!(await verifyItem(u, b, it))) throw new UnitError(`The patch in #${b + 1} did not read back the same; #${a + 1} was left as it is.`);
   await restoreQuiet(u, a);
@@ -228,28 +228,24 @@ export function swapLines(u, a, b) {
   const x = describeSlot(u, a), y = describeSlot(u, b);
   if (x.saved && y.saved) return [`${x.label} "${x.name}" and ${y.label} "${y.name}" change places.`];
   const [from, to] = x.saved ? [x, y] : [y, x];
-  return [`${from.label} "${from.name}" moves to ${to.label}, replacing "${to.name}" (a factory sound).`, `${from.label} shows its own factory sound again ("${from.name}" is no longer there). Restore brings back a factory sound.`];
+  return [`${from.label} "${from.name}" moves to ${to.label}, replacing "${to.name}" (the unit's sound).`, `${from.label} shows its own sound again ("${from.name}" is no longer there). Revert brings back the patch it held before.`];
 }
 
 // ---- a patch into a PART, live, without saving anywhere (a drop on a part column). The part gets the sound the way the unit loads a slot (ui.c param_kept): every
-// parameter but the mixer LEVEL, PAN, MUTE and the arp / keys / sequencer ids (those of a patch that carries its own arp block are set); the sound's loudness is its TRIM; an FM6 sound brings its own patch.
+// parameter but the mixer LEVEL, PAN, MUTE and the arp / keys / sequencer ids (those of a patch that carries its own arp block are set); the sound's loudness is its TRIM.
 // The 16 steps, End B and the pattern stay with a saved patch (the protocol has no command to set them). -> { notes: [text] }
 const KEPT = (i) => i === ID.P_LEVEL || i === ID.P_PAN || i === ID.P_MUTE || (i >= 17 && i <= 32 && i !== ID.P_TRANS) || i === 81 || i === 82 || i === 94;   // (1.1: TRANSPOSE, id 28, is the patch's: it comes with the sound)
 const ARPKEY = (i) => (i >= 17 && i <= 24) || i === 81 || i === 82;      // the arp's eight values (P_AMODE .. P_AORDER) and the chord keys (P_CHRD, P_VOIC): a patch always brings its own
 export async function loadItemIntoPart(u, part, item) {
   u.guard();
-  let values, eng, patch128 = null, ak = null; const notes = [];
+  let values, ak = null; const notes = [];
   if (item.kind === "record") {
     const r = parseRecord(item.record); if (!r.ok) throw new UnitError(r.error);
-    values = r.values; eng = r.engine; patch128 = r.fm6; ak = r.ak;
-    if (r.mb) notes.push("its End B"); if (r.pat || ak?.steps) notes.push("its pattern");
-  } else { values = item.values; eng = item.engine; }
+    values = r.values; ak = r.ak;
+    if (r.endb) notes.push("its End B"); if (r.pat || ak?.steps) notes.push("its pattern");
+  } else { values = item.values; }
   await u.select(part); await u.idle();
-  if (u.parts[part].eng !== eng) await u.setEngine(part, eng); else await u.readPart(part);
-  if (patch128) {
-    const a = await u.req(CMD.FM6_PUT, [0, part, ...patch128], 6000);
-    if (a[2]) throw new UnitError("The unit did not take the FM6 patch.", a[2]);
-  }
+  await u.readPart(part);
   const want = (i) => !KEPT(i) || ARPKEY(i) || ak?.values.has(i);         // (1.0: every patch sets the arp and the chord keys, OFF and the defaults too: a record without the block is the defaults)
   const stored = !!u.info?.morphView;                       // item 159: the editor shows the values at the MORPH fader; the copy compares and writes the stored Original
   for (let pass = 0; pass < 2; pass++) {

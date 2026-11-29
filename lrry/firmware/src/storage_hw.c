@@ -75,7 +75,7 @@ static int st_erase(uint32_t off)
     f = irq_save();
     audio_silence();                            /* (already silent after the duck; kept for a duck that timed out) */
 #if FL_LED_STEPS
-    st_led_snapshot();                          /* (2026-11-11, DUELL 2026-11-07: was fm1__led_lines(0), from Felucca 1.6 #236: the panel went dark for the erase) */
+    st_led_snapshot;                          /* (2026-11-11, was fm1__led_lines(0), #236: the panel went dark for the erase) */
     fl_led_c0 = fm1__tick_col;
     rc = fl_erase4k_led(off, &took);            /* the LEDs keep their picture through the erase (see st_led_snapshot; range Z) */
 #else

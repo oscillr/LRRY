@@ -2,7 +2,7 @@
  * Copyright (C) 2026 OSCILL/R (L/RRY). Part of L/RRY, a modified version of Felucca. */
 /* L/RRY TWO-CORE stage 1: the protocol pieces of firmware/src/twocore.{h,c} on the computer, ONE thread (core 1's step is called by hand,
  * so every interleaving below is exact). It does not render audio and does not include the firmware: the runner and the two-thread
- * simulation with part 2's real stages are cloud job 5 (tests/twocore_sim.c). docs/TWOCORE_STAGE1.md.
+ * simulation with core 1's real stages are cloud job 5 (tests/twocore_sim.c). docs/TWOCORE_STAGE1.md.
  *   1 a job: claim, run, done, a beat; closed
  *   2 take before core 1 looked: yld, the job not run; take after it claimed: done, run once
  *   3 a check value that does not fit (stays wrong): refused, never run, a strike (BADJOB) at the next watch; one wrong read that fits at

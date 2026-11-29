@@ -20,9 +20,9 @@ typedef struct {
     uint8_t psh;                        /* log2 of the phases per glyph: g[i << psh] .. g[(i << psh) + phases - 1] */
     const uint8_t *hc;                  /* data's Huffman code (cv_alpha_hc), 0 = 2 px per byte (cv_alpha) */
 } aafont_t;
-/* a theme (tools/gen_ui_palettes.py): per-part backgrounds, the layer one, shared surfaces, and per part A, B: c the brief's
- * colours (fills), r the same readable as values, a the accent; hc: no gradients (the morph colour jumps at the middle) */
-typedef struct { const char *name; uint16_t bg[2], bgl, surf[2], text, mid, line[2], raise[2], rec, c[4], r[4], a[4], g, ga; uint8_t hc; } ui_pal_t;   /* (0.2.24: g / ga the GLOBAL colour and its accent) */
+/* a theme (tools/gen_ui_palettes.py): the background, panel, borders and raised surface (g...: on the GLOBAL pages), and A, B, C, D: c the brief's
+ * colours (fills, values; the RINGS graph, the splash and GLOBAL gradients), a the accent of A, B; hc: no gradients (the morph colour jumps at the middle) */
+typedef struct { const char *name; uint16_t bg, gbg, surf, gsurf, text, mid, line, gline, raise, graise, rec, c[4], a[2], g, ga; uint8_t hc; } ui_pal_t;   /* (0.2.24: g / ga the GLOBAL colour and its accent) */
 typedef struct { uint16_t off; uint8_t w; const char *label; } kc_t;
 #include "ui_fonts.h"                   /* the faces S M L T D N X B (tools/gen_aa_font.py preset barlow) */
 #include "ui_tokens.h"                  /* the FACE ROLE MAP (aliases of retired faces) and the shared UI numbers */
@@ -94,22 +94,19 @@ static struct {
     uint16_t mid, dim, line, sel, tint, ink, rec, raise, key, lane, grid;
     uint16_t kink;               /* a keycap label: the background (INK, the label on a THEME / SEL fill, follows the part colour) */
     uint8_t light, mono;
-    /* L/RRY (SPEC 5a): part 1 draws with THEME, part 2 with THEME2; theme, sel, tint and lane are the SELECTED part's
-     * (part_theme), pth / psel / ptint / plane both parts' (T_PTHEME(k) ...: a screen about both parts, ui_graph.c) */
-    uint16_t pth[2], psel[2], ptint[2], plane[2];
-    uint16_t pend[2][2];         /* both parts' pure A and B colours (the fader-free ends of pth: the header's A / B letter, ui_draw.c head_ab) */
-    uint16_t pacc[2], pfill[2];  /* both parts' ACCENT and the brief's A -> B colour at their MORPH fader (pfill: the MORPH bar) */
-    uint16_t gth, gacc;          /* L/RRY 0.2.24 (owner): the GLOBAL colour and its accent (the palette's g / ga): a third colour, apart from both parts', for the pages that edit the
-                                  * instrument (params.c page_global: GLO's pages, SCALE); on them theme / accent / sel / tint / lane are these (glob below), the background the LAYER one */
-    uint8_t fader[2], layer, pal;   /* what part_theme blends by: the parts' MORPH faders 0..127, MODE LAYER, the palette */
+    uint16_t pth, psel, ptint, plane;
+    uint16_t pend[2];
+    uint16_t pacc, pfill, h2;
+    uint16_t gth, gacc;          /*                                  * instrument (params.c page_global: GLO's pages, SCALE); on them theme / accent / sel / tint / lane are these (glob below) */
+    uint8_t fader, pal;          /* what part_theme blends by: the MORPH fader 0..127, the palette */
     uint8_t glob;                /* a GLOBAL page is shown (theme_follow): the global colour set */
-    uint8_t part, bw;            /* the part the theme follows; MONO (black and white: part 2 is an outline, cv_part) */
+    uint8_t bw;                  /* MONO */
     uint32_t gen;                /* bumped by palette_set (the text ramps follow) */
 } ux;
 /* The look is FLAT only (L/RRY 0.2.2: the LINE style, black areas divided by 1 px rules, was removed) */
 #define T_BG ux.bg               /* background */
 #define T_BASE ux.base           /* the palette's card tone: the BASE of every derived colour (bar tracks, greys, data fills, roll lanes); never drawn as a fill (no boxes) */
-#define T_BASE_P1 (UI_PALETTES[ux.pal % NPALETTES].surf[0])   /* part 1's tone whatever the page (the MIXER's greys and tracks) */
+#define T_BASE_P1 (UI_PALETTES[ux.pal % NPALETTES].surf)
 #define T_TEXT ux.text           /* primary text */
 #define T_THEME ux.theme         /* values, curves, the gauge's end line */
 #define T_ACCENT ux.accent       /* the one active thing: hot knob, cursor, playhead */
@@ -123,12 +120,13 @@ static struct {
 #define T_REC ux.rec             /* REC: fixed red (GREY, MONO: the accent) */
 #define T_RAISE ux.raise         /* a raised area on a surface: stubs, guides, slots, chips, button wells */
 #define T_KEY ux.key             /* a keycap's fill (its label: T_INK; unavailable: a T_DIM fill) */
-#define T_PFILL(k) ux.pfill[(k) & 1u]   /* part k's brief colour at its MORPH fader (the MORPH bar) */
-#define T_PACC(k) ux.pacc[(k) & 1u]
-#define T_PEND(k, b) ux.pend[(k) & 1u][(b) & 1u]   /* part k's colour at its A (0) or B (1) end, whatever the fader */
-#define T_PTHEME(k) ux.pth[(k) & 1u]     /* part k's THEME, SEL, TINT (T_THEME: the selected part's) */
-#define T_PSEL(k) ux.psel[(k) & 1u]
-#define T_PTINT(k) ux.ptint[(k) & 1u]
+#define T_PFILL ux.pfill         /* the brief colour at the MORPH fader (the MORPH bar) */
+#define T_PACC ux.pacc
+#define T_PEND(b) ux.pend[(b) & 1u]   /* the colour at its A (0) or B (1) end, whatever the fader */
+#define T_PTHEME ux.pth          /* THEME, SEL, TINT of the part (T_THEME: what the page shows) */
+#define T_PSEL ux.psel
+#define T_PTINT ux.ptint
+#define T_HUE2 ux.h2             /* the theme's second hue */
 #define T_LANE ux.lane           /* the piano roll: an in-scale row (SURF -> THEME 10 %) */
 #define T_GRID ux.grid           /* the piano roll: a step line (SURF -> TEXT 6 %; beats and C rows: RAISE) */
 #define NPALETTES UI_NPALETTES
@@ -169,58 +167,46 @@ static uint32_t ux_cr(uint16_t a, uint16_t b)
 /* the colour for a text of part colour c on bg: c itself, or the primary text colour where c would be hard to read (< 3:1) */
 static uint16_t vt(uint16_t c, uint16_t bg) { return ux_cr(c, bg) >= 300u ? c : ux.text; }
 
-/* The whole screen's theme follows the selected part: its background (LAYER mode: the layer one), its THEME / ACCENT, and
- * the colour travels A -> B with the part's MORPH fader (POLICE: a smooth blend like the others). Both parts' pth / psel /
- * ptint / plane / pacc are kept (T_PTHEME(k) ...). Runs when the palette, the style, the part, a fader or the mode changed
- * (theme_follow), never per pixel */
-static void part_theme(uint32_t part)
+/* The whole screen's theme: the background, its THEME / ACCENT, and the colour travels A -> B with the MORPH fader (POLICE: a smooth blend like the
+ * others). pth / psel / ptint / plane / pacc are kept (T_PTHEME ...). Runs when the palette, the fader or a GLOBAL page changed (theme_follow), never per pixel */
+static void part_theme(void)
 {
     const ui_pal_t *p = &UI_PALETTES[ux.pal % NPALETTES];
-    uint32_t k;
-    uint32_t both = ux.layer || ux.glob;                /* (LAYER mode, or a GLOBAL page: the backgrounds of both parts mixed) */
-    part &= 1u;
-    ux.part = (uint8_t)part;
-    ux.bg = both ? p->bgl : p->bg[part];
-    /* panel, borders and elevated surface are per part like the background (LAYER, a global page: the mix of both) */
-    {
-        uint16_t sf = both ? ux_mix(p->surf[0], p->surf[1], 50) : p->surf[part];
-        ux.base = sf;
-        ux.line = both ? ux_mix(p->line[0], p->line[1], 50) : p->line[part];
-        ux.raise = both ? ux_mix(p->raise[0], p->raise[1], 50) : p->raise[part];
-    }
+    uint32_t f = ux.fader > 127u ? 127u : ux.fader;
+    ux.bg = ux.glob ? p->gbg : p->bg;
+    ux.base = ux.glob ? p->gsurf : p->surf;
+    ux.line = ux.glob ? p->gline : p->line;
+    ux.raise = ux.glob ? p->graise : p->raise;
     ux.dim = ux_mix(ux.bg, p->text, UI_DIM_PCT);
     ux.key = ux_mix(ux.bg, p->text, UI_KEY_PCT);
     ux.kink = ux.bg;
     ux.light = ux_luma(ux.bg) > 128u;
     ux.grid = ux_mix(ux.base, p->text, 6);
-    for (k = 0; k < 2u; k++) {
-        uint32_t f = ux.fader[k] > 127u ? 127u : ux.fader[k], i = 2u * k;
-        ux.pend[k][0] = p->r[i];
-        ux.pend[k][1] = p->r[i + 1u];
-        if (p->hc) {
-            i += f >= 64u;
-            ux.pth[k] = p->r[i]; ux.pfill[k] = p->c[i]; ux.pacc[k] = p->a[i];
-        } else {
-            int32_t pct = (int32_t)(f * 100u / 127u);
-            ux.pth[k] = ux_mix(p->r[i], p->r[i + 1u], pct);
-            ux.pfill[k] = ux_mix(p->c[i], p->c[i + 1u], pct);
-            ux.pacc[k] = ux_mix(p->a[i], p->a[i + 1u], pct);
-        }
-        ux.psel[k] = ux_mix(ux.bg, ux.pth[k], UI_SEL_PCT);
-        ux.ptint[k] = ux_mix(ux.bg, ux.pth[k], UI_TINT_PCT);
-        ux.plane[k] = ux_mix(ux.base, ux.pth[k], 10);
+    ux.pend[0] = p->c[0];
+    ux.pend[1] = p->c[1];
+    ux.h2 = p->c[2];
+    if (p->hc) {
+        uint32_t i = f >= 64u;
+        ux.pth = p->c[i]; ux.pfill = p->c[i]; ux.pacc = p->a[i];
+    } else {
+        int32_t pct = (int32_t)(f * 100u / 127u);
+        ux.pth = ux_mix(p->c[0], p->c[1], pct);
+        ux.pfill = ux.pth;
+        ux.pacc = ux_mix(p->a[0], p->a[1], pct);
     }
+    ux.psel = ux_mix(ux.bg, ux.pth, UI_SEL_PCT);
+    ux.ptint = ux_mix(ux.bg, ux.pth, UI_TINT_PCT);
+    ux.plane = ux_mix(ux.base, ux.pth, 10);
     if (ux.bw) {                                 /* MONO: black and white, set, not blended (tools/gen_ui_palettes.py) */
         ux.mid = ux.key = ux.rec = p->text;      /* a selection, a keycap, REC: white, its INK black */
         ux.dim = ux.line = ux.raise = ux.lane = UI_BW_GREY;
-        ux.tint = ux.grid = p->bg[0];
-        ux.psel[0] = ux.psel[1] = p->text;
-        ux.ptint[0] = ux.ptint[1] = p->bg[0];
-        ux.plane[0] = ux.plane[1] = UI_BW_GREY;
+        ux.tint = ux.grid = p->bg;
+        ux.psel = p->text;
+        ux.ptint = p->bg;
+        ux.plane = UI_BW_GREY;
     }
-    /* L/RRY 1.1 (owner 2026-10-25, items 65b, 67, 78): a GLOBAL page's colour is the smooth gradient between the palette's two colours (part 1's and part 2's first colour: #DC38FF to #FF1F8E in
-     * the violet palette), no third colour: gth is its middle (what a flat fill takes), gacc that lightened toward the text colour; grad_col(x) is the colour at a screen column */
-    ux.gth = ux_mix(p->r[0], p->r[2], 50);
+    /*     * the violet palette), no third colour: gth is its middle (what a flat fill takes), gacc that lightened toward the text colour; grad_col(x) is the colour at a screen column */
+    ux.gth = ux_mix(p->c[0], p->c[2], 50);
     ux.gacc = ux_mix(ux.gth, p->text, 45);
     if (ux.bw)
         ux.gth = ux.gacc = p->text;
@@ -229,36 +215,34 @@ static void part_theme(uint32_t part)
         ux.theme = ux.gth;
         ux.accent = ux.gacc;
         ux.sel = ux.bw ? p->text : ux_mix(ux.bg, ux.gth, UI_SEL_PCT);
-        ux.tint = ux.bw ? p->bg[0] : ux_mix(ux.bg, ux.gth, UI_TINT_PCT);
+        ux.tint = ux.bw ? p->bg : ux_mix(ux.bg, ux.gth, UI_TINT_PCT);
         ux.lane = ux.bw ? UI_BW_GREY : ux_mix(ux.base, ux.gth, 10);
     } else {
-        ux.ink = ux_cr(ux.bg, ux.pth[part]) >= ux_cr(p->text, ux.pth[part]) ? ux.bg : p->text;   /* text on a part-colour fill */
-        ux.theme = ux.pth[part];
-        ux.accent = ux.pacc[part];
-        ux.sel = ux.psel[part];
-        ux.tint = ux.ptint[part];
-        ux.lane = ux.plane[part];
+        ux.ink = ux_cr(ux.bg, ux.pth) >= ux_cr(p->text, ux.pth) ? ux.bg : p->text;   /* text on a part-colour fill */
+        ux.theme = ux.pth;
+        ux.accent = ux.pacc;
+        ux.sel = ux.psel;
+        ux.tint = ux.ptint;
+        ux.lane = ux.plane;
     }
-    if (ux.bw) { ux.tint = p->bg[0]; ux.ink = ux.bg; }
+    if (ux.bw) { ux.tint = p->bg; ux.ink = ux.bg; }
     ux.gen++;                                    /* the text ramps change with the coverage curve and the background */
 }
-/* the global gradient's colour at screen column x (0 .. 239): part 1's first colour to part 2's first colour; MONO: the text colour */
+/* the global gradient's colour at screen column x (0 .. MONO: the text colour */
 static uint16_t grad_col(int32_t x)
 {
     if (ux.bw)
         return ux.text;
-    return ux_mix(ux.pend[0][0], ux.pend[1][0], (x < 0 ? 0 : x > 239 ? 239 : x) * 100 / 239);
+    return ux_mix(ux.pend[0], ux.h2, (x < 0 ? 0 : x > 239 ? 239 : x) * 100 / 239);
 }
-/* the selected part, the parts' MORPH faders, the layer mode and whether a GLOBAL page is shown (0.2.24) into the theme; 1 if anything changed (redraw all) */
-static int theme_follow(uint32_t part, uint32_t f0, uint32_t f1, uint32_t layer, uint32_t glob)
+/* the MORPH fader and whether a GLOBAL page is shown (0.2.24) into the theme; 1 if anything changed (redraw all) */
+static int theme_follow(uint32_t f0, uint32_t glob)
 {
-    part &= 1u;
-    layer = layer != 0u;
     glob = glob != 0u;
-    if (part == ux.part && f0 == ux.fader[0] && f1 == ux.fader[1] && layer == ux.layer && glob == ux.glob)
+    if (f0 == ux.fader && glob == ux.glob)
         return 0;
-    ux.fader[0] = (uint8_t)f0; ux.fader[1] = (uint8_t)f1; ux.layer = (uint8_t)layer; ux.glob = (uint8_t)glob;
-    part_theme(part);
+    ux.fader = (uint8_t)f0; ux.glob = (uint8_t)glob;
+    part_theme();
     return 1;
 }
 static void palette_set(uint32_t i)
@@ -269,10 +253,10 @@ static void palette_set(uint32_t i)
     ux.mono = i == UI_GREY_INDEX;
     ux.bw = i == UI_BW_INDEX;
     ux.text = p->text; ux.mid = p->mid; ux.rec = p->rec;
-    part_theme(ux.part);
+    part_theme();
 }
 
-/* settings store a tagged id (UI_PAL_TAG + index); an untagged one (the palettes of Felucca's firmware, ids below 20; L/RRY 0.2.14 no longer
+/* settings store a tagged id (UI_PAL_TAG + index); an untagged one (the palettes of the original firmware, ids below 20; L/RRY 0.2.14 no longer
  * maps them) is the default theme */
 static uint32_t palette_from_stored(uint32_t v)
 {
@@ -936,6 +920,7 @@ static int32_t cv_keycap(int32_t x, int32_t y, uint32_t id, uint16_t fill, uint1
     const uint16_t *rv;
     if (KC_IS_KNOB(id)) {                                                  /* the numbered dot: 1 .. 4 */
         char d[2] = {(char)('1' + (id - KC_K1)), 0};
+        y += (KC_H - 11) / 2;                                              /* (the dot sat 1 px above its word): centred on the pill's KC_H rows, as the word is */
         cv_rrect(x, y, 11, 11, 5, T_TEXT, under);
         cv_text_in(x, y + HALF_UP(11 - AF_D_CAP_H) - AF_D_CAP_Y, 11, &AF_DOT, d, T_BG, T_TEXT);
         return x + 12;

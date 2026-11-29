@@ -27,9 +27,7 @@ html:not([data-scheme=dark]) #top .hdr { filter: none; }
 .markers { display: inline-flex; gap: 6px; }
 .pm { --pc: var(--grey); --pcd: #2b2a2d; display: inline-flex; align-items: stretch; height: 22px; padding: 0; border: 1px solid var(--pc); border-radius: 7px; overflow: hidden; background: var(--pcd); color: var(--greytext); cursor: pointer; }
 .pm[data-part="0"] { --pc: var(--p1); --pcd: color-mix(in srgb, var(--p1) 14%, #0b0b0d); }
-.pm[data-part="1"] { --pc: var(--p2); --pcd: color-mix(in srgb, var(--p2) 14%, #0b0b0d); }
 .pm[data-part="0"].act { --pcd: color-mix(in srgb, var(--p1) 28%, #0b0b0d); }
-.pm[data-part="1"].act { --pcd: color-mix(in srgb, var(--p2) 28%, #0b0b0d); }
 .pm .pn { display: inline-flex; align-items: center; justify-content: center; width: 24px; background: var(--pc); color: #fff; font-style: normal; font-weight: 700; font-size: 13px; }
 .pm .pv { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; padding: 0 6px; font-style: normal; font-weight: 600; font-size: 13px; color: var(--greytext); }
 .pm .pv:empty { display: none; }
@@ -60,11 +58,10 @@ button.ghost { color: var(--fg); border-color: #4a494e; }
 .cell select, select { background: color-mix(in srgb, var(--bg) 70%, #000); border-color: var(--line); border-radius: 4px; }
 .cell .slider .track { background: color-mix(in srgb, var(--acc) 22%, var(--bg)); }
 .cell .slider input[type=range]::-webkit-slider-thumb { border-color: var(--bg); }
-.seg.on, button.mute.on, .opsbtn.on { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
+.seg.on, button.mute.on { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
 
 /* the knob mark: a white circle with its number cut out, the label's size and baseline (owner item 47) */
 .km { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 10px; font-weight: 700; line-height: 1; margin-right: 5px; vertical-align: -2px; letter-spacing: 0; flex: none; }
-.engline .lab .km { margin-right: 6px; }
 
 /* a source box: its own settings, then its amounts (one row of four per page of the unit) */
 .card.rows .grid.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }

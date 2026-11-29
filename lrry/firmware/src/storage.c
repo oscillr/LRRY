@@ -12,55 +12,39 @@
  * Flash access goes through three hooks (also used by the host test):
  *   st_read(off, dst, n)   st_erase(off)   st_prog(off, src, n)
  */
-#define ST_MAGIC 0x554C4546u                   /* "FELU" */
+#define ST_MAGIC 0x554C4546u                   /* the stores' magic word (as written since the first build: another word would empty every unit's stores) */
 #define ST_SECTOR 4096u
 #define ST_PAYLOAD_OFF 256u
 #define ST_PAYLOAD_MAX (ST_SECTOR - ST_PAYLOAD_OFF)
 #define ST_PAYLOAD_END 0xF00u                  /* a payload that is cut to end here (the pattern slots', the patch chunks'): the sector's last 256 bytes stay erased,
-                                                * where the update loader and the SPL scan for update records (fm6_vbank.c, patslot.c) */
+                                                * where the update loader and the SPL scan for update records (patslot.c) */
 
-/* flash map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF, FL_VBANK 0xE7000): settings 0xFC000, L/RRY's
- * MULTI store M01..M08 0x97000..0x9EFFF (Felucca's four project slots were there: OBJ_PROJECT0..3 are retired, below), the
- * user sample slots 0xA0000..0xC7FFF (USR1 0xA0000, USR2 0xB4000, 80 KiB each; L/RRY retired USR3, which lay at 0xC8000..0xCDFFF;
- * L/RRY 0.2.9 retired USR1 and USR2 with the SAMPLE engine: 0xA0000..0xC7FFF (160 KiB) was UNUSED, nothing read or wrote it (old
- * sample data may still lie there). L/RRY 0.2.14: the USER WAVETABLES (wtab.c, OBJ_WTAB0..2, three A/B pairs) take the first 24 KiB of it, all inside the old USR1 range,
- * 0xA0000..0xA5FFF (USR1 0xA0000/0xA1000, USR2 0xA2000/0xA3000, USR3 0xA4000/0xA5000); L/RRY 0.2.15: the PATCH store's chunks 6..15 (OBJ_PATCHX0..9, ids 33..42, ten A/B pairs) take the next 80 KiB, 0xA6000..0xB9FFF; the cloud plan's job A (PT_VER 3: 6 records a chunk, 22 chunks): chunks 16..21 = OBJ_PATCHX0+10..15 (ids 43..48, six more pairs) 0xBA000..0xC5FFF; 0xC6000..0xC7FFF (8 KiB, one pair) is OBJ_VELO, id 49, the velocity calibration (VELO_STUDY, up to 128 bytes: project.c velo_cal_load / velo_cal_save). Every one of these is inside FL_STORE_OK (fm1_flash.h: FL_DATA 0x97000..0xE0000)), L/RRY's PATCH store (upreset.c, OBJ_PATCH0..5: six A/B pairs, below) 0xC8000..0xCDFFF (chunks 0..2),
- * the MULTI store M09..M16 0xCE000..0xD5FFF (taken from USR3's end), L/RRY's pattern slots 0xD6000..0xDBFFF (below); the user
- * preset banks of Felucca (OBJ_UPRESET0/1, 0xDC000..0xDFFFF: since L/RRY step 3.6b the PATCH store's chunks 3 and 4) and the user
- * presets' FM6 patches (OBJ_UPFM6, copy A 0x9F000, copy B 0xFE000, shared with the retired FM6 bank: the PATCH store's chunk 5)
- * are retired as objects: L/RRY keeps patches in the patch store only; the autosave (project.c,
- * 1.2): A 0xE5000, B 0xE6000, above the OTA staging (0xE0000..0xE4FFF), in the margin the stock firmware's own update
- * stages into (only ever while the stock firmware runs: a later Felucca finds no valid copy and starts as without one).
- * Those two sectors (0x9F000, 0xFE000) held the FM6 patch bank of 1.0..1.0.2 and then the user presets' FM6 patches; L/RRY
- * stores an FM6 patch inside the patch's own record, so only the patch store (chunk 5) uses them now. Nothing else touches
- * 0xDC000..0xDFFFF (below the OTA staging 0xE0000, inside FL_DATA) nor those two (FL_DATA / FL_GLOB, below 0xFF000).
- * The FM6 voice bank (1.4.1, fm6_vbank.c): 0xE7000, the sector above the autosave, with a commit record of the same
- * kind (type OBJ_FM6VB, not an st_load object); a new bank is first staged in the autosave's older copy (fm6_vbank.c).
- * L/RRY's pattern slots (patslot.c, OBJ_PATSLOT0..2): A/B pairs at 0xD6000..0xDBFFF (FL_PSLOT_*), the last 24 KiB
- * of the user sample region (taken from USR3, which ends at 0xD5FFF), just below the user preset banks; nothing is written to the
- * stock firmware's USR region (0xEA000..0xFBFFF). Their payloads keep each sector's tail (0xF00..) erased.
- * L/RRY's PATCH store (upreset.c, SAVE > PATCHES; OBJ_PATCH0..2, ids after the multis', so no commit record of another object
- * changes): six A/B pairs (0xC8000..0xCDFFF, 0xDC000..0xDFFFF, 0x9F000 / 0xFE000), a chunk of sparse records each (a record = a stored patch, upreset.c). A save
- * is the standard commit-last write of the chunk that changed; a record that moves to another chunk is written there first
- * (newer revision byte wins at the next boot), then cut from the old one.
- * L/RRY's MULTI store (project.c, SAVE > MULTI; OBJ_MULTI0..7, two multis per object): eight A/B pairs in two ranges
- * (fm1_flash.h FL_MULTI_*): objects 0..3 at 0x97000..0x9EFFF (the sectors of Felucca's four project slots, OBJ_PROJECT0..3:
- * retired, their numbers kept so no other object's commit records change; st_head / st_save refuse them, so nothing
- * writes there under their name and an old project's record reads as no multi), objects 4..7 at 0xCE000..0xD5FFF.
- * The factory multis M01..M10 (multi.c, build/gen/lrry_multis.h) are ROM, not flash: an empty record shows them, a stored one wins. */
-#define OBJ_FM6VB 32u                          /* the voice bank's commit records (fm6_vbank.c; not an st_load object: OBJ_RETIRED, so
-                                                * st_head / st_save / st_wipe refuse it, and no object here takes its sectors) */
-enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
-       OBJ_AUTOSAVE, OBJ_PATSLOT0, OBJ_MULTI0 = OBJ_PATSLOT0 + 3,   /* L/RRY: the pattern slots (patslot.c), 3 objects */
-       OBJ_PATCH0 = OBJ_MULTI0 + 8,                                 /* L/RRY: the MULTI store (project.c), 8 objects; the PATCH store (upreset.c), */
-       OBJ_WTAB0 = OBJ_PATCH0 + 6,                                  /* .. 6 objects; L/RRY 0.2.14: the user wavetables (wtab.c), 3 objects */
-       OBJ_PATCHX0 = OBJ_FM6VB + 1,                                 /* L/RRY 0.2.15: the PATCH store's chunks 6..15 (upreset.c), 10 objects, ids 33..42: id 32 is skipped */
-       OBJ_VELO = OBJ_PATCHX0 + 16,                                 /* the cloud plan's job A: chunks 6..21 = OBJ_PATCHX0..15 (ids 33..48), six more at 0xBA000..0xC5FFF; id 49: the velocity calibration, 0xC6000 / 0xC7000 */
+/* flash map (FL_DATA 0x97000..0xDFFFF, FL_GLOB 0xFC000.., FL_AUTO 0xE5000..0xE6FFF): every object is an A/B pair of 4 KiB sectors with a commit record.
+ *   settings          OBJ_SETTINGS          0xFC000 / 0xFD000
+ *   autosave          OBJ_AUTOSAVE          0xE5000 / 0xE6000 (project.c, 1.2), above the OTA staging 0xE0000..0xE4FFF, in the margin the stock firmware's own update
+ *                                           stages into (only ever while the stock firmware runs: a later L/RRY finds no valid copy and starts as without one)
+ *   pattern slots     OBJ_PATSLOT0..2       0xD6000..0xDBFFF (patslot.c; their payloads keep each sector's tail 0xF00.. erased)
+ *   PATCH store       OBJ_PATCH0..5         chunks 0..5: 0xC8000..0xCDFFF (chunks 0..2), 0xDC000..0xDFFFF (3, 4), 0x9F000 / 0xFE000 (5)
+ *                     OBJ_PATCHX0..15       chunks 6..21: 0xA6000..0xC5FFF (ids 33..48)
+ *   velocity          OBJ_VELO              0xC6000 / 0xC7000 (id 49, project.c velo_cal_load / velo_cal_save)
+ * A patch save is the standard commit-last write of the chunk that changed; a record that moves to another chunk is written there first (newer revision
+ * byte wins at the next boot), then cut from the old one. The ids of objects no longer used keep their numbers (OBJ_RETIRED below: st_head / st_save
+ * refuse them, nothing is written under them), so no object's commit record changes: the project slots and preset banks of the first builds, a store of
+ * 16 music records (8 objects, 0x97000..0x9EFFF and 0xCE000..0xD5FFF), three wavetable objects (0xA0000..0xA5FFF), a voice bank (id 32). Their flash is
+ * not touched. Every range is inside FL_STORE_OK (fm1_flash.h: FL_DATA 0x97000..0xE0000) or FL_GLOB below 0xFF000; nothing is written to the stock
+ * firmware's USR region (0xEA000..0xFBFFF). */
+#define OBJ_FREE32 32u                         /* (an id no longer used: retired) */
+enum { OBJ_SETTINGS, OBJ_FREE1, OBJ_FREE5 = OBJ_FREE1 + 4, OBJ_FREE7 = OBJ_FREE5 + 2, OBJ_FREE8,   /* (1..4, 5, 6, 7, 8: ids no longer used) */
+       OBJ_AUTOSAVE, OBJ_PATSLOT0, OBJ_FREE13 = OBJ_PATSLOT0 + 3,   /* the pattern slots (patslot.c), 3 objects; 13..20: no longer used */
+       OBJ_PATCH0 = OBJ_FREE13 + 8,                                 /* the PATCH store (upreset.c), chunks 0..5 */
+       OBJ_FREE27 = OBJ_PATCH0 + 6,                                 /* (27..29: no longer used) */
+       OBJ_PATCHX0 = OBJ_FREE32 + 1,                                /* the PATCH store's chunks 6..21 (upreset.c), 16 objects, ids 33..48 */
+       OBJ_VELO = OBJ_PATCHX0 + 16,                                 /* id 49: the velocity calibration, 0xC6000 / 0xC7000 */
        OBJ_COUNT = OBJ_VELO + 1 };
-_Static_assert(OBJ_WTAB0 + 3 <= OBJ_FM6VB, "the object ids below the voice bank's");
-/* the project slots' numbers, Felucca's user preset banks and the FM6 patch objects (L/RRY: all retired, never read or written) */
-#define OBJ_RETIRED(obj) (((obj) >= OBJ_PROJECT0 && (obj) < OBJ_PROJECT0 + 4u) || ((obj) >= OBJ_UPRESET0 && (obj) <= OBJ_UPFM6) || \
-                          ((obj) >= OBJ_WTAB0 + 3u && (obj) <= OBJ_FM6VB))   /* (+ the unused ids 30, 31 and the voice bank's 32: L/RRY 0.2.15, the patch chunks' ids run past them) */
+_Static_assert(OBJ_FREE27 + 3 <= OBJ_FREE32 && OBJ_PATCH0 == 21u && OBJ_PATCHX0 == 33u, "the object ids keep their numbers");
+/* the ids no longer used (never read or written) */
+#define OBJ_RETIRED(obj) (((obj) >= OBJ_FREE1 && (obj) <= OBJ_FREE8) || ((obj) >= OBJ_FREE13 && (obj) < OBJ_PATCH0) || \
+                          ((obj) >= OBJ_FREE27 && (obj) <= OBJ_FREE32))
 
 typedef struct {
     uint32_t magic;
@@ -96,28 +80,19 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
         return 0xFC000u + copy * ST_SECTOR;
     if (obj >= OBJ_PATCHX0)                              /* L/RRY 0.2.15: the PATCH store's chunks 6..15: 0xA6000..0xB9FFF (the old sample region); ids 43..48: chunks 16..21, 0xBA000..0xC5FFF; OBJ_VELO (49): 0xC6000 */
         return 0xA6000u + (obj - OBJ_PATCHX0) * 2u * ST_SECTOR + copy * ST_SECTOR;
-    if (obj >= OBJ_WTAB0)                                /* the user wavetables USR1..USR3: 0xA0000..0xA5FFF (the old sample region) */
-        return 0xA0000u + (obj - OBJ_WTAB0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     if (obj >= OBJ_PATCH0) {                             /* (the PATCH store, chunks 0..5: see the flash map) */
         uint32_t c = obj - OBJ_PATCH0;
         if (c < 3u)                                      /* USR3's old place 0xC8000..0xCDFFF */
             return 0xC8000u + c * 2u * ST_SECTOR + copy * ST_SECTOR;
-        if (c < 5u)                                      /* Felucca's retired user preset banks 0xDC000..0xDFFFF */
+        if (c < 5u)                                      /* 0xDC000..0xDFFFF */
             return 0xDC000u + (c - 3u) * 2u * ST_SECTOR + copy * ST_SECTOR;
-        return copy ? 0xFE000u : 0x9F000u;               /* the retired FM6 patch bank's pair */
-    }
-    if (obj >= OBJ_MULTI0)                               /* (before the PATSLOT and UPRESET cases, which take every obj above) */
-        return (obj - OBJ_MULTI0 < 4u ? 0x97000u + (obj - OBJ_MULTI0) * 2u * ST_SECTOR
-                                      : 0xCE000u + (obj - OBJ_MULTI0 - 4u) * 2u * ST_SECTOR) + copy * ST_SECTOR;
-    if (obj >= OBJ_PATSLOT0)                             /* (before the UPRESET case, which takes every obj above) */
-        return 0xD6000u + (obj - OBJ_PATSLOT0) * 2u * ST_SECTOR + copy * ST_SECTOR;
-    if (obj == OBJ_FM6BANK || obj == OBJ_UPFM6)          /* (the same pair: see the flash map) */
         return copy ? 0xFE000u : 0x9F000u;
+    }
+    if (obj >= OBJ_PATSLOT0 && obj < OBJ_PATSLOT0 + 3u)
+        return 0xD6000u + (obj - OBJ_PATSLOT0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     if (obj == OBJ_AUTOSAVE)
         return 0xE5000u + copy * ST_SECTOR;
-    if (obj >= OBJ_UPRESET0)
-        return 0xDC000u + (obj - OBJ_UPRESET0) * 2u * ST_SECTOR + copy * ST_SECTOR;
-    return 0x97000u + (obj - OBJ_PROJECT0) * 2u * ST_SECTOR + copy * ST_SECTOR;
+    return 0xFFFFFFFFu;                                  /* (a retired id: refused before any flash access, OBJ_RETIRED) */
 }
 
 static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4), section(".pool")));   /* (main loop only) */

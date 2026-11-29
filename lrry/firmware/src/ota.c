@@ -6,11 +6,11 @@
  *   cmd 0x11  handshake -> we answer our package identity (LRRY_ID)
  *   F0 22 24 35 7F F7  upgrade -> ota_session(): pull parts of the package
  *     with cmd 0x30 read requests, check them, stage the package's update
- *     loader at 0xE0000 (outside Felucca's store), ask 0xE0000000 ("success"),
+ *     loader at 0xE0000 (outside the firmware's store), ask 0xE0000000 ("success"),
  *     then write the UPDATA_PARM record (flash 0xE4F00 + RAM 0x01C7FD88) and
  *     reset. The SPL runs the loader, which installs the package.
  * Nothing is committed before the host's "success"; any failure erases the
- * staging area and Felucca carries on.
+ * staging area and the original firmware carries on.
  *
  * Portable core: the firmware (lrry.c) and the Mac test (ota_test.c)
  * supply these hooks:
@@ -40,6 +40,10 @@ static int ota_prog(uint32_t off, const void *p, uint32_t n);
 static int ota_fread(uint32_t off, void *p, uint32_t n);
 static void ota_show(uint32_t step, int32_t code);
 static void ota_commit(const uint8_t *parm);
+#ifndef OTA_ERASE_DATA
+#define OTA_ERASE_DATA() 4                       /* (lrry.c: erase_data.c erase_data_run, 0 = erased; the Mac tests have none: refused) */
+#endif
+static uint8_t ota_want_erase;                   /* the host's confirm asked for the erase (ota_stage step 6) */
 
 static uint32_t ota_rd16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static uint32_t ota_rd24(const uint8_t *p) { return ota_rd16(p) | (uint32_t)p[2] << 16; }
@@ -131,16 +135,11 @@ static void ota_reply_identity(void)
     static const char ID[] = LRRY_ID;         /* == the package marker string */
     uint8_t id[27];
     uint32_t i;
-#if LRRY_FLASH
-    uint32_t j = flash_jedec;                    /* (project.c persist_boot) */
-#else
-    uint32_t j = 0;
-#endif
     for (i = 0; i < sizeof id; i++)
         id[i] = i < sizeof ID - 1u ? (uint8_t)ID[i] : 0;
-    id[24] = (uint8_t)(j >> 16);                 /* bytes 24..26: the flash's JEDEC ID, 0 = not read (as felucca-bsp #29; */
-    id[25] = (uint8_t)(j >> 8);                  /* installers read the identity text up to its first 0, and it is */
-    id[26] = (uint8_t)j;                         /* shorter than 24 bytes) */
+    /* (2026-11-16, as no flash chip ID in bytes 24..26. The Firmware Hub reads the whole field and strips
+     * zeros from its end only, so any byte there makes it report "No FM-1 found"; the newer units' chip is accepted at
+     * power-on, project.c persist_boot) */
     ota_send_msg(0x11, id, sizeof id);
 }
 
@@ -263,9 +262,78 @@ static int ota_ufw(uint8_t *hdr, uint32_t *fl_off, uint32_t *fl_len, uint32_t *o
     return 0;
 }
 
+/* The start-up area (flash [0, 0x4000): M-VAVE's boot program and chip settings) a return with the official loader may write.
+ * (2026-11-29, GitHub oscillr/LRRY #1 / #3; owner: "Same area only") M-VAVE's V16 (2026-10-21) has a new start-up area (a new boot program;
+ * SYS_CLK 320 MHz, new voltage settings). A unit stays on the start-up area it has, as FoMni-1 and its rescue tool do: a V15 unit takes the
+ * V15 package back, a V16 unit the V16 package (the installer page links both). The package's head must equal the unit's, except that the
+ * unit's isd_config.ini (the chip's settings) may have been rewritten by M-VAVE's Open V14 workbench (fm1-x0x #55: "factory variant" heads):
+ * then only that file's data and its entry's two CRCs may differ, its entry must be the package's otherwise, and its data CRC must be right.
+ * The official update puts the package's isd_config.ini back, as M-VAVE's own updater does. */
+static uint8_t ota_mine[512] __attribute__((section(".pool")));   /* the unit's own start-up area, 512 B at a time (ota_stage; ota_head_crc outside a session) */
+static int ota_isd_find(const uint8_t *blk, uint32_t *at, uint8_t *e)   /* head entries: 0x20 B each from 0x20, ENC'd; 1 = found */
+{
+    uint32_t a, k;
+    for (a = 0x20u; a < 0x200u; a += 0x20u) {
+        for (k = 0; k < 32u; k++)
+            e[k] = blk[a + k];
+        ota_jl_enc(e, 32);
+        if (ota_crc16(e + 2, 30, 0) != ota_rd16(e))
+            return 0;                                       /* the end of the list */
+        if (ota_memeq(e + 16, (const uint8_t *)"isd_config.ini", 15)) {
+            *at = a;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Which official package this unit takes back (2026-11-29, owner: the installer picks V15 or V16 by itself; INFO tag 5D 01, editor.c):
+ * a CRC over the unit's start-up area without the bytes a return lets differ (isd_config.ini's data, its entry's two CRCs: ota_stage),
+ * compared with the official V15's and V16's (tests/ota_test.c prints them). 1 = V15, 2 = V16, 0 = neither or unreadable. Only a hint
+ * for the page: ota_stage still compares every byte. Read once (16 KB), the start-up area does not change while L/RRY runs. */
+#ifndef LRRY_LOADER                              /* (the loader has no INFO) */
+#define OTA_HEAD_V15 0xA6DBu                     /* official V15 (FM-1_015, SHA-256 db1642b2...) */
+#define OTA_HEAD_V16 0x3703u                     /* official V16 (FM-1_016, SHA-256 d017fb65...) */
+static int32_t ota_head_crc(void)               /* -1 = no valid isd_config.ini in the unit's start-up area */
+{
+    uint8_t *blk = ota_mine, e[32];
+    uint32_t i, k, a, at = 0, io = 0, isz = 0, crc = 0, icrc = 0;
+    for (i = 0; i < 0x4000u; i += 512u) {
+        if (ota_fread(i, blk, 512))
+            return -1;
+        if (i == 0u) {
+            if (!ota_isd_find(blk, &at, e))
+                return -1;
+            io = ota_rd32(e + 4);
+            isz = ota_rd32(e + 8);
+            if (!(io >= 0x200u && isz != 0u && isz <= 0x4000u && io + isz <= 0x4000u))
+                return -1;
+        }
+        for (k = 0; k < 512u; k++) {
+            a = i + k;
+            if (a >= io && a < io + isz)
+                icrc = ota_crc16(blk + k, 1, icrc);
+            else if (!(a >= at && a < at + 4u))
+                crc = ota_crc16(blk + k, 1, crc);
+        }
+    }
+    return icrc == ota_rd16(e + 2) ? (int32_t)crc : -1;
+}
+static uint32_t ota_head_kind(void)
+{
+    static uint32_t kind = 0xFFu;
+    int32_t c;
+    if (kind == 0xFFu) {
+        c = ota_head_crc();
+        kind = c == (int32_t)OTA_HEAD_V15 ? 1u : c == (int32_t)OTA_HEAD_V16 ? 2u : 0u;
+    }
+    return kind;
+}
+#endif
+
 static int ota_stage(void)                       /* steps 1..6; 0 = host said success */
 {
-    static uint8_t hdr[0x400] __attribute__((section(".pool"))), b[512] __attribute__((section(".pool"))), mine[512] __attribute__((section(".pool")));
+    static uint8_t hdr[0x400] __attribute__((section(".pool"))), b[512] __attribute__((section(".pool"))), *mine = ota_mine;
     uint32_t i, n, ota_off, ota_len, fl_off, fl_len, c, len, own, official;
     int rc;
     /* 1. UFW header + entry list */
@@ -275,7 +343,7 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
     if (!fl_off || !ota_off)
         return -3;
     /* 2. which loader: the official one (known CRCs; it rewrites the whole flash.bin
-     *    including the head) or Felucca's own (app area only, checks the chip key) */
+     *    including the head) or the original firmware's own (app area only, checks the chip key) */
     if (ota_read(ota_off, b, 512))
         return -6;
     len = ota_rd32(b + 8);
@@ -285,19 +353,39 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
         return -7;
     official = ota_rd16(b) == OTA_LDR_HCRC && ota_rd16(b + 2) == OTA_LDR_DCRC && len == OTA_LDR_LEN;
     for (i = 0x48, own = 0; i + 16u <= 0x48u + 64u && !own; i++)    /* first LZ4 literals: crt0_ldr.S */
-        own = (ota_memeq(b + i, (const uint8_t *)"L/RRY LOADER 1.0", 16) ||      /* our loader's marker (crt0_ldr.S) */
-               ota_memeq(b + i, (const uint8_t *)"FELUCCA-LOADER-1", 16)) &&     /* the marker of builds before 2026-11-07: still accepted */
-              ota_rd32(b + 0x20 + 4) <= 0x14000u;
+        own = (ota_memeq(b + i, (const uint8_t *)"L/RRY LOADER 1.0", 16) ||     /* our loader's marker (crt0_ldr.S) */
+               ota_memeq(b + i, (const uint8_t *)"FELUCCA-LOADER-1", 16)) &&    /* (2026-11-29, GitHub #1 / #2 / #3; owner: "Accept shared loader") the shared FM-1 loader tag: DUELL's loader, */
+              ota_rd32(b + 0x20 + 4) <= 0x14000u;               /* the other firmwares' too; it writes only the program area [0x4000, 0x93000), never the start-up area. Refused since 0.1.0, so nothing could be installed over L/RRY */
     if (!official && !own)
         return -7;
-    if (official) {                    /* the official loader writes the head: it must equal ours */
+    if (official) {                    /* the official loader writes the head: it must be the unit's own (ota_isd_find) */
+        uint8_t pe[32], ue[32];
+        uint32_t same = 1, isd = 0, pat = 0, uat = 0, io = 0, isz = 0, ucrc = 0, k, a;
         ota_show(2, 0);
         for (i = 0; i < 0x4000u; i += 512u) {
             if (ota_read(fl_off + i, b, 512) || ota_fread(i, mine, 512))
                 return -4;
-            if (!ota_memeq(b, mine, 512))
-                return -5;
+            if (i == 0u) {
+                isd = ota_isd_find(b, &pat, pe) && ota_isd_find(mine, &uat, ue) && pat == uat && ota_memeq(pe + 4, ue + 4, 28);
+                if (isd) {
+                    io = ota_rd32(pe + 4);
+                    isz = ota_rd32(pe + 8);
+                    isd = io >= 0x200u && isz != 0u && isz <= 0x4000u && io + isz <= 0x4000u;
+                }
+            }
+            for (k = 0; k < 512u; k++) {
+                a = i + k;
+                if (isd && a >= io && a < io + isz)
+                    ucrc = ota_crc16(mine + k, 1, ucrc);
+                if (b[k] != mine[k]) {
+                    same = 0;
+                    if (!((a >= pat && a < pat + 4u) || (a >= io && a < io + isz)))
+                        isd = 0;
+                }
+            }
         }
+        if (!same && !(isd && ucrc == ota_rd16(ue + 2)))
+            return -5;
     }
     /* 4. stage the package's loader: erase, body, verify, head last */
     ota_show(3, 0);
@@ -333,8 +421,14 @@ static int ota_stage(void)                       /* steps 1..6; 0 = host said su
     /* 6. the host confirms: nothing is committed without it */
     ota_show(4, 0);
     for (i = 0; i < 4u; i++)
-        if (!ota_read(0xE0000000u, b, 8) && ota_memeq(b, (const uint8_t *)"success", 8))
-            return 0;
+        if (!ota_read(0xE0000000u, b, 8)) {
+            if (ota_memeq(b, (const uint8_t *)"success", 8))
+                return 0;
+            if (ota_memeq(b, (const uint8_t *)"success", 7) && b[7] == 1u) {   /* (owner 2026-11-21) "success" + 1: the installer's "Erase my saved data": erased here, before update mode, */
+                ota_want_erase = 1;                     /* so the install restarts the unit once (it restarted a second time for the erase after it); INFO 42 01 bit 6 says this firmware does it */
+                return 0;
+            }
+        }
     return -13;
 }
 
@@ -353,11 +447,17 @@ static int ota_session(void)
     uint32_t i;
     int rc;
     ota_deadline = ota_now_ms() + 120000u;          /* step 1 normally takes ~5 s; a stalled host gives up after 2 min */
+    ota_want_erase = 0;
     rc = ota_stage();
     if (rc) {
         ota_unstage();
         ota_show(9, rc);
         return rc;
+    }
+    if (ota_want_erase && OTA_ERASE_DATA()) {       /* the erase first: refused (playing) or failed, nothing is installed, the unit carries on as it was */
+        ota_unstage();
+        ota_show(9, -15);
+        return -15;
     }
     /* 5./7. UPDATA_PARM (update_mode_api_v2 layout), flash copy first */
     for (i = 0; i < sizeof parm; i++)

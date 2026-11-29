@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-// The browser build (build/emu/felucca.wasm, web/emu/lrry_web.c) in Node, as the worklet runs it. After X0X's
+// The browser build (build/emu/lrry.wasm, web/emu/lrry_web.c) in Node, as the worklet runs it. After X0X's
 // tests/host/emu_test.mjs (charlesvestal/fm1-x0x, GPL-3.0).
-//   node web/emu/emu_test.mjs build/emu/felucca.wasm [NATIVE.f32]
+//   node web/emu/emu_test.mjs build/emu/lrry.wasm [NATIVE.f32]
 // Checks: it boots (splash, then the first-start GUIDE over HOME on a fresh flash, the HOME LED; the power-on LED sweep under the
 // splash, over by 1 s), a held key sounds under the GUIDE and lights its LED, HOME leaves the GUIDE and writes the settings, PLAY
 // starts the sequencer (PLAY's green LED), a patch saved over from the panel (SAVE held, OCT+) reaches the flash,
 // and the flash sectors kept as the page keeps them bring it back in a fresh instance; the same gestures twice
 // give the same audio (deterministic), with NATIVE.f32 (web/emu/native_check.c) the native build's, bit for bit.
-// Then the cost: 1 s of a heavy song (FM6, PHYS, GRAIN chords, DRUM) against real time (BENCH_MAX, default 0.5:
+// Then the cost: 1 s of a heavy song (pad chords) against real time (BENCH_MAX, default 0.5:
 // fails above half of real time on this machine).
 import fs from "fs";
 import { storeSectors, restoreSectors } from "./worklet.js";
 
-const wasmPath = process.argv[2] || "build/emu/felucca.wasm", nativePath = process.argv[3];
+const wasmPath = process.argv[2] || "build/emu/lrry.wasm", nativePath = process.argv[3];
 const bytes = fs.readFileSync(wasmPath);
 const B = { FX: 0, SCL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, OCTDN: 12, OCTUP: 13 };
 const EN = { SELECT: 0, ALGO: 1, PRESETS: 2, K1: 3, K2: 4, K3: 5, K4: 6 };
@@ -134,7 +134,7 @@ check("EDIT held: its button breathes, no key lit (they play; 0.2.11: no INIT ke
 }
 
 // ---- a patch saved over from the panel, kept across a fresh instance
-// (0.2.17: SAVE held 0.7 s asks "OVERWRITE #NN <name>?", OCT+ confirms; the 128 slots hold the factory sounds until one is saved over:
+// (0.2.17: SAVE held 0.7 s asks "OVERWRITE #NN <name>?", OCT+ confirms; the 128 slots hold the unit's sounds until one is saved over:
 // web_test_user_preset(i) says whether slot i holds a saved record)
 const stored = (d) => { let n = 0; for (let i = 0; i < 128; i++) n += d.ex.web_test_user_preset(i); return n; };
 const w0 = a.ex.web_flash_writes_count(), n0 = stored(a);
@@ -186,6 +186,6 @@ for (let i = 0; i < 3; i++) {
   best = Math.min(best, performance.now() - t0);
 }
 const ratio = best / 1000, max = +(process.env.BENCH_MAX || 0.5);
-check(`1 s of the heavy song (FM6 PHYS GRAIN chords + DRUM) in ${best.toFixed(1)} ms: ${(ratio * 100).toFixed(1)} % of real time`, ratio < max);
+check(`1 s of the heavy song (pad chords) in ${best.toFixed(1)} ms: ${(ratio * 100).toFixed(1)} % of real time`, ratio < max);
 console.log(fails ? `emu: ${fails} FAILED` : "emu: all ok");
 process.exit(fails ? 1 : 0);

@@ -4,11 +4,11 @@
 
     tools/import_bank.py [--write]  [FILE]
 
-Reads the bank file (format lrry-patches v1: per patch number, name, engine, category, crc32, the stored record in base64), checks every
+Reads the bank file (format lrry-patches v1: per patch number, name, category, crc32, the stored record in base64), checks every
 record against its crc32, decodes it exactly as the firmware does (upreset.c: the sparse pairs on the STORE defaults, the extension block, End B,
 the arp / keys block) and writes
   tools/lrry_sounds.py            the 128 factory sounds in the form tools/gen_lrry_sounds.py reads (idx = the old index of a sound of the same
-                                   engine and name, else the next free one: favourites keep their meaning)
+                                   name, else the next free one: favourites keep their meaning)
   tests/factory_bank_records.txt   one line per slot: NN crc32(8 hex) record(hex) trim: the record as the file has it, slot and revision bytes 0, and the TRIM the build gives
                                    it (tools/factory_bank_trims.json, the level balance; else the record's own); tests/bank_test.c
                                    loads each factory slot through the firmware, saves it and compares the bytes with these lines
@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 DEFAULT_FILE = TOOLS / "factory_bank.lrry-patches.json"
 TRIMS_FILE = TOOLS / "factory_bank_trims.json"           # {"NN": TRIM}: the level balance (BANK_LEVELS.md): the only thing changed on top of the bank, the patch TRIM
-CATS = ["", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER"]       # category.c (the record's byte 6; the editor says DRUM for PERC)
-PTF = dict(PAT=1, TR=2, FM6=4, MB=8, XB=16, AK=32, BM=64, CB=128)
+CATS = ["", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"]       # category.c (the record's byte 6; the editor says DRUM for PERC)
+PTF = dict(PAT=1, TR=2, MB=8, XB=16, AK=32, BM=64, CB=128)
 AK_IDS = ["P_AMODE", "P_ARATE", "P_AOCT", "P_AGATE", "P_ASWING", "P_APROB", "P_AHOLD", "P_AORDER", None, "P_CHRD", "P_VOIC", "P_SLEN", "P_SDIV", "P_SSWING", "P_SGATE", "P_SQNT"]
 STORE_ZERO = ["P_KTRK", "P_FREEA", "P_FREED", "P_L2TRIG", "P_LTRIG", "P_DKCRV", "P_DKSRC"]     # upreset.c up_def
 TRACK_ONLY = {"LEVEL", "PAN", "MUTE", "QUANT", "SLEN", "SDIV", "SSWING", "SGATE", "SQNT"}   # (L/RRY 1.1: TRANS, the TRANSPOSE, is the sound's: gen_lrry_sounds TRACK_ONLY)
@@ -50,14 +50,12 @@ class Ctx:
         self.name_of = {v: k for k, v in self.ids.items()}
         self.tp, self.names = self.gs.parse_tp(self.ids)
         self.xtp = self.gs.parse_xtp(self.names)
-        self.engines, self.order = self.gs.parse_engines()
         self.e0 = self.ids["P_E0"]
         self.pcount = max(self.ids.values()) + 1 + 1           # the P_ enum without P_COUNT, then P_COUNT (core.h); checked below against the record bytes' ids
 
     def param_default(self, eng, pid):
         if pid >= self.e0:
-            rows = self.engines[eng]["edit"]
-            return rows[pid - self.e0][3] if pid - self.e0 < len(rows) else 0
+            return 0
         return self.tp["" + self.name_of[pid]][3]
 
     def store_default(self, eng, pid):
@@ -69,13 +67,15 @@ class Ctx:
 
 
 def parse_record(ctx, b):
-    """-> dict(engine, cat, name, values{id: v} (the 119 + 8 stored ids on the STORE defaults, the arp / keys block put back), ext{slot: v}, mb, ak, fm6)"""
+    """-> dict(engine, cat, name, values{id: v} (the 119 + 8 stored ids on the STORE defaults, the arp / keys block put back), ext{slot: v}, mb, ak)"""
     if b[0] | b[1] << 8 != len(b):
         raise ValueError("length field")
     f = b[4]
     if not f & PTF["CB"] or not f & PTF["TR"]:
         raise ValueError("an old record form")
     eng = b[5]
+    if eng != 0 or f & 4:
+        raise ValueError("not an L/RRY record")
     name = b[7:19].split(b"\0")[0].decode("ascii")
     o = 20
     ext = {}
@@ -114,8 +114,6 @@ def parse_record(ctx, b):
         o += 2 * n
     pat = bool(f & PTF["PAT"])
     o += 32 if pat else 0
-    o += 112 if f & PTF["FM6"] else 0
-    fm6 = bytes(b[o - 112:o]) if f & PTF["FM6"] else None
     ak = None
     if f & PTF["AK"]:
         ln = b[o] | b[o + 1] << 8
@@ -151,12 +149,11 @@ def parse_record(ctx, b):
     full.update(vals)
     if ak:
         full.update(ak["values"])
-    return dict(engine=eng, cat=b[6], name=name, values=full, ext=ext, edits=edits, mb=mb, ak=ak, fm6=fm6, pat=pat)
+    return dict(engine=eng, cat=b[6], name=name, values=full, ext=ext, edits=edits, mb=mb, ak=ak, pat=pat)
 
 
 def sound_from_record(ctx, rec, idx):
     eng = rec["engine"]
-    en = ctx.engines[eng]["name"]
     p = {}
     for pid in range(ctx.e0 + 8):
         nm = ctx.name_of.get(pid)
@@ -199,7 +196,7 @@ def sound_from_record(ctx, rec, idx):
         if v != df:
             grp = ctx.gs.XGROUP[xn[2:]]
             p[f"{grp} {label}"] = v
-    s = dict(engine=en, idx=idx, name=rec["name"], cat=cat, p=p)
+    s = dict(idx=idx, name=rec["name"], cat=cat, p=p)
     mb = rec["mb"]
     rec["mb_ok"] = bool(mb) and mb[0] == ord("M") and mb[3] == mb[5] - 1
     if mb and mb[0] == ord("M"):
@@ -233,13 +230,10 @@ def write_sounds(ctx, sounds, path):
          '',
          'L/RRY 1.0 (owner, 2026-10-21): the 128 factory sounds are the owner\'s bank, the records of tools/factory_bank.lrry-patches.json as exported (no refinement,',
          'no retuning, the names of the file), written here by tools/import_bank.py. The earlier recipe list (SOUND_RECIPES.md, the refinement passes) is in git history.',
-         'Every sound: engine, idx (its factory index within the engine: the identity favourites and the shadows use; APPEND-ONLY per engine), name, cat, p: the',
-         'parameters that differ from INIT (params.c TP defaults and the engine\'s EDIT defaults; E1..E8 are the engine\'s eight; MOD1..MOD8 are (SRC, DST, AMT)',
+         'Every sound: idx (its factory index: the identity favourites and the shadows use; APPEND-ONLY), name, cat, p: the',
+         'parameters that differ from INIT (params.c TP defaults; MOD1..MOD8 are (SRC, DST, AMT)',
          'matrix slots; extension slots as "<group> <label>"), bseed / bamt: End B (the roll\'s seed and the AMOUNT %). Do not edit by hand: import again.',
          '"""',
-         '',
-         '# CONVERT_TWIN: the engine filters of the earlier sound lists are the twin filter\'s already (tools/convert_twin.py, a second run is refused).',
-         'CONVERT_TWIN = 1',
          '',
          'SOUNDS = [']
     for s in sounds:
@@ -248,8 +242,8 @@ def write_sounds(ctx, sounds, path):
         for k in sorted(p, key=lambda x: (0 if x.startswith("MOD") else 1, x)):
             pass
         order = list(p)
-        L.append("    dict(engine=%r, idx=%d, name=%r, cat=%r%s%s,%s" % (
-            s["engine"], s["idx"], s["name"], s["cat"], ", bseed=%d" % s["bseed"] if "bseed" in s else "", ", bamt=%d" % s["bamt"] if "bamt" in s else "",
+        L.append("    dict(idx=%d, name=%r, cat=%r%s%s,%s" % (
+            s["idx"], s["name"], s["cat"], ", bseed=%d" % s["bseed"] if "bseed" in s else "", ", bamt=%d" % s["bamt"] if "bamt" in s else "",
             "  # #%d" % s["number"]))
         L.append("         p={")
         row = []
@@ -291,31 +285,29 @@ def main(argv):
         except (ValueError, IndexError, KeyError) as e:
             problems.append("#%d %s: the record does not read (%s)" % (it["number"], it["name"], e))
             continue
-        if r["name"] != it["name"] or ctx.engines[r["engine"]]["name"] != it["engine"]:
-            problems.append("#%d %s: the record's name / engine differ from the file's fields" % (it["number"], it["name"]))
+        if r["name"] != it["name"]:
+            problems.append("#%d %s: the record's name differs from the file's field" % (it["number"], it["name"]))
         if r["pat"] or r["edits"] or (r["ak"] and r["ak"]["steps"]) or (r["ak"] and r["ak"]["groups"] & 4):
             problems.append("#%d %s: a pattern, hand-set B edits or SEQ steps (not representable in the sound list)" % (it["number"], it["name"]))
         recs.append((it, b, r))
-    # idx: the old index of a sound of the same engine and name, else the next free one
+    # idx: the old index of a sound of the same name, else the next free one
     old = load(TOOLS / "lrry_sounds.py", "old_sounds").SOUNDS if (TOOLS / "lrry_sounds.py").exists() else []
-    old_idx = {(s["engine"], s["name"]): s["idx"] for s in old}
+    old_idx = {s["name"]: s["idx"] for s in old}
     taken = {}
     sounds = []
     for it, b, r in recs:
-        en = ctx.engines[r["engine"]]["name"]
-        k = old_idx.get((en, r["name"]))
-        if k is not None and (en, k) not in taken:
-            taken[(en, k)] = r["name"]
-    nxt = {}
+        k = old_idx.get(r["name"])
+        if k is not None and k not in taken:
+            taken[k] = r["name"]
+    nxt = 0
     for it, b, r in recs:
-        en = ctx.engines[r["engine"]]["name"]
-        k = old_idx.get((en, r["name"]))
-        if k is None or taken.get((en, k)) != r["name"]:
-            n = nxt.get(en, 0)
-            while (en, n) in taken:
+        k = old_idx.get(r["name"])
+        if k is None or taken.get(k) != r["name"]:
+            n = nxt
+            while n in taken:
                 n += 1
-            taken[(en, n)] = r["name"]
-            nxt[en] = n + 1
+            taken[n] = r["name"]
+            nxt = n + 1
             k = n
         s = sound_from_record(ctx, r, k)
         s["number"] = it["number"]
@@ -324,13 +316,9 @@ def main(argv):
         if r["mb"] and not r["mb_ok"]:
             problems.append("#%d %s: End B block with a roll AMOUNT different from the knob AMOUNT or no mark" % (it["number"], r["name"]))
         sounds.append(s)
-    # a gap in an engine's indices (old sounds that left the bank): compact, keeping the order of the old indices
-    by_e = {}
-    for s in sounds:
-        by_e.setdefault(s["engine"], []).append(s)
-    for en, lst in by_e.items():
-        for n, s in enumerate(sorted(lst, key=lambda s: s["idx"])):
-            s["idx"] = n
+    # a gap in the indices (old sounds that left the bank): compact, keeping the order of the old indices
+    for n, s in enumerate(sorted(sounds, key=lambda s: s["idx"])):
+        s["idx"] = n
     sounds.sort(key=lambda s: s["number"])
     trims = {int(k): v for k, v in json.loads(TRIMS_FILE.read_text()).items()} if TRIMS_FILE.exists() else {}
     own_trim = {}

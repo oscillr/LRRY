@@ -31,8 +31,8 @@ static int test_sum(void)
     uint32_t k, bad = 0;
     host_tracks_init();
     for (k = 0; k < sizeof C / sizeof C[0]; k++) {
-        set_swing(&trk[0], C[k][0], C[k][1]);
-        bad += track_swing(&trk[0]) != C[k][2];
+        set_swing(&trk, C[k][0], C[k][1]);
+        bad += track_swing(&trk) != C[k][2];
     }
     return check("track SWG + global SWG, at most 100 (0+0 30+20 60+40 100+0 0+100 70+50 100+100)", !bad);
 }
@@ -46,8 +46,8 @@ static uint32_t seq_starts(uint32_t *at, uint32_t n)
     for (f = 0; got < n && f < 20u * FS; f += CTL) {
         int32_t o[2 * CTL];
         mix_block(o, CTL);
-        if (trk[0].seq_idx != last) {
-            last = trk[0].seq_idx;
+        if (trk.seq_idx != last) {
+            last = trk.seq_idx;
             at[got++] = f;
         }
     }
@@ -69,9 +69,9 @@ static int test_seq(void)
         uint32_t base, longs = 0, shorts = 0, err = 0, got;
         host_tracks_init();
         song.g[G_BPM] = 120;
-        trk[0].p[P_SLEN] = 16;
-        set_swing(&trk[0], C[c][0], C[c][1]);
-        base = div_samples((uint32_t)trk[0].p[P_SDIV]);
+        trk.p[P_SLEN] = 16;
+        set_swing(&trk, C[c][0], C[c][1]);
+        base = div_samples((uint32_t)trk.p[P_SDIV]);
         got = seq_starts(at, 17);
         for (k = 1; k < got; k++) {
             uint32_t len = at[k] - at[k - 1], idx = (k - 1u) & 1u;     /* step 0 is even (long) */
@@ -88,9 +88,9 @@ static int test_seq(void)
     }
     /* the extremes: 1.4 x and 0.6 x, never past */
     host_tracks_init();
-    set_swing(&trk[0], 100, 100);
+    set_swing(&trk, 100, 100);
     bad += check("step_samples at 100 + 100: 1.4 x and 0.6 x of the straight step (was 1.8 x / 0.2 x)",
-                 step_samples(&trk[0], 6000, 0) == 8400 && step_samples(&trk[0], 6000, 1) == 3600);
+                 step_samples(&trk, 6000, 0) == 8400 && step_samples(&trk, 6000, 1) == 3600);
     return bad;
 }
 

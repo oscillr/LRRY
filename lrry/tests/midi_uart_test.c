@@ -136,7 +136,7 @@ int main(void)
             mi_w == w0 + 2u && midi_in_ms[w0 % MQ] == 1234u && midi_in_source[w0 % MQ] == 2u &&
             midi_in_source[(w0 + 1u) % MQ] == 1u);
     }
-    {   /* 4-track routing reads the channel from the packet as for USB-MIDI: cable 0, CIN = status >> 4 */
+    {   /* the channel comes in the packet as for USB-MIDI: cable 0, CIN = status >> 4 */
         static const uint8_t chs[] = {0x90, 60, 1, 0x91, 61, 2, 0x92, 62, 3, 0x99, 36, 4, 0x9F, 63, 5, 0x89, 36, 0};
         uint32_t w0 = mi_w, ok = 1;
         for (i = 0; i < sizeof chs; i++)

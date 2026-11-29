@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* FELUCCA memory map for LRRY_RAMPLACE=1 (two-core stage 1a, developer builds only; tools/build.py uses this file instead of app_hot.ld
+/* L/RRY memory map for LRRY_RAMPLACE=1 (two-core stage 1a, developer builds only; tools/build.py uses this file instead of app_hot.ld
  * then). Everything is as in app_hot.ld (the hot block, .data, .bss, the pool, the stacks, .noinit keep their addresses) plus two ranges
  * of RAM code, loaded from the flash image and copied by main.c fm1_cstart (after the boot guard) before anything can run them:
  *   .ramx  range X, RAMX = 0x01C00000..0x01C07F00 (app.ld's old RAMTEXT; 0x01C07F00.. stays crt0's debug area): the render side of seven
  *          engines (tools/ram_fns_x.py). Out of a direct call's reach of the flash both ways: entered through engine_t pointers only, and
  *          calls nothing but RAM code (tools/ram_place.py, tools/elfcheck.py check it).
- *   .ramz  range Z, after .pool in the POOL region, below the stack guard 0x01C74000: the rest of part 2's voice path
+ *   .ramz  range Z, after .pool in the POOL region, below the stack guard 0x01C74000: the rest of core 1's voice code
  *          (tools/ram_fns_z.py). In direct-call reach of the whole image both ways (like the hot block).
  * The PC limit's RAM window (hal/fm1_guard.h) runs from _pc_ram_lo (= the start of X) to the end of the hot block (_rt_end): one window
  * over X, Z and the hot block (and the data between them: a wider window guards less; there are two windows, the other is the flash).

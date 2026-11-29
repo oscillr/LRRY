@@ -38,12 +38,12 @@
   a { color: inherit; }
   code { font-size: 14px; }
 </style>
+<link rel="stylesheet" href="../brand.css">
 </head>
 <body>
 <div id="mockbar" class="mockbar" hidden>SIMULATED UNIT: nothing on this page touches a real FM-1.</div>
+<header class="brandhead" style="max-width: 640px"><img class="logo" src="../editor/img/lrry-logo-white.png" alt="L/RRY"><img class="desc" src="../editor/img/stereo-field-morphing-white.png" alt="Stereo-Field Morphing Synthesizer by OSCILL/R"></header>
 <main>
-  <h1>L/RRY</h1>
-  <p class="tag">Stereo-Field Morphing Synthesizer<br>by OSCILL/R</p>
   <p><b>Editor: Backup</b> for the M-VAVE FM-1 running L/RRY. <a id="tosound" href="./">Back to the sound editor</a></p>
 
   <p class="small" id="browser"></p>
@@ -86,7 +86,7 @@
     <p class="small">Before it writes, this page saves a safety backup of the unit to your downloads. If a restore stops half way, the safety file and the file you chose both stay valid: restore again.</p>
   </section>
 
-  <p class="small" id="foot">Firmware before 0.2.14 cannot back up or restore multis and pattern slots; update with the <a href="../install/">installer</a>. This page never updates the firmware. L/RRY is released under the GPL-3.0 with no warranty; see <a href="https://github.com/oscillr/L/RRY/blob/main/NOTICE.md">NOTICE</a>.</p>
+  <p class="small" id="foot">Firmware before 0.2.14 cannot back up or restore pattern slots; update with the <a href="../install/">installer</a>. This page never updates the firmware. L/RRY is released under the GPL-3.0 with no warranty; see <a href="https://github.com/oscillr/LRRY/blob/main/NOTICE.md">NOTICE</a>.</p>
 </main>
 <script>{ const q = location.search; if (q) document.getElementById("tosound").href = "./" + q; }</script>
 <script type="module" src="./backup.js"></script>

@@ -3,17 +3,18 @@
  * UART parser, ownership model, sequencer, voice renderer and UI source. */
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
-#include "scenes.h"                                   /* (0.2.23: 0.2.22's M03 EERIE SIGNAL as a test scene) */
 
 static void midi_test_reset(void)
 {
     ui_power_on();
+    trk.p[P_AMODE] = 0;                                 /* (2026-11-27: the power-on patch plays its own ARP with ARP TARGET OSC 2; these checks set the arp they test, and the classic */
+    trk.p[P_ATGT] = 0;                                  /*  arp's notes are what they count) */
     memset(midi_ch, 0, sizeof midi_ch); memset(midi_sel_on, 0, sizeof midi_sel_on);
-    memset(midi_owners, 0, sizeof midi_owners); memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target); memset(&midi_clock, 0, sizeof midi_clock);
+    memset(&midi_owners, 0, sizeof midi_owners); memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target); memset(&midi_clock, 0, sizeof midi_clock);
     memset(&um, 0, sizeof um); memset(midi_in_source, 0, sizeof midi_in_source);
     mi_r = mi_w = 0; midi_in_overflow = 0; midi_beat_samples = 0;
-    fm1_in.notes = kb_prev = 0; fm1_ms = 0; song.sel = 0;
+    fm1_in.notes = kb_prev = 0; fm1_ms = 0;
     events_block(CTL);
 }
 static void queued(uint32_t st, uint32_t d1, uint32_t d2, uint32_t source)
@@ -28,78 +29,78 @@ static int gate_note(const track_t *t, uint32_t note)
 }
 static int controls_test(void)
 {
-    int bad = 0; midi_test_reset(); track_t *t = &trk[0];
+    int bad = 0; midi_test_reset(); track_t *t = &trk;
     queued(0xE0, 127, 127, 1);
-    bad += check("USB maximum bend is exactly the default +2 semitones", midi_bend_target[0] == 512);
+    bad += check("USB maximum bend is exactly the default +2 semitones", midi_bend_target == 512);
     queued(0xE0, 0, 0, 1);
-    bad += check("USB minimum bend is exactly the default -2 semitones", midi_bend_target[0] == -512);
+    bad += check("USB minimum bend is exactly the default -2 semitones", midi_bend_target == -512);
     queued(0xE0, 0, 64, 1);
-    bad += check("bend centre is zero", midi_bend_target[0] == 0);
+    bad += check("bend centre is zero", midi_bend_target == 0);
     queued(0xB0, 101, 0, 1); queued(0xB0, 100, 0, 1); queued(0xB0, 6, 12, 1); queued(0xB0, 38, 50, 1);
     queued(0xE0, 127, 127, 1);
-    bad += check("RPN0 supports semitone and cent bend sensitivity", midi_ch[0].semis == 12 && midi_ch[0].cents == 50 && midi_bend_target[0] == 3200);
+    bad += check("RPN0 supports semitone and cent bend sensitivity", midi_ch[0].semis == 12 && midi_ch[0].cents == 50 && midi_bend_target == 3200);
     queued(0xB0, 99, 0, 1); queued(0xB0, 6, 24, 1);
     bad += check("selecting NRPN cancels RPN data entry", midi_ch[0].semis == 12);
-    queued(0x90, 60, 100, 1); int32_t out[CTL]; int32_t before = midi_bend_q8[0]; int16_t trans0 = t->p[P_TRANS];   /* (item 148: the patch's own TRANSPOSE, -12 on a bass; the bend must not change it) */
+    queued(0x90, 60, 100, 1); int32_t out[CTL]; int32_t before = midi_bend_q8; int16_t trans0 = t->p[P_TRANS];   /* (item 148: the patch's own TRANSPOSE, -12 on a bass; the bend must not change it) */
     track_render(t, out, CTL);
-    bad += check("bend is smoothed toward the target in the real voice renderer", midi_bend_q8[0] > before && midi_bend_q8[0] < midi_bend_target[0]);
+    bad += check("bend is smoothed toward the target in the real voice renderer", midi_bend_q8 > before && midi_bend_q8 < midi_bend_target);
     for (uint32_t i = 0; i < 64; i++) track_render(t, out, CTL);
-    bad += check("bend smoothing reaches the exact target without changing saved pitch", midi_bend_q8[0] == 3200 && t->p[P_TRANS] == trans0 && t->v[0].note == 60);
+    bad += check("bend smoothing reaches the exact target without changing saved pitch", midi_bend_q8 == 3200 && t->p[P_TRANS] == trans0 && t->v[0].note == 60);
     queued(0xB0, 121, 0, 1);
-    bad += check("Reset Controllers centres bend and preserves RPN sensitivity", !midi_bend_target[0] && midi_ch[0].semis == 12 && gate_note(t, 60));
+    bad += check("Reset Controllers centres bend and preserves RPN sensitivity", !midi_bend_target && midi_ch[0].semis == 12 && gate_note(t, 60));
     queued(0xB0, 1, 87, 1); queued(0xB0, 11, 23, 1); queued(0xD0, 90, 0, 1);
     bad += check("existing modwheel/expression/aftertouch stay routed to the track", t->mw == 87 && t->ex_off == 104 && t->at == 90);
     queued(0xE3, 127, 127, 1);
-    bad += check("a channel that is no part's (4) ignores pitch bend", !midi_ch[3].bend && !midi_bend_target[0] && !midi_bend_target[1]);
+    bad += check("a channel that is no part's (4) ignores pitch bend", !midi_ch[3].bend && !midi_bend_target);
     return bad;
 }
 static int sustain_test(void)
 {
-    int bad = 0; midi_test_reset(); track_t *t = &trk[0];
+    int bad = 0; midi_test_reset(); track_t *t = &trk;
     queued(0x90, 60, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 60, 0, 1);
     bad += check("pedal holds a released synth note and its owner", gate_note(t, 60) && MIDI_NOTE_AT(0, 60) == (1u | MIDI_PEDAL_NOTE));
     queued(0xB0, 64, 0, 1);
-    bad += check("pedal release releases its held note", !gate_note(t, 60) && !MIDI_NOTE_AT(0, 60) && !midi_owners[0]);
+    bad += check("pedal release releases its held note", !gate_note(t, 60) && !MIDI_NOTE_AT(0, 60) && !midi_owners);
     queued(0x90, 62, 100, 1); queued(0xB0, 64, 127, 1); queued(0xB0, 123, 0, 1);
     bad += check("All Notes Off honours sustain rather than hard-killing", gate_note(t, 62) && (MIDI_NOTE_AT(0, 62) & MIDI_PEDAL_NOTE));
     queued(0xB0, 121, 0, 1);
     bad += check("Reset Controllers releases pedal-held notes", !gate_note(t, 62) && !MIDI_NOTE_AT(0, 62));
     queued(0x93, 36, 100, 1); queued(0xB3, 64, 127, 1); queued(0x83, 36, 0, 1);
-    bad += check("note-offs of a channel that is no part's do not accumulate pedal-held owners", !MIDI_NOTE_AT(3, 36) && !midi_owners[1]);
+    bad += check("note-offs of a channel that is no part's do not accumulate pedal-held owners", !MIDI_NOTE_AT(3, 36));
     queued(0x90, 67, 100, 1); queued(0xB0, 64, 127, 1); queued(0x80, 67, 0, 1); queued(0xB0, 120, 0, 1);
-    bad += check("All Sound Off ignores pedal and discards all track ownership", !MIDI_NOTE_AT(0, 67) && !midi_owners[0] && !t->nheld && !gate_note(t, 67));
+    bad += check("All Sound Off ignores pedal and discards all track ownership", !MIDI_NOTE_AT(0, 67) && !midi_owners && !t->nheld && !gate_note(t, 67));
     return bad;
 }
 static int ownership_test(void)
 {
-    int bad = 0; midi_test_reset(); song.g[G_ROUTE] = 1; track_t *t = &trk[0];
+    int bad = 0; midi_test_reset(); song.g[G_ROUTE] = 1; track_t *t = &trk;
     queued(0x94, 60, 100, 1); queued(0x95, 60, 100, 2);
-    bad += check("USB/TRS channels can share one sounding note with independent owners", midi_owners[0] == 2u && gate_note(t, 60));
+    bad += check("USB/TRS channels can share one sounding note with independent owners", midi_owners == 2u && gate_note(t, 60));
     queued(0x84, 60, 0, 1);
-    bad += check("one channel's note-off preserves another channel's hold", midi_owners[0] == 1u && gate_note(t, 60));
+    bad += check("one channel's note-off preserves another channel's hold", midi_owners == 1u && gate_note(t, 60));
     queued(0x85, 60, 0, 2);
-    bad += check("last channel owner releases the shared note", !midi_owners[0] && !gate_note(t, 60));
+    bad += check("last channel owner releases the shared note", !midi_owners && !gate_note(t, 60));
     fm1_in.notes = 1u; events_block(CTL); uint32_t local = kb_note[0];
     queued(0x94, local, 100, 1); queued(0x84, local, 0, 1);
     bad += check("MIDI release cannot cut a still-held local keyboard note", gate_note(t, local));
     fm1_in.notes = 0; events_block(CTL);
     bad += check("local release after MIDI release ends the shared note", !gate_note(t, local));
-    queued(0x94, 65, 100, 1); song.sel = 1; queued(0x84, 65, 0, 1);
-    bad += check("note-off follows its note-on across selected-track changes", !gate_note(&trk[0], 65) && !MIDI_NOTE_AT(4, 65));
-    song.sel = 0; queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
+    queued(0x94, 65, 100, 1); queued(0x84, 65, 0, 1);
+    bad += check("note-off follows its note-on across selected-track changes", !gate_note(&trk, 65) && !MIDI_NOTE_AT(4, 65));
+    queued(0x94, 67, 100, 1); queued(0xB4, 64, 127, 1); queued(0x84, 67, 0, 1);
     panic_req |= 1u; events_block(CTL);
     queued(0x90, 67, 100, 1); queued(0xB4, 64, 0, 1);
-    bad += check("preset panic forgets old pedal owners so later pedal-up preserves new notes", !MIDI_NOTE_AT(4, 67) && gate_note(&trk[0], 67));
+    bad += check("preset panic forgets old pedal owners so later pedal-up preserves new notes", !MIDI_NOTE_AT(4, 67) && gate_note(&trk, 67));
     for (uint32_t i = 0; i <= MQ; i++) midi_enqueue(0x09u | 0x90u << 8 | 70u << 16 | 100u << 24, 1);
     events_block(CTL);
-    bad += check("queue overflow recovers ownership and releases stuck notes", !midi_in_overflow && mi_r == mi_w && !midi_owners[0] && !gate_note(&trk[0], 67));
+    bad += check("queue overflow recovers ownership and releases stuck notes", !midi_in_overflow && mi_r == mi_w && !midi_owners && !gate_note(&trk, 67));
     return bad;
 }
 static void clock_setup(uint32_t mode)
 {
     midi_test_reset(); song.g[G_CLOCK] = (int16_t)mode;
-    trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2;
-    for (uint32_t i = 0; i < 16; i++) trk[0].step[i] = (step_t){{(uint8_t)(60 + i)}, 1, ST_NOTE, 0, 100};
+    trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2;
+    for (uint32_t i = 0; i < 16; i++) trk.step[i] = (step_t){{(uint8_t)(60 + i)}, 1, ST_NOTE, 0, 100};
     events_block(CTL);
 }
 static void clock_packet(uint32_t source, uint32_t status, uint32_t ms)
@@ -118,37 +119,37 @@ static int clock_test(uint32_t source)
     clock_packet(source == 1u ? 2u : 1u, 0xFA, 1);
     bad += check(source == 1 ? "USB mode ignores TRS Start" : "TRS mode ignores USB Start", !song.playing);
     clock_packet(source, 0xFA, 2);
-    bad += check(source == 1 ? "USB Start begins at step zero" : "TRS Start begins at step zero", song.playing && trk[0].seq_idx == 0u);
+    bad += check(source == 1 ? "USB Start begins at step zero" : "TRS Start begins at step zero", song.playing && trk.seq_idx == 0u);
     clock_to(source, 2, 7);
-    bad += check(source == 1 ? "USB six pulses advance exactly one 16th step" : "TRS six pulses advance exactly one 16th step", trk[0].seq_idx == 1u && song.g[G_BPM] == 120);
-    fm1_ms = 132; events_block(CTL); uint16_t idx = trk[0].seq_idx; uint32_t pos = trk[0].seq_pos;
+    bad += check(source == 1 ? "USB six pulses advance exactly one 16th step" : "TRS six pulses advance exactly one 16th step", trk.seq_idx == 1u && song.g[G_BPM] == 120);
+    fm1_ms = 132; events_block(CTL); uint16_t idx = trk.seq_idx; uint32_t pos = trk.seq_pos;
     clock_packet(source, 0xFC, 133);
-    bad += check("external Stop preserves step position and releases sequence notes", !song.playing && trk[0].seq_idx == idx && trk[0].seq_pos == pos && !trk[0].seq_n);
+    bad += check("external Stop preserves step position and releases sequence notes", !song.playing && trk.seq_idx == idx && trk.seq_pos == pos && !trk.seq_n);
     clock_packet(source, 0xFB, 150);
-    bad += check("external Continue resumes the existing step position", song.playing && trk[0].seq_idx == idx && trk[0].seq_pos == pos);
+    bad += check("external Continue resumes the existing step position", song.playing && trk.seq_idx == idx && trk.seq_pos == pos);
     clock_packet(source, 0xF8, 151); fm1_ms = 672; events_block(CTL);
-    bad += check("lost clock times out and releases transport notes", !song.playing && !trk[0].seq_n);
+    bad += check("lost clock times out and releases transport notes", !song.playing && !trk.seq_n);
     clock_packet(source, 0xFA, 700); clock_to(source, 700, 7);
-    bad += check("Start after timeout restarts cleanly at the master's phase", song.playing && trk[0].seq_idx == 1u);
+    bad += check("Start after timeout restarts cleanly at the master's phase", song.playing && trk.seq_idx == 1u);
     /* Original base values remain after MIDI Stop even while motion sounds. */
-    trk[0].p[P_REV] = 23; motion_clear(&trk[0]); motion_set_event(&trk[0], 0, P_REV, 100);
+    trk.p[P_ATK] = 23; motion_clear(&trk); motion_set_event(&trk, 0, P_ATK, 100);   /* (L/RRY: a motion lock takes a matrix destination: P_ATK) */
     clock_packet(source, 0xFA, 1000); clock_packet(source, 0xF8, 1000);
-    bad += check("external-clock playback applies recorded motion", trk[0].p[P_REV] == 100);
+    bad += check("external-clock playback applies recorded motion", trk.p[P_ATK] == 100);
     clock_packet(source, 0xFC, 1010);
-    bad += check("external Stop restores the musical parameter base", trk[0].p[P_REV] == 23);
+    bad += check("external Stop restores the musical parameter base", trk.p[P_ATK] == 23);
     return bad;
 }
 static int clock_arp_and_boundaries(void)
 {
-    int bad = 0; clock_setup(1); trk[0].p[P_AMODE] = 1; trk[0].p[P_ARATE] = 2;
+    int bad = 0; clock_setup(1); trk.p[P_AMODE] = 1; trk.p[P_ARATE] = 2;
     queued(0x90, 60, 100, 1); queued(0x90, 64, 100, 1);
-    clock_packet(1, 0xFA, 10); clock_to(1, 10, 1); uint32_t before = trk[0].arp_idx;
+    clock_packet(1, 0xFA, 10); clock_to(1, 10, 1); uint32_t before = trk.arp_idx;
     clock_to(2, 20, 7);
-    bad += check("wrong-source clocks cannot advance the ARP", trk[0].arp_idx == before);
+    bad += check("wrong-source clocks cannot advance the ARP", trk.arp_idx == before);
     clock_to(1, 10, 7);
-    bad += check("selected-source MIDI clock advances the ARP", trk[0].arp_idx > before);
+    bad += check("selected-source MIDI clock advances the ARP", trk.arp_idx > before);
     clock_setup(2); fm1_ms = 100; um_byte(0x90); um_byte(60); um_byte(0xFA); um_byte(100); events_block(CTL);
-    bad += check("TRS realtime interleaving preserves the incomplete note message", gate_note(&trk[0], 60) && song.playing);
+    bad += check("TRS realtime interleaving preserves the incomplete note message", gate_note(&trk, 60) && song.playing);
     /* Millisecond counter wraps naturally during external-clock operation. */
     clock_setup(1); clock_packet(1, 0xFA, 0xFFFFFFF0u); clock_packet(1, 0xF8, 0xFFFFFFF0u);
     clock_packet(1, 0xF8, 5u); fm1_ms = 10; events_block(CTL);
@@ -162,14 +163,14 @@ static int clock_arp_and_boundaries(void)
 static void arp_latch(uint32_t mode)
 {
     midi_test_reset(); song.g[G_CLOCK] = (int16_t)mode; events_block(CTL);
-    trk[0].p[P_AMODE] = 1; trk[0].p[P_AHOLD] = 1; trk[0].p[P_ARATE] = 2; trk[0].p[P_AGATE] = 120; trk[0].p[P_AOCT] = 2;
+    trk.p[P_AMODE] = 1; trk.p[P_AHOLD] = 1; trk.p[P_ARATE] = 2; trk.p[P_AGATE] = 120; trk.p[P_AOCT] = 2;
     events_block(CTL);
 }
 static uint32_t arp_ext_run(uint32_t ms)       /* Start, tap 60 (latched), clocks until the arp plays 72 */
 {
     uint32_t i;
     clock_packet(1, 0xFA, ms); queued(0x90, 60, 100, 1); queued(0x80, 60, 0, 1);
-    for (i = 0; i < 400 && trk[0].arp_note != 72; i++) clock_packet(1, 0xF8, ms + i * 21u);
+    for (i = 0; i < 400 && trk.arp_note != 72; i++) clock_packet(1, 0xF8, ms + i * 21u);
     return ms + i * 21u;
 }
 static void idle_ms(uint32_t ms)               /* about ms of audio blocks, no MIDI */
@@ -181,26 +182,26 @@ static int arp_ext_stop_test(void)
 {
     int bad = 0; uint32_t ms, i, off;
     arp_latch(1); ms = arp_ext_run(10);
-    bad += check("ARP HOLD on the external clock plays the upper octave", trk[0].arp_note == 72 && gate_note(&trk[0], 72));
+    bad += check("ARP HOLD on the external clock plays the upper octave", trk.arp_note == 72 && gate_note(&trk, 72));
     clock_packet(1, 0xFC, ms + 5); idle_ms(2000);
-    bad += check("external Stop ends the sounding ARP note", !trk[0].arp_note && !gate_note(&trk[0], 72) && !gate_note(&trk[0], 60));
-    bad += check("external Stop keeps the latched HOLD chord", trk[0].nheld == 1u && trk[0].held[0] == 60u);
+    bad += check("external Stop ends the sounding ARP note", !trk.arp_note && !gate_note(&trk, 72) && !gate_note(&trk, 60));
+    bad += check("external Stop keeps the latched HOLD chord", trk.nheld == 1u && trk.held[0] == 60u);
     ms = fm1_ms; clock_packet(1, 0xFB, ms);
-    for (i = 1; i < 40 && !trk[0].arp_note; i++) clock_packet(1, 0xF8, ms + i * 21u);
-    bad += check("Continue plays the latched chord again", trk[0].arp_note != 0);
+    for (i = 1; i < 40 && !trk.arp_note; i++) clock_packet(1, 0xF8, ms + i * 21u);
+    bad += check("Continue plays the latched chord again", trk.arp_note != 0);
     arp_latch(1); arp_ext_run(10); idle_ms(2000);
-    bad += check("a lost external clock stops the transport and ends the ARP note", !song.playing && !trk[0].arp_note && !gate_note(&trk[0], 72));
+    bad += check("a lost external clock stops the transport and ends the ARP note", !song.playing && !trk.arp_note && !gate_note(&trk, 72));
     arp_latch(1); queued(0x90, 64, 100, 1); queued(0x80, 64, 0, 1);
-    bad += check("a tap while the external transport is stopped sounds", trk[0].arp_note == 64);
+    bad += check("a tap while the external transport is stopped sounds", trk.arp_note == 64);
     idle_ms(2000);
-    bad += check("its ARP gate still ends in real time", !trk[0].arp_note && !gate_note(&trk[0], 64));
+    bad += check("its ARP gate still ends in real time", !trk.arp_note && !gate_note(&trk, 64));
     arp_latch(0); transport_req = 1; events_block(CTL); queued(0x90, 60, 100, 1); queued(0x80, 60, 0, 1);
-    for (i = 0; i < 4000 && trk[0].arp_note != 72; i++) events_block(CTL);
-    off = trk[0].arp_off;
+    for (i = 0; i < 4000 && trk.arp_note != 72; i++) events_block(CTL);
+    off = trk.arp_off;
     transport_req = 2; events_block(CTL);
-    bad += check("internal clock: STOP leaves the free-running ARP note to its gate", trk[0].arp_note == 72 && gate_note(&trk[0], 72) && trk[0].arp_off == off - CTL);
-    for (i = 0; i < 4000 && (!trk[0].arp_note || trk[0].arp_note == 72); i++) events_block(CTL);
-    bad += check("internal clock: the ARP keeps stepping after STOP", trk[0].arp_note && trk[0].arp_note != 72 && trk[0].nheld == 1u);
+    bad += check("internal clock: STOP leaves the free-running ARP note to its gate", trk.arp_note == 72 && gate_note(&trk, 72) && trk.arp_off == off - CTL);
+    for (i = 0; i < 4000 && (!trk.arp_note || trk.arp_note == 72); i++) events_block(CTL);
+    bad += check("internal clock: the ARP keeps stepping after STOP", trk.arp_note && trk.arp_note != 72 && trk.nheld == 1u);
     return bad;
 }
 /* ARP on an external clock (owner report, Akai Force): the held notes follow the keys at once, whatever the clock does; only the STEPPING
@@ -220,15 +221,15 @@ static uint32_t ext_gates(const track_t *t)
 static void arp_ext_setup(uint32_t src, uint32_t mode)
 {
     midi_test_reset(); song.g[G_CLOCK] = (int16_t)src; events_block(CTL);
-    trk[0].p[P_AMODE] = (int16_t)mode; trk[0].p[P_ARATE] = 2; trk[0].p[P_AGATE] = 64; trk[0].p[P_AOCT] = 1;
-    memset(trk[0].step, 0, sizeof trk[0].step);
+    trk.p[P_AMODE] = (int16_t)mode; trk.p[P_ARATE] = 2; trk.p[P_AGATE] = 64; trk.p[P_AOCT] = 1;
+    memset(trk.step, 0, sizeof trk.step);
     events_block(CTL);
 }
 /* runs n pulses; returns how many blocks had an arp note sounding */
 static uint32_t pulses(uint32_t src, uint32_t *ms, uint32_t n)
 {
     uint32_t i, on = 0;
-    for (i = 0; i < n; i++) { *ms += 21u; clock_packet(src, 0xF8, *ms); on += trk[0].arp_note != 0 || ext_gates(&trk[0]) != 0; }
+    for (i = 0; i < n; i++) { *ms += 21u; clock_packet(src, 0xF8, *ms); on += trk.arp_note != 0 || ext_gates(&trk) != 0; }
     return on;
 }
 static int arp_ext_clock_test(void)
@@ -244,39 +245,39 @@ static int arp_ext_clock_test(void)
             arp_ext_setup((uint32_t)cs, MODES[m]);
             key_src((uint32_t)cs, 1, 60); key_src((uint32_t)cs, 0, 60); key_src((uint32_t)cs, 1, 64); key_src((uint32_t)cs, 0, 64);
             idle_ms(200);
-            ok = !trk[0].nheld && !trk[0].arp_note && !ext_gates(&trk[0]);
+            ok = !trk.nheld && !trk.arp_note && !ext_gates(&trk);
             clock_packet((uint32_t)cs, 0xFA, ms);
             blocks = pulses((uint32_t)cs, &ms, 96);
             sprintf(w, "CLK=%s ARP %s: notes pressed and released before Start leave nothing held: Start and 96 pulses play nothing", cn, MN[m]);
-            bad += check(w, ok && !trk[0].nheld && !blocks);
+            bad += check(w, ok && !trk.nheld && !blocks);
             if (MODES[m] == 15) continue;                        /* (SEQ with an empty pattern: rests) */
             /* (ii) a held note, pulses running: the arp plays; released: it ends within the gate */
             key_src((uint32_t)cs, 1, 60); key_src((uint32_t)cs, 1, 64);
             blocks = pulses((uint32_t)cs, &ms, 48);
-            ok = trk[0].nheld == 2u && blocks > 0u;
+            ok = trk.nheld == 2u && blocks > 0u;
             key_src((uint32_t)cs, 0, 60); key_src((uint32_t)cs, 0, 64);
             blocks = pulses((uint32_t)cs, &ms, 12);
             sprintf(w, "CLK=%s ARP %s: plays the held notes with the clock, ends cleanly on release", cn, MN[m]);
-            bad += check(w, ok && !trk[0].nheld && !trk[0].arp_note && !ext_gates(&trk[0]));
+            bad += check(w, ok && !trk.nheld && !trk.arp_note && !ext_gates(&trk));
             /* (iii) Stop with a note held ends the arp note; Start again plays it again; release: silence */
             key_src((uint32_t)cs, 1, 60); pulses((uint32_t)cs, &ms, 12);
             clock_packet((uint32_t)cs, 0xFC, ms);
-            ok = trk[0].nheld == 1u && !trk[0].arp_note && !ext_gates(&trk[0]);
+            ok = trk.nheld == 1u && !trk.arp_note && !ext_gates(&trk);
             blocks = pulses((uint32_t)cs, &ms, 24);
             ok &= !blocks;                                           /* (a Stop: the pulses that still come do not step the arp) */
             clock_packet((uint32_t)cs, 0xFA, ms);
             blocks = pulses((uint32_t)cs, &ms, 24);
-            ok &= blocks > 0u && trk[0].nheld == 1u;
+            ok &= blocks > 0u && trk.nheld == 1u;
             key_src((uint32_t)cs, 0, 60); pulses((uint32_t)cs, &ms, 12);
             sprintf(w, "CLK=%s ARP %s: Stop with a note held is silent, Start plays it again, release ends it", cn, MN[m]);
-            bad += check(w, ok && !trk[0].nheld && !trk[0].arp_note && !ext_gates(&trk[0]));
+            bad += check(w, ok && !trk.nheld && !trk.arp_note && !ext_gates(&trk));
             /* a note pressed and released while the clock is silent must not play when it starts */
             arp_ext_setup((uint32_t)cs, MODES[m]); ms = 100;
             key_src((uint32_t)cs, 1, 67); idle_ms(300); key_src((uint32_t)cs, 0, 67); idle_ms(100);
             clock_packet((uint32_t)cs, 0xFA, ms);
             for (i = 0; i < 4; i++) seen += pulses((uint32_t)cs, &ms, 24);
             sprintf(w, "CLK=%s ARP %s: a stale note (pressed, released with no clock) does not play on Start", cn, MN[m]);
-            bad += check(w, !seen && !trk[0].nheld);
+            bad += check(w, !seen && !trk.nheld);
         }
     /* a clock that runs without a Start steps the arp (and the status says so); a Stop makes it wait again */
     {
@@ -285,15 +286,15 @@ static int arp_ext_clock_test(void)
         key_src(1, 1, 60); key_src(1, 1, 64);
         idle_ms(300);
         bad += check("CLK=USB, a key pressed, no clock: the arp waits (its first note gate ends in real time), the status is NO CLOCK",
-                     !trk[0].arp_note && !ext_gates(&trk[0]) && clock_state() == 2u);
+                     !trk.arp_note && !ext_gates(&trk) && clock_state() == 2u);
         blocks = pulses(1, &ms, 48);
         bad += check("pulses without a Start step the arp from the held keys; the transport stays stopped; the status is EXT",
                      blocks > 0u && !song.playing && clock_state() == 1u);
         clock_packet(1, 0xFC, ms);
         blocks = pulses(1, &ms, 24);
-        bad += check("a Stop ends it; pulses after it do not step the arp (the held notes stay)", !blocks && trk[0].nheld == 2u);
+        bad += check("a Stop ends it; pulses after it do not step the arp (the held notes stay)", !blocks && trk.nheld == 2u);
         key_src(1, 0, 60); key_src(1, 0, 64);
-        bad += check("released while waiting: nothing held", !trk[0].nheld);
+        bad += check("released while waiting: nothing held", !trk.nheld);
         fm1_ms = ms; idle_ms(1500);
         bad += check("the clock stops arriving: NO CLOCK again after 1 s", clock_state() == 2u);
     }
@@ -322,34 +323,38 @@ static int arp_ext_clock_test(void)
         uint32_t ms = 100, blocks;
         arp_ext_setup(0, 1);
         key_src(1, 1, 60);
-        for (uint32_t i = 0; i < 4000 && !trk[0].arp_note; i++) events_block(CTL);
-        bad += check("INT: a held key arps", trk[0].nheld == 1u && trk[0].arp_note);
+        for (uint32_t i = 0; i < 4000 && !trk.arp_note; i++) events_block(CTL);
+        bad += check("INT: a held key arps", trk.nheld == 1u && trk.arp_note);
         song.g[G_CLOCK] = 1; events_block(CTL);
-        bad += check("switched to USB with the key held: still held, the arp note ended", trk[0].nheld == 1u && !trk[0].arp_note);
+        bad += check("switched to USB with the key held: still held, the arp note ended", trk.nheld == 1u && !trk.arp_note);
         key_src(1, 0, 60);
         key_src(1, 1, 64); key_src(1, 0, 64);
         song.g[G_CLOCK] = 0; events_block(CTL);
-        bad += check("released on USB, back to INT: nothing held", !trk[0].nheld);
+        bad += check("released on USB, back to INT: nothing held", !trk.nheld);
         idle_ms(300);
         song.g[G_CLOCK] = 1; events_block(CTL);
         clock_packet(1, 0xFA, ms);
         blocks = pulses(1, &ms, 48);
-        bad += check("INT / USB switches leave no stale notes: USB Start plays nothing", !blocks && !trk[0].arp_note);
+        bad += check("INT / USB switches leave no stale notes: USB Start plays nothing", !blocks && !trk.arp_note);
     }
-    /* the stored steps of a multi are the user's content: an external Start plays them (INT PLAY does the same); the ARP itself stays silent */
+    /* the stored steps are the user's content: an external Start plays them (INT PLAY does the same); the ARP itself stays silent */
     {
         uint32_t ms = 100, i, started = 0, arp_on = 0; uint8_t last = 0;
-        midi_test_reset(); scene_put(2, "M03_EERIE_SIGNAL"); project_load(2); events_block(CTL);   /* (0.2.22's M03 EERIE SIGNAL, a test scene since 0.2.23: part 2 holds steps) */
+        midi_test_reset();
+        trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2;                  /* the part holds sixteen 16th steps, an ARP set on */
+        for (i = 0; i < 16u; i++) trk.step[i] = (step_t){{(uint8_t)(48 + i)}, 1, ST_NOTE, 0, 100};
+        trk.p[P_AMODE] = 1; trk.p[P_ARATE] = 2; trk.p[P_AGATE] = 64; trk.p[P_AOCT] = 2;
+        events_block(CTL);
         song.g[G_CLOCK] = 1; events_block(CTL);
         clock_packet(1, 0xFA, ms);
         for (i = 0; i < 96u; i++) {
             ms += 21u; clock_packet(1, 0xF8, ms);
-            if (trk[1].seq_n && trk[1].seq_notes[0] != last) started++;
-            last = trk[1].seq_n ? trk[1].seq_notes[0] : 0;
-            arp_on += trk[0].arp_note != 0 || trk[1].arp_note != 0;
+            if (trk.seq_n && trk.seq_notes[0] != last) started++;
+            last = trk.seq_n ? trk.seq_notes[0] : 0;
+            arp_on += trk.arp_note != 0;
         }
-        bad += check("M03 EERIE SIGNAL on USB Start, no keys: the stored steps of part 2 play (16 notes in 96 pulses), the ARPs play nothing",
-                     started == 16u && !arp_on && !trk[0].nheld && !trk[1].nheld);
+        bad += check("USB Start, no keys: the stored steps play (16 notes in 96 pulses), the ARPs play nothing",
+                     started == 16u && !arp_on && !trk.nheld);
     }
     return bad;
 }
@@ -381,12 +386,12 @@ static uint32_t ac_run(uint32_t usb_bpm, uint32_t trs_bpm, uint32_t ms, uint32_t
         events_block(CTL);
         if (want_src && !first && clock_src() == want_src) first = ac_blk;
         if (!song.playing) ac_stopped_blocks++;
-        if (trk[1].seq_idx != ac_last_idx) {     /* the stored steps of part 2: their length in blocks */
+        if (trk.seq_idx != ac_last_idx) {     /* the stored steps: their length in blocks */
             uint32_t d = ac_blk - ac_last_step_blk;
             if (ac_last_idx != 0xFFFFu) { if (d < ac_min_step) ac_min_step = d; if (d > ac_max_step) ac_max_step = d; }   /* (the step across a phase's start too) */
-            ac_steps++; ac_last_idx = trk[1].seq_idx; ac_last_step_blk = ac_blk;
+            ac_steps++; ac_last_idx = trk.seq_idx; ac_last_step_blk = ac_blk;
         }
-        if (trk[0].arp_note != ac_last_arp) { ac_arp_moves++; ac_last_arp = trk[0].arp_note; }
+        if (trk.arp_note != ac_last_arp) { ac_arp_moves++; ac_last_arp = trk.arp_note; }
     }
     return first;
 }
@@ -396,10 +401,9 @@ static void ac_setup(void)
     midi_test_reset();                          /* (power-on: CLK is its default) */
     ac_smp = 0; ac_ms0 = fm1_ms = 1000; ac_blk = ac_last_step_blk = 0; ac_last_idx = 0xFFFFu; ac_last_arp = 0;
     ac_next_us[1] = ac_next_us[2] = 0;
-    trk[1].p[P_SLEN] = 16; trk[1].p[P_SDIV] = 2;                  /* part 2: sixteen 16th steps */
-    for (uint32_t i = 0; i < 16; i++) trk[1].step[i] = (step_t){{(uint8_t)(48 + i)}, 1, ST_NOTE, 0, 100};
-    trk[0].p[P_AMODE] = 1; trk[0].p[P_ARATE] = 2; trk[0].p[P_AGATE] = 64; trk[0].p[P_AOCT] = 2;   /* part 1: an arp UP over 2 octaves */
-    memset(trk[0].step, 0, sizeof trk[0].step);
+    trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2;                  /* sixteen 16th steps */
+    for (uint32_t i = 0; i < 16; i++) trk.step[i] = (step_t){{(uint8_t)(48 + i)}, 1, ST_NOTE, 0, 100};
+    trk.p[P_AMODE] = 1; trk.p[P_ARATE] = 2; trk.p[P_AGATE] = 64; trk.p[P_AOCT] = 2;   /* an arp UP over 2 octaves */
     events_block(CTL);
 }
 static int auto_clock_test(void)
@@ -409,8 +413,8 @@ static int auto_clock_test(void)
     /* the default */
     midi_test_reset();
     bad += check("CLK AUTO is the default (the parameter's default: a fresh unit, ERASE DATA, RESTORE LAST OFF)", GP[G_CLOCK].def == CLK_AUTO && song.g[G_CLOCK] == CLK_AUTO);
-    project_load(0); events_block(CTL);
-    bad += check("a fresh unit's first start (M01 loaded) stays on AUTO; with no clock it plays on INT", song.g[G_CLOCK] == CLK_AUTO && clock_src() == 0u);
+    events_block(CTL);
+    bad += check("a fresh unit's first start stays on AUTO; with no clock it plays on INT", song.g[G_CLOCK] == CLK_AUTO && clock_src() == 0u);
     /* a stored choice keeps its meaning (an autosave or a backup: project_capture / project_restore_runtime) */
     for (i = 0; i <= 2u; i++) {
         midi_test_reset(); song.g[G_CLOCK] = (int16_t)i; project_capture(&proj_scratch);
@@ -492,7 +496,7 @@ static int auto_clock_test(void)
                  ac_max_step <= nom * 102u / 100u + 2u && ac_min_step + 2u >= nom * 98u / 100u);
     queued(0x80, 60, 0, 1); queued(0x80, 64, 0, 1); transport_req = 2;
     ac_run(0, 0, 1000, 0);
-    bad += check("after it all: keys up and STOP: no note left sounding on either part", !ext_gates(&trk[0]) && !ext_gates(&trk[1]) && !trk[0].arp_note && !trk[0].nheld);
+    bad += check("after it all: keys up and STOP: no note left sounding", !ext_gates(&trk) && !trk.arp_note && !trk.nheld);
 
     /* a stray pulse never switches; two far apart neither */
     ac_setup(); transport_req = 1; ac_run(0, 0, 100, 0);
@@ -505,15 +509,15 @@ static int auto_clock_test(void)
     /* Start locks at once; the locked port's Stop / Continue; the other port's Start ignored; silence after Stop: INT, stopped */
     ac_setup(); ac_run(0, 0, 100, 0);
     queued(0xFA, 0, 0, 1);
-    bad += check("USB Start in AUTO: locked at once, plays from step 1", clock_src() == 1u && song.playing && trk[1].seq_idx == 0u);
+    bad += check("USB Start in AUTO: locked at once, plays from step 1", clock_src() == 1u && song.playing && trk.seq_idx == 0u);
     ac_run(120, 0, 500, 0);
-    bad += check("USB Start then its pulses: the steps move", trk[1].seq_idx > 0u && clock_src() == 1u);
+    bad += check("USB Start then its pulses: the steps move", trk.seq_idx > 0u && clock_src() == 1u);
     queued(0xFC, 0, 0, 1);
     bad += check("the locked port's Stop stops the transport (as for CLK USB)", !song.playing);
     um_byte(0xFA); events_block(CTL);
     bad += check("TRS Start while USB is locked: ignored", !song.playing && clock_src() == 1u);
-    { uint16_t idx = trk[1].seq_idx; queued(0xFB, 0, 0, 1);
-      bad += check("the locked port's Continue resumes where it stopped", song.playing && trk[1].seq_idx == idx); }
+    { uint16_t idx = trk.seq_idx; queued(0xFB, 0, 0, 1);
+      bad += check("the locked port's Continue resumes where it stopped", song.playing && trk.seq_idx == idx); }
     queued(0xFC, 0, 0, 1); ac_run(0, 0, 1500, 0);
     bad += check("stopped, the clock goes away: back to INT, still stopped (no start of its own)", clock_src() == 0u && !song.playing);
     um_byte(0xFB); events_block(CTL);
@@ -562,11 +566,11 @@ static int usb_burst_test(void)
         midi_in_event(0x0Bu | 0xB1u << 8 | 1u << 16 | e << 24);
     bad += check("TRS MIDI into a ring full of USB still fits (no overflow)", !midi_in_overflow && mi_w - mi_r == 56u);
     events_block(CTL);
-    bad += check("0.2.11: one block takes 16 events (MIDI_DRAIN), the other 40 wait", gate_note(&trk[0], 48) && mi_w - mi_r == 40u);
+    bad += check("0.2.11: one block takes 16 events (MIDI_DRAIN), the other 40 wait", gate_note(&trk, 48) && mi_w - mi_r == 40u);
     bad += check("the refused packet is taken once the ring has room", ep1_take(pkt, sizeof pkt) && mi_w - mi_r == 56u);
     for (k = 0; k < 4; k++) events_block(CTL);
-    bad += check("the ring drains with no panic (4 blocks): the held note keeps sounding", gate_note(&trk[0], 48) && mi_r == mi_w && !midi_in_overflow);
-    bad += check("the held note survives all 88 events", gate_note(&trk[0], 48) && !midi_in_overflow);
+    bad += check("the ring drains with no panic (4 blocks): the held note keeps sounding", gate_note(&trk, 48) && mi_r == mi_w && !midi_in_overflow);
+    bad += check("the held note survives all 88 events", gate_note(&trk, 48) && !midi_in_overflow);
     for (k = 0; k < 3; k++) ep1_take(pkt, sizeof pkt);
     midi_in_event(0x09u | 0x90u << 8 | 50u << 16 | 100u << 24);   /* one more event: 49 used, 15 free */
     bad += check("free space below one packet refuses a whole packet", !ep1_take(pkt, sizeof pkt) && !midi_in_overflow);
@@ -580,16 +584,16 @@ static int drain_test(void)
     int bad = 0; uint32_t i; int16_t ref[P_COUNT], got[P_COUNT];
     midi_test_reset();
     queued(0xB0, 74, 16, 1);                         /* the reference: CC74 = 16 alone */
-    memcpy(ref, trk[0].p, sizeof ref);
+    memcpy(ref, trk.p, sizeof ref);
     midi_test_reset();
     for (i = 1; i <= 40u; i++) midi_enqueue(0x0Bu | 0xB0u << 8 | 74u << 16 | i << 24, 1);
     events_block(CTL);
-    memcpy(got, trk[0].p, sizeof got);
+    memcpy(got, trk.p, sizeof got);
     bad += check("0.2.11 drain: 40 CC74 in the ring: the first block takes the first 16, in order (as CC74 = 16 alone)",
                  mi_w - mi_r == 24u && !memcmp(ref, got, sizeof ref));
     events_block(CTL); events_block(CTL);
     bad += check("0.2.11 drain: the 24 others in the next two blocks (16 + 8), the ring empty (CC74 = 40 now: the CC does move a value)",
-                 mi_r == mi_w && !midi_in_overflow && memcmp(ref, trk[0].p, sizeof ref));
+                 mi_r == mi_w && !midi_in_overflow && memcmp(ref, trk.p, sizeof ref));
     clock_setup(1);                                  /* real time: Start and 3 clocks behind 20 CCs */
     for (i = 0; i < 20u; i++) midi_enqueue(0x0Bu | 0xB0u << 8 | 74u << 16 | i << 24, 1);
     fm1_ms = 10;
@@ -606,9 +610,9 @@ static int drain_test(void)
     midi_enqueue(0x09u | 0x90u << 8 | 62u << 16 | 100u << 24, 1);
     events_block(CTL);
     bad += check("0.2.11 drain: All Notes Off behind the limit ends the note before it in the same block; the note after it waits",
-                 !gate_note(&trk[0], 60) && !gate_note(&trk[0], 62) && mi_w - mi_r == 1u);
+                 !gate_note(&trk, 60) && !gate_note(&trk, 62) && mi_w - mi_r == 1u);
     events_block(CTL);
-    bad += check("0.2.11 drain: .. and plays the next block", gate_note(&trk[0], 62) && mi_r == mi_w);
+    bad += check("0.2.11 drain: .. and plays the next block", gate_note(&trk, 62) && mi_r == mi_w);
     return bad;
 }
 /* MENU > MIDI > MIDI IN (ROUT; up to 1.1.5 GLO > SYSTEM, #68): CH1-4 listens to channels 1..4 only, channels 5..16 are free for other instruments
@@ -616,48 +620,48 @@ static int drain_test(void)
  * from every channel; a switch to CH1-4 lets go of what channels 5..16 held */
 static int any_gate(void)
 {
-    for (uint32_t i = 0; i < NTRK * NVOICE; i++) if (trk[i / NVOICE].v[i % NVOICE].active && trk[i / NVOICE].v[i % NVOICE].gate) return 1;
+    for (uint32_t i = 0; i < NVOICE; i++) if (trk.v[i].active && trk.v[i].gate) return 1;
     return 0;
 }
 static int route_test(void)
 {
     int bad = 0; uint32_t ch, src, owned = 0;
-    midi_test_reset(); song.sel = 1;
-    bad += check("ROUT defaults to CH1-4", song.g[G_ROUTE] == 0);
+    midi_test_reset(); 
+    bad += check("MIDI IN defaults to OWN CH", song.g[G_ROUTE] == 0);
     for (src = 1; src <= 2u; src++)
         for (ch = 4; ch < 16u; ch++) queued(0x90 | ch, 60 + ch, 100, src);
     for (ch = 4; ch < 16u; ch++) owned |= MIDI_NOTE_AT(ch, 60 + ch);
-    bad += check("CH1-4: note-ons on channels 5..16 (USB and TRS) play nothing", !any_gate() && !owned && !midi_owners[1] && !midi_hint);
-    queued(0x91, 62, 100, 1); queued(0x93, 40, 100, 2);
-    bad += check("PARTS: channel 2 still plays part 2; channel 4 (no part's) plays nothing", gate_note(&trk[1], 62) && MIDI_NOTE_AT(1, 62) == 2u && !MIDI_NOTE_AT(3, 40));
+    bad += check("OWN CH: note-ons on channels 5..16 (USB and TRS) play nothing", !any_gate() && !owned && !midi_owners && !midi_hint);
+    queued(0x90, 62, 100, 1); queued(0x93, 40, 100, 2);
+    bad += check("OWN CH: channel 1 plays the part; channel 4 (not its) plays nothing", gate_note(&trk, 62) && MIDI_NOTE_AT(0, 62) == 1u && !MIDI_NOTE_AT(3, 40));
     queued(0xE4, 127, 127, 1); queued(0xEF, 0, 0, 2); queued(0xE9, 127, 127, 1);
-    bad += check("CH1-4: pitch bend on channels 5, 10, 16 bends no part", !midi_bend_target[0] && !midi_bend_target[1] && !midi_ch[4].bend && !midi_ch[15].bend);
+    bad += check("OWN CH: pitch bend on channels 5, 10, 16 bends no part", !midi_bend_target && !midi_bend_target && !midi_ch[4].bend && !midi_ch[15].bend);
     queued(0xB4, 1, 99, 1); queued(0xB9, 11, 10, 2); queued(0xDF, 77, 0, 1);
-    bad += check("CH1-4: CC1 / CC11 and aftertouch on channels 5..16 reach no MOD source", !trk[1].mw && !trk[1].ex_off && !trk[1].at && !trk[0].mw && !trk[0].at);
+    bad += check("OWN CH: CC1 / CC11 and aftertouch on channels 5..16 reach no MOD source", !trk.mw && !trk.ex_off && !trk.at && !trk.mw && !trk.at);
     queued(0xB4, 101, 0, 1); queued(0xB4, 100, 0, 1); queued(0xB4, 6, 24, 1);
-    bad += check("CH1-4: RPN on channel 5 changes nothing", midi_ch[4].semis != 24u);
-    queued(0xB4, 64, 127, 1); queued(0x81, 62, 0, 1);
-    bad += check("CH1-4: a channel 5 sustain pedal does not hold channel 2's note", !gate_note(&trk[1], 62) && !MIDI_NOTE_AT(1, 62));
-    queued(0x91, 62, 100, 1); queued(0xB1, 1, 50, 1);
+    bad += check("OWN CH: RPN on channel 5 changes nothing", midi_ch[4].semis != 24u);
+    queued(0xB4, 64, 127, 1); queued(0x80, 62, 0, 1);
+    bad += check("OWN CH: a channel 5 sustain pedal does not hold channel 1's note", !gate_note(&trk, 62) && !MIDI_NOTE_AT(0, 62));
+    queued(0x90, 62, 100, 1); queued(0xB0, 1, 50, 1);
     queued(0xB4, 120, 0, 1); queued(0xB9, 123, 0, 2); queued(0xBF, 121, 0, 1);
-    bad += check("PARTS: CC120 / CC123 / CC121 on channels that are no part's leave part 2 sounding", gate_note(&trk[1], 62) && midi_owners[1] == 1u && trk[1].mw == 50);
-    queued(0xB1, 123, 0, 1); queued(0x83, 40, 0, 2);
-    bad += check("CH1-4: panic on channel 2 still works", !gate_note(&trk[1], 62) && !midi_owners[1]);
+    bad += check("OWN CH: CC120 / CC123 / CC121 on channels that are not the part's leave it sounding", gate_note(&trk, 62) && midi_owners == 1u && trk.mw == 50);
+    queued(0xB0, 123, 0, 1); queued(0x83, 40, 0, 2);
+    bad += check("OWN CH: panic on channel 1 still works", !gate_note(&trk, 62) && !midi_owners);
 
-    midi_test_reset(); song.sel = 1; song.g[G_ROUTE] = 1; trk[1].p[P_VOICE] = V_POLY; trk[1].p[P_SUS] = 127; events_block(CTL);
+    midi_test_reset();  song.g[G_ROUTE] = 1; trk.p[P_VOICE] = V_POLY; trk.p[P_SUS] = 127; events_block(CTL);
     queued(0x90, 60, 100, 1); queued(0x94, 62, 100, 2); queued(0x99, 64, 100, 1); queued(0x9F, 65, 100, 2);
-    bad += check("SEL: channels 1, 5, 10, 16 all play the selected track", gate_note(&trk[1], 60) && gate_note(&trk[1], 62) && gate_note(&trk[1], 64) && gate_note(&trk[1], 65) && !gate_note(&trk[0], 60) && midi_owners[1] == 4u);
+    bad += check("SELECTED: channels 1, 5, 10, 16 all play the selected track", gate_note(&trk, 60) && gate_note(&trk, 62) && gate_note(&trk, 64) && gate_note(&trk, 65) && midi_owners == 4u);
     queued(0xEF, 127, 127, 1); queued(0xB9, 1, 66, 2); queued(0xD4, 33, 0, 1);
-    bad += check("SEL: bend, CC1 and aftertouch from channels 5..16 reach the selected track", midi_bend_target[1] == 512 && trk[1].mw == 66 && trk[1].at == 33);
+    bad += check("SELECTED: bend, CC1 and aftertouch from channels 5..16 reach the selected track", midi_bend_target == 512 && trk.mw == 66 && trk.at == 33);
     queued(0xB4, 64, 127, 1); queued(0x84, 62, 0, 2);
-    bad += check("SEL: channel 5 pedal holds its note", gate_note(&trk[1], 62) && (MIDI_NOTE_AT(4, 62) & MIDI_PEDAL_NOTE));
+    bad += check("SELECTED: channel 5 pedal holds its note", gate_note(&trk, 62) && (MIDI_NOTE_AT(4, 62) & MIDI_PEDAL_NOTE));
     song.g[G_ROUTE] = 0; events_block(CTL);
-    bad += check("SEL -> CH1-4 releases channels 5..16's notes (pedal-held too), keeps channel 1's",
-                 !gate_note(&trk[1], 62) && !gate_note(&trk[1], 64) && !gate_note(&trk[1], 65) && gate_note(&trk[1], 60) &&
-                 !MIDI_NOTE_AT(4, 62) && !MIDI_NOTE_AT(9, 64) && !MIDI_NOTE_AT(15, 65) && midi_owners[1] == 1u && !midi_ch[4].pedal);
-    bad += check(".. and resets their bend: each part follows its own channel 1..4", !midi_bend_target[1] && !midi_ch[15].bend);
+    bad += check("SELECTED -> OWN CH releases channels 5..16's notes (pedal-held too), keeps channel 1's",
+                 !gate_note(&trk, 62) && !gate_note(&trk, 64) && !gate_note(&trk, 65) && gate_note(&trk, 60) &&
+                 !MIDI_NOTE_AT(4, 62) && !MIDI_NOTE_AT(9, 64) && !MIDI_NOTE_AT(15, 65) && midi_owners == 1u && !midi_ch[4].pedal);
+    bad += check(".. and resets their bend: the part follows its own channel", !midi_bend_target && !midi_ch[15].bend);
     queued(0x80, 60, 0, 1);
-    bad += check("channel 1's note-off still releases its note after the switch", !any_gate() && !midi_owners[1]);
+    bad += check("channel 1's note-off still releases its note after the switch", !any_gate() && !midi_owners);
     return bad;
 }
 /* 1.2 (Discussion #143): ROUT CH5-8, CH9-12, CH13-16: tracks 1..4 on those four channels (notes, bend, CCs, the CC map,
@@ -670,80 +674,56 @@ static int cc_map_test(void)
     static const struct { uint8_t cc; uint8_t id; } COMMON[] = {
         {5, P_GLIDE}, {7, P_LEVEL}, {72, P_REL}, {73, P_ATK}, {75, P_DEC}, {91, P_REV}, {93, P_CHOR}, {94, P_DLY},
     };
-    int bad = 0, ok = 1; uint32_t i, e; int16_t before[P_COUNT], cut0;
+    int bad = 0, ok = 1; uint32_t i; int16_t before[P_COUNT], cut0;
     midi_test_reset();
-    bad += check("power-on parts 1 and 2: ANALOG, FM6", trk[0].eng_req == 0u && trk[1].eng_req == ENGI_FM6);
     for (i = 0; i < NELEM(COMMON); i++) {
         queued(0xB0, COMMON[i].cc, 127, 1);
-        ok &= trk[0].p[COMMON[i].id] == TP[COMMON[i].id].max;
+        ok &= trk.p[COMMON[i].id] == TP[COMMON[i].id].max;
         queued(0xB0, COMMON[i].cc, 0, 1);
-        ok &= trk[0].p[COMMON[i].id] == TP[COMMON[i].id].min;
+        ok &= trk.p[COMMON[i].id] == TP[COMMON[i].id].min;
         queued(0xB0, COMMON[i].cc, 37, 1);
-        ok &= trk[0].p[COMMON[i].id] == 37;
+        ok &= trk.p[COMMON[i].id] == 37;
     }
     bad += check("CC5 7 72 73 75 91 93 94: GLIDE LEVEL REL ATK DEC REV CHO DLY, 0..127 over their range", ok);
-    queued(0xB0, 10, 0, 1); ok = trk[0].p[P_PAN] == -64;
-    queued(0xB0, 10, 127, 1); ok &= trk[0].p[P_PAN] == 63;
-    queued(0xB0, 10, 64, 1); ok &= trk[0].p[P_PAN] == 0;
+    queued(0xB0, 10, 0, 1); ok = trk.p[P_PAN] == -64;
+    queued(0xB0, 10, 127, 1); ok &= trk.p[P_PAN] == 63;
+    queued(0xB0, 10, 64, 1); ok &= trk.p[P_PAN] == 0;
     bad += check("CC10 PAN: 0 left, 64 centre, 127 right", ok);
     queued(0xB0, 74, 127, 1); queued(0xB0, 71, 0, 1);
-    bad += check("CC74 / CC71 on ANALOG: CUT / RES", trk[0].p[P_FREEA] == UF_STEPS && trk[0].p[P_FREEB] == 0);
-    queued(0xB1, 74, 64, 1);
-    ok = trk[1].p[P_FREEA] == 41;
-    queued(0xB1, 74, 127, 1);
-    bad += check("CC74 on FM6 (channel 2, no filter of its own): the multimode filter's CUT over its dial (0: 30 Hz, 64: step 41, 127: the open end 82)",
-                 ok && trk[1].p[P_FREEA] == UF_STEPS && trk[1].p[P_E2] == 0);
-    queued(0xB1, 71, 99, 1);
-    bad += check("CC71 on FM6: the multimode filter's RES (0..127)", trk[1].p[P_FREEB] == 99);
+    bad += check("CC74 / CC71: the multimode filter's CUT / RES", trk.p[P_FREEA] == UF_STEPS && trk.p[P_FREEB] == 0);
     queued(0xB0, 74, 20, 1); queued(0xB0, 71, 20, 1);
-    bad += check("  ANALOG (cloud job J: no filter of its own any more): CC74 / CC71 are the multimode filter's CUT and RES", trk[0].p[P_FREEA] == 13 && trk[0].p[P_FREEB] == 20);
+    bad += check("  CC74 / CC71 again: CUT and RES (the standard map)", trk.p[P_FREEA] == 13 && trk.p[P_FREEB] == 20);
     queued(0xB0, 74, 127, 1); queued(0xB0, 71, 0, 1);
-    for (e = 0, ok = 1; e < NENGINES; e++) {   /* the table names a continuous EDIT value of every engine */
-        uint32_t m = MIDI_CC_ENG[e], k;
-        for (k = 0; k < 2u; k++) {
-            uint32_t n = (m >> (k ? 0 : 4)) & 15u;
-            const param_desc_t *d = n ? &ENGINES[e]->edit[n - 1u] : 0;
-            ok &= (n <= 8u && (!d || (d->fmt != F_ENUM && d->max - d->min >= 24))) || (n == 15u && ENGINES[e]->ufilt == 1u);
-        }
-        ok &= ENGINES[e]->ufilt != 1u || m == 0xFFu;       /* (an engine with the multimode filter in place of its own: CUT, RES both; ufilt 2 keeps its own filter's) */
-    }
-    bad += check("every engine's CC74 / CC71 target is a continuous EDIT value (or none), or the multimode filter's (engines with ufilt 1)", ok);
-    trk[1].eng_req = trk[1].engine = 7u;               /* WHEEL: no filter of its own: the universal one */
-    queued(0xB1, 74, 3, 1); queued(0xB1, 71, 4, 1);
-    bad += check("CC74 / CC71 on WHEEL: CUT 2 (3 x 82 / 127), RES 4", trk[1].p[P_FREEA] == 2 && trk[1].p[P_FREEB] == 4);
-    trk[1].eng_req = trk[1].engine = ENGI_FM6;
-    memcpy(before, trk[0].p, sizeof before);
+    memcpy(before, trk.p, sizeof before);
     queued(0xB0, 121, 0, 1);
-    bad += check("CC121 resets no mapped parameter (RP-015)", !memcmp(before, trk[0].p, sizeof before));
+    bad += check("CC121 resets no mapped parameter (RP-015)", !memcmp(before, trk.p, sizeof before));
     queued(0xB0, 20, 99, 1); queued(0xB0, 76, 99, 1); queued(0xB0, 95, 99, 1);
-    bad += check("CCs outside the map change nothing", !memcmp(before, trk[0].p, sizeof before));
-    memcpy(before, trk[1].p, sizeof before);
+    bad += check("CCs outside the map change nothing", !memcmp(before, trk.p, sizeof before));
+    memcpy(before, trk.p, sizeof before);
     queued(0xB4, 7, 5, 1); queued(0xB9, 74, 5, 2); queued(0xBF, 91, 5, 1);
-    ok = !memcmp(before, trk[1].p, sizeof before) && trk[0].p[P_LEVEL] != 5;
-    bad += check("ROUT CH1-4: mapped CCs on channels 5..16 reach no part", ok);
-    song.g[G_ROUTE] = 1; song.sel = 1; events_block(CTL);
+    ok = !memcmp(before, trk.p, sizeof before) && trk.p[P_LEVEL] != 5;
+    bad += check("MIDI IN OWN CH: mapped CCs on channels 5..16 reach no part", ok);
+    song.g[G_ROUTE] = 1; events_block(CTL);
     queued(0xB9, 7, 5, 2);
-    bad += check("ROUT SEL: channel 10's CC7 sets the selected track's LEVEL", trk[1].p[P_LEVEL] == 5 && trk[0].p[P_LEVEL] != 5);
-    song.g[G_ROUTE] = 0; song.sel = 0; events_block(CTL);
+    bad += check("MIDI IN SELECTED: channel 10's CC7 sets the part's LEVEL", trk.p[P_LEVEL] == 5);
+    song.g[G_ROUTE] = 0; events_block(CTL);
 
     /* AUTOMATION: the selected track armed and playing records the CC as a knob move; else it is the new base */
     midi_test_reset();
-    cut0 = trk[0].p[P_FREEA];
+    cut0 = trk.p[P_FREEA];
     song.rec = 1; seq_start(); events_block(CTL);
     queued(0xB0, 74, 20, 1);
     bad += check("armed and playing: CC74 records a motion event of CUT on the selected track", motion.count == 1u &&
                  motion.event[0].param == P_FREEA && motion.event[0].value == 13 && (motion.event[0].place >> 6) == 0u);
-    queued(0xB1, 74, 20, 1);
-    bad += check("  another track (channel 2, not selected): not recorded", motion.count == 1u && trk[1].p[P_FREEA] == 13);
     seq_stop(); events_block(CTL);
-    bad += check("  stopped: the patch's own CUT comes back", trk[0].p[P_FREEA] == cut0);
+    bad += check("  stopped: the patch's own CUT comes back", trk.p[P_FREEA] == cut0);
     song.rec = 0;
     queued(0xB0, 74, 77, 1);
-    bad += check("not armed: the CC is the new value, no event", trk[0].p[P_FREEA] == 50 && motion.count == 1u);
+    bad += check("not armed: the CC is the new value, no event", trk.p[P_FREEA] == 50 && motion.count == 1u);
     return bad;
 }
 /* 1.5 (Discussion #170): MIDI LEARN. GLO + D4 on, a knob picks, a CC is learned; the map is the MIDI MAP's learned lines (this test runs on the legacy map: tests/midimap_legacy.csv; learned onto numbers it leaves free, 26 and 27 for 20 and 21, since a taken number is refused now) */
-static int ml_entry(uint32_t cc, uint32_t k, uint32_t id) { return ml_cc_of(k, id) == cc + 1u; }
+static int ml_entry(uint32_t cc, uint32_t k, uint32_t id) { return ml_cc_of(id) == cc + 1u; }
 static int learn_test(void)
 {
     int bad = 0, ok;
@@ -752,74 +732,65 @@ static int learn_test(void)
     midi_test_reset();
     bad += check("MIDI LEARN: nothing learned at power-on (the map is the shipped list)", !ui.ml.on && !ml_count() &&
                  !memcmp(midi_map, MIDI_MAP_DEFAULTS, sizeof midi_map));
-    memcpy(before, trk[0].p, sizeof before);
+    memcpy(before, trk.p, sizeof before);
     queued(0xB0, 20, 99, 1);
-    bad += check("  an unlearned CC changes nothing (as before)", !memcmp(before, trk[0].p, sizeof before));
+    bad += check("  an unlearned CC changes nothing (as before)", !memcmp(before, trk.p, sizeof before));
 
     /* on: GLO > MIDI LEARN, KNOB 1 right */
     go_title("MIDI LEARN");
     turn(EN_K1, 1);
     ok = ui.ml.on && msg_is("MIDI LEARN ON");
+    go_title("MIDI LEARN");                                          /* (2026-11-27: MIDI LEARN ON returns to the page being edited, so the next knob picks its parameter;
+                                                                      * the second turn is meant on the MIDI LEARN page itself) */
     turn(EN_K1, 1);                                                  /* (already on: nothing) */
     ok &= ui.ml.on;
     bad += check("GLO > MIDI LEARN: KNOB 1 right = MIDI LEARN on", ok);
     queued(0xB0, 20, 99, 1); frame();
     bad += check("  no parameter picked yet: a CC learns nothing, sets nothing", !ml_count() &&
-                 !memcmp(before, trk[0].p, sizeof before));
+                 !memcmp(before, trk.p, sizeof before));
 
     /* a knob picks (as it edits), a CC is learned */
     frames(300);                                                     /* (#39: the knobs quiet after a layer) */
-    go_title("MULTI FILTER 1/2");                                   /* (cloud job J: filter 1's CUT and RES are every engine's K1, K2) */
-    cut = trk[0].p[P_FREEA];
+    go_title("MULTI FILTER 1/2");                                   /* (filter 1's CUT and RES are K1, K2) */
+    cut = trk.p[P_FREEA];
     turn(EN_K1, -3);
-    ok = ui.ml.pick && ui.ml.trk == 0u && ui.ml.id == P_FREEA && trk[0].p[P_FREEA] == cut - 3 && ml_arm;
-    { char b[40]; ml_line(b); ok &= str_eq(b, "T1 CUTOFF: SEND A CC"); }
+    ok = ui.ml.pick && ui.ml.id == P_FREEA && trk.p[P_FREEA] == cut - 3 && ml_arm;
+    { char b[40]; ml_line(b); ok &= str_eq(b, "CUTOFF: SEND A CC"); }
     queued(0xB0, 1, 99, 1); queued(0xB0, 64, 127, 1); queued(0xB0, 64, 0, 1); queued(0xB0, 0, 5, 1);
     frame();
     ok &= !ml_count() && ui.ml.pick;                                   /* (CC1, CC64, CC0: never learned) */
     queued(0xB0, 26, 100, 1); frame();
-    ok &= ml_count() == 1u && ml_entry(26, 0, P_FREEA) && msg_is("CC26 -> T1 CUTOFF") && !ui.ml.pick && !ml_arm;
-    ok &= trk[0].p[P_FREEA] == cut - 3;                                /* (the learning CC sets nothing itself) */
+    ok &= ml_count() == 1u && ml_entry(26, 0, P_FREEA) && msg_is("CC26 -> CUTOFF") && !ui.ml.pick && !ml_arm;
+    ok &= trk.p[P_FREEA] == cut - 3;                                /* (the learning CC sets nothing itself) */
     { char b[40]; ml_line(b); ok &= str_eq(b, "LEARN: TURN A KNOB"); }
     bad += check("  EDIT 1 KNOB 2 picks T1 CUT; CC1 / CC64 / CC0 are passed over; CC26 is learned", ok);
     queued(0xB0, 26, 127, 1);
-    ok = trk[0].p[P_FREEA] == UF_STEPS;
-    queued(0xB1, 26, 0, 1);                                          /* (channel 2: part 2's, still T1 CUT) */
-    ok &= trk[0].p[P_FREEA] == 0;
+    ok = trk.p[P_FREEA] == UF_STEPS;
+    queued(0xB1, 26, 0, 1);                                          /* (channel 2: no part's; MIDI IN is OWN CH: nothing) */
+    queued(0xB0, 26, 0, 1);
+    ok &= trk.p[P_FREEA] == 0;
     turn(EN_K1, 1);
-    { char b[40]; ml_line(b); ok &= str_eq(b, "T1 CUTOFF = CC26"); }
-    bad += check("  CC26 sets T1 CUT on any channel ROUT hears; the knob again shows its CC", ok);
+    { char b[40]; ml_line(b); ok &= str_eq(b, "CUTOFF = CC26"); }
+    bad += check("  CC26 sets T1 CUT on the part's channel (and on any channel MIDI IN SELECTED hears); the knob again shows its CC", ok);
     song.g[G_ROUTE] = 0; queued(0xB9, 26, 64, 1);
-    bad += check("  ROUT CH1-4: CC26 on channel 10 is ignored as before", trk[0].p[P_FREEA] == 1);
+    bad += check("  MIDI IN OWN CH: CC26 on channel 10 is ignored as before", trk.p[P_FREEA] == 1);
 
-    /* the standard map: a learned CC no longer reaches it; the QUICK GLO layer's LEVEL knobs pick a part's LEVEL (0.2.21: hold GLO; the GLO page is gone) */
-    go_title("TEMPO");
-    btn_down(B_GLO); frames(640);
-    turn(EN_K2, 2);                                     /* (item 117 order: K2 is LEVEL 2; K3 PAN 1, K4 PAN 2) */
-    ok = ui.ml.pick && ui.ml.trk == 1u && ui.ml.id == P_LEVEL;
+    /* the standard map: a learned CC no longer reaches it; a knob of AMP ENV picks the part's DECAY */
+    go_title("AMP ENV");
+    frames(300);
+    turn(EN_K2, 2);                                     /* K2 is DECAY */
+    ok = ui.ml.pick && ui.ml.id == P_DEC;
     frames(300);
     queued(0xB0, 74, 10, 1); frame();
-    ok &= !ml_entry(74, 1, P_LEVEL) && msg_is("CC74 IS CUTOFF") && ui.ml.pick && midi_map[74] == MIDI_MAP_DEFAULTS[74];   /* (a taken number is refused, whose it is on the footer, the pick stays) */
-    cut = trk[0].p[P_FREEA];
-    ok &= ml_learn(74, 1, P_LEVEL) == 3u && ml_learn_f(74, 1, P_LEVEL, 1, 0) == 1u;   /* (force takes it: the learn is the user's) */
+    ok &= !ml_entry(74, 0, P_DEC) && msg_is("CC74 IS CUTOFF") && ui.ml.pick && midi_map[74] == MIDI_MAP_DEFAULTS[74];   /* (a taken number is refused, whose it is on the footer, the pick stays) */
+    cut = trk.p[P_FREEA];
+    ok &= ml_learn(74, P_DEC) == 3u && ml_learn_f(74, P_DEC, 1, 0) == 1u;   /* (force takes it: the learn is the user's) */
     ui.ml.pick = 0; ml_arm = 0;                                          /* (the learn is done, as ml_poll leaves it) */
     queued(0xB0, 74, 127, 1);
-    ok &= ml_entry(74, 1, P_LEVEL) && trk[1].p[P_LEVEL] == TP[P_LEVEL].max && trk[0].p[P_FREEA] == cut;
-    bad += check("  QUICK GLO KNOB 2 (LEVEL 2) picks T2 LEVEL; CC74 is refused (CC74 IS CUTOFF), forced: T2 LEVEL, no more T1 CUT (the standard map)", ok);
+    ok &= ml_entry(74, 0, P_DEC) && trk.p[P_DEC] == TP[P_DEC].max && trk.p[P_FREEA] == cut;
+    bad += check("  AMP ENV KNOB 2 (DECAY) picks T1 DECAY; CC74 is refused (CC74 IS CUTOFF), forced: T1 DECAY, no more T1 CUT (the standard map)", ok);
     ml_off(); ui.ml.on = 1;
-    lrry_mode_req = DM_STEREO;                         /* (PAN has no card in DUEL) */
-    frames(300);
-    turn(EN_K3, 2);
-    ok = ui.ml.pick && ui.ml.trk == 0u && ui.ml.id == P_PAN;
-    frames(600);
-    bad += check("  QUICK GLO KNOB 3 (PAN 1, item 117 order) picks T1 PAN", ok);
-    ml_off(); ui.ml.on = 1;
-    frames(300);
-    btn_down(B_OCTUP); frame(); btn_up(B_OCTUP); frames(64);   /* (0.2.24: OCT+ with GLO held = MUTE 2) */
-    ok = ui.ml.pick && ui.ml.trk == 1u && ui.ml.id == P_MUTE && trk[1].p[P_MUTE] == 1;
-    trk[1].p[P_MUTE] = 0;
-    bad += check("  QUICK GLO OCT+ (MUTE 2, 0.2.24) picks T2 MUTE and mutes it", ok);
-    btn_up(B_GLO); fm1_in.buttons = 0; frames(700);
+    frames(700);
 
     /* one CC one parameter, a parameter one CC */
     go_title("MULTI FILTER 1/2");
@@ -827,51 +798,51 @@ static int learn_test(void)
     queued(0xB0, 27, 0, 1); frame();
     ok = ml_count() == 2u && ml_entry(27, 0, P_FREEA) && !ml_entry(26, 0, P_FREEA);
     queued(0xB0, 26, 99, 1);
-    ok &= trk[0].p[P_FREEA] != 99;
+    ok &= trk.p[P_FREEA] != 99;
     turn(EN_K2, 1);                                                  /* T1 RES */
     queued(0xB0, 27, 0, 1); frame();
-    ok &= ml_count() == 2u && ml_entry(27, 0, P_FREEA) && !ml_entry(27, 0, P_FREEB) && ui.ml.pick && msg_is("CC27 IS T1 CUTOFF");   /* (CUT keeps CC27: the number is taken) */
-    ml_drop(27, NTRK, P_COUNT); ml_heard = 0; ml_arm = 1;                  /* (CUT's CC27 cleared: the number is free) */
+    ok &= ml_count() == 2u && ml_entry(27, 0, P_FREEA) && !ml_entry(27, 0, P_FREEB) && ui.ml.pick && msg_is("CC27 IS CUTOFF");   /* (CUT keeps CC27: the number is taken) */
+    ml_drop(27, P_COUNT); ml_heard = 0; ml_arm = 1;                  /* (CUT's CC27 cleared: the number is free) */
     queued(0xB0, 27, 0, 1); frame();
-    ok &= ml_count() == 2u && ml_entry(27, 0, P_FREEB) && !ml_cc_of(0, P_FREEA);
-    bad += check("  learning again replaces: CUT on CC27 drops CC26; CC27 on RES is refused (CC27 IS T1 CUTOFF), free once CUT's is cleared", ok);
+    ok &= ml_count() == 2u && ml_entry(27, 0, P_FREEB) && !ml_cc_of(P_FREEA);
+    bad += check("  learning again replaces: CUT on CC27 drops CC26; CC27 on RES is refused (CC27 IS CUTOFF), free once CUT's is cleared", ok);
 
     /* OCT- clears the picked parameter's CC; no octave */
     turn(EN_K2, -1);
     press(B_OCTDN);
-    ok = !ml_cc_of(0, P_FREEB) && msg_is("T1 RES CC CLEARED") && song.octave == 0 && ui.ml.on;
+    ok = !ml_cc_of(P_FREEB) && msg_is("RES CC CLEARED") && song.octave == 0 && ui.ml.on;
     press(B_OCTDN);
     ok &= msg_is("NO CC TO CLEAR") && song.octave == 0;
-    memcpy(before, trk[0].p, sizeof before);
+    memcpy(before, trk.p, sizeof before);
     queued(0xB0, 27, 50, 1);
-    ok &= !memcmp(before, trk[0].p, sizeof before) && ml_count() == 1u;
+    ok &= !memcmp(before, trk.p, sizeof before) && ml_count() == 1u;
     bad += check("  OCT- clears the picked parameter's CC (OCT- again: none), no octave", ok);
 
     /* review 1.5: OCT- on one parameter keeps CC16 learned elsewhere (16 = ML_N was the "no CC" mark) */
-    ml_learn(16, 1, P_PAN);
-    ml_learn(30, 0, P_FREEB);
+    ml_learn(16, P_ATK);
+    ml_learn(30, P_FREEB);
     turn(EN_K2, -1);                                                   /* T1 RES picked again */
     press(B_OCTDN);                                                    /* T1 RES picked: drops CC30 only */
-    ok = ml_entry(16, 1, P_PAN) && !ml_cc_of(0, P_FREEB) && msg_is("T1 RES CC CLEARED");
+    ok = ml_entry(16, 0, P_ATK) && !ml_cc_of(P_FREEB) && msg_is("RES CC CLEARED");
     press(B_OCTDN);
-    ok &= ml_entry(16, 1, P_PAN) && msg_is("NO CC TO CLEAR");
-    ml_drop(16, NTRK, P_COUNT);
+    ok &= ml_entry(16, 0, P_ATK) && msg_is("NO CC TO CLEAR");
+    ml_drop(16, P_COUNT);
     bad += check("  OCT- keeps CC16 learned on another parameter", ok);
 
     /* full: ML_N; a CC never learned */
-    for (i = 0; i < ML_N - 1u; i++)
-        ml_learn(40u + i, 1, P_ATK + i);
+    for (i = 0, ok = 20; i < ML_N - 1u && ok < P_COUNT; ok++)     /* (15 more: any parameters the map does not hold yet, the learnable ones) */
+        i += ml_learn(40u + i, (uint32_t)ok) == 1u;
     turn(EN_K2, 1);
     queued(0xB0, 90, 5, 1); frame();
-    ok = msg_is("LEARN FULL") && ml_count() == ML_N && !ml_cc_of(0, P_FREEA);
-    ok &= ml_learn(64, 0, P_FREEA) == 2u && ml_learn(1, 0, P_FREEA) == 2u && ml_learn(123, 0, P_FREEA) == 2u;
+    ok = msg_is("LEARN FULL") && ml_count() == ML_N && !ml_cc_of(P_FREEA);
+    ok &= ml_learn(64, P_FREEA) == 2u && ml_learn(1, P_FREEA) == 2u && ml_learn(123, P_FREEA) == 2u;
     bad += check("  16 learned: the 17th says LEARN FULL, nothing replaced; CC1 / 64 / 123 are never learned", ok);
 
     /* OCT+: done; a CC is no longer taken */
     press(B_OCTUP);
     ok = !ui.ml.on && msg_is("LEARN DONE") && song.octave == 0 && !ml_arm;
     queued(0xB0, 74, 0, 1);
-    ok &= trk[1].p[P_LEVEL] == TP[P_LEVEL].min;
+    ok &= trk.p[P_DEC] == TP[P_DEC].min;
     press(B_OCTUP);
     ok &= song.octave == 1;
     song.octave = 0;
@@ -888,35 +859,38 @@ static int learn_test(void)
     ok &= ml_count() == ML_N;                                           /* (left: nothing) */
     turn(EN_K2, 1);
     ok &= !ml_count() && msg_is("LEARN CLEARED") && song.octave == 0;
-    memcpy(before, trk[1].p, sizeof before);
     go_title("AMP ENV");
     queued(0xB0, 74, 3, 1);
-    ok &= !memcmp(before, trk[1].p, sizeof before) && trk[0].p[P_FREEA] == 2;   /* (CC74 3 over the 0..82 dial: 2; the standard map again) */
+    ok &= trk.p[P_FREEA] == 2;   /* (CC74 3 over the 0..82 dial: 2; the standard map again) */
     go_title("MIDI LEARN"); turn(EN_K2, 1);
     ok &= msg_is("NOTHING LEARNED");
     bad += check("GLO > MIDI LEARN KNOB 2 right: every CC cleared (LEARN CLEARED; none: NOTHING LEARNED)", ok);
 
-    /* the lines of the map hold every parameter id as it went in (a common id, an engine one P_E0 + k, the INSERT, ESYNC), on one of the two tracks: the 7-bit codes of the old
+    /* the lines of the map hold every parameter id as it went in (a common id, one at P_E0 + k, ESYNC): the 7-bit codes of the old
      * learn table (ML_E0) are gone with it */
     map_reset();
-    ok = ml_learn(30, 1, P_IMIX) == 1u && ml_learn(31, 0, P_ESYNC) == 1u && ml_learn(33, 1, P_E0 + 3u) == 1u;
-    ok &= midi_map[30] == MAP_LINE(P_IMIX, 1, MAP_W_LEARNED) && midi_map[31] == MAP_LINE(P_ESYNC, 0, MAP_W_LEARNED) &&
-          midi_map[33] == MAP_LINE(P_E0 + 3u, 1, MAP_W_LEARNED);
+    ok = ml_learn(30, P_FREEA) == 1u && ml_learn(31, P_ESYNC) == 1u && ml_learn(33, P_E0 + 3u) == 1u;
+    ok &= midi_map[30] == MAP_LINE(P_FREEA, 0, MAP_W_LEARNED) && midi_map[31] == MAP_LINE(P_ESYNC, 0, MAP_W_LEARNED) &&
+          midi_map[33] == MAP_LINE(P_E0 + 3u, 0, MAP_W_LEARNED);
     queued(0xB0, 30, 0, 1);
     queued(0xB0, 31, 127, 1);
     queued(0xB0, 33, 127, 1);
-    ok &= trk[1].p[P_IMIX] == 0 && trk[0].p[P_ESYNC] == 1 && trk[1].p[P_E0 + 3u] == param_desc_of(eng_idx(trk[1].eng_req), P_E0 + 3u)->max;
+    ok &= trk.p[P_FREEA] == 0 && trk.p[P_ESYNC] == 1 && trk.p[P_E0 + 3u] == param_desc_of(P_E0 + 3u)->max;
     for (i = 0; i < P_COUNT; i++) {
         map_reset();
-        ok &= ml_learn(30, 0, i) == 1u && MAP_TARGET(midi_map[30]) == i && ml_cc_of(0, i) == 31u;
+        if (i == P_LEVEL) {                                            /* (owner 2026-11-23: no MIXER LEVEL on L/RRY: id 0 is no target) */
+            ok &= ml_learn(30, i) != 1u;
+            continue;
+        }
+        ok &= ml_learn(30, i) == 1u && MAP_TARGET(midi_map[30]) == i && ml_cc_of(i) == 31u;
     }
-    bad += check("MIDI LEARN lines: every parameter id as it went in, one of the two tracks each (the INSERT MIX, ESYNC, an engine id)", ok);
+    bad += check("MIDI LEARN lines: every parameter id as it went in (ESYNC, one at P_E0 + k)", ok);
     map_reset();
     return bad;
 }
 /* L/RRY: PLAY STOP. A short press toggles at once; a second press within 300 ms or a hold of 0.6 s is STOP ALL (seq.c stop_all): transport
  * stopped, arps and their latches gone, every voice faded out within a few blocks (not the 500 ms+ release), held-note state cleared,
- * All Sound Off (CC120) and All Notes Off (CC123) out on both parts' channels */
+ * All Sound Off (CC120) and All Notes Off (CC123) out on the part's channel */
 static uint32_t out_cc(uint32_t ch, uint32_t cc)
 {
     uint32_t n = 0, i;
@@ -928,20 +902,21 @@ static uint32_t out_cc(uint32_t ch, uint32_t cc)
 }
 static uint32_t voices_up(void)
 {
-    uint32_t n = 0, k, i;
-    for (k = 0; k < NTRK; k++) for (i = 0; i < NVOICE; i++) n += trk[k].v[i].active != 0;
+    uint32_t n = 0, i;
+    for (i = 0; i < NVOICE; i++) n += trk.v[i].active != 0;
     return n;
 }
-static void sound_up(void)                              /* a held chord on each part, an arp latched on part 1, long releases */
+static void sound_up(void)                              /* a held chord, an arp latched, long releases */
 {
     uint32_t k;
     int32_t out[CTL];
     midi_test_reset(); usb.config = 1; mo_w = mo_r = 0;
-    for (k = 0; k < NPART; k++) { trk[k].p[P_REL] = 127; trk[k].p[P_SUS] = 127; }
-    trk[0].p[P_AMODE] = 1; trk[0].p[P_AHOLD] = 1;
-    queued(0x90, 60, 100, 1); queued(0x90, 64, 100, 1); queued(0x91, 67, 100, 1);
+    trk.p[P_REL] = 127; trk.p[P_SUS] = 127;
+    queued(0x90, 67, 100, 1);                             /* (a plain held note: the one part sounds before its arp is switched on) */
+    trk.p[P_AMODE] = 1; trk.p[P_AHOLD] = 1;
+    queued(0x90, 60, 100, 1); queued(0x90, 64, 100, 1);
     queued(0x80, 60, 0, 1); queued(0x80, 64, 0, 1);       /* (the arp's chord stays latched: HOLD) */
-    for (k = 0; k < 8u; k++) { track_render(&trk[0], out, CTL); track_render(&trk[1], out, CTL); }
+    for (k = 0; k < 8u; k++) { track_render(&trk, out, CTL); }
     mo_w = mo_r = 0;
 }
 static int stop_all_check(const char *what)
@@ -950,9 +925,9 @@ static int stop_all_check(const char *what)
     uint32_t k;
     int ok;
     events_block(CTL);
-    for (k = 0; k < 4u; k++) { track_render(&trk[0], out, CTL); track_render(&trk[1], out, CTL); events_block(CTL); }   /* ~3 ms of blocks */
-    ok = !song.playing && !voices_up() && !trk[0].nheld && !trk[0].arp_note && !trk[0].arp_phys && !trk[1].nheld && !midi_owners[0] && !midi_owners[1] &&
-         out_cc(0, 120) == 1u && out_cc(0, 123) == 1u && out_cc(1, 120) == 1u && out_cc(1, 123) == 1u && msg_is("STOP ALL");
+    for (k = 0; k < 4u; k++) { track_render(&trk, out, CTL); events_block(CTL); }   /* ~3 ms of blocks */
+    ok = !song.playing && !voices_up() && !trk.nheld && !trk.arp_note && !trk.arp_phys && !midi_owners &&
+         out_cc(0, 120) == 1u && out_cc(0, 123) == 1u && msg_is("STOP ALL");
     return check(what, ok);
 }
 static int stop_all_test(void)
@@ -986,12 +961,12 @@ static int stop_all_test(void)
     bad += check("  stopped, held 0.6 s: STOP ALL, the transport never started, the release starts nothing", ok && !song.playing && transport_req == 0u);
 
     sound_up();
-    ok = voices_up() >= 1u && trk[0].nheld;
+    ok = voices_up() >= 1u && trk.nheld;
     song.playing = 1;
     press(B_PLAY); events_block(CTL);                     /* first press: stop (toggle) */
     press(B_PLAY);                                        /* second within 300 ms: STOP ALL */
-    bad += check("PLAY STOP double press: both parts sounding, an arp latched, then", ok && transport_req == 4u);
-    bad += stop_all_check("  double press: transport stopped, voices dead in 4 blocks, arp latch gone, CC120 + CC123 on channels 1 and 2, STOP ALL shown");
+    bad += check("PLAY STOP double press: the part sounding, an arp latched, then", ok && transport_req == 4u);
+    bad += stop_all_check("  double press: transport stopped, voices dead in 4 blocks, arp latch gone, CC120 + CC123 on channel 1, STOP ALL shown");
 
     sound_up();
     btn_down(B_PLAY); frames(700); btn_up(B_PLAY); frame();
@@ -1009,10 +984,16 @@ static int stop_all_test(void)
     return bad;
 }
 /* cloud job G (EDITABLE B): at the fader's B end only the UI's knob edits End B. A MIDI CC to a sound value (the standard map, and a learned one) edits A, as before. */
+static uint32_t b_pins(uint32_t pi)                     /* the values set by hand at the B end (End B's own, pinned) */
+{
+    uint32_t w, n = 0;
+    for (w = 0; w < EXT_P_LEN; w++)
+        n += pin_get(morph_pins(&mph), w) ? 1u : 0u;
+    return n;
+}
 static int editb_midi_test(void)
 {
     int bad = 0, ok;
-    xb_edit_t ed[XB_MAX];
     int8_t b0[P_COUNT];
     int16_t before[P_COUNT];
     uint32_t pid;
@@ -1020,12 +1001,12 @@ static int editb_midi_test(void)
     morph_set_amount(40);
     morph_roll(1);
     morph_set_fader(127);
-    memcpy(b0, morph_cur(&mph[0], 1), P_COUNT);
-    memcpy(before, trk[0].p, sizeof before);
-    ok = morph_b_mode(0, P_FREEA) == 1u;
+    memcpy(b0, morph_cur(&mph, 1), P_COUNT);
+    memcpy(before, trk.p, sizeof before);
+    ok = morph_b_mode(P_FREEA) == 1u;
     queued(0xB0, 74, 100, 1);
     bad += check("EDITABLE B: at fader 127 a CC (the standard map, CC74 = CUT) writes A: the stored value moves, End B and its list are as they were",
-                 ok && trk[0].p[P_FREEA] != before[P_FREEA] && !morph_edits(0, ed) && !memcmp(b0, morph_cur(&mph[0], 1), P_COUNT));
+                 ok && trk.p[P_FREEA] != before[P_FREEA] && !b_pins(0) && !memcmp(b0, morph_cur(&mph, 1), P_COUNT));
     midi_test_reset();
     morph_set_amount(40);
     morph_roll(1);
@@ -1033,7 +1014,7 @@ static int editb_midi_test(void)
     go_title("MIDI LEARN");
     turn(EN_K1, 1);
     frames(300);
-    go_title("EDIT 1");
+    go_title("MULTI FILTER 1/2");
     turn(EN_K2, -3);
     pid = ui.ml.id;                                      /* (the knob's parameter: whichever the page's second card is) */
     queued(0xB0, 26, 100, 1);
@@ -1042,16 +1023,16 @@ static int editb_midi_test(void)
     ml_off();
     morph_set_fader(127);
     frames(32);
-    memcpy(b0, morph_cur(&mph[0], 1), P_COUNT);
-    memcpy(before, trk[0].p, sizeof before);
+    memcpy(b0, morph_cur(&mph, 1), P_COUNT);
+    memcpy(before, trk.p, sizeof before);
     queued(0xB0, 26, 3, 1);
-    bad += check("  .. a learned CC (CC26 -> T1, EDIT 1's second card) the same: A changes, End B and its list do not", ok && trk[0].p[pid] != before[pid] && !morph_edits(0, ed) && !memcmp(b0, morph_cur(&mph[0], 1), P_COUNT));
-    before[pid] = trk[0].p[pid];                      /* (what the CC left in A) */
-    go_title("EDIT 1");
+    bad += check("  .. a learned CC (CC26 -> T1, MULTI FILTER 1/2's second card) the same: A changes, End B and its list do not", ok && trk.p[pid] != before[pid] && !b_pins(0) && !memcmp(b0, morph_cur(&mph, 1), P_COUNT));
+    before[pid] = trk.p[pid];                      /* (what the CC left in A) */
+    go_title("MULTI FILTER 1/2");
     frames(300);
     turn(EN_K2, 4);
     bad += check("  .. while the knob of the same value, at 127, is End B's (one hand-set value; A as the CC left it)",
-                 morph_edits(0, ed) == 1u && ed[0].wid == pid && trk[0].p[pid] == before[pid]);
+                 b_pins(0) == 1u && pin_get(morph_pins(&mph), pid) && trk.p[pid] == before[pid]);
     return bad;
 }
 

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * L/RRY phase 51 host check: the matrix's destination and source lists and the ENV / LFO / CYCLE destination pages, through the real firmware path (mix_block: mod_begin, lrry_decode, the voice).
- * Build (from lrry):  ../onepart.sh 1 1 lrry_matrix
+ * Build (from lrry):  ../onepart.sh lrry_matrix
  * Sections:  1 the lists: DESTINATION knob order (every number once, the groups together, L/RRY's group names), the not offered set, the reasons on a plain patch, the names in full words, the sources
  *            2 every card of AMP DEST, ENV 2 DEST, LFO 1 DEST, LFO 2 DEST, CYCLE ENV 1/2, CYCLE ENV 2/2, LFO 1 TRIG, LFO 2 TRIG moves the render (largest block difference of level L, level R or brightness)
  *            3 the locks: every offered destination has a lock target, TIMBRE's lock moves both oscillators' P1
@@ -20,22 +20,20 @@ static void ck(const char *what, int ok)
 static void fresh(void)
 {
     uint32_t i;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    memset(eng_mem_owner, 0, sizeof eng_mem_owner);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(lrry_vs, 0, sizeof lrry_vs);
-    memset(lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
-    memset(lrry_key_ok, 0, sizeof lrry_key_ok);
+    memset(&lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
+    memset(&lrry_key_ok, 0, sizeof lrry_key_ok);
     memset(&pscr, 0, sizeof pscr);
-    memset(mph, 0, sizeof mph);
+    memset(&mph, 0, sizeof mph);
     memset(mod_cc, 0, sizeof mod_cc);
-    memset(mx_sl, 0, sizeof mx_sl);
+    memset(&mx_sl, 0, sizeof mx_sl);
     memset(lk_virt, 0, sizeof lk_virt);
-    memset(lk_virt_n, 0, sizeof lk_virt_n);
-    for (i = 0; i < NLIVE; i++)
-        pan_gv[i] = mx_ok[i] = 0;
+    memset(&lk_virt_n, 0, sizeof lk_virt_n);
+    pan_gv = mx_ok = 0;
     mix_l[0] = 0;
     dc_l = dc_r = dce_l = dce_r = 0;
 }
@@ -46,7 +44,7 @@ static void patch_plain(track_t *t)        /* as tests/lrry_fw_test.c: an instan
     t->p[P_LEVEL] = 112; t->p[P_TRIM] = 112; t->p[P_KTRK] = 0; t->p[P_PAN] = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_FREEA] = UF_STEPS;
-    XV(t, X_ROUTE) = 1;
+    XV(t, X_ROUTE) = 3;                           /* LAYOUT LANES (was ROUTE PARALLEL) */
     XV(t, X_LINK) = 0;
     xset(t, X_O1LVL, 100);
 }
@@ -56,7 +54,7 @@ static int word_ok(const char *w, size_t n)
 {
     static const char *const OK[] = {"NONE", "PITCH", "MULTI", "CUTOFF", "TIMBRE", "AMP", "LEVEL", "PAN", "NOISE", "RING", "DIRT", "A", "B", "LFO", "1", "2", "RATE", "DEPTH",
                                      "OSC", "1/2", "KNOB", "3", "4", "PATCH", "COARSE", "FINE", "FILTER", "ENV", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "BALANCE", "RES", "MODE",
-                                     "TWIN", "DRIVE", "BLEND", "SUB", "WIDTH", "RATIO", "DETUNE", "SAWS", "SPREAD", "INDEX", "AMOUNT", "TUNE", "FEEDBACK", "SPARE", 0};
+                                     "TWIN", "DRIVE", "BLEND", "SUB", "WIDTH", "RATIO", "DETUNE", "SAWS", "SPREAD", "INDEX", "AMOUNT", "TUNE", "FEEDBACK", "SPARE", "REVERB", "MIX", "CHORUS", "DELAY", 0};   /* (2026-11-23: REVERB MIX, the effect chain; was REVERB SEND) */
     int i;
     for (i = 0; OK[i]; i++)
         if (strlen(OK[i]) == n && !strncmp(OK[i], w, n))
@@ -82,7 +80,7 @@ static void sec_lists(void)
     uint8_t seen[64] = {0}, gdone[8] = {0};
     uint32_t i, d, dup = 0, split = 0, lastg = 99, nbad = 0, nrm = 0, nrmok = 0;
     char b[200], bad[32] = "";
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     for (i = 0; i < 64; i++)
         dup += seen[MDST_ORDER[i]]++ != 0;
     ck("DESTINATION knob order (params.c MDST_ORDER): every number 0..63 exactly once", dup == 0);
@@ -100,12 +98,12 @@ static void sec_lists(void)
        !strcmp(MDST_GRPNAME[2], "FILTER") && !strcmp(MDST_GRPNAME[3], "AMP") && !strcmp(MDST_GRPNAME[4], "ENGINE") && !strcmp(MDST_GRPNAME[5], "AMP ENV") &&
        !strcmp(MDST_GRPNAME[6], "FILTER ENV") && !strcmp(MDST_GRPNAME[7], "LFO"));
     for (d = 1; d < MD_N; d++) {
-        int rm = mod_dst_removed(0, (int32_t)d), want = d == MD_DEPTH || d == MD_DEPTH2 || (d >= 42 && d <= 45) || d == 56 || d == 62;
+        int rm = mod_dst_removed(0, (int32_t)d), want = d == 56 || d == 62 || (!LRRY_FX_SENDS && (d == MD_REV || d == MD_CHO || d == MD_DLY || d == MD_DFB));   /* (owner 2026-11-24: LFO 1 / 2 LEVEL offered again, 43..45 CHORUS MIX, DELAY MIX, DELAY FEEDBACK; the Force has no effects) */
         nrm += rm;
         nrmok += rm == want;
     }
-    snprintf(b, sizeof b, "not offered: exactly L/RRY's retired LFO depths 20, 22 and the spares 42..45, 56, 62 (%u of 63 right, %u not offered)", nrmok, nrm);
-    ck(b, nrmok == 63u && nrm == 8u);
+    snprintf(b, sizeof b, "not offered: exactly the spares 56, 62 (on the Force also the four effect values) (%u of 63 right, %u not offered)", nrmok, nrm);
+    ck(b, nrmok == 63u && nrm == (LRRY_FX_SENDS ? 2u : 6u));
     {   /* every destination that is offered somewhere has a group, a full-word name and a stored target */
         uint32_t ngrp = 0, nid = 0, noff = 0;
         for (d = 1; d < MD_N; d++) {
@@ -115,14 +113,14 @@ static void sec_lists(void)
             fresh(); patch_plain(t);
             xset(t, X_O1MODEL, 5); xset(t, X_O2MODEL, 5);          /* SUPERSAW: all three model controls named */
             ngrp += MDST_GRP[d] != 0;
-            nid += mod_lock_id(d) != 0;
-            if (!name_ok(mod_dst_name(t, (int32_t)d), bad, sizeof bad) || !name_ok(mod_dst_name(&trk[1], (int32_t)d), bad, sizeof bad)) {
+            nid += mod_lock_id(d) != 0 || d == MD_DFB;   /* (DELAY FEEDBACK: a shared value, no lock target) */
+            if (!name_ok(mod_dst_name(t, (int32_t)d), bad, sizeof bad)) {
                 printf("lrry_matrix:   destination %u: '%s' has the word '%s'\n", d, mod_dst_name(t, (int32_t)d), bad);
                 nbad++;
             }
         }
         snprintf(b, sizeof b, "the %u destinations on the knob: each has a group (%u), a lock target (%u) and its name in full words (%u not)", noff, ngrp, nid, nbad);
-        ck(b, ngrp == noff && nid == noff && nbad == 0 && noff == 55u);
+        ck(b, ngrp == noff && nid == noff && nbad == 0 && noff == (LRRY_FX_SENDS ? 61u : 57u));
     }
     {   /* the reasons on a plain patch (SAW, SAW, TWIN OFF, both dirt units OFF): exactly the values that cannot act, each with its word */
         uint32_t wrong = 0;
@@ -130,7 +128,7 @@ static void sec_lists(void)
         for (d = 1; d < MD_N; d++) {
             const char *w = mod_dst_why(t, (int32_t)d);
             const char *want = (d == MD_TIMBRE || MD_OSCP(d)) ? "MODEL" :
-                               (d == MD_CUT2 || d == MD_RES2 || d == MD_BLEND || d == MD_FBPAN || d == MD_O1BAL || d == MD_O2BAL || d == MD_NZBAL || d == MD_RGBAL) ? "TWIN OFF" :
+                               (d == MD_CUT2 || d == MD_RES2 || d == MD_FBPAN) ? "TWIN OFF" :
                                (d == MD_DRIVE || d == MD_DALVL || d == MD_DAPAN || d == MD_BDRV || d == MD_DBLVL || d == MD_DBPAN) ? "DIRT OFF" : 0;
             if ((w == 0) != (want == 0) || (w && strcmp(w, want))) {
                 printf("lrry_matrix:   destination %u (%s): reason '%s', expected '%s'\n", d, N_MDST[d], w ? w : "-", want ? want : "-");
@@ -170,10 +168,10 @@ static void play(int nblk, int off_blk)
     int b;
     for (b = 0; b < 37; b++)                            /* (37 blocks before the note: a free-running LFO is somewhere in its cycle when the note starts, so LFO TRIGGER FREE and FIRST NOTE differ) */
         mix_block(o, CTL);
-    trk_note_on(&trk[0], 60, 100);
+    trk_note_on(&trk, 60, 100);
     for (b = 0; b < nblk; b++) {
         if (off_blk && b == off_blk)
-            trk_note_off(&trk[0], 60);
+            trk_note_off(&trk, 60);
         mix_block(o, CTL);
         memcpy(fw_l + b * CTL, mix_l, CTL * sizeof(int32_t));
         memcpy(fw_r + b * CTL, mix_r, CTL * sizeof(int32_t));
@@ -204,7 +202,7 @@ static void base(track_t *t)                            /* a held saw through fi
 /* the run of setup set with card id at value v (id 0: none); per block three measures */
 static void run_card(setup_f set, uint32_t id, int v, double *L, double *R, double *B)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     base(t);
     set(t);
     if (id)
@@ -232,7 +230,6 @@ static double card_diff(setup_f set, uint32_t id, int v, int v0)   /* the larges
 static void s_none(track_t *t) { (void)t; }
 static void s_pulse(track_t *t) { xset(t, X_O1MODEL, 3); xset(t, X_O1P1, 40); }
 static void s_dirtb(track_t *t) { xset(t, X_DBTYPE, 3); xset(t, X_DBDRV, 30); t->p[P_TWTYPE] = 1; t->p[P_CUT2] = 70; }
-static void s_dirta(track_t *t) { xset(t, X_DATYPE, 1); t->p[P_DRV2] = 30; }
 static void s_twin(track_t *t) { t->p[P_TWTYPE] = 1; t->p[P_CUT2] = 60; t->p[P_RES2] = 50; t->p[P_FREEA] = 25; }
 static void s_esync(track_t *t) { t->p[P_ATK] = 60; }
 static void s_cypit(track_t *t) { xset(t, X_CYPIT, 30); }
@@ -264,13 +261,12 @@ static void sec_pages(void)
                 ncard++;
                 continue;
             }
-            pd = track_desc(&trk[0], id);
+            pd = track_desc(&trk, id);
             v0 = pd->def;
             v = pd->names ? (v0 == pd->min ? pd->min + 1 : pd->min) : v0 + (pd->max - v0 > v0 - pd->min ? (pd->max - v0) / 2 : -(v0 - pd->min) / 2);
-            if (id == P_ED_SHP || id == P_LD_SHP) set = s_pulse;                   /* TIMBRE: the PULSE WIDTH */
+            if (id == P_ED_SHP || id == P_LD_SHP || id == P_E2SHP) set = s_pulse;                   /* TIMBRE: the PULSE WIDTH */
             else if (id == XW_BASE + X_EDBDRV) set = s_dirtb;                      /* DIRT B DRIVE */
-            else if (id == XW_BASE + X_E2DADRV) set = s_dirta;                     /* DIRT A DRIVE */
-            else if (id == XW_BASE + X_E2BLD || id == XW_BASE + X_LFO2 || id == XW_BASE + X_L2RES2 || id == XW_BASE + X_L2BLD || id == XW_BASE + X_CYCUT2) set = s_twin;
+            else if (id == XW_BASE + X_ENV2 || id == XW_BASE + X_LFO2 || id == XW_BASE + X_L2RES2 || id == XW_BASE + X_L2BLD || id == XW_BASE + X_CYCUT2) set = s_twin;
             else if (id == P_ESYNC) set = s_esync;                                 /* SYNC: the AMP ENV's times as note values */
             else if (id >= XW_BASE + X_CYMODE && id <= XW_BASE + X_CYSYNC) set = s_cypit;   /* CYCLE ENV 1/2 and CURVE: heard through CYCLE to PITCH */
             else if (id == P_LTRIG || id == P_LPHASE || id == P_LPOL || id == XW_BASE + X_LFO1LVL) set = s_l1pit;   /* LFO 1 TRIG: heard through LFO 1 to PITCH */
@@ -294,7 +290,7 @@ static void sec_pages(void)
             for (p = 0; p < NELEM(PAGES) && strcmp(PAGES[p].title, PG[i]); p++)
                 ;
             for (k = 0; p < NELEM(PAGES) && k < 4u; k++) {
-                const param_desc_t *pd = track_desc(&trk[0], PAGES[p].id[k]);
+                const param_desc_t *pd = track_desc(&trk, PAGES[p].id[k]);
                 const char *nm = label_shown(pd->label);
                 static const char *const MORE[] = {"SYNC", "TRIGGER", "PHASE", "POLARITY", "CURVE", "RISE", "FALL", 0};
                 int j, extra = 0;
@@ -306,33 +302,33 @@ static void sec_pages(void)
                 }
             }
         }
-        ck("AMP DEST: PITCH, TIMBRE, DIRT B DRIVE, SYNC; ENV 2 DEST K3 DIRT A DRIVE; LFO 2 DEST K3 MULTI FILTER PAN; every DEST card's name in full words", bad == 0 &&
+        ck("AMP DEST: PITCH, TIMBRE, DIRT B DRIVE, SYNC; ENV 2 DEST K3 PITCH, K4 TIMBRE; LFO 2 DEST K3 MULTI FILTER PAN; every DEST card's name in full words", bad == 0 &&
            !strcmp(label_shown(TP[P_ED_SHP].label), "TIMBRE") && !strcmp(label_shown(XTP[X_EDBDRV].label), "DIRT B\nDRIVE") &&
-           !strcmp(label_shown(XTP[X_E2DADRV].label), "DIRT A\nDRIVE") && !strcmp(label_shown(XTP[X_L2FAPAN].label), "MULTI FILTER\nPAN"));
+           !strcmp(label_shown(XTP[X_E2PIT].label), "PITCH") && !strcmp(label_shown(TP[P_E2SHP].label), "TIMBRE") && !strcmp(label_shown(XTP[X_L2FAPAN].label), "MULTI FILTER\nPAN"));
     }
 }
 
 /* ---------------------------------------------------------------------------------------------------- 3 the locks */
 static void sec_locks(void)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     int32_t p1a, p2a, want = 40 + (((32767 * MX_AMT(32)) >> 6) * 127 >> 15);   /* (+32 is +50 %: AMT 64 = the whole range of P1, 0..127) */
     uint32_t d, ok = 0, n = 0;
     for (d = 1; d < MD_N; d++)
-        if (!mod_dst_removed(0, (int32_t)d)) {
+        if (!mod_dst_removed(0, (int32_t)d) && d != MD_DFB) {   /* (DELAY FEEDBACK: a shared value, not lockable) */
             n++;
             ok += mod_lock_dst(mod_lock_id(d)) == d;
         }
     ck("every destination on the knob is a lock target, and the target leads back to it (mod_lock_id, mod_lock_dst)", ok == n);
     base(t);
     xset(t, X_O1MODEL, 3); xset(t, X_O2MODEL, 7); xset(t, X_O1P1, 40); xset(t, X_O2P1, 40);
-    lk_virt[0][MD_TIMBRE] = 32; lk_virt_n[0] = 1;
+    lk_virt[MD_TIMBRE] = 32; lk_virt_n = 1;
     (void)mod_begin(t);
     p1a = XV(t, X_O1P1); p2a = XV(t, X_O2P1);
     mod_end(t);
     printf("lrry_matrix:   TIMBRE lock +32: OSC 1 P1 40 -> %d, OSC 2 P1 40 -> %d (expected %d)\n", p1a, p2a, want);
     ck("TIMBRE's lock (+50 %) moves OSC 1 P1 and OSC 2 P1 by half their range for the block, and mod_end puts them back", p1a == want && p2a == want && XV(t, X_O1P1) == 40 && XV(t, X_O2P1) == 40);
-    lk_virt[0][MD_TIMBRE] = 0; lk_virt_n[0] = 0;
+    lk_virt[MD_TIMBRE] = 0; lk_virt_n = 0;
 }
 
 /* ---------------------------------------------------------------------------------------------------- 4 the pans at fast modulation */
@@ -340,7 +336,7 @@ static void sec_locks(void)
  * SUPER's pan are set once a block (lrry_pan_t g); the mono source pans ramp their gains over each block, so from block to block they move by the same step but without a jump inside the block */
 static double pan_step(uint32_t d, int rate, double *per_ms)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     int32_t o[2 * CTL], prev = -1;
     int b;
     double w = 0;
@@ -353,7 +349,7 @@ static double pan_step(uint32_t d, int rate, double *per_ms)
     trk_note_on(t, 60, 100);
     for (b = 0; b < 400; b++) {
         int32_t g;
-        const lrry_pan_t *pp = d == MD_FAPAN ? &lrry_pp[0].pa : d == MD_FBPAN ? &lrry_pp[0].pb : &lrry_pp[0].pd[d == MD_DBPAN];
+        const lrry_pan_t *pp = d == MD_FAPAN ? &lrry_pp.pa : d == MD_FBPAN ? &lrry_pp.pb : &lrry_pp.pd[d == MD_DBPAN];
         mix_block(o, CTL);
         g = pp->side ? pp->g : LRRY_ONE;
         if (b > 20 && prev >= 0) {

@@ -17,7 +17,7 @@ static void fz_feed(const uint8_t *p, uint32_t n)
     }
 }
 /* PATCH_RAW (84) and the backup's patch records (65..67, object 40) with structured, usually plausible records whose extension block / edit list is random or damaged
- * (the cloud plan's job A): a record encoded by the store from a random up_rec_t (slots, 0..32 edits, duplicates and wide id 127 included), then bytes flipped,
+ * (the cloud plan's job A): a record encoded by the store from a random up_rec_t (slots, End B with random values by wide id), then bytes flipped,
  * the length byte and the block's length byte nudged; sent as BEGIN / DATA / COMMIT with the right CRC (so the store's own checks, pt_rec_ok / xb_block_ok, decide). */
 static void fz_cmd(uint32_t cmd, const uint8_t *a, uint32_t na)
 {
@@ -50,16 +50,20 @@ static void fz_patch(uint32_t *sent)
     up_rec_t r;
     uint32_t i, n, slot = rnd() % UP_SLOTS, k, via_backup = rnd() & 1u, off, crc;
     memset(&r, 0, sizeof r);
-    r.used = UP_USED; r.ver = UP_VER; r.engine = (uint8_t)(rnd() % NENGINES); r.np = P_COUNT;
+    r.used = UP_USED; r.ver = UP_VER; r.np = P_COUNT;
     memcpy(r.name, "FUZZ", 4);
     for (i = 0; i < P_COUNT; i++)
-        up_set_value(&r, i, i == P_LEVEL ? 104 : (int16_t)up_def(r.engine, i));
+        up_set_value(&r, i, i == P_LEVEL ? 104 : (int16_t)up_def(i));
     for (i = 0; i < NX; i++)
         r.xz[i] = rnd() % 3u ? 0u : (uint8_t)rnd();                 /* (any byte: up_xval holds the value inside -64 .. 127 + the XOR) */
-    r.xb_n = (uint8_t)(rnd() % 4u == 0 ? 0u : rnd() % (XB_MAX + 1u));
-    for (i = 0; i < r.xb_n; i++)
-        r.xb[i] = (xb_edit_t){(uint8_t)(rnd() % 8u == 0 ? 127u : rnd() % 6u == 0 ? 128u + rnd() % 128u : rnd() % 127u), (int16_t)((int)(rnd() % 256u) - 90)};
-    n = pt_encode(slot, 0, &r, 0);
+    xb_endb_clear(&r.endb);
+    if (rnd() % 4u) {                                               /* End B: the AMOUNT + 1 and values by wide id (one past 127, ids past the morph's included) */
+        uint32_t w = rnd() % 20u, cnt = rnd() % 40u;
+        r.endb.amt = (uint8_t)(1u + rnd() % 101u);
+        for (i = 0; i < cnt && w < 8u * XB_BM; i++, w += 1u + rnd() % 8u)
+            (void)xb_endb_add(&r.endb, w, (int)(rnd() % 256u) - 90);
+    }
+    n = pt_encode(slot, 0, &r);
     memcpy(rec, pt_enc, n);
     rec[2] = rec[3] = 0;
     k = rnd() % 4u;                                                 /* damage: 0 none, 1 flipped bytes, 2 the block's L, 3 the record's length field */

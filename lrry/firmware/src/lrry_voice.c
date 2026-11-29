@@ -4,21 +4,22 @@
  * sample loop, one control block of CTL samples (the host rendered 128 at a time: the per-block ramps are now CTL long).
  *
  * What this file is: the KERNEL. It knows lrry_pp_t (the part's values for the block, decoded from track_t.p[] by lrry_param.c), lrry_vc_t (what one voice adds: its pitch and cutoffs) and
- * lrry_vs_t (one voice's state). It reads nothing else of the firmware but dsp.c's amp ramp (vmod_t amp0 / amp1, L/RRY's envelope and velocity and LFO -> AMP, exactly where the old engine took it).
+ * lrry_vs_t (one voice's state). It reads nothing else of the firmware but dsp.c's amp ramp (vmod_t amp0 / amp1, L/RRY's envelope and velocity and LFO -> AMP, as the voice amp of before took it).
  *
  * NO SHARED PER-VOICE GLOBALS (4.3b, the split by voice 0-3 / 4-7 on two cores): a voice's state is its own lrry_vs_t (an array indexed by part and voice, written only while that voice renders),
- * its scratch is on the stack, the part's lrry_pp_t is READ-ONLY while the voices render, and the tables are const. The COMB's lines are per voice slices of the part's engine memory (below).
+ * its scratch is on the stack, the part's lrry_pp_t is READ-ONLY while the voices render, and the tables are const. The COMB's lines are per voice lines of their own (below).
  *
  * Signal path of one voice (the Teensy architecture of the design): sources OSC 1, OSC 2, NOISE, RING (each with its own pan and A/B balance; SUPER is a stereo source) -> bus A / bus B
  * (+ the SUB LAYER, mono, with SUB PAN, into bus A) -> filter A (SVF 12 / 24 dB, L/RRY's MODE blend LP .. BP .. HP) and filter B (SVF, LADDER, COMB), each with its own pan, series or parallel -> dirt A and dirt B
  * (SOFT HARD FOLD FUZZ CRUSH), each with drive, pan and level, series or parallel -> the amp ramp (L/RRY's) -> the voice gain (24000 / 32768, the host's level plan item 2).
  * PANS (phase 50, owner): a MONO source (SAW TRI SINE PULSE SYNC FM FOLD, NOISE, RING, SUB, SUPER with SPREAD 0 or one saw) has the constant power law (lt_pan_lr: unity at the centre, 1.414 on the
- * panned side). A STEREO PAIR (SUPER with SPREAD and more than one saw; filter A, filter B, dirt A, dirt B: their L and R have their own states) is BALANCED (lrry_pan_set): the centre is exact identity,
- * pan right attenuates the LEFT only and pan left the RIGHT only, the near channel is never touched, the far gain is the mono law's far side, 0 at +-63. The output MID / SIDE stage is removed.
+ * panned side). The SUPER with SPREAD and more than one saw is BALANCED: pan right attenuates the LEFT only, the far gain is the mono law's far side, 0 at +-63. The four STAGES (filter A, filter B,
+ * dirt A, dirt B: their L and R have their own states) have a power-keeping STEREO pan (lrry_pan_set, owner 2026-11-21): the far channel folds into the near one, nothing is thrown away, the
+ * centre is exact identity. The output MID / SIDE stage is removed.
  * Differences from the host voice, all deliberate: (0) 32-bit (4.3c): every product is a 32-bit multiply-high behind lrry_mac.h's one macro, the filters are the host's variant 4 (Q31 coefficients, Q26 states), the 64-bit filter path is gone; (1) the envelope is L/RRY's (the host had its own); (2) the filters' RES and the levels are the table steps of the parameters (lrry_param.c);
  * (3) the SYNC correction of the slave's reset (host SYNC_CORR, off by default there) is not ported; (4) every SUPER oscillator has its own phases (the host shared one set of seven between the
  * two oscillators: a bug when both are SUPER, found while porting; the host file is untouched); (5) the filters' and dirt units' LEVEL is fixed at unity for filter A and B (no slot, ext.h);
- * (6) the COMB's lines are 16-bit (Q14) in the part's engine memory and 402 samples long (lowest note 110 Hz, lower notes sound an octave up), the host's were 32-bit and 2048 long. */
+ * (6) the COMB's lines are 16-bit (Q14) in their own memory and 402 samples long (lowest note 110 Hz, lower notes sound an octave up), the host's were 32-bit and 2048 long. */
 #ifndef LRRY_VOICE_C
 #define LRRY_VOICE_C
 #include "lrry_tab.h"
@@ -30,12 +31,36 @@ enum { LB_OFF, LB_SVF, LB_LADDER, LB_COMB };
 enum { LD_OFF, LD_SOFT, LD_HARD, LD_FOLD, LD_FUZZ, LD_CRUSH };
 #define LRRY_SUPMAX 7
 
-/* the COMB's line memory: per voice and channel a slice of the part's engine memory (engines.c ENG_MEM, the pool: free now that no other engine runs), Q14 samples */
+/* LAYOUT (X_ROUTE, owner 2026-11-22): the steps of each layout, {op, buffer, source buffer} until 0. Buffers: 0 bus A, 1 bus B, 2 and 3 the lanes fed by A + B (lrry_voice passes 3 to 5).
+ * The order is the stored value: params.c N_LAYOUT */
+enum { LO_END, LO_FA, LO_FB, LO_DA, LO_DB, LO_ADD, LO_SET, LO_HALF, LO_THIRD };
+enum { LY_DRIVEIN, LY_SANDWICH, LY_CROSS, LY_LANES, LY_FLTDIRT, LY_CHAIN, LY_3P1, LY_3FLT, LY_FOUR, LRRY_NLAYOUT };
+static const uint8_t LRRY_LAYOUT[LRRY_NLAYOUT][34] = {
+    [LY_DRIVEIN]  = {LO_DA, 0, 0, LO_FA, 0, 0, LO_DB, 1, 1, LO_FB, 1, 1},                                  /* A: DIRT A, filter A | B: DIRT B, filter B */
+    [LY_SANDWICH] = {LO_DA, 0, 0, LO_FA, 0, 0, LO_ADD, 1, 0, LO_FB, 1, 1, LO_DB, 1, 1},                    /* A: DIRT A, filter A; + B; filter B, DIRT B */
+    [LY_CROSS]    = {LO_DA, 0, 0, LO_FA, 0, 0, LO_FB, 1, 1, LO_DB, 1, 1},                                  /* A: DIRT A, filter A | B: filter B, DIRT B */
+    [LY_LANES]    = {LO_FA, 0, 0, LO_DA, 0, 0, LO_FB, 1, 1, LO_DB, 1, 1},                                  /* A: filter A, DIRT A | B: filter B, DIRT B */
+    [LY_FLTDIRT]  = {LO_FA, 0, 0, LO_FB, 1, 1, LO_ADD, 0, 1, LO_DA, 0, 0, LO_DB, 0, 0},                    /* filter A | filter B; sum; DIRT A, DIRT B */
+    [LY_CHAIN]    = {LO_FA, 0, 0, LO_ADD, 1, 0, LO_FB, 1, 1, LO_DA, 1, 1, LO_DB, 1, 1},                    /* filter A; + B; filter B, DIRT A, DIRT B */
+    [LY_3P1]      = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_FA, 0, 0, LO_FB, 1, 1, LO_DA, 2, 2,
+                     LO_ADD, 0, 1, LO_ADD, 0, 2, LO_HALF, 0, 0, LO_DB, 0, 0},                                /* filter A | filter B | DIRT A on A + B; sum / 2; DIRT B */
+    [LY_3FLT]     = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_DA, 0, 0, LO_DB, 1, 1, LO_FA, 2, 2,
+                     LO_ADD, 2, 0, LO_ADD, 2, 1, LO_HALF, 2, 2, LO_FB, 2, 2},                                /* DIRT A | DIRT B | filter A on A + B; sum / 2; filter B */
+    [LY_FOUR]     = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_SET, 3, 2, LO_FA, 0, 0, LO_FB, 1, 1, LO_DA, 2, 2, LO_DB, 3, 3,
+                     LO_ADD, 0, 1, LO_ADD, 0, 2, LO_ADD, 0, 3, LO_THIRD, 0, 0},                              /* filter A | filter B | DIRT A | DIRT B, the last two on A + B; sum / 3 */
+};
+static const uint8_t LRRY_LAYOUT_OUT[LRRY_NLAYOUT] = {4, 1, 4, 4, 0, 1, 0, 2, 0};   /* the buffer pass 6 reads; 4: bus A + bus B */
+
+/* the COMB's line memory: per voice and channel a line of its own (lrry_comb_mem), Q14 samples */
 #ifndef LRRY_COMB_LEN
-#define LRRY_COMB_LEN 268u      /* samples a line (6.1 ms, the COMB's lowest pitch ~164 Hz): the length 12 voices had; 2026-11-12, 16 voices: fixed, engines.c ENG_MEM_PART grew to hold it */
+#define LRRY_COMB_LEN 268u      /* samples a line (6.1 ms, the COMB's lowest pitch ~164 Hz): the length 12 voices had; 2026-11-12, 16 voices: fixed */
 #endif
 #define LRRY_COMB_SHIFT 9               /* a line holds the Q23 sample >> 9: +-2 FS fits 16 bits (-84 dB steps; the owner may want the 32-bit lines: RAM) */
-#define LRRY_COMB_LINE(pp, vi, ch) (((int16_t *)ENG_MEM(pp)) + (((uint32_t)(vi) * 2u + (uint32_t)(ch)) * LRRY_COMB_LEN))
+static union {                                         /* the COMB lines of the part's voices: per voice and channel LRRY_COMB_LEN samples, Q14 (the zeroed pool: main.c fm1_cstart clears it) */
+    uint64_t align;
+    int16_t s[NVOICE * 2u * LRRY_COMB_LEN];
+} lrry_comb_mem __attribute__((section(".pool")));
+#define LRRY_COMB_LINE(vi, ch) (lrry_comb_mem.s + (((uint32_t)(vi) * 2u + (uint32_t)(ch)) * LRRY_COMB_LEN))
 
 /* ------------------------------------------------------------------------------ gains (the host's level plan, as constants) */
 static const int32_t LRRY_MGQ[8] = {Q28C(1.00), Q28C(0.97), Q28C(0.79), Q28C(0.57), Q28C(1.01), Q28C(1.0), Q28C(1.10), Q28C(1.27)};   /* SAW TRI SINE PULSE SYNC SUPER FM FOLD */
@@ -46,7 +71,7 @@ static const int32_t LRRY_MGQ[8] = {Q28C(1.00), Q28C(0.97), Q28C(0.79), Q28C(0.5
 #define LRRY_ONE Q28C(1.0)
 
 /* ------------------------------------------------------------------------------ types */
-typedef struct { int32_t g; int32_t side; } lrry_pan_t;                    /* a balance: side 0 identity, +1 L' = g L (pan right), -1 R' = g R (pan left); g Q28 */
+typedef struct { int32_t g; int32_t side; int32_t c; } lrry_pan_t;        /* a stereo pan: side 0 identity, +1 (right) L' = g L, R' = R + c L; -1 (left) R' = g R, L' = L + c R; g = cos, c = sin of |pan| x 90 deg, Q28 */
 typedef struct { int32_t a1, a2, a3, k; } lrry_svfc_t;      /* the SVF: a1 a2 a3 Q31, k (damping) Q30 */
 typedef struct { int32_t G, k; } lrry_ladc_t;                /* the LADDER: G = g / (1 + g) Q31, feedback k Q29 (4 = self oscillation) */
 typedef struct { int32_t ic1, ic2; } lrry_svfs_t;            /* SVF state, Q26 (the LADDER's four stages and y4, the COMB's one-pole: Q26 too; the signal is Q23) */
@@ -70,6 +95,7 @@ typedef struct {
     int32_t sup_pl[2][LRRY_SUPMAX], sup_pr[2][LRRY_SUPMAX];   /* its pan gains, Q28 */
     int32_t sub_g;                                      /* SUB LAYER level, Q28 (0: not run) */
     int32_t sub_tg[2];                                  /* SUB PAN: the mono law's gains L / R, Q28; LRRY_ONE both at the centre (then no gain is applied at all) */
+    int32_t sub_ab[2];                                  /* SUB BAL (owner 2026-11-23): the SUB's gains into bus A and bus B, Q28, the sources' law; LRRY_ONE, 0 = bus A only (the SUB before: the same bits) */
     uint8_t nz_type;                                    /* NOISE TYPE 0..2: WHITE PINK BROWN (X_NZTYPE; L/RRY's COLR 0 / 64 / 127 as three choices) */
     uint8_t sub_wave;                                   /* SUB WAVE 0..3: SINE TRIANGLE SQUARE PULSE (L/RRY's four) */
     uint8_t sub_shift;                                  /* the octaves below the note: 0, 1, 2 */
@@ -78,12 +104,13 @@ typedef struct {
     uint8_t fb_kind, fb_mode;                           /* LB_*, and F_* of the SVF */
     int32_t fb_res;                                     /* RES 0..127 (SVF, LADDER) */
     int32_t fb_comb_fb, comb_damp;                      /* COMB feedback (Q31, +-0.95) and damping (Q31) */
-    uint8_t f_serial, d_serial;
+    uint8_t f_serial, layout;                          /* f_serial: the sources' BALANCE law of a layout where bus B joins bus A before filter B (SANDWICH, CHAIN); layout: LAYOUT 0..8 (X_ROUTE) */
     lrry_pan_t pa, pb, pd[2];
     lrry_pan_t pa0, pb0, pd0[2];                        /* phase 56: the stage pans of the last decoded block: each one ramps from it over the block, sample by sample (lrry_pr_t) */
     uint8_t d_type[2], d_bits[2];
     int32_t d_drive[2];                                 /* Q24 gain */
     int32_t d_lvl[2];                                   /* Q28 */
+    int32_t d_dry[2], d_dry0[2];                        /* DIRT A / B DRY (owner 2026-11-25, the Teensy L/RRY's dirt dry): the unit's clean input added back after it (its PAN moves the dirt only), Q28; the block before's, the ramp */
     int32_t d_drive0[2], d_lvl0[2];                     /* (2026-11-12, "nothing crackles") the block before's drive and level: d_ramp set, the unit ramps from them sample by sample (a matrix / ENV 2 route on DIRT LEVEL or DRIVE stepped once a block: a zipper) */
     uint8_t d_ramp;                                     /* 0: drive and level held still (the same bits as before the ramp); voice.c clears it when the decode is cached */
     uint8_t any_dirt;
@@ -98,29 +125,72 @@ typedef struct {
     int32_t pos_a, pos_b;                               /* the cutoffs as table positions (lt_g), -1: the filter does not run */
     int32_t uc;                                         /* filter A's effective cutoff, Q8 dial steps 0 .. UF_TOP (the kill zones of the MODE blend) */
     int32_t comb_d;                                     /* the COMB's delay in samples, 0 when B is not a COMB */
-    uint32_t pp, vi;                                    /* the part and the voice (the COMB's lines) */
+    int32_t comb_f;                                     /* (owner 2026-11-23: a moving tuning clicked) the delay's fraction, 0..255: the delay is comb_d - comb_f / 256 samples, read between two cells; 0: the old read, bit for bit */
+    uint32_t vi;                                        /* the voice (the COMB's lines) */
+    uint8_t amask;                                      /* ARP TARGET (fault 4, 2026-11-18; NOISE, SUB, RING 2026-11-22): the unit that follows the arp, core.h ATG_* (OSC 1 / OSC 2: its pitch in inc[k]; SUB: in incs); 0: every unit on the key, no gain applied */
+    int32_t ag;                                         /* .. the followed unit's gate, Q15 (voice.c atg_voice: the step's velocity, 0 in a rest, ~3 ms slew); read only where amask has a bit */
 } lrry_vc_t;
 
 #define LK_NINV (2 + 2 + 2 * LRRY_SUPMAX + 1)           /* inv memo slots: master 0..1, slave 2..3, SUPER saws 4 + 7 s + k, SUB 18 */
 /* one voice's state */
 typedef struct {
     uint32_t ph[2], ph2[2], sub_ph, sup_ph[2][LRRY_SUPMAX], nst;
-    int32_t nz_b[4];                                    /* PINK: the three poles, BROWN: the integrator (L/RRY's eng_noise.c, s[4..7]) */
+    int32_t nz_b[4];                                    /* PINK: the three poles, BROWN: the integrator (s[4..7]) */
     lrry_svfs_t fa1[2], fa2[2], fb[2];                  /* [channel] */
     int16_t faw[3];                                     /* filter A's output weights of the last block (Q10: x, band-pass, low-pass), L/RRY's ufw: the ramp starts from them */
     uint8_t fa_t;                                       /* filter A: 0 from rest (no ramp), 1 ran 12 dB, 2 ran 24 dB last block (L/RRY's uft; 0 again while filter A is bypassed) */
     int32_t lad[2][4], lad_y[2];
     int32_t comb_lp[2];
+    int32_t comb_fb;                                    /* (fault 7, 2026-11-18) the COMB feedback of the block before (Q31): a TWIN RES jump glides over the block, sample by sample; comb_fb_ok 0: a new note, at the target */
+    uint8_t comb_fb_ok;
     uint32_t comb_w;
     uint8_t comb_on;
+    uint8_t fb_k;                                       /* (2026-11-20) filter B's TYPE family that ran last (LB_* + 1; 0: none yet): B coming back as another family starts from rest */
     int32_t gprev[LS_N][2][2];                          /* last block's source gains: the per-sample ramp (no zipper; phase 56: a SUPER oscillator's are its level x balance x pan, lvq, ramped the same way) */
     int32_t sub_gp[2];                                  /* the SUB's last pan gains (its ramp); sub_gp_ok 0: a new note, the first block starts at the target (the sub never faded in) */
     uint8_t sub_gp_ok;
+    int32_t sub_lv;                                     /* (fault 6, 2026-11-18) the SUB's level of the block before, Q28: a level change (a matrix route lifting SUB LEVEL from 0) glides over the block, sample by sample */
+    int32_t dcb[2][4];                                  /* (crackle round 2026-11-19) each DIRT unit's DC blocker: L's level, L's remainder, R's level, R's remainder; 0 while the unit is off */
+    int32_t dry[2][CTL];                                /* DIRT DRY (owner 2026-11-25): the clean input of the DIRT unit being run, kept to add back after it. Here, not on the stack: on the
+                                                         * stack it took core 1's stack 20 B past its limit (bench 1125: 4,116 B, core 1 stopped) */
+    int32_t dfo[2][5];                                  /* (owner 2026-11-21) each DIRT unit's anti-aliased FOLD (lrry_fold_aa): L's last input and its integral, R's the same, [4] 1 once they hold a sample; 0 while off */
     uint32_t ik[LK_NINV];                               /* PHASE62: a memo of lt_inv56 (the p / inc reciprocals: the master's, the slave's, each SUPER saw's, the SUB's): the argument it was made for and the result. A pure function of its argument, so */
     uint64_t iv[LK_NINV];                               /* a hit is the same bits; most blocks have the same steps as the block before. Last in the struct: tests/lrry_kern_equiv_test.c compares the state before it */
     struct { int32_t kp, kk; lrry_svfc_t c; } mfa, mfb; /* voice-cheaper 2: a memo of the filters' coefficients (a pure function of the cutoff position and the damping: a hit is the same bits). kk 0 = empty (the damping is never 0: lt_k >= 0.05, ladder: res + 1) */
     struct { int32_t kp, kk; lrry_ladc_t c; } mlad;
+#if defined(LRRY_BENCH) && LRRY_BENCH
+#endif
+#if defined(LRRY_TWOCORE) && LRRY_TWOCORE
+    uint16_t m_age, m_last;                             /* MEASURED COST (owner 2026-11-26: "measured cost"; voice.c LRRY_VCALL): the renders since the note, the last render's time (ticks, 24 a us) */
+    uint32_t m_ema;                                     /* .. the settled render time (from render LRRY_M_SETTLE on), ticks x 16, a running mean over about 8 blocks; 0 = none yet */
+    uint8_t m_core, m_pad[3];                           /* .. the core that rendered it last */
+#endif
+#if defined(LRRY_BENCH) && LRRY_BENCH
+    uint16_t b_fm, b_im;                                /* (bench probe 2026-11-26: filter-coefficient and reciprocal memo misses this block, console `bench vage`) */
+    uint32_t b_ts[4];                                   /* (bench probe: when passes 1, 2, 3-5 and 6 started, lrry_voice LRRY_VST) */
+#endif
 } lrry_vs_t;
+#if defined(LRRY_BENCH) && LRRY_BENCH
+#define LRRY_VP_MISS(V, f) ((V)->f++)
+#else
+#define LRRY_VP_MISS(V, f) ((void)0)
+#endif
+/* (bench probe 2026-11-26, owner "yes, build a filter probe": #27 MOTH FUNERAL's note-start burst on the unit, not on the Mac: filter A of the first voice that starts
+ * from rest after "fprobe" (bench.c), its first 16 blocks: cutoff, damping, coefficients, the start / fade flags, the level in and out, the states after) */
+#if !defined(LRRY_FPROBE) && defined(LRRY_BENCH) && LRRY_BENCH
+#define LRRY_FPROBE 1
+#endif
+#if defined(LRRY_FPROBE) && LRRY_FPROBE
+typedef struct { int32_t pos, kk, a1, a2, a3, ck, t0, fax, flp, frun2, inmx, outmx, ic1, ic2, jc1, jc2; } lrry_fp_t;
+lrry_fp_t lrry_fp[16];
+volatile uint32_t lrry_fp_n, lrry_fp_arm;
+const void *volatile lrry_fp_v;
+#endif
+#if defined(LRRY_BENCH) && LRRY_BENCH && defined(LRRY_TWOCORE) && LRRY_TWOCORE
+#define LRRY_VST(V, k) ((V)->b_ts[k] = TC_TICKS())       /* (bench probe 2026-11-26: the moment each pass of the render starts, voice.c LRRY_VCALL turns them into the passes' times) */
+#else
+#define LRRY_VST(V, k) ((void)0)
+#endif
 
 /* ------------------------------------------------------------------------------ the kernels */
 /* the balance's far gain: the mono law's far side (lt_pan_lr), exactly 0 at the stored +-63 (LRRY_PAN_Q15 gives +32767 / -32768: the table's last interval does not end at 0 for +32767) */
@@ -141,51 +211,52 @@ static inline void lrry_pan_mono(int32_t pan_q15, int32_t *gl, int32_t *gr)
     else if (pan_q15 <= -32767)
         *gr = 0;
 }
+/* (owner 2026-11-21) A STAGE pan (MULTI FILTER, TWIN FILTER, DIRT A, DIRT B) is a power-keeping stereo pan, not a balance: the far channel is folded into the near one, nothing is thrown
+ * away. Panned right by t (0 .. 1): L' = cos(t 90) L, R' = R + sin(t 90) L (left: the mirror). Centre: identity, exact. Wide input keeps its power at every pan; at a hard pan the unit's whole
+ * stereo picture lands on that side. The balance it replaces muted the far channel (0 at +-63), so two units in SERIES panned opposite ways went silent (DUST BOWL); the owner's Teensy design
+ * folded too (dsp.h stereoPanMix), with the gains 1.414 cos - 1 instead of sin (the far side at 41 %, -2.3 dB on wide sounds); this one keeps the level (Fable review 2026-11-21) */
 static inline void lrry_pan_set(lrry_pan_t *p, int32_t pan_q15)
 {
+    int32_t a = pan_q15 < 0 ? -pan_q15 : pan_q15, x, y;
     p->side = pan_q15 > 0 ? 1 : pan_q15 < 0 ? -1 : 0;
-    p->g = lrry_pan_far(pan_q15);
-}
-static inline void lrry_pan_pair(const lrry_pan_t *p, int32_t *l, int32_t *r)
-{
-    if (p->side > 0)
-        *l = MUL_Q28(*l, p->g);
-    else if (p->side < 0)
-        *r = MUL_Q28(*r, p->g);
+    if (!p->side) {
+        p->g = LRRY_ONE, p->c = 0;
+        return;
+    }
+    if (a >= 32767) {
+        p->g = 0, p->c = LRRY_ONE;
+        return;
+    }
+    lt_pan_lr(2 * a - 32768, &x, &y);                  /* (sqrt2 cos, sqrt2 sin of |pan| x 90 deg) */
+    p->g = MUL_Q28(x, Q28C(0.70710678));
+    p->c = MUL_Q28(y, Q28C(0.70710678));
 }
 /* L/RRY phase 56 (owner, test2: crackle in the stereo field on the arp): a stage pan (MULTI FILTER, TWIN FILTER, DIRT A, DIRT B) the matrix, a DEST card or CYCLE moves was a gain step once a block
  * (32 samples), a zipper; an envelope route with a fast attack made a step on every note, on the release tails of the notes before it too. Now it ramps from the last block's to this block's over
- * the block, sample by sample, as the sources' gains do (g0 << CTL_LOG2 plus the step each sample). A pan that did not move is applied as before, bit for bit (lrry_pan_pair); while one moves,
+ * the block, sample by sample, as the sources' gains do (g0 << CTL_LOG2 plus the step each sample). A pan that did not move is applied as one fixed fold (lrry_pan_pass); while one moves,
  * a side whose gain is 1.0 at both ends is left untouched (exact) */
-typedef struct { int64_t acc[2]; int32_t step[2]; uint8_t on[2], moving; } lrry_pr_t;
+typedef struct { int64_t acc[4]; int32_t step[4]; uint8_t on[4], moving; } lrry_pr_t;   /* the 2 x 2 matrix ll lr rl rr (L' = ll L + lr R, R' = rl L + rr R), each ramped */
+static inline void lrry_pan_mat(const lrry_pan_t *p, int32_t m[4])
+{
+    m[0] = m[3] = LRRY_ONE, m[1] = m[2] = 0;
+    if (p->side > 0)
+        m[0] = p->g, m[2] = p->c;
+    else if (p->side < 0)
+        m[3] = p->g, m[1] = p->c;
+}
 static inline void lrry_pr_init(lrry_pr_t *r, const lrry_pan_t *p0, const lrry_pan_t *p1)
 {
-    int32_t a[2], b[2];
+    int32_t a[4], b[4];
     uint32_t k;
-    r->moving = p0->side != p1->side || (p1->side && p0->g != p1->g);
+    r->moving = p0->side != p1->side || (p1->side && (p0->g != p1->g || p0->c != p1->c));
     if (!r->moving)
         return;
-    a[0] = p0->side > 0 ? p0->g : LRRY_ONE; a[1] = p0->side < 0 ? p0->g : LRRY_ONE;
-    b[0] = p1->side > 0 ? p1->g : LRRY_ONE; b[1] = p1->side < 0 ? p1->g : LRRY_ONE;
-    for (k = 0; k < 2u; k++) {
-        r->on[k] = a[k] != LRRY_ONE || b[k] != LRRY_ONE;
+    lrry_pan_mat(p0, a);
+    lrry_pan_mat(p1, b);
+    for (k = 0; k < 4u; k++) {
+        r->on[k] = a[k] != b[k] || (k == 0u || k == 3u ? a[k] != LRRY_ONE : a[k] != 0);   /* (an entry at identity at both ends is left out: exact) */
         r->acc[k] = (int64_t)a[k] << CTL_LOG2;
         r->step[k] = b[k] - a[k];
-    }
-}
-static inline void lrry_pr_tick(lrry_pr_t *r, const lrry_pan_t *p1, int32_t *l, int32_t *rr)
-{
-    if (!r->moving) {
-        lrry_pan_pair(p1, l, rr);
-        return;
-    }
-    if (r->on[0]) {
-        r->acc[0] += r->step[0];
-        *l = MUL_Q28(*l, (int32_t)(r->acc[0] >> CTL_LOG2));
-    }
-    if (r->on[1]) {
-        r->acc[1] += r->step[1];
-        *rr = MUL_Q28(*rr, (int32_t)(r->acc[1] >> CTL_LOG2));
     }
 }
 
@@ -278,12 +349,20 @@ static inline int32_t lrry_comb_tick(const lrry_pp_t *P, int16_t *line, int32_t 
 
 /* voice-cheaper 2: the COMB tick with the damping and the feedback in registers (P-> was read through a pointer every sample) and the read / write cells handed in */
 #define LK_COMB_INL static inline __attribute__((always_inline))
+/* (2026-11-27, owner "more voices", exact) the sum in 32 bits with one clamp, as lk_stc: the feedback term x = MULH(lp, fbk) >> 2 is at most 2^24 in size (the line's sample d is at most
+ * 2^27, the damping 0.3 moves lp toward d and overshoots it by at most 1, so |lp| <= 2^27 + 1; |fbk| < 2^31), so an input beyond +-(2^25 + 2) gives a sum beyond +-(2^24 + 1) and the clamp's end
+ * whatever x is, and the input clamped to +-(2^25 + 2) gives that same end: the old 64-bit sum and its clamp had the same result. The line's cell then needs only its top limit: out is
+ * within +-2^24, so out >> 9 is within -32768 .. 32768. Same output bit for bit (hash over the 128 patches) */
+#define LK_CIB (4 * LRRY_FS + 2)
 LK_COMB_INL int32_t lk_comb_tick(int16_t rdv, int16_t *wr, int32_t *lp, int32_t damp, int32_t fbk, int32_t in)
 {
-    int32_t d = (int32_t)rdv * (1 << (LRRY_COMB_SHIFT + 3)), out;
+    int32_t d = (int32_t)rdv * (1 << (LRRY_COMB_SHIFT + 3)), out, w, c;
     *lp += LRRY_MULH(d - *lp, damp) * 2;
-    out = lt_clamp32((int64_t)in + (LRRY_MULH(*lp, fbk) >> 2), -2 * LRRY_FS, 2 * LRRY_FS);
-    *wr = (int16_t)lt_clamp32(out >> LRRY_COMB_SHIFT, -32768, 32767);
+    w = in < -LK_CIB ? -LK_CIB : in > LK_CIB ? LK_CIB : in;
+    out = w + (LRRY_MULH(*lp, fbk) >> 2);
+    out = out < -2 * LRRY_FS ? -2 * LRRY_FS : out > 2 * LRRY_FS ? 2 * LRRY_FS : out;
+    c = out >> LRRY_COMB_SHIFT;
+    *wr = (int16_t)(c > 32767 ? 32767 : c);
     return lt_softclip(out);
 }
 
@@ -320,6 +399,31 @@ static inline int32_t lrry_drive_in(int32_t x)
 static inline int32_t lrry_drive_mul(int32_t x, int32_t gq24)
 {
     return lt_clamp32(MUL_Q24(lrry_drive_in(x), gq24), -4 * LRRY_FS, 4 * LRRY_FS);
+}
+/* DIRT FOLD with first-order anti-aliasing (owner 2026-11-21, CELLAR's clicks: the plain fold's sharp corners alias, heard as ticks while the signal dips in and
+ * out of the first fold). The output is the fold's average over the step from the last input to this one: (F(x) - F(x0)) / (x - x0), F the fold's integral; the
+ * same fold as lrry_dirt_shape's LD_FOLD (a triangle of period 2^24, x 1.5), half a sample later, always (also on its straight part: a switch between the two would
+ * step by that half sample). Worked in 1/256 steps of the drive's output (+-2^17: F fits 32 bits). s: this channel's x0, F(x0); p: primed */
+static inline int32_t lrry_fold_F(int32_t x)            /* x in 1/256 steps: the triangle's integral, periodic (the triangle has no DC) */
+{
+    int32_t u = (int32_t)(((uint32_t)(x + 16384)) & 0xFFFFu) - 32768;
+    return 16384 * u - ((u * (u < 0 ? -u : u)) >> 1);
+}
+static inline int32_t lrry_fold_aa(int32_t v, int32_t *s, int32_t *p)
+{
+    int32_t x = v >> 8, F = lrry_fold_F(x), x0 = s[0], d = x - x0, y;
+    if (!*p) {
+        y = lrry_dirt_shape(LD_FOLD, v, 24);            /* (the first sample: nothing to average from) */
+    } else if (d > 1 || d < -1) {
+        y = (F - s[1]) / d;                             /* the average over the step: the triangle's value, 1/256 scale */
+        y = (y + (y >> 1)) * 256;
+    } else {
+        y = lrry_dirt_shape(LD_FOLD, (x + x0) * 128, 24);   /* (a step too small to divide: the fold at the middle) */
+    }
+    s[0] = x;
+    s[1] = F;
+    *p = 1;
+    return y;
 }
 static inline void lrry_dirt_pair(int ty, int32_t gq24, int bits, int32_t *l, int32_t *r)
 {
@@ -381,19 +485,23 @@ static inline void lrry_state_clear(lrry_vs_t *s, uint32_t note)
     s->nst = 0x9E3779B9u * (note + 1u);
 }
 
-/* NOISE TYPE PINK / BROWN (L/RRY's eng_noise.c, 32-bit maths only: three leaky poles (Kellet) for pink, one leaky integrator for brown), on the 15-bit white sample, back to the 24-bit scale; PINK x 1.344 so that
+/* NOISE TYPE PINK / BROWN (32-bit maths only: three leaky poles (Kellet) for pink, one leaky integrator for brown), on the 15-bit white sample, back to the 24-bit scale; PINK x 1.344 so that
  * all three types have the same RMS as WHITE (measured: pink is 0.744, brown 0.992 of white's RMS before it). type 1 PINK, 2 BROWN; WHITE (0) never comes here */
+/* NZ_LEAK(b, L): a pole's leak b x (32768 - L) / 32768, floored, written as b - ceil(b x L / 32768): the same number for every b, but b x L stays far inside 32 bits
+ * (crackle round 2026-11-19: b x 32580 and b x 32690 went past 32 bits when the state passed about 65 000, the product wrapped and the sample jumped: one-sample spikes on BROWN,
+ * a wrong level on PINK. With the leak written this way the largest product is b2 x 14090 < 1.2e9 at the state's own ceiling) */
+#define NZ_LEAK(b, L) ((b) - (((b) * (L) + 32767) >> 15))
 static inline int32_t lrry_nz_color(lrry_vs_t *V, int32_t nzv, uint32_t type)
 {
     int32_t w = nzv >> 8, y;
     if (type == 1u) {
-        V->nz_b[0] = ((V->nz_b[0] * 32690) >> 15) + ((w * 3245) >> 15);
-        V->nz_b[1] = ((V->nz_b[1] * 31555) >> 15) + ((w * 9716) >> 15);
-        V->nz_b[2] = ((V->nz_b[2] * 18678) >> 15) + ((w * 17247) >> 14);
+        V->nz_b[0] = NZ_LEAK(V->nz_b[0], 78) + ((w * 3245) >> 15);
+        V->nz_b[1] = NZ_LEAK(V->nz_b[1], 1213) + ((w * 9716) >> 15);
+        V->nz_b[2] = NZ_LEAK(V->nz_b[2], 14090) + ((w * 17247) >> 14);
         y = (V->nz_b[0] + V->nz_b[1] + V->nz_b[2] + ((w * 6055) >> 15)) >> 2;
         y += (y * 88) >> 8;
     } else {
-        V->nz_b[3] = ((V->nz_b[3] * 32580) >> 15) + ((w * 3480) >> 15);
+        V->nz_b[3] = NZ_LEAK(V->nz_b[3], 188) + ((w * 3480) >> 15);
         y = V->nz_b[3];
     }
     return y << 8;
@@ -635,26 +743,44 @@ LK_INL void lrry_bus_pair(int32_t *dL, int32_t *dR, const int32_t *src, int32_t 
         }
     }
 }
-/* ---- a stage pan over the block (lrry_pr_tick per sample): not moving: the balance's one far side; moving: the ramps */
+/* ---- a stage pan over the block: not moving: the fold of the far channel into the near one (centre: nothing); moving: the four matrix entries ramped sample by sample */
 LK_INL void lrry_pan_pass(const lrry_pr_t *r, const lrry_pan_t *p1, int32_t *L, int32_t *R, uint32_t n)
 {
-    uint32_t i, c;
+    uint32_t i;
     if (!r->moving) {
-        int32_t g = p1->g, *X = p1->side > 0 ? L : R;
-        if (p1->side)
-            for (i = 0; i < n; i++)
-                X[i] = MUL_Q28(X[i], g);
+        int32_t g = p1->g, c = p1->c, *F, *N;           /* F: the far channel (moves over), N: the near one */
+        if (!p1->side)
+            return;
+        F = p1->side > 0 ? L : R, N = p1->side > 0 ? R : L;
+        if (g)
+            for (i = 0; i < n; i++) {
+                int32_t x = F[i];
+                N[i] += MUL_Q28(x, c);
+                F[i] = MUL_Q28(x, g);
+            }
+        else
+            for (i = 0; i < n; i++) {
+                N[i] += F[i];                           /* (hard: c = 1.0, the far side empty) */
+                F[i] = 0;
+            }
         return;
     }
-    for (c = 0; c < 2u; c++)
-        if (r->on[c]) {
-            int64_t acc = r->acc[c];
-            int32_t st = r->step[c], *X = c ? R : L;
-            for (i = 0; i < n; i++) {
-                acc += st;
-                X[i] = MUL_Q28(X[i], (int32_t)(acc >> CTL_LOG2));
-            }
+    {
+        int64_t a0 = r->acc[0], a1 = r->acc[1], a2 = r->acc[2], a3 = r->acc[3];
+        for (i = 0; i < n; i++) {
+            int32_t l = L[i], rr = R[i], ol = l, or_ = rr;
+            a0 += r->step[0], a1 += r->step[1], a2 += r->step[2], a3 += r->step[3];
+            if (r->on[0])
+                ol = MUL_Q28(l, (int32_t)(a0 >> CTL_LOG2));
+            if (r->on[1])
+                ol += MUL_Q28(rr, (int32_t)(a1 >> CTL_LOG2));
+            if (r->on[3])
+                or_ = MUL_Q28(rr, (int32_t)(a3 >> CTL_LOG2));
+            if (r->on[2])
+                or_ += MUL_Q28(l, (int32_t)(a2 >> CTL_LOG2));
+            L[i] = ol, R[i] = or_;
         }
+    }
 }
 
 /* ---- the filters' state update in 32 bits where it cannot overflow. The old ticks clamp a 64-bit 2 v - ic to +-8 FS (Q26): every state is itself such a clamp (or 0), so |ic| <= 2^29, and
@@ -776,13 +902,40 @@ LK_INL void lrry_fb_svf(const lrry_svfc_t *c, lrry_svfs_t *sL, lrry_svfs_t *sR, 
     default: LK_FB_SVF_LOOP(LF_LP); break;
     }
 }
+/* ---- the DIRT units' DC blocker (crackle round 2026-11-19, owner's yes): a clipped or crushed uneven wave carries a DC offset, and DIRT sits before the amp, so the offset rose and fell
+ * with every note (up to about 7000 in front of the master on #15 WHISKEY ROOM and #113 MACHINE ROOM): a low thump at each note's start and end. As a pedal's output capacitor: a one-pole
+ * high-pass of about 14 Hz (FS / (2 pi 2^9) at 44.1 kHz) right after the unit's level, before its pan. The level follows the input in steps of 1/512 with the step's remainder kept (error
+ * feedback, as master_stage.c's dc_block), so it settles exactly and leaves no offset of its own. |x| < 2^26 here (the shapes saturate at or below 4 FS, the level is at most unity) */
+#define LRRY_DCB_SH 9
+LK_INL void lrry_dcb_tick(int32_t *st, int32_t *x)
+{
+    int32_t e = *x - st[0] + st[1], d = e >> LRRY_DCB_SH;
+    st[1] = e - (d << LRRY_DCB_SH);
+    st[0] += d;
+    *x -= st[0];
+}
+LK_INL void lrry_dcb_pass(int32_t *st, uint32_t n, int32_t *L, int32_t *R)
+{
+    int32_t dl = st[0], el = st[1], dr = st[2], er = st[3];
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        int32_t e = L[i] - dl + el, d = e >> LRRY_DCB_SH;
+        el = e - (d << LRRY_DCB_SH); dl += d; L[i] -= dl;
+        e = R[i] - dr + er; d = e >> LRRY_DCB_SH;
+        er = e - (d << LRRY_DCB_SH); dr += d; R[i] -= dr;
+    }
+    st[0] = dl; st[1] = el; st[2] = dr; st[3] = er;
+}
 /* ---- dirt: one unit over the block (drive, shape, level), the type folded into the loop */
-LK_INL void lrry_dirt_pass(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t n, int32_t *L, int32_t *R)
+LK_INL void lrry_dirt_pass(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t n, int32_t *L, int32_t *R, int32_t *fo)
 {
     uint32_t i;
     for (i = 0; i < n; i++) {
         int32_t l, r;
-        if (ty == LD_SOFT || ty == LD_HARD || ty == LD_FUZZ) {   /* voice-cheaper (a): these three saturate at or below 4 FS themselves (softclip: from 2^25 on; HARD: 24000 * 256; FUZZ: 20000 * 256 / softclip), so the drive's own clamp to +-4 FS after the product is a no-op for them, whatever the product (also a wrapped one): left out */
+        if (ty == LD_FOLD) {                            /* (owner 2026-11-21: anti-aliased) */
+            l = lrry_fold_aa(lrry_drive_mul(L[i], gq24), fo, fo + 4);
+            r = lrry_fold_aa(lrry_drive_mul(R[i], gq24), fo + 2, fo + 4);
+        } else if (ty == LD_SOFT || ty == LD_HARD || ty == LD_FUZZ) {   /* voice-cheaper (a): these three saturate at or below 4 FS themselves (softclip: from 2^25 on; HARD: 24000 * 256; FUZZ: 20000 * 256 / softclip), so the drive's own clamp to +-4 FS after the product is a no-op for them, whatever the product (also a wrapped one): left out */
             l = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(L[i]), gq24), bits);
             r = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(R[i]), gq24), bits);
         } else {
@@ -793,8 +946,10 @@ LK_INL void lrry_dirt_pass(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t
         R[i] = MUL_Q28(r, lvl);
     }
 }
-/* the same unit while its drive or level moves (d_ramp): both ramp from the block before's to this block's, sample by sample, as the pans do (CTL samples a block) */
-static __attribute__((noinline)) void lrry_dirt_ramp(int ty, int32_t g0, int32_t g1, int bits, int32_t v0, int32_t v1, uint32_t n, int32_t *L, int32_t *R)
+/* the same unit while its drive or level moves (d_ramp): both ramp from the block before's to this block's, sample by sample, as the pans do (CTL samples a block).
+ * (2026-11-27, owner "more voices", exact: as lrry_dirt_pass, SOFT, HARD and FUZZ leave out the drive's own clamp to +-4 FS, which is a no-op for them, and each TYPE gets its own loop,
+ * so a moving MORPH or DRIVE no longer pays a 64-bit clamp and a type test on every sample. The output is the same bit for bit: tests by hash over the 128 patches) */
+LK_INL void lrry_dirt_ramp_t(int ty, int32_t g0, int32_t g1, int bits, int32_t v0, int32_t v1, uint32_t n, int32_t *L, int32_t *R, int32_t *fo)
 {
     int64_t ga = (int64_t)g0 << CTL_LOG2, va = (int64_t)v0 << CTL_LOG2;
     int32_t gs = g1 - g0, vs = v1 - v0;
@@ -803,27 +958,47 @@ static __attribute__((noinline)) void lrry_dirt_ramp(int ty, int32_t g0, int32_t
         int32_t g, v, l, r;
         ga += gs; va += vs;
         g = (int32_t)(ga >> CTL_LOG2); v = (int32_t)(va >> CTL_LOG2);
-        l = lrry_dirt_shape(ty, lrry_drive_mul(L[i], g), bits);
-        r = lrry_dirt_shape(ty, lrry_drive_mul(R[i], g), bits);
+        if (ty == LD_FOLD) {                            /* (owner 2026-11-21: anti-aliased) */
+            l = lrry_fold_aa(lrry_drive_mul(L[i], g), fo, fo + 4);
+            r = lrry_fold_aa(lrry_drive_mul(R[i], g), fo + 2, fo + 4);
+        } else if (ty == LD_SOFT || ty == LD_HARD || ty == LD_FUZZ) {   /* (the drive's clamp left out: see lrry_dirt_pass) */
+            l = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(L[i]), g), bits);
+            r = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(R[i]), g), bits);
+        } else {
+            l = lrry_dirt_shape(ty, lrry_drive_mul(L[i], g), bits);
+            r = lrry_dirt_shape(ty, lrry_drive_mul(R[i], g), bits);
+        }
         L[i] = MUL_Q28(l, v);
         R[i] = MUL_Q28(r, v);
     }
 }
-static inline void lrry_dirt_unit(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t n, int32_t *L, int32_t *R)
+static __attribute__((noinline)) void lrry_dirt_ramp(int ty, int32_t g0, int32_t g1, int bits, int32_t v0, int32_t v1, uint32_t n, int32_t *L, int32_t *R, int32_t *fo)
 {
     switch (ty) {
-    case LD_SOFT: lrry_dirt_pass(LD_SOFT, gq24, bits, lvl, n, L, R); break;
-    case LD_HARD: lrry_dirt_pass(LD_HARD, gq24, bits, lvl, n, L, R); break;
-    case LD_FOLD: lrry_dirt_pass(LD_FOLD, gq24, bits, lvl, n, L, R); break;
-    case LD_FUZZ: lrry_dirt_pass(LD_FUZZ, gq24, bits, lvl, n, L, R); break;
-    case LD_CRUSH: lrry_dirt_pass(LD_CRUSH, gq24, bits, lvl, n, L, R); break;
-    default: lrry_dirt_pass(0, gq24, bits, lvl, n, L, R); break;
+    case LD_SOFT: lrry_dirt_ramp_t(LD_SOFT, g0, g1, bits, v0, v1, n, L, R, fo); break;
+    case LD_HARD: lrry_dirt_ramp_t(LD_HARD, g0, g1, bits, v0, v1, n, L, R, fo); break;
+    case LD_FOLD: lrry_dirt_ramp_t(LD_FOLD, g0, g1, bits, v0, v1, n, L, R, fo); break;
+    case LD_FUZZ: lrry_dirt_ramp_t(LD_FUZZ, g0, g1, bits, v0, v1, n, L, R, fo); break;
+    case LD_CRUSH: lrry_dirt_ramp_t(LD_CRUSH, g0, g1, bits, v0, v1, n, L, R, fo); break;
+    default: lrry_dirt_ramp_t(0, g0, g1, bits, v0, v1, n, L, R, fo); break;
+    }
+}
+static inline void lrry_dirt_unit(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t n, int32_t *L, int32_t *R, int32_t *fo)
+{
+    switch (ty) {
+    case LD_SOFT: lrry_dirt_pass(LD_SOFT, gq24, bits, lvl, n, L, R, fo); break;
+    case LD_HARD: lrry_dirt_pass(LD_HARD, gq24, bits, lvl, n, L, R, fo); break;
+    case LD_FOLD: lrry_dirt_pass(LD_FOLD, gq24, bits, lvl, n, L, R, fo); break;
+    case LD_FUZZ: lrry_dirt_pass(LD_FUZZ, gq24, bits, lvl, n, L, R, fo); break;
+    case LD_CRUSH: lrry_dirt_pass(LD_CRUSH, gq24, bits, lvl, n, L, R, fo); break;
+    default: lrry_dirt_pass(0, gq24, bits, lvl, n, L, R, fo); break;
     }
 }
 
 LK_INL uint64_t lk_inv(lrry_vs_t *V, uint32_t slot, uint32_t x)   /* lt_inv56(x), x >= 1, from the voice's memo when the step is the block before's */
 {
     if (V->ik[slot] != x) {
+        LRRY_VP_MISS(V, b_im);
         V->iv[slot] = lt_inv56(x);
         V->ik[slot] = x;
     }
@@ -832,12 +1007,23 @@ LK_INL uint64_t lk_inv(lrry_vs_t *V, uint32_t slot, uint32_t x)   /* lt_inv56(x)
 
 /* voice-cheaper (a): the SUB LAYER pass as a function of its own (it sat in the voice's one big function, where its loop competed with every other stage for registers and spilled): mono into L and R of bus A,
  * with SUB PAN (the mono law, ramped as the sources); at the centre no gain at all. The wave is chosen once a block (one loop a wave), not by a switch every sample. Same arithmetic, same order. */
-static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_t *V, uint32_t incs, uint64_t sub_inv, int32_t sub_on, int64_t *sacc, const int32_t *sstep, uint32_t n, int32_t *aL, int32_t *aR)
+static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_t *V, int32_t sub_g, uint32_t incs, uint64_t sub_inv, int32_t sub_on, int64_t *sacc, const int32_t *sstep, uint32_t n, int32_t *aL, int32_t *aR, int32_t *bL, int32_t *bR)
 {
+    /* SUB BAL (owner 2026-11-23): on bus A only (gb 0) the loops below are the ones before, bit for bit; split, each sample goes to both buses with the balance's gains */
+    const int32_t ga = P->sub_ab[0], gb = P->sub_ab[1], two = gb != 0;
     /* voice-cheaper 2: the SUB PAN branch is outside the loops (centre: no gain; moving: the two ramps in registers), the pulse waves use the block's BLEP constants (lrry_bl_set: the window worked out once a block, not twice
      * a sample) and the "x 2 / 3" runs in 32 bits (the pulse is under 2^26 in magnitude: LRRY_FS plus two residuals of at most 2^24 each, so x 2 fits) */
     uint32_t ph = V->sub_ph, i;
-    int32_t v, g = P->sub_g;
+    int32_t v, gr[CTL];
+    {                                                   /* (fault 6: the level from the block before's to this block's, a step a sample; steady: the same value every sample, the same bits as before) */
+        int64_t ga = (int64_t)V->sub_lv << CTL_LOG2;
+        int32_t gs = sub_g - V->sub_lv;                 /* (sub_g: the level this block, P->sub_g or with the ARP TARGET SUB gate) */
+        for (i = 0; i < n; i++) {
+            ga += gs;
+            gr[i] = gs ? (int32_t)(ga >> CTL_LOG2) : sub_g;
+        }
+        V->sub_lv = sub_g;
+    }
     int64_t acc0 = sacc[0], acc1 = sacc[1];
     int32_t st0 = sstep[0], st1 = sstep[1];
     lrry_bl_t bb;
@@ -849,20 +1035,21 @@ static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_
     if (sub_on) \
         for (i = 0; i < n; i++) { \
             v = (WAVE_EXPR); \
-            v = MUL_Q28(MUL_Q28(v, g), LRRY_SGQ); \
+            v = MUL_Q28(MUL_Q28(v, gr[i]), LRRY_SGQ); \
             ph += incs; \
             acc0 += st0; \
             acc1 += st1; \
-            aL[i] += MUL_Q28(v, (int32_t)(acc0 >> CTL_LOG2)); \
-            aR[i] += MUL_Q28(v, (int32_t)(acc1 >> CTL_LOG2)); \
+            { int32_t sl = MUL_Q28(v, (int32_t)(acc0 >> CTL_LOG2)), sr = MUL_Q28(v, (int32_t)(acc1 >> CTL_LOG2)); \
+              if (two) { aL[i] += MUL_Q28(sl, ga); aR[i] += MUL_Q28(sr, ga); bL[i] += MUL_Q28(sl, gb); bR[i] += MUL_Q28(sr, gb); } \
+              else { aL[i] += sl; aR[i] += sr; } } \
         } \
     else \
         for (i = 0; i < n; i++) { \
             v = (WAVE_EXPR); \
-            v = MUL_Q28(MUL_Q28(v, g), LRRY_SGQ); \
+            v = MUL_Q28(MUL_Q28(v, gr[i]), LRRY_SGQ); \
             ph += incs; \
-            aL[i] += v; \
-            aR[i] += v; \
+            if (two) { int32_t va = MUL_Q28(v, ga), vb = MUL_Q28(v, gb); aL[i] += va; aR[i] += va; bL[i] += vb; bR[i] += vb; } \
+            else { aL[i] += v; aR[i] += v; } \
         }
 #define LK_PULSEB(p, pw) (((p) < (pw) ? LRRY_FS - 1 : -LRRY_FS) + lrry_blep_b((p), &bb) - lrry_blep_b((p) - (pw), &bb))
     switch (P->sub_wave) {
@@ -887,6 +1074,26 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
     int32_t fcx = 0, fcb = 0, fcl = 1024, fax = 0, fab = 0, fal = 0, fdx = 0, fdb = 0, fdl = 0, ffd = 0, fxg = 32;   /* filter A's MODE weights and their ramp, the slope fade */
     int flp = 1, frun2 = 0;
     int fa_on = C->pos_a >= 0, fb_on = P->fb_kind != LB_OFF && C->pos_b >= 0 && (P->fb_kind != LB_COMB || C->comb_d > 0);
+    int fa_x = 0;                                       /* (fault 5, 2026-11-18) filter A starts or stops on a sounding voice (CUT across the open end, the BYPASS switch): +1 the block fades from the dry signal into
+                                                         * the filtered one, -1 the filter runs one block more and fades out to the dry signal; a new note starts as it is (no fade) */
+    if (V->sub_gp_ok) {
+        if (fa_on && !V->fa_t)
+            fa_x = 1;
+        else if (!fa_on && V->fa_t) {
+            fa_on = 1;
+            fa_x = -1;
+        }
+    }
+#if defined(LRRY_FPROBE) && LRRY_FPROBE
+    lrry_fp_t *fpr = 0;
+    if (fa_on && !V->fa_t && lrry_fp_arm && !lrry_fp_v) {
+        lrry_fp_v = V; lrry_fp_n = 0; lrry_fp_arm = 0;
+    }
+    if (lrry_fp_v == V && lrry_fp_n < 16u) {
+        fpr = &lrry_fp[lrry_fp_n];
+        fpr->t0 = V->fa_t; fpr->fax = fa_x; fpr->inmx = fpr->outmx = 0;
+    }
+#endif
     int16_t *line[2] = {0, 0};
     uint8_t act[LS_N][2], use_osc[2], nz_on, ring_on;
     int64_t sacc[2];                                    /* SUB PAN's ramp, as gacc */
@@ -898,10 +1105,27 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
     any_f = fa_on || P->fb_kind != LB_OFF;              /* (the host's rule: with no filter running every source goes to bus A at its level) */
     const int32_t (*tg)[2][2] = any_f ? P->tg : P->tg_off;      /* the block's target gains: with a filter running, or the host's "no filter" rule (bus A only) */
     const int32_t (*lvq)[2][2] = any_f ? P->lvp : P->lvp_off;
+    int32_t tga[LS_N][2][2], lva[2][2][2];              /* (ARP TARGET: the targets with the followed unit's gate; only when C->amask has a source's bit) */
+    static const uint8_t ATG_SRC[LS_N] = {ATG_O1, ATG_O2, ATG_NOISE, ATG_RING};   /* (each source's ARP TARGET bit: RING is gated as a unit of its own, OSC 1 and OSC 2 stay on the key) */
+    int32_t sub_g = C->amask & ATG_SUB ? (int32_t)(((int64_t)P->sub_g * C->ag) >> 15) : P->sub_g;   /* the SUB's level this block (ARP TARGET SUB: with the gate) */
+    if (C->amask & (ATG_O1 | ATG_O2 | ATG_NOISE | ATG_RING)) {
+        uint32_t s0, k0, c0;
+        for (s0 = 0; s0 < LS_N; s0++)
+            for (k0 = 0; k0 < 2u; k0++)
+                for (c0 = 0; c0 < 2u; c0++) {
+                    int32_t g0 = C->amask & ATG_SRC[s0] ? C->ag : 32768;
+                    tga[s0][k0][c0] = (int32_t)(((int64_t)tg[s0][k0][c0] * g0) >> 15);
+                    if (s0 < 2u)
+                        lva[s0][k0][c0] = (int32_t)(((int64_t)lvq[s0][k0][c0] * g0) >> 15);
+                }
+        tg = (const int32_t (*)[2][2])tga;
+        lvq = (const int32_t (*)[2][2])lva;
+    }
     int fresh = !V->sub_gp_ok;                          /* (phase 56: a new note; a SUPER oscillator starts at its gains, as before: no fade in) */
     if (!V->sub_gp_ok) {                                /* a new note: the SUB starts at its target pan (no fade in, as before SUB PAN) */
         V->sub_gp[0] = P->sub_tg[0];
         V->sub_gp[1] = P->sub_tg[1];
+        V->sub_lv = sub_g;                              /* (a new note: the SUB at its level from the first sample, as before; ARP TARGET SUB: the gate's) */
         V->sub_gp_ok = 1;
     }
     sub_on = (P->sub_tg[0] ^ LRRY_ONE) | (P->sub_tg[1] ^ LRRY_ONE) | (V->sub_gp[0] ^ LRRY_ONE) | (V->sub_gp[1] ^ LRRY_ONE);
@@ -924,14 +1148,14 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             act[k >> 1][k & 1u] = (t0 | t1 | g0l | g0r) != 0;
         }
     }
-    b_live = fb_on || P->f_serial;                      /* bus B can hold something: a source on it, filter B running, or SERIAL (bus A goes through B) */
+    b_live = fb_on || P->f_serial || (P->sub_ab[1] && P->sub_g);   /* (SUB BAL: the SUB on bus B, owner 2026-11-23) */                      /* bus B can hold something: a source on it, filter B running, or SERIAL (bus A goes through B) */
     for (s = 0; s < LS_N; s++)
         b_live |= act[s][1];
     ring_on = act[LS_RING][0] | act[LS_RING][1];
     nz_on = act[LS_NOISE][0] | act[LS_NOISE][1];
     use_osc[0] = act[LS_O1][0] | act[LS_O1][1] | ring_on;
     use_osc[1] = act[LS_O2][0] | act[LS_O2][1] | ring_on;
-    if (P->sub_g && P->sub_wave >= 2u)
+    if ((sub_g | V->sub_lv) && P->sub_wave >= 2u)
         sub_inv = lk_inv(V, 18, C->incs ? C->incs : 1u);
     for (s = 0; s < 2; s++) {
         uint32_t mo = P->model[s];
@@ -956,7 +1180,8 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
         uint32_t s24 = P->fa_p24, t0 = V->fa_t;
         {
             int32_t kk = lt_k(P->fa_res);
-            if (V->mfa.kp != C->pos_a || V->mfa.kk != kk) {
+            if (C->pos_a >= 0 && (V->mfa.kp != C->pos_a || V->mfa.kk != kk)) {   /* (fault 5: the fade-out block keeps the last coefficients) */
+                LRRY_VP_MISS(V, b_fm);
                 lrry_svf_coef(&V->mfa.c, C->pos_a, kk);
                 V->mfa.kp = C->pos_a; V->mfa.kk = kk;
             }
@@ -982,23 +1207,38 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
         V->fa_t = 0;
     }
     if (fb_on) {
+        if (V->fb_k != P->fb_kind + 1u) {               /* (2026-11-20) B runs as another family than last time (COMB -> SVF -> COMB, a switch): that family's state is from long ago, it starts from rest */
+            if (V->fb_k) {
+                if (P->fb_kind == LB_SVF)
+                    V->fb[0].ic1 = V->fb[0].ic2 = V->fb[1].ic1 = V->fb[1].ic2 = 0;
+                else if (P->fb_kind == LB_LADDER) {
+                    for (i = 0; i < 4u; i++)
+                        V->lad[0][i] = V->lad[1][i] = 0;
+                    V->lad_y[0] = V->lad_y[1] = 0;
+                } else
+                    V->comb_on = 0;                     /* (the line is cleared below, as on a voice's first COMB) */
+            }
+            V->fb_k = (uint8_t)(P->fb_kind + 1u);
+        }
         if (P->fb_kind == LB_SVF) {
             int32_t kk = lt_k(P->fb_res);
             if (V->mfb.kp != C->pos_b || V->mfb.kk != kk) {
+                LRRY_VP_MISS(V, b_fm);
                 lrry_svf_coef(&V->mfb.c, C->pos_b, kk);
                 V->mfb.kp = C->pos_b; V->mfb.kk = kk;
             }
             cb = V->mfb.c;
         } else if (P->fb_kind == LB_LADDER) {
             if (V->mlad.kp != C->pos_b || V->mlad.kk != P->fb_res + 1) {
+                LRRY_VP_MISS(V, b_fm);
                 lrry_lad_coef(&V->mlad.c, C->pos_b, P->fb_res);
                 V->mlad.kp = C->pos_b; V->mlad.kk = P->fb_res + 1;
             }
             lc = V->mlad.c;
         }
         else {
-            line[0] = LRRY_COMB_LINE(C->pp, C->vi, 0);
-            line[1] = LRRY_COMB_LINE(C->pp, C->vi, 1);
+            line[0] = LRRY_COMB_LINE(C->vi, 0);
+            line[1] = LRRY_COMB_LINE(C->vi, 1);
             if (!V->comb_on) {                          /* the lines start empty (once, when the voice first needs them) */
                 typedef uint32_t __attribute__((may_alias)) word_t;    /* PHASE62: two samples a store (a line is LRRY_COMB_LEN x 2 bytes, the pool is 8 byte aligned: with an even length every line is word aligned) */
                 if (LRRY_COMB_LEN % 2u == 0u)
@@ -1013,6 +1253,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             }
         }
     }
+    LRRY_VST(V, 0);
     /* ---------------------------------------------------------------- the passes (PHASE62). The signal arrays of the block: bus A (aL, aR), bus B (bL, bR), the oscillators and the sources */
     {
     int32_t aL[CTL], aR[CTL], bL[CTL], bR[CTL];
@@ -1053,9 +1294,9 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                 int32_t w, y;
                 x ^= x << 13; x ^= x >> 17; x ^= x << 5;
                 w = ((int32_t)x >> 8) >> 8;
-                b0 = ((b0 * 32690) >> 15) + ((w * 3245) >> 15);
-                b1 = ((b1 * 31555) >> 15) + ((w * 9716) >> 15);
-                b2 = ((b2 * 18678) >> 15) + ((w * 17247) >> 14);
+                b0 = NZ_LEAK(b0, 78) + ((w * 3245) >> 15);
+                b1 = NZ_LEAK(b1, 1213) + ((w * 9716) >> 15);
+                b2 = NZ_LEAK(b2, 14090) + ((w * 17247) >> 14);
                 y = (b0 + b1 + b2 + ((w * 6055) >> 15)) >> 2;
                 y += (y * 88) >> 8;
                 nzs[i] = MUL_Q28(y << 8, LRRY_NGQ);
@@ -1067,7 +1308,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                 int32_t w;
                 x ^= x << 13; x ^= x >> 17; x ^= x << 5;
                 w = ((int32_t)x >> 8) >> 8;
-                b3 = ((b3 * 32580) >> 15) + ((w * 3480) >> 15);
+                b3 = NZ_LEAK(b3, 188) + ((w * 3480) >> 15);
                 nzs[i] = MUL_Q28(b3 << 8, LRRY_NGQ);
             }
             V->nz_b[3] = b3;
@@ -1085,6 +1326,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
         srcL[LS_RING] = srcR[LS_RING] = rgs;
     }
 
+    LRRY_VST(V, 1);
     /* pass 2: the sources into the two buses (each its own gains, ramped from the last block's), then the SUB LAYER into bus A */
     for (s = 0; s < LS_N; s++)
         for (k = 0; k < 2; k++) {
@@ -1117,129 +1359,237 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             bL[i] = bR[i] = 0;
         b_init = 1;
     }
-    if (P->sub_g)
-        lrry_sub_pass(P, V, C->incs, sub_inv, sub_on, sacc, sstep, n, aL, aR);
-
-    /* pass 3: filter A (12 or 24 dB, MODE as a blend), its pan */
-    if (fa_on) {
-        int32_t uL[CTL], uR[CTL];
-        for (k = 0; k < 1u + (uint32_t)frun2; k++) {    /* stage 1; stage 2 ("24 dB: the same MODE again") */
-            int32_t *xL = aL, *xR = aR;
-            if (k && ffd) {                             /* SLOPE turned while sounding: the second stage fades in (out) over the block: it works on a copy */
-                for (i = 0; i < n; i++) {
-                    uL[i] = aL[i];
-                    uR[i] = aR[i];
-                }
-                xL = uL; xR = uR;
-            }
-            lrry_fa_pass(&ca, k ? &V->fa2[0] : &V->fa1[0], k ? &V->fa2[1] : &V->fa1[1], flp, fax, fab, fal, fdx, fdb, fdl, n, xL, xR);
-        }
-        if (frun2 && ffd)
-            for (i = 0; i < n; i++) {
-                fxg += ffd;
-                aL[i] = aL[i] + (((uL[i] - aL[i]) * fxg) >> 5);
-                aR[i] = aR[i] + (((uR[i] - aR[i]) * fxg) >> 5);
-            }
-        lrry_pan_pass(&pra, &P->pa, aL, aR, n);
-    }
-    if (P->f_serial) {                                  /* serial: A's output goes through B (what is left on A is 0: only a SERIAL filter B and the sums below read it) */
-        if (b_init)
-            for (i = 0; i < n; i++) {
-                bL[i] += aL[i];
-                bR[i] += aR[i];
-            }
-        else
-            for (i = 0; i < n; i++) {
-                bL[i] = aL[i];
-                bR[i] = aR[i];
-            }
+    if ((sub_g | V->sub_lv) && P->sub_ab[1] && !b_init) {   /* SUB BAL: the SUB on bus B starts it from silence (owner 2026-11-23) */
+        for (i = 0; i < n; i++)
+            bL[i] = bR[i] = 0;
         b_init = 1;
     }
+    if (sub_g | V->sub_lv)                              /* (fault 6: also the block in which it glides down to 0) */
+        lrry_sub_pass(P, V, sub_g, C->incs, sub_inv, sub_on, sacc, sstep, n, aL, aR, bL, bR);
 
-    /* pass 4: filter B: SVF, LADDER or COMB, its pan */
-    if (fb_on) {
-        if (P->fb_kind == LB_SVF) {
-            lrry_fb_svf(&cb, &V->fb[0], &V->fb[1], P->fb_mode, n, bL, bR);
-        } else if (P->fb_kind == LB_LADDER) {
-            int32_t l4[4], r4[4], ly0 = V->lad_y[0], ly1 = V->lad_y[1];
-            for (k = 0; k < 4u; k++) {
-                l4[k] = V->lad[0][k];
-                r4[k] = V->lad[1][k];
-            }
-            for (i = 0; i < n; i++) {
-                bL[i] = lk_lad_tick(&lc, l4, &ly0, bL[i]);
-                bR[i] = lk_lad_tick(&lc, r4, &ly1, bR[i]);
-            }
-            for (k = 0; k < 4u; k++) {
-                V->lad[0][k] = l4[k];
-                V->lad[1][k] = r4[k];
-            }
-            V->lad_y[0] = ly0;
-            V->lad_y[1] = ly1;
-        } else {
-            uint32_t w = V->comb_w, D = (uint32_t)C->comb_d;
-            int32_t lp0 = V->comb_lp[0], lp1 = V->comb_lp[1], damp = P->comb_damp, fbk = P->fb_comb_fb;
-            for (i = 0; i < n;) {                       /* voice-cheaper 2: runs without a wrap of the write or the read index (at most three a block): pointers that only step, no wrap test a sample */
-                uint32_t rd = w >= D ? w - D : w + LRRY_COMB_LEN - D, run = n - i, t = LRRY_COMB_LEN - w, j;
-                int16_t *w0 = line[0] + w, *w1 = line[1] + w, *r0 = line[0] + rd, *r1 = line[1] + rd;
-                if (t < run) run = t;
-                t = LRRY_COMB_LEN - rd;
-                if (t < run) run = t;
-                for (j = 0; j < run; j++) {
-                    bL[i + j] = lk_comb_tick(r0[j], &w0[j], &lp0, damp, fbk, bL[i + j]);
-                    bR[i + j] = lk_comb_tick(r1[j], &w1[j], &lp1, damp, fbk, bR[i + j]);
-                }
-                i += run;
-                w += run;
-                if (w >= LRRY_COMB_LEN)
-                    w = 0u;
-            }
-            V->comb_lp[0] = lp0;
-            V->comb_lp[1] = lp1;
-            V->comb_w = w;
-        }
-        lrry_pan_pass(&prb, &P->pb, bL, bR, n);
-    }
-
-    /* pass 5: the dirt units. SERIAL (dirt): one signal through A then B; else one unit on each filter branch, side by side; the two branches are summed in pass 6. Where the filters are in
-     * SERIAL the one signal is bus B's (in the side by side form it feeds both units and is summed twice: the old routing, kept). A bus B that holds nothing (no source, no filter B, not
-     * SERIAL) is silence, and a dirt unit on silence gives silence: it is left out */
+    LRRY_VST(V, 2);
+    /* passes 3 to 5: the LAYOUT (X_ROUTE; owner 2026-11-22: nine ways to wire filter A, filter B, DIRT A and DIRT B, LRRY/working docs/design studies/filter-dirt-layouts_2026-11-22.html).
+     * Each layout is a short list of steps on four stereo buffers: 0 bus A, 1 bus B (as the sources' BALANCE filled them), 2 and 3 the lanes fed by A + B (copies of the sum, in the
+     * oscillator arrays: free once pass 2 has mixed the sources). One copy of each stage's code runs them (the voice stays the size it was). A stage that is off is a wire; a buffer that holds
+     * nothing (`live` 0) is silence: a DIRT unit on it is left out, a filter B that runs (its tail) starts it from zeros. Where lanes fed by the same signal are summed, the sum is scaled back
+     * to unity (3 lanes: half, 4 lanes: a third), as SERIAL side by side was (owner 2026-11-19, "always halve") */
     {
-    int32_t *pL = aL, *pR = aR, *qL = 0, *qR = 0;       /* what pass 6 reads: p, plus q when there is one, halved when both dirt units run on a SERIAL filter */
+    int32_t *pL = aL, *pR = aR, *qL = 0, *qR = 0;       /* what pass 6 reads: p, plus q when there is one */
     int half = 0;
-    if (P->d_serial) {
-        if (P->f_serial) {
-            pL = bL; pR = bR;
-        } else if (b_live) {
-            for (i = 0; i < n; i++) {
-                aL[i] += bL[i];
-                aR[i] += bR[i];
-            }
-        }
-    } else if (P->f_serial) {                           /* both units read filter B's output */
-        if (P->d_type[0] || P->d_type[1])               /* (one of them changes its copy, the other side must stay raw) */
-            for (i = 0; i < n; i++) {
-                aL[i] = bL[i];
-                aR[i] = bR[i];
-            }
-        else {
-            pL = bL; pR = bR;
-        }
-    }
-    if (!P->d_serial && b_live) {
-        qL = bL; qR = bR;
-        half = P->f_serial && P->d_type[0] && P->d_type[1];
-    }
-    for (k = 0; k < 2u; k++)                            /* the dirt units (dirt, level, pan): in SERIAL both on the one signal; else unit 1 on bus B (nothing to do when B is silent) */
-        if (P->d_type[k] && (k == 0u || P->d_serial || b_live)) {
-            int32_t *uL = k && !P->d_serial ? bL : pL, *uR = k && !P->d_serial ? bR : pR;
-            if (P->d_ramp && (P->d_drive0[k] != P->d_drive[k] || P->d_lvl0[k] != P->d_lvl[k]))
-                lrry_dirt_ramp(P->d_type[k], P->d_drive0[k], P->d_drive[k], P->d_bits[k], P->d_lvl0[k], P->d_lvl[k], n, uL, uR);
-            else
-                lrry_dirt_unit(P->d_type[k], P->d_drive[k], P->d_bits[k], P->d_lvl[k], n, uL, uR);
-            lrry_pan_pass(&prd[k], &P->pd[k], uL, uR, n);
-        }
+    {
+        int32_t *BL[4] = {aL, bL, os[0], os[1]}, *BR[4] = {aR, bR, orr[0], orr[1]};
+        uint8_t live[4] = {1, (uint8_t)b_init, 0, 0};
+        const uint8_t *op = LRRY_LAYOUT[P->layout < LRRY_NLAYOUT ? P->layout : 0];
+        uint32_t d, sr;
+        for (; *op; op += 3) {
+            d = op[1]; sr = op[2];
+            int32_t *XL = BL[d], *XR = BR[d];
+            switch (op[0]) {
+            case LO_FA:
 
+                if (fa_on) {
+                    int32_t uL[CTL], uR[CTL], dL[CTL], dR[CTL];
+                    if (fa_x)
+                        for (i = 0; i < n; i++) {
+                            dL[i] = XL[i];
+                            dR[i] = XR[i];
+                        }
+#if defined(LRRY_FPROBE) && LRRY_FPROBE
+                    if (fpr)
+                        for (i = 0; i < n; i++) {
+                            int32_t a = XL[i] < 0 ? -XL[i] : XL[i];
+                            if (a > fpr->inmx) fpr->inmx = a;
+                        }
+#endif
+                    for (k = 0; k < 1u + (uint32_t)frun2; k++) {    /* stage 1; stage 2 ("24 dB: the same MODE again") */
+                        int32_t *xL = XL, *xR = XR;
+                        if (k && ffd) {                             /* SLOPE turned while sounding: the second stage fades in (out) over the block: it works on a copy */
+                            for (i = 0; i < n; i++) {
+                                uL[i] = XL[i];
+                                uR[i] = XR[i];
+                            }
+                            xL = uL; xR = uR;
+                        }
+                        lrry_fa_pass(&ca, k ? &V->fa2[0] : &V->fa1[0], k ? &V->fa2[1] : &V->fa1[1], flp, fax, fab, fal, fdx, fdb, fdl, n, xL, xR);
+                    }
+                    if (frun2 && ffd)
+                        for (i = 0; i < n; i++) {
+                            fxg += ffd;
+                            XL[i] = XL[i] + (((uL[i] - XL[i]) * fxg) >> 5);
+                            XR[i] = XR[i] + (((uR[i] - XR[i]) * fxg) >> 5);
+                        }
+#if defined(LRRY_FPROBE) && LRRY_FPROBE
+                    if (fpr) {
+                        for (i = 0; i < n; i++) {
+                            int32_t a = XL[i] < 0 ? -XL[i] : XL[i];
+                            if (a > fpr->outmx) fpr->outmx = a;
+                        }
+                        fpr->pos = C->pos_a; fpr->kk = V->mfa.kk; fpr->a1 = ca.a1; fpr->a2 = ca.a2; fpr->a3 = ca.a3; fpr->ck = ca.k;
+                        fpr->flp = flp; fpr->frun2 = frun2;
+                        fpr->ic1 = V->fa1[0].ic1; fpr->ic2 = V->fa1[0].ic2; fpr->jc1 = V->fa2[0].ic1; fpr->jc2 = V->fa2[0].ic2;
+                    }
+#endif
+                    lrry_pan_pass(&pra, &P->pa, XL, XR, n);
+                    if (fa_x)                                       /* (fault 5) dry into filtered (+1) or filtered into dry (-1), a step a sample */
+                        for (i = 0; i < n; i++) {
+                            int64_t w = fa_x > 0 ? (int64_t)i + 1 : (int64_t)(n - 1u - i);
+                            XL[i] = dL[i] + (int32_t)(((int64_t)(XL[i] - dL[i]) * w) / (int64_t)n);
+                            XR[i] = dR[i] + (int32_t)(((int64_t)(XR[i] - dR[i]) * w) / (int64_t)n);
+                        }
+                }
+                break;
+            case LO_FB:
+                if (fb_on && !live[d]) {
+                    for (i = 0; i < n; i++)
+                        XL[i] = XR[i] = 0;
+                    live[d] = 1;
+                }
+                if (fb_on) {
+                    if (P->fb_kind == LB_SVF) {
+                        lrry_fb_svf(&cb, &V->fb[0], &V->fb[1], P->fb_mode, n, XL, XR);
+                    } else if (P->fb_kind == LB_LADDER) {
+                        int32_t l4[4], r4[4], ly0 = V->lad_y[0], ly1 = V->lad_y[1];
+                        for (k = 0; k < 4u; k++) {
+                            l4[k] = V->lad[0][k];
+                            r4[k] = V->lad[1][k];
+                        }
+                        for (i = 0; i < n; i++) {
+                            XL[i] = lk_lad_tick(&lc, l4, &ly0, XL[i]);
+                            XR[i] = lk_lad_tick(&lc, r4, &ly1, XR[i]);
+                        }
+                        for (k = 0; k < 4u; k++) {
+                            V->lad[0][k] = l4[k];
+                            V->lad[1][k] = r4[k];
+                        }
+                        V->lad_y[0] = ly0;
+                        V->lad_y[1] = ly1;
+                    } else {
+                        uint32_t w = V->comb_w, D = (uint32_t)C->comb_d, cf = (uint32_t)C->comb_f & 255u;
+                        int32_t lp0 = V->comb_lp[0], lp1 = V->comb_lp[1], damp = P->comb_damp, fbk = V->comb_fb_ok ? V->comb_fb : P->fb_comb_fb;
+                        int64_t fa = (int64_t)fbk << CTL_LOG2, fs = n ? (((int64_t)P->fb_comb_fb - fbk) << CTL_LOG2) / (int64_t)n : 0;   /* (fault 7: the feedback's ramp; 0 when steady: the same bits as before) */
+                        for (i = 0; i < n;) {                       /* voice-cheaper 2: runs without a wrap of the write or the read index (at most three a block): pointers that only step, no wrap test a sample */
+                            uint32_t rd = w >= D ? w - D : w + LRRY_COMB_LEN - D, run = n - i, t = LRRY_COMB_LEN - w, j;
+                            int16_t *w0 = line[0] + w, *w1 = line[1] + w, *r0 = line[0] + rd, *r1 = line[1] + rd;
+                            const int16_t *q0 = r0 + 1, *q1 = r1 + 1;   /* the next younger cell (delay D - 1): the fraction reads between the two */
+                            if (t < run) run = t;
+                            t = LRRY_COMB_LEN - rd;
+                            if (cf) {                               /* (the younger cell must not wrap inside a run: at the line's last cell one sample with the wrapped pointers) */
+                                if (t > 1u) {
+                                    if (t - 1u < run) run = t - 1u;
+                                } else {
+                                    run = 1u;
+                                    q0 = line[0];
+                                    q1 = line[1];
+                                }
+                            } else if (t < run)
+                                run = t;
+                            for (j = 0; j < run; j++) {
+                                if (fs) {
+                                    fa += fs;
+                                    fbk = (int32_t)(fa >> CTL_LOG2);
+                                }
+                                if (cf) {
+                                    XL[i + j] = lk_comb_tick((int16_t)(((int32_t)r0[j] * (256 - cf) + (int32_t)q0[j] * cf) >> 8), &w0[j], &lp0, damp, fbk, XL[i + j]);
+                                    XR[i + j] = lk_comb_tick((int16_t)(((int32_t)r1[j] * (256 - cf) + (int32_t)q1[j] * cf) >> 8), &w1[j], &lp1, damp, fbk, XR[i + j]);
+                                } else {
+                                    XL[i + j] = lk_comb_tick(r0[j], &w0[j], &lp0, damp, fbk, XL[i + j]);
+                                    XR[i + j] = lk_comb_tick(r1[j], &w1[j], &lp1, damp, fbk, XR[i + j]);
+                                }
+                            }
+                            i += run;
+                            w += run;
+                            if (w >= LRRY_COMB_LEN)
+                                w = 0u;
+                        }
+                        V->comb_lp[0] = lp0;
+                        V->comb_lp[1] = lp1;
+                        V->comb_w = w;
+                        V->comb_fb = P->fb_comb_fb;
+                        V->comb_fb_ok = 1;
+                    }
+                    lrry_pan_pass(&prb, &P->pb, XL, XR, n);
+                }
+                break;
+            case LO_DA:
+            case LO_DB:
+                k = op[0] == LO_DB;
+                if (P->d_type[k] && live[d]) {
+                    int32_t *cL = V->dry[0], *cR = V->dry[1], dg = P->d_dry0[k], dstep = (P->d_dry[k] - P->d_dry0[k]) / (int32_t)n;
+                    int dry = P->d_dry[k] || P->d_dry0[k];
+                    if (dry)                            /* (DRY: the clean input, kept) */
+                        for (i = 0; i < n; i++) {
+                            cL[i] = XL[i];
+                            cR[i] = XR[i];
+                        }
+                    if (P->d_ramp && (P->d_drive0[k] != P->d_drive[k] || P->d_lvl0[k] != P->d_lvl[k]))
+                        lrry_dirt_ramp(P->d_type[k], P->d_drive0[k], P->d_drive[k], P->d_bits[k], P->d_lvl0[k], P->d_lvl[k], n, XL, XR, V->dfo[k]);
+                    else
+                        lrry_dirt_unit(P->d_type[k], P->d_drive[k], P->d_bits[k], P->d_lvl[k], n, XL, XR, V->dfo[k]);
+                    lrry_dcb_pass(V->dcb[k], n, XL, XR);
+                    lrry_pan_pass(&prd[k], &P->pd[k], XL, XR, n);
+                    if (dry)                            /* dirt (panned) + DRY x the clean input, the gain ramped over the block (a matrix route never zips) */
+                        for (i = 0; i < n; i++, dg += dstep) {
+                            XL[i] += MUL_Q28(cL[i], dg);
+                            XR[i] += MUL_Q28(cR[i], dg);
+                        }
+                } else {
+                    V->dcb[k][0] = V->dcb[k][1] = V->dcb[k][2] = V->dcb[k][3] = 0;   /* off: the blocker starts from rest when the unit comes back */
+                    V->dfo[k][4] = 0;                   /* (and the FOLD's last sample is gone) */
+                }
+                break;
+            case LO_ADD:                                /* d += s (d = s when d holds nothing) */
+                if (!live[sr])
+                    break;
+                if (live[d])
+                    for (i = 0; i < n; i++) {
+                        XL[i] += BL[sr][i];
+                        XR[i] += BR[sr][i];
+                    }
+                else
+                    for (i = 0; i < n; i++) {
+                        XL[i] = BL[sr][i];
+                        XR[i] = BR[sr][i];
+                    }
+                live[d] = 1;
+                break;
+            case LO_SET:                                /* d = s */
+                if (live[sr])
+                    for (i = 0; i < n; i++) {
+                        XL[i] = BL[sr][i];
+                        XR[i] = BR[sr][i];
+                    }
+                live[d] = live[sr];
+                break;
+            case LO_HALF:
+                if (live[d])
+                    for (i = 0; i < n; i++) {
+                        XL[i] >>= 1;
+                        XR[i] >>= 1;
+                    }
+                break;
+            default:                                    /* LO_THIRD */
+                if (live[d])
+                    for (i = 0; i < n; i++) {
+                        XL[i] = (int32_t)(((int64_t)XL[i] * 21845) >> 16);
+                        XR[i] = (int32_t)(((int64_t)XR[i] * 21845) >> 16);
+                    }
+                break;
+            }
+        }
+        d = LRRY_LAYOUT_OUT[P->layout < LRRY_NLAYOUT ? P->layout : 0];   /* the output: one buffer, or bus A + bus B (4) */
+        if (d == 4u) {
+            if (live[1]) {
+                qL = bL; qR = bR;
+            }
+        } else {
+            pL = BL[d]; pR = BR[d];
+            if (!live[d])
+                for (i = 0; i < n; i++)
+                    pL[i] = pR[i] = 0;
+        }
+    }
+
+    LRRY_VST(V, 3);
     /* pass 6: (the sum of the two branches,) the amp ramp (envelope x velocity x LFO -> AMP), the voice gain, and the one conversion to the firmware's scale, added to the part's block.
      * voice-cheaper (b): the amp gain and the voice gain are ONE gain a sample (ag = MULH(a << 16, VGQ x 4): a x 0.7324 in Q14, 1 multiply for both channels) and each channel is ONE multiply
      * (MULH(x, ag) >> 5), 1.5 multiplies a channel-sample against 2 before, 1 against 2 when the amp is steady. The old line cut its product twice (MUL_Q15, then the voice gain): the new one once,
@@ -1248,10 +1598,10 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
 #define LRRY_PASS6_ONEGAIN 1
 #endif
 #ifndef LRRY_PASS6_ONEGAIN
-#define LK_P6(x, a) (LRRY_MULH(MUL_Q15((x), (a)), LRRY_VGQ * 4) >> 6)
+#define LK_P6(x, a) (LRRY_MULH(MUL_Q15((x), (a)), lk_vg) >> 6)
 #else
 #define LK_P6(x, a) (LRRY_MULH((x), (a)) >> 5)
-#define LK_P6G(a) LRRY_MULH((a) * 65536, LRRY_VGQ * 4)
+#define LK_P6G(a) LRRY_MULH((a) * 65536, lk_vg)        /* (lk_vg: LRRY_VGQ x 4, x the velocity ACCENT above 110: core.h accent_gain) */
 #endif
 #ifndef LRRY_PASS6_ONEGAIN
 #define LK_AG(a) (a)
@@ -1259,9 +1609,24 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
 #define LK_AG(a) LK_P6G(a)
 #endif
     {
+        const int32_t lk_vg = m->vg ? (int32_t)(((int64_t)(LRRY_VGQ * 4) * m->vg) >> 16) : LRRY_VGQ * 4;   /* (the voice gain; the ACCENT's above velocity 110, 2026-11-27) */
         int32_t d = m->amp1 - m->amp0, xr = 0;           /* amp_at(m, i) as a running product: xr = d * i, the same value, no multiply a sample */
 #define LK_AMPI (m->amp0 + ((xr + ((xr >> 31) & (CTL - 1))) >> CTL_LOG2))
-    if (!qL) {
+    if (m->vg0 != m->vg) {                              /* (2026-11-27) the block after a voice was struck again at another velocity: the accent's gain glides from the block before's to the new
+                                                         * one over the block, as the amp does (a step here clicked: the random clean-play sets). Rare, so its own loop; every other block is the
+                                                         * loops below, unchanged. The gain at sample i: g0 + (g1 - g0) x i / CTL, then the amp's, the same products as LK_AG / LK_P6 */
+        const int32_t g0 = m->vg0 ? (int32_t)(((int64_t)(LRRY_VGQ * 4) * m->vg0) >> 16) : LRRY_VGQ * 4, dg = lk_vg - g0;
+        int32_t xg = 0;
+        for (i = 0; i < n; i++) {
+            const int32_t gi = g0 + ((xg + ((xg >> 31) & (CTL - 1))) >> CTL_LOG2);
+            const int32_t a = LRRY_MULH(LK_AMPI * 65536, gi);
+            const int32_t sl = !qL ? pL[i] : half ? (pL[i] + qL[i]) >> 1 : pL[i] + qL[i], sr = !qL ? pR[i] : half ? (pR[i] + qR[i]) >> 1 : pR[i] + qR[i];
+            xr += d;
+            xg += dg;
+            outL[i] += LK_P6(sl, a);
+            outR[i] += LK_P6(sr, a);
+        }
+    } else if (!qL) {
         if (!d) {                                       /* a steady amp: the same gain every sample (amp_at gives amp0 for each i) */
             int32_t a = LK_AG(m->amp0);
             for (i = 0; i < n; i++) {
@@ -1305,9 +1670,16 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
     }
     V->sub_gp[0] = P->sub_tg[0];
     V->sub_gp[1] = P->sub_tg[1];
-    if (fa_on) {
+#if defined(LRRY_FPROBE) && LRRY_FPROBE
+    if (fpr)
+        lrry_fp_n++;
+#endif
+    if (fa_on && fa_x >= 0) {
         V->faw[0] = (int16_t)fcx; V->faw[1] = (int16_t)fcb; V->faw[2] = (int16_t)fcl;
         V->fa_t = (uint8_t)(1u + P->fa_p24);
+    } else if (fa_x < 0) {
+        V->fa_t = 0;                                    /* (fault 5: faded out: from rest next time) */
     }
 }
+
 #endif

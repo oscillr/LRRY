@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * L/RRY factory test and stress sounds (tools/lrry_sounds.py, 2026-10-31; LRRY/PATCHES_TEST_SET.md): each sound loaded as the UI loads it (hostsim.c host_ds_load), its End B made as
+ * L/RRY test and stress sounds (tools/lrry_sounds.py, 2026-10-31; LRRY/PATCHES_TEST_SET.md): each sound loaded as the UI loads it (hostsim.c host_ds_load), its End B made as
  * the unit makes it on the fader's first use (morph.c morph_ready: the sound's seed and AMOUNT), rendered through the real mix path AT THE UNIT'S MIX LEVEL (MASTER_USB_REF; hostsim's
- * default renders 6 dB hotter). Build (from lrry):  ../onepart.sh 1 1 lrry_sounds
+ * default renders 6 dB hotter). Build (from lrry):  ../onepart.sh lrry_sounds
  * Per sound:
  *   - the budget (budget.c budget_solve2, an ESTIMATE): the voices one core and two cores give it, the cost of one voice;
  *   - a held C3 at velocity 100, fader at A: the loudness (the loudest 0.1 s, L and R); and each pan route heard: 6 s held with every route and without that one (its AMOUNT 0), the
@@ -27,16 +27,14 @@ static void ck(const char *what, int ok)
 static void fresh(void)
 {
     uint32_t i;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    memset(eng_mem_owner, 0, sizeof eng_mem_owner);
     memset(lrry_vs, 0, sizeof lrry_vs);
-    memset(lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
-    memset(lrry_key_ok, 0, sizeof lrry_key_ok);
+    memset(&lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
+    memset(&lrry_key_ok, 0, sizeof lrry_key_ok);
     memset(&pscr, 0, sizeof pscr);
-    memset(mph, 0, sizeof mph);
-    for (i = 0; i < NLIVE; i++)
-        pan_gv[i] = mx_ok[i] = 0;
+    memset(&mph, 0, sizeof mph);
+    pan_gv = mx_ok = 0;
     dc_l = dc_r = dce_l = dce_r = 0;
     lim_env = lim_env_r = LIM_T;                        /* (the limiter from rest: a run must not inherit the run before's envelope) */
     song.master_q12 = MASTER_USB_REF;                   /* the unit's mix level */
@@ -61,10 +59,10 @@ static void load(uint32_t k)
 {
     fresh();
     cur = k;
-    host_ds_load(&trk[0], 0, k);
+    host_ds_load(&trk, k);
     if (no_panmod)
         zero_panmod();
-    (void)morph_ready(0);                               /* (End B as the fader's first use makes it: the sound's seed and AMOUNT. morph_rebase alone does nothing on a part whose morph was never used) */
+    (void)morph_ready();                               /* (End B as the fader's first use makes it: the sound's seed and AMOUNT. morph_rebase alone does nothing on a part whose morph was never used) */
 }
 static void run(const uint8_t *notes, int nn, int vel, int fader, uint32_t cap, int noff, int nb)
 {
@@ -74,8 +72,8 @@ static void run(const uint8_t *notes, int nn, int vel, int fader, uint32_t cap, 
     int32_t mg, tdl = 0, tdr = 0, tel = 0, ter = 0;
     load(cur);
     mg = MIX_MG();                                      /* (after the load: fresh sets the unit's level) */
-    mph[0].fader = (uint8_t)fader;
-    bnotes[0] = bnotes1[0] = (uint8_t)cap;              /* (the allocator's cap, as budget_poll leaves it on the unit) */
+    mph.fader = (uint8_t)fader;
+    bnotes = bnotes1 = (uint8_t)cap;              /* (the allocator's cap, as budget_poll leaves it on the unit) */
     sl = sr = 0;
     opk = xpk = ppk = tpk = ipk = 0;
     tidle = -1;
@@ -86,17 +84,17 @@ static void run(const uint8_t *notes, int nn, int vel, int fader, uint32_t cap, 
             if (llabs((int64_t)o[i]) > ipk) ipk = llabs((int64_t)o[i]);
     }
     for (k = 0; k < nn; k++)
-        trk_note_on(&trk[0], notes[k], (uint32_t)vel);
+        trk_note_on(&trk, notes[k], (uint32_t)vel);
     for (b = 0; b < nb; b++) {
         if (b == noff)
             for (k = 0; k < nn; k++)
-                trk_note_off(&trk[0], notes[k]);
+                trk_note_off(&trk, notes[k]);
         mix_block(o, CTL);
         if (b >= noff && tidle < 0 && !voices_on())
             tidle = (double)(b - noff) * CTL / 44100.0;
-        lv = LV4(part_lvl(&trk[0]));
+        lv = LV4(part_lvl(&trk));
         for (i = 0; i < CTL; i++) {
-            int64_t xl = llabs(((int64_t)pscr[0].buf[i] * lv) >> 10), xr = llabs(((int64_t)pscr[0].bufR[i] * lv) >> 10);
+            int64_t xl = llabs(((int64_t)pscr.buf[i] * lv) >> 10), xr = llabs(((int64_t)pscr.bufR[i] * lv) >> 10);
             int64_t ml = ((int64_t)(mix_l[i] + wet[i]) * LV4(mg)) >> 10, mr = ((int64_t)(mix_r[i] + wet[i]) * LV4(mg)) >> 10;
             int64_t pl = llabs((int64_t)dc_block((int32_t)ml, &tdl, &tel)), pr = llabs((int64_t)dc_block((int32_t)mr, &tdr, &ter));   /* the limiter's input: master_out's DC blocker, run on a copy of its state */
             int64_t a = llabs((int64_t)o[2 * i]), c = llabs((int64_t)o[2 * i + 1]);
@@ -153,9 +151,9 @@ static const char *const LCAT[9] = {"-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS",
 static double db(double s) { return 10.0 * log10(s / ((double)NW * CTL) / (32767.0 * 32767.0) + 1e-20); }
 static double clip_loss(int64_t pk) { double x = (double)pk / 32768.0; return x < 1e-6 ? 0 : 20.0 * log10(x / tanh(x)); }   /* the soft clip (tanh) at the input peak, dB */
 
-/* ---- the coverage matrix: the predicates read the STORED values of a loaded sound (trk[0].p, its extension slots, its matrix slots, its End B seed) ---- */
-#define XS(k) XV(&trk[0], k)
-#define PS(i) (trk[0].p[i])
+/* ---- the coverage matrix: the predicates read the STORED values of a loaded sound (trk.p, its extension slots, its matrix slots, its End B seed) ---- */
+#define XS(k) XV(&trk, k)
+#define PS(i) (trk.p[i])
 static int lvl_o1(void) { return XS(X_O1LVL) > 0; }
 static int lvl_o2(void) { return XS(X_O2LVL) > 0; }
 static int model_on(int m) { return (lvl_o1() && XS(X_O1MODEL) == m) || (lvl_o2() && XS(X_O2MODEL) == m); }
@@ -214,7 +212,7 @@ static int stress_env(void) { return PS(P_ATK) == 0 && PS(P_DEC) == 0 && PS(P_SU
 static int rec_s2(void)
 {
     return stress_env() && super7_s(0, 90) && XS(X_O2MODEL) == MO_SAW && XS(X_O2LVL) == 80 && XS(X_O2COARSE) == -12 && PS(P_FREEA) == 60 && PS(P_FREEB) == 40 && PS(P_FREED) == 2 &&
-           PS(P_TWTYPE) == 5 && PS(P_CUT2) == 55 && PS(P_RES2) == 70 && XS(X_DATYPE) == 1 && PS(P_DRV2) == 70 && XS(X_DBTYPE) == 4 && XS(X_DBDRV) == 50 && XS(X_DBLVL) == 90 && XS(X_DSER) == 0;
+           PS(P_TWTYPE) == 5 && PS(P_CUT2) == 55 && PS(P_RES2) == 70 && XS(X_DATYPE) == 1 && PS(P_DRV2) == 70 && XS(X_DBTYPE) == 4 && XS(X_DBDRV) == 50 && XS(X_DBLVL) == 90 && XS(X_E2PIT) == 0;
 }
 static int rec_s5(void)
 {
@@ -228,14 +226,14 @@ static int rec_s6(void)
            XS(X_NZLVL) == 20 && XS(X_SUBLVL) == 40 && PS(P_FREEA) == 65 && PS(P_FREED) == 2 && PS(P_TWTYPE) == 1 && PS(P_CUT2) == 70 && XS(X_DATYPE) == 1 && PS(P_DRV2) == 50 &&
            XS(X_DBTYPE) == 3 && XS(X_DBDRV) == 40 && XS(X_DBLVL) == 90;
 }
-static int own_b(void) { const ds_sound_t *s = ds_get(0, cur); return s && s->bseed != 0; }
+static int own_b(void) { const ds_sound_t *s = ds_get(cur); return s && s->bseed != 0; }
 /* (the row predicates as small functions: C has no lambdas) */
 #define ROW(f, expr) static int f(void) { return (expr); }
 ROW(r_mlp, multi_runs() && PS(P_FREEC) == 0)  ROW(r_mbp, PS(P_FREEC) == 64)  ROW(r_mhp, PS(P_FREEC) == 127)
 ROW(r_mmid, PS(P_FREEC) != 0 && PS(P_FREEC) != 64 && PS(P_FREEC) != 127)
 ROW(r_m12, multi_runs() && PS(P_FREED) == 1)  ROW(r_m24, multi_runs() && PS(P_FREED) == 2)
 ROW(r_tlp, PS(P_TWTYPE) == 1) ROW(r_tbp, PS(P_TWTYPE) == 2) ROW(r_thp, PS(P_TWTYPE) == 3) ROW(r_tno, PS(P_TWTYPE) == 4) ROW(r_tla, PS(P_TWTYPE) == 5) ROW(r_tco, PS(P_TWTYPE) == 6)
-ROW(r_lon, twin() && XS(X_LINK) == 1)  ROW(r_loff, twin() && XS(X_LINK) == 0)  ROW(r_ser, twin() && XS(X_ROUTE) == 0)  ROW(r_par, twin() && XS(X_ROUTE) == 1)
+ROW(r_lon, twin() && XS(X_LINK) == 1)  ROW(r_loff, twin() && XS(X_LINK) == 0)  ROW(r_ser, twin() && LAY_FSER(XS(X_ROUTE)))  ROW(r_par, twin() && XS(X_ROUTE) == 1)
 ROW(r_po1, lvl_o1() && XS(X_O1PAN) != 0) ROW(r_po2, lvl_o2() && XS(X_O2PAN) != 0) ROW(r_psub, XS(X_SUBLVL) && XS(X_SUBPAN)) ROW(r_pnz, XS(X_NZLVL) && XS(X_NZPAN))
 ROW(r_prg, XS(X_RGLVL) && XS(X_RGPAN)) ROW(r_pfa, multi_runs() && XS(X_FAPAN) != 0) ROW(r_pfb, twin() && XS(X_FBPAN)) ROW(r_pda, da() && XS(X_DAPAN)) ROW(r_pdb, dbu() && XS(X_DBPAN))
 ROW(r_ppart, XS(X_CYPAN) != 0 || route_to(0, MD_PAN))
@@ -247,13 +245,13 @@ ROW(r_sleft, (super_pair(0) && XS(X_O1PAN) < 0) || (super_pair(1) && XS(X_O2PAN)
 ROW(r_opp, lvl_o1() && lvl_o2() && XS(X_O1PAN) * XS(X_O2PAN) < 0)
 ROW(r_das, XS(X_DATYPE) == 1) ROW(r_dah, XS(X_DATYPE) == 2) ROW(r_daf, XS(X_DATYPE) == 3) ROW(r_daz, XS(X_DATYPE) == 4) ROW(r_dac, XS(X_DATYPE) == 5)
 ROW(r_dbs, XS(X_DBTYPE) == 1) ROW(r_dbh, XS(X_DBTYPE) == 2) ROW(r_dbf, XS(X_DBTYPE) == 3) ROW(r_dbz, XS(X_DBTYPE) == 4) ROW(r_dbc, XS(X_DBTYPE) == 5)
-ROW(r_dpar, da() && dbu() && XS(X_DSER) == 0) ROW(r_dser, da() && dbu() && XS(X_DSER) == 1) ROW(r_dpan, da() && dbu() && XS(X_DAPAN) != XS(X_DBPAN))
+ROW(r_dpar, da() && dbu() && !LAY_DSER(XS(X_ROUTE))) ROW(r_dser, da() && dbu() && LAY_DSER(XS(X_ROUTE))) ROW(r_dpan, da() && dbu() && XS(X_DAPAN) != XS(X_DBPAN))
 ROW(r_dense, dense()) ROW(r_s2, rec_s2()) ROW(r_s5, rec_s5()) ROW(r_s6, rec_s6())
 ROW(r_saw, model_on(MO_SAW)) ROW(r_tri, model_on(1)) ROW(r_sine, model_on(2)) ROW(r_pulse, model_on(MO_PULSE)) ROW(r_sync, model_on(4)) ROW(r_fm, model_on(MO_FM)) ROW(r_fold, model_on(MO_FOLD))
 ROW(r_super, model_on(MO_SUPER))
 ROW(r_sub2, XS(X_SUBLVL) && XS(X_SUBOCT) == 0) ROW(r_sub1, XS(X_SUBLVL) && XS(X_SUBOCT) == 1) ROW(r_sub0, XS(X_SUBLVL) && XS(X_SUBOCT) == 2)
 ROW(r_noise, XS(X_NZLVL) > 0) ROW(r_ring, XS(X_RGLVL) > 0) ROW(r_morph, own_b())
-/* CLAIM: the patches the document's coverage matrix marks for each row (factory index list, -1 ends it). The test fails on any difference, either way. (Phase 56: every patch's pans move,
+/* CLAIM: the patches the document's coverage matrix marks for each row (index list, -1 ends it). The test fails on any difference, either way. (Phase 56: every patch's pans move,
  * by its own LFO rates, CYCLE and envelopes: rows (b) part PAN and (c) follow) */
 #define L(...) {__VA_ARGS__, -1}
 static const struct { const char *grp, *row; int (*f)(void); int claim[17]; } COV[] = {
@@ -333,13 +331,13 @@ static const struct { const char *grp, *row; int (*f)(void); int claim[17]; } CO
 int main(int argc, char **argv)
 {
     static const uint8_t one[1] = {48}, chord[8] = {36, 43, 48, 52, 55, 60, 64, 67}, chord4[4] = {48, 52, 55, 60};   /* (C3 E3 G3 C4) */
-    uint32_t n = ds_count(0), k, j;
+    uint32_t n = ds_count(), k, j;
     uint32_t silent = 0, ovf = 0, over4 = 0, clipd = 0, noisy = 0, notidle = 0, nomove = 0, far = 0, atcap = 0;
     double lv1[256], ref, worst4 = -99, worst8 = -99;
     (void)argc; (void)argv;
-    printf("lrry_sounds: %u factory sounds on engine 0; power-on sound %u (%s). Rendered at the unit's mix level (MASTER_USB_REF). Budget: an ESTIMATE (budget.c), not measured on the unit\n",
-           n, TRK_DEF[0][1], ds_name(0, TRK_DEF[0][1]));
-    ck("the factory bank: 128 sounds, the power-on sound is one of them", n == 128u && TRK_DEF[0][1] < n);   /* (2026-11-13: the firmware ships the 128-sound bank, tools/lrry_sounds_128.py; was the cloud's 16-sound test set) */
+    printf("lrry_sounds: %u sounds. Rendered at the unit's mix level (MASTER_USB_REF). Budget: an ESTIMATE (budget.c), not measured on the unit\n",
+           n);
+    ck("the bank: 128 sounds", n == 128u);
     printf("lrry_sounds: %-2s %-12s %-5s | voice %%  1 core 2 cores | C3 v100: L dB  R dB  pan dB (the weakest route) | all notes v127, fader A: in-peak clip dB out-peak factor | fader B: in-peak clip dB | to idle s, tail, before\n", "#", "", "cat");
     for (k = 0; k < n && k < 256u; k++) {
         bd_t b;
@@ -350,7 +348,7 @@ int main(int argc, char **argv)
         bd_build(&b);
         budget_solve2(&b, n1, 0);
         budget_solve2(&b, n2, 1);
-        c = BD_U(b.p[0].eng + b.p[0].filt + b.p[0].ext);
+        c = BD_U(b.p.eng + b.p.filt + b.p.ext);
         {   /* the pan routes heard: the held note's L / R balance with all of them, and without each one alone (6 s), the largest difference of a 70 ms window; sw: the smallest of them */
             static double xw[128], xo[128];
             uint32_t pr, bit;
@@ -371,7 +369,7 @@ int main(int argc, char **argv)
                 for (w = 0; w < nw; w++)
                     if (xw[w] < 1e8 && xo[w] < 1e8 && fabs(xw[w] - xo[w]) > d)
                         d = fabs(xw[w] - xo[w]);
-                printf("lrry_sounds: %2u %-12s pan route %s: moves the held note's L / R balance by up to %.2f dB\n", k, ds_name(0, k),
+                printf("lrry_sounds: %2u %-12s pan route %s: moves the held note's L / R balance by up to %.2f dB\n", k, ds_name(k),
                        bit < 8u ? (const char *[]){"matrix slot 1", "matrix slot 2", "matrix slot 3", "matrix slot 4", "matrix slot 5", "matrix slot 6", "matrix slot 7", "matrix slot 8"}[bit] : bit == 8u ? "LFO 2 DEST MULTI FILTER PAN" : "CYCLE PAN", d);
                 if (d < sw)
                     sw = d;
@@ -397,7 +395,7 @@ int main(int argc, char **argv)
             if (d4 > worst4) worst4 = d4;
             if (d8 > worst8) worst8 = d8;
             over4 += d4 > KNEE4_MAX;
-            printf("lrry_sounds: %2u %-12s limiter input, against LIM_T %d: 4-note chord A %6lld B %6lld (%+6.1f dB), 8-note chord (capped) %+6.1f dB%s\n", k, ds_name(0, k), LIM_T, (long long)qA, (long long)qB, d4, d8,
+            printf("lrry_sounds: %2u %-12s limiter input, against LIM_T %d: 4-note chord A %6lld B %6lld (%+6.1f dB), 8-note chord (capped) %+6.1f dB%s\n", k, ds_name(k), LIM_T, (long long)qA, (long long)qB, d4, d8,
                    d8 > 0 ? " (reaches the limiter)" : "");
         }
         ovf += xA >= 524288 || xB >= 524288 || pA >= 2147483647LL || pB >= 2147483647LL;
@@ -405,13 +403,13 @@ int main(int argc, char **argv)
         noisy += t1 > 2 || t2 > 2 || tpk > 2;
         notidle += i1 != 0;
         printf("lrry_sounds: %2u %-12s %-5s | %5.1f %6u %7u |      %6.1f %5.1f %5.1f |              %6lld %6.2f %7lld %7lld |       %6lld %6.2f | %5.2f %4lld %4lld\n",
-               k, ds_name(0, k), LCAT[ds_cat_of(0, k) % 9u], c / 100.0, n1[0], n2[0], a1, b1, sw, (long long)pA, clip_loss(pA), (long long)oA, (long long)xA,
+               k, ds_name(k), LCAT[ds_cat_of(k) % 9u], c / 100.0, n1[0], n2[0], a1, b1, sw, (long long)pA, clip_loss(pA), (long long)oA, (long long)xA,
                (long long)pB, clip_loss(pB), ti, (long long)(t1 > t2 ? (t1 > tpk ? t1 : tpk) : (t2 > tpk ? t2 : tpk)), (long long)i1);
         load(k);
         if (pan_moves() && sw < 1.0)
-            nomove++, printf("lrry_sounds: %s: a stored pan route moves the held note's L / R balance by only %.2f dB\n", ds_name(0, k), sw);
+            nomove++, printf("lrry_sounds: %s: a stored pan route moves the held note's L / R balance by only %.2f dB\n", ds_name(k), sw);
     }
-    printf("lrry_sounds: INFO (the owner's patches, not checked): %u sound(s) under -60 dB on a held C3 (short hits: SPARK SHOWER, NOISE HIT)\n", silent);
+    printf("lrry_sounds: INFO (the owner's patches, not checked): %u sound(s) under -60 dB on a held C3 (short hits: FORGED SMILE, NOISE HIT)\n", silent);
     ck("all notes held at velocity 127, fader at A and at B: no wrap in the part mix (factor under 2^19), the master's input inside int32", ovf == 0);
     printf("lrry_sounds: limiter input against LIM_T: worst 4-note chord %+.1f dB, worst 8-note chord (capped) %+.1f dB\n", worst4, worst8);
     ck("4-note chord at velocity 127, fader at A and at B: the master's input at most KNEE4_MAX dB over the limiter's threshold (LIM_T 18000), and never wraps (part mix under 2^19, output under 32768)", over4 == 0);
@@ -423,7 +421,7 @@ int main(int argc, char **argv)
     for (k = 0; k < n && k < 256u; k++) {               /* (2026-11-13: the levels are the owner's patches: printed, not checked; the old set's level target, its STEREO TEST patch and its coverage table are gone with it) */
         load(k);
         atcap += PS(P_TRIM) == 127;
-        printf("lrry_sounds: %3u %-12s held C3 %6.1f dB, %+5.1f dB against sound 0\n", k, ds_name(0, k), lv1[k], lv1[k] - ref);
+        printf("lrry_sounds: %3u %-12s held C3 %6.1f dB, %+5.1f dB against sound 0\n", k, ds_name(k), lv1[k], lv1[k] - ref);
     }
     printf("lrry_sounds: %u sound(s) at the TRIM cap (127)\n", atcap);
     (void)far; (void)j; (void)worst4; (void)worst8;

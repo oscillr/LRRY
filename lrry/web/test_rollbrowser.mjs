@@ -24,7 +24,7 @@ const URL0 = `http://127.0.0.1:${server.address().port}/editor/?mock=1`;
 const c = await launch();
 const E = (x) => c.eval(x);
 const shot = async (name) => { if (SHOTS) await c.shot(join(SHOTS, name)); };
-const idle = () => E("(async () => { await window.__app.stores[0].idle(); await window.__app.stores[1]?.idle(); await window.__app.unit.idle(); return true; })()");
+const idle = () => E("(async () => { await window.__app.stores[0].idle(); await window.__app.unit.idle(); return true; })()");
 const mockStep = (p, i) => E(`(() => { const s = window.__app.mock.steps[${p}][${i}]; return JSON.stringify(s); })()`).then(JSON.parse);
 const view = (p = 0, overlay = false) => (overlay ? `window.__app.overlay.views.find((v) => v.part === ${p})` : `window.__app.rollViews[${p}]`);
 const center = (step, pitch, p = 0, ov = false) => E(`JSON.stringify(${view(p, ov)}.cellCenter(${step}, ${pitch}))`).then(JSON.parse);
@@ -52,14 +52,14 @@ for (const [W, H] of [[1920, 1080], [1280, 720]]) {
   console.log(`\n== ${W} x ${H}`);
   await c.open(URL0, W, H);
   await c.until("window.__app && window.__app.unit");
-  await E("window.__app.setPartTab(0, 'roll'); window.__app.setPartTab(1, 'roll'); true");
-  await c.until(`${store(0)}?.loaded && ${store(1)}?.loaded`);
+  await E("window.__app.setPartTab(0, 'roll'); true");
+  await c.until(`${store(0)}?.loaded`);
   await c.sleep(300);
   const nodes = await E("document.querySelectorAll('.roll').length");
-  ok(nodes === 2 && (await E("[...document.querySelectorAll('.col.part .tab[aria-selected=true]')].map((b) => b.textContent).join()")) === "SEQ,SEQ", "tab: both parts show a SEQ tab");
-  ok((await E("[...document.querySelectorAll('.roll .rollctl .lab')].slice(0, 4).map((x) => x.textContent).join()")) === "LENGTH,DIVISION,SWING,GATE", "tab: the roll has LENGTH, DIVISION, SWING and GATE (the editor's names, R6)");
+  ok(nodes === 1 && (await E("[...document.querySelectorAll('.col.part .tab[aria-selected=true], .col.part .tab.solo[aria-pressed=true]')].map((b) => b.textContent).join()")) === "ARP · SEQUENCE", "tab: the part shows ARP · SEQUENCE, the roll's tab (owner 2026-11-23; MATRIX its own tab since 2026-11-24)");
+  ok((await E("[...document.querySelectorAll('.roll .rollctl .lab')].slice(0, 3).map((x) => x.textContent).join()")) === "LENGTH,DIVISION,GATE", "tab: the roll has LENGTH, DIVISION and GATE (the editor's names, R6; no SWING: the one swing is TEMPO's, owner 2026-11-24)");
   await shot(`roll_tab_${W}.png`);
-  ok((await clipped(".colbody")).length === 0, `text: nothing is clipped in the SEQ tab ${JSON.stringify(await clipped(".colbody"))}`);
+  ok((await clipped(".col.part .colbody")).length === 0, `text: nothing is clipped in the SEQ tab ${JSON.stringify(await clipped(".col.part .colbody"))}`);   // (the part column: the UNIT column's PATCHES list scrolls by design)
 
   // ---- mouse editing on part 1 (the mock's pattern: step 0 C3 (48), 4 D3, 8 chord G3 B3 held 3 steps, 12 E3, 13 A3, 14 C4)
   const before = (await mockStep(0, 2)).n;
@@ -122,7 +122,7 @@ for (const [W, H] of [[1920, 1080], [1280, 720]]) {
   ok((await mockStep(0, 4)).vel >= 115, `velocity lane: dragging up on a step's bar raises its velocity (${(await mockStep(0, 4)).vel})`);
   await c.drag(ln.x, ln.top + 4, ln.x, ln.bottom - 2); await idle();
   ok((await mockStep(0, 4)).vel <= 15, `velocity lane: dragging down lowers it (${(await mockStep(0, 4)).vel})`);
-  const acc = await E(`(() => { const b = document.querySelectorAll('.roll')[0].querySelector('.flagrow .fl[data-i="4"]'); const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2 }); })()`).then(JSON.parse);
+  const acc = await E(`(() => { const b = document.querySelectorAll('.roll')[0].querySelector('.flagrow .fl[data-i="4"]'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2 }); })()`).then(JSON.parse);
   const had = (await mockStep(0, 4)).flags & 1; await c.click(acc.x, acc.y); await idle();
   ok(((await mockStep(0, 4)).flags & 1) === (had ? 0 : 1), "accent row: a click toggles the step's accent");
   await E(`document.querySelectorAll('.roll')[0].querySelectorAll('.lbtn')[1].click(); true`); await c.sleep(100);
@@ -138,27 +138,21 @@ for (const [W, H] of [[1920, 1080], [1280, 720]]) {
   await E(`window.__app.edit(0, 29, 12); true`); await c.sleep(200);
   ok((await E(`${view(0)}.store.len`)) === 12 && (await E("document.querySelectorAll('.roll')[0].querySelectorAll('.rnote').length")) > 0, "toolbar: the LEN control sets the pattern length (the grid follows)");
   await E(`window.__app.edit(0, 29, 16); true`); await c.sleep(200);
-  await E(`[...document.querySelectorAll('.roll')[0].querySelectorAll('button')].find((b) => b.textContent === 'Copy').click(); true`);
-  await E(`[...document.querySelectorAll('.roll')[1].querySelectorAll('button')].find((b) => b.textContent === 'Paste').click(); true`); await idle();
-  const copied = await mockStep(1, 3);
-  ok(JSON.stringify((await mockStep(0, 3)).notes) === JSON.stringify(copied.notes) && (await mockStep(1, 8)).n === (await mockStep(0, 8)).n, "toolbar: Copy on PART 1 and Paste on PART 2 copies the pattern");
-  await E(`[...document.querySelectorAll('.roll')[1].querySelectorAll('button')].find((b) => b.textContent === 'Clear').click(); true`); await idle();
-  ok((await E(`window.__app.mock.steps[1].slice(0, 16).every((x) => !x.n)`)) === true, "toolbar: Clear empties the pattern of PART 2");
-  await E(`document.querySelectorAll('.roll')[1].querySelector('input[type=checkbox]').click(); true`); await c.sleep(100);
-  const sendHidden = await E(`[...document.querySelectorAll('.roll')[1].querySelectorAll('button')].find((b) => b.textContent === 'Send').hidden`);
+  await E(`document.querySelectorAll('.roll')[0].querySelector('input[type=checkbox]').click(); true`); await c.sleep(100);
+  const sendHidden = await E(`[...document.querySelectorAll('.roll')[0].querySelectorAll('button')].find((b) => b.textContent === 'Send').hidden`);
   ok(sendHidden === false, "toolbar: Send live OFF shows Send and Revert (they are hidden while it is on)");
-  p = await center(1, 70, 1); await c.click(p.x, p.y); await idle();
-  ok((await mockStep(1, 1)).n === 0 && (await E(`${store(1)}.pending`)) === 1, "toolbar: with Send live off an edit waits (the unit is untouched)");
-  await E(`[...document.querySelectorAll('.roll')[1].querySelectorAll('button')].find((b) => b.textContent === 'Send').click(); true`); await idle();
-  ok((await mockStep(1, 1)).notes[0] === 70, "toolbar: Send writes it");
-  await E(`document.querySelectorAll('.roll')[1].querySelector('input[type=checkbox]').click(); true`);
+  p = await center(1, 70, 0); await c.click(p.x, p.y); await idle();
+  ok((await mockStep(0, 1)).n === 0 && (await E(`${store(0)}.pending`)) === 1, "toolbar: with Send live off an edit waits (the unit is untouched)");
+  await E(`[...document.querySelectorAll('.roll')[0].querySelectorAll('button')].find((b) => b.textContent === 'Send').click(); true`); await idle();
+  ok((await mockStep(0, 1)).notes[0] === 70, "toolbar: Send writes it");
+  await E(`document.querySelectorAll('.roll')[0].querySelector('input[type=checkbox]').click(); true`);
 
   // ---- the hide rule: the arp's SEQ mode (P_AMODE 17 = 15) makes the steps offsets for held keys; MODULES > SEQ OFF plays no step
   const roll0 = `document.querySelectorAll('.roll')[0]`;
   await E(`window.__app.edit(0, 17, 15); true`); await c.sleep(250);
-  ok((await E(`${roll0}.classList.contains('arpseq')`)) === true && (await E(`${roll0}.querySelector('.rollnote').hidden`)) === true && /offsets for the keys/.test(await E(`${roll0}.title + document.querySelector('.col.part [data-key="roll"]').title`)), "hide rule: arp MODE SEQ: no note on the page; the roll's and the PIANO ROLL tab's tooltip say what the steps are now (offsets for held keys)");
+  ok((await E(`${roll0}.classList.contains('arpseq')`)) === true && (await E(`${roll0}.querySelector('.rollnote').hidden`)) === true && /offsets for the keys/.test(await E(`${roll0}.title + document.querySelector('.col.part [data-key="more"]').title`)), "hide rule: arp MODE SEQ: no note on the page; the roll's and the PIANO ROLL tab's tooltip say what the steps are now (offsets for held keys)");
   const gone = await E(`[...${roll0}.querySelectorAll('.rollctl .cell')].map((x) => x.classList.contains('gone') ? 1 : 0).join('')`);
-  ok(gone === "0111", `hide rule: arp MODE SEQ: DIV, SWG and GATE are hidden (the arp's own RATE and GATE time the steps), LEN stays (${gone})`);
+  ok(gone === "011", `hide rule: arp MODE SEQ: DIV and GATE are hidden (the arp's own RATE and GATE time the steps), LEN stays (${gone})`);
   ok((await E(`${roll0}.querySelector('.lswitch').hidden && ${roll0}.querySelector('.lanegrid').hidden`)) === true, "hide rule: arp MODE SEQ: the velocity / chance / ratchet lane is hidden (velocity is fixed there)");
   const noLength = await center(10, 40);
   await c.click(noLength.x, noLength.y); await c.click(noLength.x, noLength.y, { button: "right", buttons: 2 }); await idle();
@@ -167,7 +161,7 @@ for (const [W, H] of [[1920, 1080], [1280, 720]]) {
   p = await center(10, 47); await c.click(p.x, p.y); await idle();
   ok((await mockStep(0, 10)).n === 1 && (await mockStep(0, 10)).notes[0] === 47, "hide rule: arp MODE SEQ: one note per step, a second pitch replaces the first");
   await shot(`roll_arpseq_${W}.png`);
-  ok((await clipped(".colbody")).length === 0, `text: nothing is clipped with arp MODE SEQ ${JSON.stringify(await clipped(".colbody"))}`);
+  ok((await clipped(".col.part .colbody")).length === 0, `text: nothing is clipped with arp MODE SEQ ${JSON.stringify(await clipped(".col.part .colbody"))}`);
   await E(`window.__app.edit(0, 17, 0); true`); await c.sleep(250);
   ok((await E(`${roll0}.classList.contains('arpseq')`)) === false && (await E(`${roll0}.title`)) === "", "hide rule: arp MODE OFF again: the full roll and no tooltip");
   await E(`window.__app.mock.menu.find((m) => m[0] === 29)[6] = 0; ${view(0)}.pollModules().then(() => true)`); await c.sleep(300);
@@ -182,40 +176,32 @@ for (const [W, H] of [[1920, 1080], [1280, 720]]) {
   await c.sleep(300);
   const ov = await E(`JSON.stringify((() => { const o = document.querySelector('.rolloverlay').getBoundingClientRect(), m = document.querySelector('#main').getBoundingClientRect(); return { ow: o.width, mw: m.width, oh: o.height, mh: m.height, inert: document.querySelector('#main').inert, cw: window.__app.overlay.views[0].cw, part: window.__app.overlay.views[0].part }; })())`).then(JSON.parse);
   ok(ov.ow >= ov.mw - 2 && ov.oh >= ov.mh - 2 && ov.inert === true && ov.part === 0, `overlay: ROLL opens the roll across the whole work area of the window (${Math.round(ov.ow)} px wide; the columns are inert under it)`);
-  const colw = await E("Math.round(document.querySelector('.col.part').getBoundingClientRect().width)");
-  ok(ov.cw > 0 && (await E(`document.querySelector('.rolloverlay .rscroll').clientWidth`)) > colw * 1.6, `overlay: the roll is wider than the part column (${await E(`document.querySelector('.rolloverlay .rscroll').clientWidth`)} px against ${colw} px)`);
+  const colw = await E("Math.round(document.querySelector('.col.part .roll .rscroll').getBoundingClientRect().width)");
+  ok(ov.cw > 0 && (await E(`document.querySelector('.rolloverlay .rscroll').clientWidth`)) > colw * 1.15, `overlay: the roll is wider than the tab's roll (on ARP · MATRIX · SEQUENCE it shares its width with the PARAMETER LOCKS, 2026-11-23) (${await E(`document.querySelector('.rolloverlay .rscroll').clientWidth`)} px against ${colw} px)`);
   await shot(`roll_overlay_${W}.png`);
   ok((await clipped(".rolloverlay")).length === 0, `text: nothing is clipped in the overlay ${JSON.stringify(await clipped(".rolloverlay"))}`);
   p = await center(2, 60, 0, true); await c.click(p.x, p.y); await idle();
   ok((await mockStep(0, 2)).notes[0] === 60 || (await mockStep(0, 2)).notes.includes(60), "overlay: editing works there and writes to the unit");
-  await E(`[...document.querySelectorAll('.ovhead button')].find((b) => b.textContent === 'PART 2').click(); true`); await c.sleep(300);
-  ok((await E("window.__app.overlay.views.length")) === 1 && (await E("window.__app.overlay.views[0].part")) === 1, "overlay: PART 2 shows the other part's pattern");
-  await E(`[...document.querySelectorAll('.ovhead button')].find((b) => b.textContent === 'BOTH').click(); true`); await c.sleep(400);
-  ok((await E("window.__app.overlay.views.map((v) => v.part).join()")) === "0,1", "overlay: BOTH shows both parts, one under the other");
-  await shot(`roll_overlay_both_${W}.png`);
-  ok((await clipped(".rolloverlay")).length === 0, `text: nothing is clipped with BOTH ${JSON.stringify(await clipped(".rolloverlay"))}`);
+  await c.key("Escape"); await c.sleep(200);         // (the first Escape clears the note the edit selected: rollview.js "Escape deselects")
   await c.key("Escape"); await c.sleep(200);
   ok((await E("window.__app.overlay")) === null && (await E("document.querySelector('#main').inert")) === false, "overlay: Esc closes it and the columns work again");
-  ok((await E("window.__app.rollViews[0] && document.querySelectorAll('.roll').length")) === 2, "overlay: the tabs' rolls are still there");
-  // T0229 (the list 2.3-6, option A): the ARP tab has no STEPS card any more (the SEQ tab is the step editor); its PATTERN card holds QUANTIZE
-  await E("window.__app.setPartTab(0, 'arpseq'); true"); await c.sleep(400);
-  ok((await E("!document.querySelector('.col.part .steps') && [...document.querySelectorAll('.col.part')[0].querySelectorAll('.colbody .ttl')].map((x) => x.textContent).join()")) === "ARPEGGIATOR,CHORD,PATTERN", "ARP tab: ARPEGGIATOR, CHORD, PATTERN; no STEPS card");
-  // L/RRY (phase 61): the EDIT tab and the FX tab are the unit's pages, one card each, in the unit's order and with the unit's names
-  for (const p of [0, 1]) {
-    const tabs = async (tab) => JSON.parse(await E(`(async () => { window.__app.setPartTab(${p}, '${tab}'); await new Promise((r) => setTimeout(r, 250)); const col = document.querySelectorAll('.col.part')[${p}];
-      return JSON.stringify([...col.querySelectorAll('.colbody section.card')].map((x) => ({ t: x.querySelector('h3 .ttl')?.textContent ?? '', labs: [...x.querySelectorAll('.cell:not(.gone) .lab')].map((l) => l.textContent.replace(/^\\d/, '')) }))); })()`));
-    const fx = await tabs("filter"), ed = await tabs("engine"), env = await tabs("envelope"), lfo = await tabs("lfo"), mod = [...env, ...lfo];
-    const mf = fx.find((x) => x.t === "MULTI FILTER 1/2"), mf2 = fx.find((x) => x.t === "MULTI FILTER 2/2");
-    ok(fx.map((x) => x.t).join() === "MULTI FILTER 1/2,MULTI FILTER 2/2,TWIN FILTER,TWIN MOD,TWIN CHAIN,DIRT A,DIRT B 1/2,DIRT B 2/2" && !!mf && mf.labs.join() === "CUTOFF,RESONANCE,MODE,SLOPE" && !!mf2 && mf2.labs.join() === "KEY TRACK,FILTER ENV DEPTH,LFO 1 DEPTH,PAN",
-       `FX tab, part ${p + 1}: the unit's FX pages (${fx.map((x) => x.t).join(" > ")}); MULTI FILTER 2/2 ${mf2?.labs.join(" ")}`);
-    ok(ed.map((x) => x.t).join() === "OSC 1,OSC 2,TUNING,OSC MIXER,SUB OSC,NOISE,SOURCE MIXER,VOICE 1/2,VOICE 2/2" && env.map((x) => x.t).join() === "AMP ENV,FILTER ENV,CYCLE ENV",
-       `EDIT tab, part ${p + 1}: the unit's EDIT pages (${ed.map((x) => x.t).join(" > ")}); CYCLE ENV is on the ENV tab`);
-    ok(!mod.some((x) => x.labs.includes("FILTER DEPTH")) && mod.map((x) => x.t).join() === "AMP ENV,FILTER ENV,CYCLE ENV,LFO 1,LFO 2", `ENV and LFO tabs, part ${p + 1}: AMP ENV, FILTER ENV, CYCLE ENV, LFO 1, LFO 2, no FILTER DEPTH`);
+  ok((await E("window.__app.rollViews[0] && document.querySelectorAll('.roll').length")) === 1, "overlay: the tabs' rolls are still there");
+  // the ARP tab (COMMON > ARP, 2026-11-23): one ARP page with its picture; no STEPS card (the SEQUENCE tab is the step editor); QUANTIZE is on it
+  await E("window.__app.setPartTab(0, null, 'arp'); true"); await c.sleep(400);
+  ok((await E("!document.querySelector('.col.part .steps') && [...document.querySelectorAll('.col.part')[0].querySelectorAll('.colbody .fpage[data-sub=arp] .ttl')].map((x) => x.textContent).join()")) === "ARP" && (await E("[...document.querySelectorAll('.col.part .colbody .lab')].some((l) => /QUANTIZE/.test(l.textContent)) && !!document.querySelector('.col.part .fpic svg')")), "ARP tab: the ARP page with its picture and QUANTIZE; no STEPS card");
+  // the Force's pages: each page's cards, named as on the Force (forcepages.js)
+  for (const p of [0]) {
+    const tabs = async (tab) => JSON.parse(await E(`(async () => { window.__app.setPartTab(${p}, null, '${tab}'); await new Promise((r) => setTimeout(r, 250)); const col = document.querySelectorAll('.col.part')[${p}];
+      return JSON.stringify([...(col.querySelector('.fpage[data-sub="${tab}"]') ?? col).querySelectorAll('section.card')].map((x) => ({ t: x.querySelector('h3 .ttl')?.textContent ?? '', labs: [...x.querySelectorAll('.cell:not(.gone) .lab')].map((l) => l.textContent.replace(/^\\d/, '')) }))); })()`));
+    const all = await tabs("sound"), t = all.map((x) => x.t).filter(Boolean).join();   // (owner 2026-11-23: every sound box on the one SOUND page)
+    ok(["OSC 1", "OSC 2", "SUB OSC", "NOISE", "ROUTING", "MULTI FILTER", "TWIN FILTER", "DIRT A", "DIRT B"].every((n) => t.split(",").includes(n)),   // (2026-11-27: the one SOUND page in the sound's order; RING's LEVEL, PAN, BUS are its mixer strip's, no box of its own)
+       `SOURCES, ROUTING, FILTERS, DIRT, part ${p + 1}: ${t}`);
+    ok(/AMP ENV,FILTER ENV,CYCLE ENV,LFO 1,LFO 2/.test(t) && !t.includes("LFO DEST") && !all.some((x) => x.labs.includes("FILTER DEPTH")), `MOD, part ${p + 1}: AMP ENV, FILTER ENV, CYCLE ENV, LFO 1, LFO 2 (the LFO DEST amounts in their LFO), no FILTER DEPTH`);
   }
-  {   // L/RRY: SIDECHAIN is not a page of the unit: the MIDI tab holds the MIDI card alone
+  {   // L/RRY: the MIDI tab holds the MIDI card alone
     await E("window.__app.setGlobalTab('midi'); true"); await c.sleep(600);
     const ts = JSON.parse(await E(`JSON.stringify([...document.querySelectorAll('.col.glob section.card')].map((x) => x.querySelector('h3').firstChild.textContent.trim()))`));
-    ok(ts.join() === "MIDI", `MIDI tab: the MIDI card alone, no SIDECHAIN card (${ts.join()})`);
+    ok(ts.join() === "MIDI", `MIDI tab: the MIDI card alone (${ts.join()})`);
   }
   const errs = c.errors().filter((e) => !/favicon/.test(e));
   ok(errs.length === 0, `page: no script errors (${errs.length}) ${errs[0] || ""}`);

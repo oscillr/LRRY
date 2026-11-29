@@ -5,7 +5,7 @@ export async function sysexGranted(nav = globalThis.navigator) {
   try { return (await nav.permissions.query({ name: "midi", sysex: true })).state === "granted"; } catch { return false; }   // no Permissions API / MIDI name: not granted
 }
 export const HINT = "Press Connect once: the browser asks to allow MIDI with SysEx. After that this page connects by itself.";
-const isUnit = (p) => /felucca|l\/?rry|larry/i.test(p?.name || "");
+const isUnit = (p) => /l\/?rry|larry/i.test(p?.name || "");
 // access.onstatechange: a L/RRY / FM-1 port that appears while wanted() is true calls go() (once, 600 ms after the last such event: input and output come apart);
 // the handler it replaces (the page's "lost" one) still runs first
 export function watchUnit(access, { wanted, go, delay = 600, timer = setTimeout, clear = clearTimeout }) {

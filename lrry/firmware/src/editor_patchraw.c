@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* L/RRY 0.2.19, the editor's PATCH_RAW (EDITOR_PROTOCOL.md "PATCH_RAW (84)"; INFO tag 5A 01 caps, bit 0): a patch slot's STORED RECORD (upreset.c) read and written
- * whole, bit for bit, so a patch can be exported to a file and imported into any slot without losing anything (UP_PUT drops End B, the arp / keys /
- * sequencer block and an FM6 sound's patch; UP_GET shows only the values). One command, an op byte first; every reply starts op, slot, rc:
- *   0 INFO   slot                              -> 0, slot, rc, saved (0/1), length (2 x 7 bit), CRC-32 (5 x 7 bit) of the record; a slot that holds its factory sound
+ * whole, bit for bit, so a patch can be exported to a file and imported into any slot without losing anything (UP_PUT drops End B and the arp / keys /
+ * sequencer block; UP_GET shows only the values). One command, an op byte first; every reply starts op, slot, rc:
+ *   0 INFO   slot                              -> 0, slot, rc, saved (0/1), length (2 x 7 bit), CRC-32 (5 x 7 bit) of the record; a slot that holds one of L/RRY's sounds
  *                                                 answers saved 0, length 0, CRC 0 (there is no record; UP_GET gives its values)
  *   1 READ   slot, offset (2 x 7 bit), count   -> 1, slot, rc, offset (2), count, pack7 data (count 1..112; reading never touches the flash and works while playing)
  *   2 BEGIN  slot, length (2 x 7 bit), CRC (5) -> 2, slot, rc          the length is PT_FIX .. PT_WORST
@@ -32,7 +32,6 @@ static uint32_t ed_pr_write(const uint8_t *a, uint32_t n)
             return 3;
         ed_bk_put = 0;                                 /* (a backup transfer in the staging RAM is over) */
         ed_bk_valid = 0;
-        ed_wt_put = 0;
         ed_pr_gen = ++proj_wire_gen;
         ed_pr_put = 1; ed_pr_slot = a[1]; ed_pr_pos = 0; ed_pr_len = len;
         ed_pr_crc = ed_bk_r32(a + 4);
@@ -65,12 +64,12 @@ static uint32_t ed_pr_write(const uint8_t *a, uint32_t n)
     off = (uint32_t)a[2] | (uint32_t)a[3] << 7;        /* data */
     if (n < 6u || off != ed_pr_pos)
         return 1;
-    count = ed_unpack7(a + 4, n - 4u, ed_smp_buf, 128u);
+    count = ed_unpack7(a + 4, n - 4u, ed_bk_buf, 128u);
     if (!count || count > 112u || count > ed_pr_len - ed_pr_pos)
         return 1;
     if (ed_flash_stop())
         return 3;
-    memcpy(ed_pr_rec + ed_pr_pos, ed_smp_buf, count);
+    memcpy(ed_pr_rec + ed_pr_pos, ed_bk_buf, count);
     ed_pr_pos += count;
     return 0;
 }

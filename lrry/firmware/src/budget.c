@@ -1,38 +1,35 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* L/RRY NOTES budget (docs/CPU_PLAN.md section 5, MIXSPLIT job 4; the API and the units: budget.h). The number of notes each part may play at
+/* L/RRY NOTES budget (the API and the units: budget.h). The number of notes each part may play at
  * once, from what is switched on in the settings, so that every note the budget allows can sound together without the audio running out of
- * time: the idle mix + the sends and master stages + each part's own stages + the voices of both parts <= BUDGET_LIMIT of the time budget.
  *
- *   notes(part) = floor((limit - global - other part's stages - this part's stages - other part's notes x their cost) / this part's cost)
+ *   notes(part) = floor((limit - global - this part's stages) / this part's cost)
  *
- * Here the "other part's notes" are the same number n (or its own limit, if lower): a part's number is the most notes it can play while the other part
  * plays as many (budget_solve). The worst case is taken over every way the shared voice pool can be split (a + b over NVOICE cannot all sound at once). That
  * makes the numbers depend on the settings only, not on the order of the calls, on what plays or on a half-solved other number, and switching an item on
  * can only lower them (an earlier version that gave the cheaper part the leftover notes raised one part's number when the other got dearer). A part that
  * is muted costs nothing. Never below 1 a part.
- * L/RRY 1.1 (HANDOFF_V2 item 90) THE TWO-CORE RULE (release_drafts/TWO_CORE_DESIGN.md 3.4): while core 1 plays a part (bd_two_now), each part has its own core and its number
- * no longer depends on the other part: notes(part) = floor((limit - global - this part's stages) / this part's cost) (item 132: the hand-over BUDGET_HO no longer charged). The globals are counted on BOTH cores:
- * core 0 runs them after it has waited for core 1's part (fx.c mix_block: post, part 1, wait, gather, sends, master), so they are on core 1's path too. The moment core 1
+ * L/RRY 1.1 (HANDOFF_V2 item 90) THE TWO-CORE RULE (release_drafts/TWO_CORE_DESIGN.md 3.4): while core 1 plays a part (bd_two_now), each part has its own core and its number. The globals are counted on BOTH cores:
+ * core 0 runs them after it has waited for core 1's part, so they are on core 1's path too. The moment core 1
  * pauses or stops, the one-core numbers (bnotes1, always worked out) are in force again (voice.c trk_nvoice reads them while bd_one_now is set by the runner, which fades
  * the notes above them at once: twocore_run.c).
  * The one-core rule: one core runs everything. Nothing here runs per sample: flash code, called when a setting changes
- * (budget_poll, once a UI frame) and by the tests; the note-on path (voice.c trk_nvoice) reads the numbers it left in bnotes[].
+ * (budget_poll, once a UI frame) and by the tests; the note-on path (voice.c trk_nvoice) reads the numbers it left in bnotes.
  *
  * The cost table is ONE table, in host instructions a sample (the load bench's scale, tests/cpu_bench.c: 3281.25 = 100 % of a half); BD_U turns them into 1/100 % and
  * applies BUDGET_MARGIN. L/RRY 1.1 item 90 re-measured it on the 1.1 sources (2026-10-25):
- *   (cal)    tests/poly_calib.c: the cost of ONE MORE note (5 notes less 1 note, over 4), every factory sound of the engine cleaned of TWIN / SUB / matrix, the dearest one;
+ *   (cal)    tests/poly_calib.c: the cost of ONE MORE note (5 notes less 1 note, over 4), every sound cleaned of TWIN / SUB / matrix, the dearest one;
  *            the filter and TWIN rows are the dearest paired difference (the same sound with and without). The part's own work that runs once while it sounds is BD_PART_ON
  *            (before item 90 every voice paid it, and the TWIN rows were estimates: the old table read 1.2 to 1.4 x the measured note);
  *   (bench)  tests/cpu_bench.c on the same sources (inserts, SAT, EQ, DUCK, the buses, the master stages);
  *   (lin)    measured on Linux with valgrind in the bench's way (a slot, an LFO, the arp): only the ratios were used;
  *   (old)    the VOICE CAP's figures of 0.2.11 (voice.c VC_MORPH, VC_FADE).
- * The unit: the one-core bench B2 of 2026-10-18 on the owner's unit read 0.90 .. 1.08 x the same host model for every engine's voice rows (release_drafts/bench_results/
+ * The unit: the one-core bench B2 of 2026-10-18 on the owner's unit read 0.90 .. 1.08 x the same host model for every voice row (release_drafts/bench_results/
  * bench_B2_run1_core1off_2026-10-18.csv); BUDGET_MARGIN (1.15) stays. L/RRY 1.1 item 132 (owner): BUDGET_LIMIT 80 -> 90 % (both rules), the hand-over no longer charged; the
  * two-core runner's deadline (twocore_run.c tcr_deadline: part_fixed, part_cost, global_cost, i.e. BD_U with the margin) reads neither and is unchanged (tests/deadline_test.c).
  * L/RRY 1.1 item 137 (owner): BUDGET_MARGIN 1.15 -> 1.00 (the caps charge the measured cost) and BUDGET_LIMIT 88 -> 81 (model + 6 points of peak fits core 0 and core 1: budget.h); the runner's
  * deadline and wait limit read the _dl figures (BD_UDL, BUDGET_DL_MARGIN 1.15) and stay bit for bit (tests/deadline_test.c).
  * L/RRY 1.1 item 142 (owner-approved, HANDOFF_V2 items 139 / 140): a part's MORPH ends are charged as they SOUND (bd_end: morph_apply on the live values), not as stored, so an edit
- * after a load (TWIN OFF, 24 -> 12 dB) is no longer charged at both ends; every factory patch and multi as loaded gives the same items as before (tests/budget_test.c). BUDGET_LIMIT
+ * after a load (TWIN OFF, 24 -> 12 dB) is no longer charged at both ends; BUDGET_LIMIT
  * 81 -> 84 with the runner's wait limit at true cost (twocore_run.c tcr_deadline, budget.h).
  * L/RRY 1.1 item 147 (owner): SAT is charged like the filters and the TWIN, from its played value at the morph's ends (live on, or on at either end as it sounds), not from the live value only;
  * the cap may differ for a patch whose SAT is on at End B only (tests/budget_test.c item 147 (f)). */
@@ -44,35 +41,20 @@
 #define BD_UDL(i) BD_UM(i, BUDGET_DL_MARGIN)            /* the two-core runner's deadline and wait limit (item 137: the 1.15 they always had) */
 
 /* ----------------------------------------------------------------- the table (host instructions a sample) --- */
-/* one more note of an engine with the multimode filter bypassed (cal); the filter (MULTI) is added by the slope the part really has. BD_F12 holds the chain path too: with
+/* one more note with the multimode filter bypassed (cal); the filter (MULTI) is added by the slope the part really has. BD_F12 holds the chain path too: with
  * CHAIN_ALL every note whose filter 1 runs goes through the voice chain (voice_chain.c), and the calibration measured them together */
-#define BD_F12 89u              /* MULTI 12 dB a note, the chain path included (cal: the dearest paired difference, all engines 83 .. 89) */
+#define BD_F12 89u              /* MULTI 12 dB a note, the chain path included (cal: the dearest paired difference, 83 .. 89) */
 #define BD_F24 123u             /* .. 24 dB (cal: 115 .. 123) */
-/* L/RRY 1.1 item 116: COST-CAL (bench_runs/cost_merged/cost_fit/report.txt, 625 + 124 runs on the unit's own counter, 2026-10-26): per engine the DEARER of the one-core row and the two-core
- * critical-path row, rounded up (the model charges one row on both paths; only WAVE differs by more than 3 %: 93 one core, 119 on the critical path) */
-static const struct { const engine_t *e; uint16_t c; } BD_ENG[] = {   /* (cal) */
-    {&ENG_ANALOG, 115}, {&ENG_FM6, 152}, {&ENG_PHASE, 99}, {&ENG_LOFI, 53}, {&ENG_FORMANT, 173},   /* (FORMANT is the engine VOICE) */
-    {&ENG_TRIO, 105}, {&ENG_WHEEL, 154}, {&ENG_PHYS, 406}, {&ENG_NOISE, 87}, {&ENG_WAVE, 119},
-};
-#define BD_ENG_DEF 200u         /* an engine not in the table: above the dearest of the normal ones */
 #define BD_PART_ON 64u          /* the part's own work while it sounds, once whatever the number of notes (cal: the first note's extra over the next ones, 39 .. 64) */
 #define BD_MORPH 16u            /* the MORPH a voice (old: 0.5 %) */
-#define BD_FADE 66u             /* .. an engine choice cross-faded, both shapes made (old: 2 %) */
+#define BD_CYCLE 6u             /* COST-CAL item 116: a slot reading CYCLE 5.7 a voice (GOOD) */
 /* the part's own stages */
-static const uint8_t BD_INS[] = {0, 69, 65, 65, 70, 52, 68, 62, 65, 75, 88};   /* COST-CAL item 116 (rounded up; HARD CLIP .. VINYL slope -2 a voice: the mean over the key counts),  P_ITYPE order (N_ITYPE): OFF SOFT CLIP, HARD CLIP, FOLD, FUZZ, BIT CRUSHER, PHASER, FLANGER, CHORUS TAPE VINYL */
-#define BD_INS_MAX 88u          /* a type out of the table: the dearest */
-#define BD_SAT 29u              /* COST-CAL item 116: SAT 64 a part 28.3 (OK) */
-#define BD_EQ_BASE 11u          /* COST-CAL item 116: EQ 1, 2, 3 bands measured 35.2, 61.9, 83.6 (GOOD): this + n x BD_EQ_BAND = 36, 61, 86 */
-#define BD_EQ_BAND 25u          /* .. a band whose gain is not 0 (a flat band is not run) */
-#define BD_DUCK 31u             /* COST-CAL item 116: DUCK a part 30.5 (OK) */
 #define BD_KTRK 1u              /* KEY TRK with the filter on: uf_test.c "under 1 instruction a sample" */
 #define BD_MX_SLOT 20u /* budget-real2: measured the part's own work 1.5 us a slot (extra.csv 'A12 + 4 slots' fixed +5.8 us for 4); was 8 */ /* old:           (a matrix slot with SRC, DST and AMT set (lin: 7 a slot, 4 voices; the voice share is in the margin)) */
 #define BD_LFO 0u /* budget-real2: measured 0 (extra.csv 'A12 + LFO1>CUT' equals 'A12 + VEL>CUT'); was 5 */ /* old:               (an LFO that a slot reads (lin: under 5; LFO 1 / LFO 2)) */
-#define BD_ARP 303u /* budget-real2: measured +22 us a block (feat.csv 'ARP UP' fixed 126.1 against 104.1); was 18 */ /* old:              (the arp's own step work a part (bench scene fixed, STEREO / DUEL: 36 for two parts)) */
-/* the mix with nothing playing, by MODE [0 STEREO and LAYER, 1 DUEL]: BD_IDLE is the mix with SENDS OFF (bench idle 455 less bench bus/STEREO/nothing_fed 221;
- * DUEL: CPU_PLAN section 1, 21.7 % less the bench's 492), then the buses (bench bus/<MODE>/<row>: the whole bus section against SENDS OFF with only that effect fed;
- * the delay and the reverb run whenever SENDS is ON, the chorus only while some part sends to it) */
-/* (L/RRY 1.1 item 90: re-measured on the 1.1 sources, tests/cpu_bench.c and tests/poly_calib.c: idle with the power-on sends 501 STEREO, 745 DUEL, less the bus row) */
+#define BD_ARP 303u /* budget-real2: measured +22 us a block (feat.csv 'ARP UP' fixed 126.1 against 104.1); was 18 */ /* old:              (the arp's own step work a part) */
+/* the delay and the reverb run whenever SENDS is ON, the chorus only while some part sends to it) */
+
 static const uint16_t BD_IDLE[2] = {317, 319};                                 /* COST-CAL item 116 (OK: one run spreads 21 %), rounded up */
 static const uint16_t BD_BUS[2] = {238, 496};                                   /* nothing fed, HALL + DIGITAL (the power-on) */
 static const uint16_t BD_CHO[2] = {305, 553};                                   /* + the chorus fed */
@@ -80,12 +62,12 @@ static const uint16_t BD_DLY[2][4] = {{295, 320, 365, 413}, {539, 537, 673, 712}
 static const uint16_t BD_REV[2][6] = {{246, 272, 295, 289, 299, 312}, {463, 516, 535, 590, 555, 565}};   /* ROOM SPRING HALL SHIM(UP) RESO PLATE, fed */
 static const uint16_t BD_SHD[2] = {386, 752};                                   /* SHIM PITCH DOWN */
 static const uint16_t BD_SHM[2] = {390, 758};                                   /* SHIM PITCH UP + MOD 50 */
-#define BD_SHDM 387u            /* SHIM PITCH DOWN + MOD 50, STEREO / LAYER (measured 386.8, GOOD; the DUEL row was not measured: its two extras are added) */
-#define BD_REV_BYP 121u         /* the bus section (STEREO / LAYER) with the REVERB BYPASS on: HALL fed 294.9 less the 173.9 the bypass saved (item 116; DUEL not measured) */
-#define BD_COMP 54u             /* bench master/COMP, WIDTH, BASSMONO (none runs in DUEL) */
+#define BD_SHDM 387u            /* SHIM PITCH DOWN + MOD 50, */
+#define BD_REV_BYP 121u         /* the bus section  with the REVERB BYPASS on: HALL fed 294.9 less the 173.9 the bypass saved */
 #define BD_WIDTH 39u
 #define BD_BMONO 38u
 #define BD_LR_WIDTH 46u         /* L/RRY 2026-11-12, MEASURED on the unit (bench 1112I, MASTER2: MULTI-filter saw, 12 keys, two cores, core 0 average): WIDTH 150 +1.4 points = 46 host instructions a sample */
+#define BD_LR_WARM 73u          /* ANALOG WARMTH (2026-11-26, from DUELL 1.4; fx.c warm_stage): an ESTIMATE, DUELL's 60 scaled by L/RRY's measured BASS MONO (46 / 38): to be measured on the unit */
 #define BD_LR_BMONO 46u         /* .. BASS MONO 200 Hz +1.4 points (bench 1112J, MASTER). COMP measured +1.6 (removed: core.h LRRY_COMP). Were the Mac rows at 71 % (0.9, 0.8): too low */
 /* L/RRY 2026-11-12, the effect buses back (core.h LRRY_FX_SENDS 1), MEASURED on the unit (bench 1112L, FX-COST: SAW BASS with MULTI 12 dB, 8 keys, two cores, core 0 average, sends 100;
  * 1 point = 32.8 host instructions a sample). SENDS OFF measured +0.0 (nothing charged). Each row is what the bus adds over SENDS OFF:
@@ -101,25 +83,24 @@ static const uint16_t BD_LR_DLY[4] = {26, 49, 243, 243};
 
 /* ----------------------------------------------------------------- the parts --- */
 typedef struct {                /* one part's items, host instructions a sample (the ablations of budget_reason zero one) */
-    uint32_t eng, filt, ext;    /* a voice: the engine, the multimode filter's slope, the morph's extras */
-    uint32_t ins, sat, eq, misc;/* fixed: INSERT, SAT, EQ, the rest (ducker, KEY TRK, matrix, LFOs, arp) */
+    uint32_t eng, filt, ext;    /* a voice: the voice itself, the multimode filter's slope, the morph's extras */
+    uint32_t misc;              /* fixed: the rest (KEY TRK, matrix, LFOs, arp) */
     uint32_t base;              /* fixed: the part's own work while it sounds (BD_PART_ON; no ablation removes it) */
-    uint32_t cap;               /* the most notes it can have: NOTES_MAX, the pool, the engine's own limit */
+    uint32_t cap;               /* the most notes it can have: NOTES_MAX, the pool */
     uint32_t on;                /* sounds at all (not muted) */
+    uint32_t mxs;               /* 2026-11-23: the matrix slots in use (their peak spikes, BD_LR_MXPK) */
     uint32_t bst, bst0;         /* L/RRY: the note-on burst (PHASE62 section 10): extra peak a voice that has it, and once for the sound (host instructions a sample; 0 = none) */
 } bd_part_t;
-typedef struct { uint32_t idle, fx; bd_part_t p[2]; } bd_t;   /* the global items too */
-#define BD_N ((uint32_t)NSHOWN)  /* the parts the budget covers (the shown ones; L/RRY: was a fixed 2, now follows NSHOWN so one part builds) */
-_Static_assert(NLIVE >= BD_N && BD_N <= 2u, "budget.c: at most two parts (bd_t holds two)");
-#include "budget_feat.h"        /* the new features' items: TWIN FILTER, SUB, CYCLE (cloud job B's stub; jobs E, F fill budget_feat.c) */
+typedef struct { uint32_t idle, fx; bd_part_t p; } bd_t;   /* the global items too */
 
-static uint32_t bd_slope(const engine_t *e, const int16_t *p)  /* filter 1, the multimode filter, on every engine since cloud job J: 0 bypassed or none, 1 12 dB, 2 24 dB */
+static uint32_t bd_slope(const int16_t *p)  /* filter A, the multimode filter: 0 bypassed, 1 12 dB, 2 24 dB */
 {
     uint32_t i, mc = 0;
     for (i = 0; i < NMSLOT; i++)
         mc |= p[MSLOT_ID(i)] && p[MSLOT_ID(i) + 1] == MD_CUT && p[MSLOT_ID(i) + 2];
-    if (!e->ufilt || (p[P_FREEA] >= (int16_t)UF_STEPS && p[P_FREEC] <= 0 && !p[P_KTRK] &&   /* (item 90: as voice.c's real bypass, the effective cut at the open end: */
-                      !p[P_LD_FLT] && !p[P_E2FLT] && !p[P_ED_FLT] && !p[P_L2FLT] && !mc && e != &ENG_NOISE))   /* no depth or route that moves the cut; NOISE's DRFT moves it) */
+    if (p[P_FREEA] >= (int16_t)UF_STEPS && p[P_FREEC] <= 0 && p[P_FREEB] <= 0 && !p[P_KTRK] &&   /* (item 90: the effective cut at the open end: no depth or route that moves the cut;
+                                                                                    * 2026-11-26: and no RESONANCE, lrry_param.c fa_always: a resonant filter A runs at the open end too) */
+        !p[P_LD_FLT] && !p[P_E2FLT] && !p[P_ED_FLT] && !p[P_L2FLT] && !mc)
         return 0;
     return p[P_FREED] == 2 ? 2u : 1u;
 }
@@ -135,8 +116,6 @@ static void bd_end(const track_t *t, const morph_part_t *mp, uint32_t e, int16_t
     morph_apply(mp, q, e ? 32768 : 0, 0, &xf);          /* (at the ends nothing is cross-faded: xf is never written) */
 }
 
-#include "budget_feat.c"
-#if LRRY_ENGINE
 /* ------------------------------------------------------------------------------------------------- L/RRY: the stereo voice's cost, FROM THE UNIT'S OWN MEASUREMENTS.
  * Every row below is in TENTHS OF A MICROSECOND of one 725 us block (BD_LR_T turns them into the table's host instructions a sample: 1 us a block = 4.526). THE ROWS COME FROM
  * PHASE62_VOICE_COST_REPORT.md (bench12, unit FM-1_901, 2026-11-01); update them there first, here second, each time speed work changes a cost:
@@ -155,39 +134,62 @@ static void bd_end(const track_t *t, const morph_part_t *mp, uint32_t e, int16_t
 #define BD_LR_FIXED_PCT 71u
 /* budget-real2: every row below that was an ESTIMATE is now MEASURED on the unit FM-1_901 (bench17, tag B17, one core, 1 / 4 / 8 keys, slope of the average load over the keys, TEST SAW base): bench_runs/2026-11-02-B17/feat.csv, runs 'O1 TRI' .. 'ARP UP'; and bench_runs/2026-11-02-B17/extra.csv ('A12 + ..'). PHASE62_VOICE_COST_REPORT.md section 11 has the table. */
 static const uint16_t BD_LR_MODEL[8] = {0, 0, 4, 14, 31, 0 /* SUPER: below */, 61, 0};   /* SAW TRI SINE PULSE SYNC SUPER FM FOLD, over SAW: measured +0 (TRI -2.8 and FOLD -0.3 us, charged 0), +0.4, +1.4, +3.1, +6.1 us (feat.csv 'O1 TRI' 'O1 SINE' 'O1 PULSE' 'O1 SYNC' 'O1 FM' 'O1 FOLD') */
-#define BD_LR_BASE 283u         /* one plain SAW voice, all-in: 2026-11-12 measured 3.9 % = 28.3 us a voice (bench 1112H, LIGHT-FIT one core, keys 1 / 4 / 8, the slope of the average); was 320 (measured before the decode cache) */
-#define BD_LR_OSC2 83u          /* a second oscillator rendered: measured +8.3 us SAW, +9.1 SINE (feat.csv 'O2 SAW', 'O2 SINE'; was 80 from the report) */
+#define BD_LR_BASE 228u         /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): 24.8 us a plain SAW voice with its LAYOUT step (2.0), so 22.8; was 283. Before: one plain SAW voice, all-in: 2026-11-12 measured 3.9 % = 28.3 us a voice (bench 1112H, LIGHT-FIT one core, keys 1 / 4 / 8, the slope of the average); was 320 (measured before the decode cache) */
+#define BD_LR_OSC2 96u          /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): +9.6 us; was 83. Before: a second oscillator rendered: measured +8.3 us SAW, +9.1 SINE (feat.csv 'O2 SAW', 'O2 SINE'; was 80 from the report) */
 #define BD_LR_NOISE 53u         /* 2026-11-11: measured +5.3 us (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 72: measured +7.2 us (feat.csv 'NOISE'; was an estimate, 20) */
-#define BD_LR_RING 59u          /* 2026-11-11: RING +14.2 us in all with O2 (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/), less BD_LR_OSC2 8.3 = 5.9; was 35: RING measured +11.8 us in all with O2 level 0 (feat.csv 'RING'), of which BD_LR_OSC2 83 is charged with it (o2 below), so 35 here; was an estimate, 140 */
-#define BD_LR_FA12 183u         /* 2026-11-12: +18.3 us (bench 1112H, LIGHT-FIT one core: cut 50 6.43 % a voice against the open filter 3.90 %); was 176. 2026-11-11: +17.6 us (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 217: filter A 12 dB at pure LP (MODE 0): measured +21.7 us (feat.csv 'A 12dB LP'; was 370, the MODE blend row) */
-#define BD_LR_FAMIX 110u        /* filter A with the MODE blend away from pure LP (BAND-PASS 64): measured +32.7 us against +21.7 (feat.csv 'A 12dB BP'); also charged at 24 dB (NOT measured there) */
-#define BD_LR_FA24 350u         /* 2026-11-11: +35.0 us, keys 1 and 4 (8 keys engaged the overload guard) (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 428: filter A 24 dB at pure LP: measured +42.8 us (feat.csv 'A 24dB LP'; was 570) */
-static const uint16_t BD_LR_FB_SVF[7] = {0, 172, 261, 274, 271, 0, 0};   /* 2026-11-11: LP +17.2 us (TWIN LP +34.8 over the base with filter A 12 dB +17.6 on, keys 1 and 4) (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); BP HP NOTCH not re-measured, kept. Was: filter B SVF by P_TWTYPE (1 LP, 2 BP, 3 HP, 4 NOTCH): measured +22.1, +26.1, +27.4, +27.1 us (feat.csv 'B LP' 'B BP' 'B HP' 'B NOTCH'; was 370 for all) */
-#define BD_LR_FB_LAD 326u       /* 2026-11-11: +32.6 us (TWIN LADDER +50.2 over the base, less filter A 12 dB 17.6, keys 1 and 4) (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 506: filter B LADDER: measured +50.6 us (feat.csv 'B LADDER'; was 530) */
-#define BD_LR_FB_COMB 199u      /* filter B COMB: measured +19.9 us in steady state (feat.csv 'B COMB'; was 70, a fit). The note-on burst (BD_LR_BURST) is NOT re-measured: the isolated tests (extra.csv 'burst B COMB', window 0.05 to 0.4 s) show none on a sustained TEST SAW + COMB */
-static const uint16_t BD_LR_DIRT[6] = {0, 138, 122, 114, 156, 172};   /* a dirt unit by type (1 SOFT, 2 HARD, 3 FOLD, 4 FUZZ, 5 CRUSH): measured +13.8, +12.2, +11.4, +15.6, +17.2 us, dirt A and B alike (feat.csv 'DIRT A ..', 'DIRT B SOFT', 'DIRT B CRUSH'; was 110 for all) */
-#define BD_LR_SLOTV 2u          /* a matrix slot, per voice: measured +0.9 us a voice for 4 slots (extra.csv 'A12 + 4 slots' against 'A12 + LFO1>CUT'..; the part's own work is BD_MX_SLOT) */
+#define BD_LR_RING 64u          /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): RING +16.0 us in all with O2 9.6, so 6.4; was 59. Before: 2026-11-11: RING +14.2 us in all with O2 (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/), less BD_LR_OSC2 8.3 = 5.9; was 35: RING measured +11.8 us in all with O2 level 0 (feat.csv 'RING'), of which BD_LR_OSC2 83 is charged with it (o2 below), so 35 here; was an estimate, 140 */
+#define BD_LR_FA12 244u         /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): +24.4 us; was 183. Before: 2026-11-12: +18.3 us (bench 1112H, LIGHT-FIT one core: cut 50 6.43 % a voice against the open filter 3.90 %); was 176. 2026-11-11: +17.6 us (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 217: filter A 12 dB at pure LP (MODE 0): measured +21.7 us (feat.csv 'A 12dB LP'; was 370, the MODE blend row) */
+#define BD_LR_FAMIX 30u         /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): BAND-PASS 64 measured +2.1 us over pure LP, charged 3.0; was 110. Before: filter A with the MODE blend away from pure LP (BAND-PASS 64): measured +32.7 us against +21.7 (feat.csv 'A 12dB BP'); also charged at 24 dB (NOT measured there) */
+#define BD_LR_FA24 405u         /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): +40.5 us; was 350. Before: 2026-11-11: +35.0 us, keys 1 and 4 (8 keys engaged the overload guard) (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 428: filter A 24 dB at pure LP: measured +42.8 us (feat.csv 'A 24dB LP'; was 570) */
+static const uint16_t BD_LR_FB_SVF[7] = {0, 140, 120, 150, 160, 0, 0};   /* 2026-11-23 check run (bench 1123C, LRRY-VOICES-FIT, one core): HP +38.9 us less filter A 24.4 = 14.5 (charged 15.0; was 27.4); LP 11.7 there (charged 14.0, kept). Before: 2026-11-23 cost run 2 (bench 1123B, LRRY-COST-2, one core, keys 1 / 4 / 8, the slope of the average): BP +35.7 us over the base, NOTCH +39.7, less filter A 24.4 = 11.3 and 15.3 (charged 12.0, 16.0; were 26.1, 27.1); HP not measured (the test was spoiled by hanging notes), kept. Before: 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): TWIN LP +38.4 us over the base, less filter A 12 dB 24.4 = LP 14.0 (was 172); BP HP NOTCH not measured, kept. Before: 2026-11-11: LP +17.2 us (TWIN LP +34.8 over the base with filter A 12 dB +17.6 on, keys 1 and 4) (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); BP HP NOTCH not re-measured, kept. Was: filter B SVF by P_TWTYPE (1 LP, 2 BP, 3 HP, 4 NOTCH): measured +22.1, +26.1, +27.4, +27.1 us (feat.csv 'B LP' 'B BP' 'B HP' 'B NOTCH'; was 370 for all) */
+#define BD_LR_FB_LAD 349u       /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): TWIN LADDER +59.3 us less filter A 24.4 = 34.9; was 326. Before: 2026-11-11: +32.6 us (TWIN LADDER +50.2 over the base, less filter A 12 dB 17.6, keys 1 and 4) (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 506: filter B LADDER: measured +50.6 us (feat.csv 'B LADDER'; was 530) */
+#define BD_LR_FB_COMB 259u      /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): TWIN COMB +50.3 us less filter A 24.4 = 25.9 (measured before the COMB change of 0.1.0-test-2026-11-23-c); was 199. Before: filter B COMB: measured +19.9 us in steady state (feat.csv 'B COMB'; was 70, a fit). The note-on burst (BD_LR_BURST) is NOT re-measured: the isolated tests (extra.csv 'burst B COMB', window 0.05 to 0.4 s) show none on a sustained TEST SAW + COMB */
+static const uint16_t BD_LR_DIRT[6] = {0, 160, 142, 233, 181, 202};   /* 2026-11-23 cost run 2 (bench 1123B, LRRY-COST-2, one core, keys 1 / 4 / 8, the slope of the average): FOLD +23.3 us (was 13.2), FUZZ +17.9 (kept 18.1); HARD not measured (spoiled test), kept. Before: 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): SOFT +16.0, CRUSH +20.2 us (was 13.8, 17.2); HARD, FOLD, FUZZ not measured, raised by the same 16 %. Before: a dirt unit by type (1 SOFT, 2 HARD, 3 FOLD, 4 FUZZ, 5 CRUSH): measured +13.8, +12.2, +11.4, +15.6, +17.2 us, dirt A and B alike (feat.csv 'DIRT A ..', 'DIRT B SOFT', 'DIRT B CRUSH'; was 110 for all) */
+#define BD_LR_MXV0 78u          /* 2026-11-23 cost run 2 (bench 1123B, LRRY-COST-2, one core, keys 1 / 4 / 8, the slope of the average): the matrix a voice, once when any slot is in use: 4 slots +12.7 us, 8 slots +17.6 us = 7.8 + 1.22 a slot */
+#define BD_LR_SLOTV 12u         /* (with BD_LR_MXV0) was 32 (4 slots only). Before: 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): 4 slots +12.7 us a voice (MATRIX4: 5.17 % a voice against 3.42), so 3.2 a slot; was 2. Before: a matrix slot, per voice: measured +0.9 us a voice for 4 slots (extra.csv 'A12 + 4 slots' against 'A12 + LFO1>CUT'..; the part's own work is BD_MX_SLOT) */
 #define BD_LR_MS 20u
-#define BD_LR_SUB 67u           /* 2026-11-11: +6.7 us (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 106, SUB: measured +10.6 us (feat.csv 'SUB'; was 270, report +27) */
+#define BD_LR_DRY 238u          /* DIRT DRY (owner 2026-11-25): a DIRT unit that runs with DRY above 0 (or a matrix route on its DRY), a voice: bench 1125 (LRRY-DRY, one core, TEST SAW + DIRT A SOFT,
+                                 * keys 1 / 4 / 8, the slope of the average): DRY 50 % 6.51 % a voice against DRY 0 5.69 % = 0.82 % of the 2,902 us half = +23.8 us */
+#define BD_LR_PAN 35u           /* 2026-11-23 refit: a pan off centre, a voice (bd_lrry_voice) */
+#define BD_LR_SUB 92u           /* 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): +9.2 us; was 67. Before: 2026-11-11: +6.7 us (2026-11-11 refit: bench 1111C, LRRY-COST one core, keys 1 / 4 / 8, the slope of the average over the clean keys only, scratch run cost/); was 106, SUB: measured +10.6 us (feat.csv 'SUB'; was 270, report +27) */
 /* the split by voice. BD_LR_CTL: the control work of a voice that stays on core 0 when the voice's audio goes to core 1 (envelope, glide, pitch, matrix: lrry_voice_ctl), a constant, from the
  * two-core slopes of the quick bench (a key adds 22 us on TEST SAW, 27.6 on STEREO TEST, 60 on WIDE PAD: ctl + (voice - ctl) / 2, ctl 0 .. 12; 12 is used, the dearest).
  * BD_LR_HO0 / HO1: the hand-over a block, host instructions a sample (core 0 copies and hashes the 888-byte job context, core 1 hashes it again and clears and reads the accumulator), counted
  * from the code in L/RRY 4.3b (about 9 and 10 us); not measured on its own: the two-core fixed figure above holds it */
+#ifndef BD_LR_CTL
 #define BD_LR_CTL 85u           /* tenths of us a block. L/RRY budget-real: DERIVED from the two-core rows of #16 TEST SAW (bench_runs/2026-11-01-NOLIM1/runs.csv, cores 2, keys 1 to 12, 8 rows: least squares on the
                                  * critical-path model below, c 32 us, fixed 111.5 us: ctl 7.1 us, HO0 42.4 us, HO1 1.6 us, largest error 0.14 points); was 12 us (a guess: "0 .. 12") */
+#endif
+#ifndef BD_LR_HO0
 #define BD_LR_HO0 235u          /* core 0's two-core overhead a block, host instructions a sample (42.4 us; same derivation. It is the whole hand-over AND the split's fixed work: 10 to 11 keys of #16 step by 4.4 points
                                  * on the odd key, 1.2 on the even one, the first pair costs 49 us against 32 for a lone key). Was 40 (8.8 us, counted from the code, not measured) */
+#endif
 #define BD_LR_HO1 5u            /* core 1's head of its job (1.6 us, same derivation; was 45 = 10 us, counted from the code) */
 #define BD_LR_GLOBAL 1048u      /* tenths of us a block: the idle mix that always runs, WITHOUT the part's own fixed work (that is bd_part's base, misc ...). Measured fixed work of one block with a plain SAW:
                                  * 114 us (#16 TEST SAW one key: bench_runs/quick/2026-11-01_bench12/results.csv Q16_1C_N01 146 us less the voice 32; the intercept of the runs.csv one-core line of #16 is 113 us;
                                  * report section 8.2 stage timers, one key: 108 us without the voice and without the sends) less 2.5 us for the sends stage (report section 8.2), which LRRY_FX_SENDS 0 compiles out =
                                  * 111.5 us, less the model's own fixed work of #16 (17.0 us: budget_solve's F) = 94.5 us. The old figure was 49.7 us (317 host instructions at 71 %), 62 us too low */
-#define BD_LR_BURST 215u        /* tenths of us: the note-on burst of a COMB voice (filter B COMB), extra PEAK over the average in the first 0.5 s, per voice on the core that plays it: runs.csv #07 COMB PLUCK, peak less
+#ifndef BD_LR_BURST
+#define BD_LR_BURST 0u        /* 2026-11-23: 0, the COMB burst is not seen on this firmware (TWIN COMB clean to 10 keys, 12 at the line; two runs). Was 215. tenths of us: the note-on burst of a COMB voice (filter B COMB), extra PEAK over the average in the first 0.5 s, per voice on the core that plays it: runs.csv #07 COMB PLUCK, peak less
                                  * average less the steady peak, least squares over both modes (one core 1..9 keys: 3.16 points = 22.9 us, two cores 1..12 keys, core 0's voices: 2.91 points = 21.1 us; joint 2.96 points =
                                  * 21.5 us). Report 8.1 gives 69 us against 41 (+28) from the 12-key one-core run */
-#define BD_LR_BURST0 246u       /* tenths of us: the same fit's constant, once for a sound that has a COMB voice (3.4 points = 24.6 us; one core 1.6, two cores 4.1) */
+#endif
+#ifndef BD_LR_BURST0
+#define BD_LR_BURST0 0u       /* 2026-11-23: 0 (as BD_LR_BURST). Was 246. tenths of us: the same fit's constant, once for a sound that has a COMB voice (3.4 points = 24.6 us; one core 1.6, two cores 4.1) */
+#endif
 #define BD_LR_J1 710u           /* 1/100 %: the steady peak over the average, ONE core: mean of peak less average of the clean runs of #16 / #14 / #06 with 2 or more keys (25 rows, runs.csv): 3.77 points, 2.1 .. 5.1 */
-#define BD_LR_J2 820u           /* .. two cores (29 rows, runs.csv): 5.36 points, 4.4 .. 6.5 */
+#ifndef BD_LR_IMB
+#define BD_LR_IMB 0u           /* (fit: 0) percent of a voice's audio: what the two-core split leaves unbalanced (2026-11-23 fit) */
+#endif
+#ifndef BD_LR_MXPK0
+#define BD_LR_MXPK0 300u
+#endif
+#ifndef BD_LR_MXPK
+#define BD_LR_MXPK 60u          /* 2026-11-23 fit: 0.6 points a voice when the matrix is in use (MATRIX4 and MATRIX8 spike alike, not by slot); 1/100 %: the matrix's peak spikes, a voice and a slot (2026-11-23: MATRIX4, two cores, peak over average 12 to 27 points from 2 to 12 keys against 6 without the matrix) */
+#endif
+#ifndef BD_LR_J2
+#define BD_LR_J2 400u           /* 2026-11-23 fit (181 two-core tests, bench 1123, 1123B, 1123C; checked on 1123C): 4.0 with the smooth two-core rule; was 820. .. two cores (29 rows, runs.csv): 5.36 points, 4.4 .. 6.5 */
+#endif
 #define BD_LR_FBMOD 5u          /* filter B's modulation (KEY TRK 2, ENV 2, LFO 1, LFO 2, a matrix route): measured +0.5 us, +0.6 for the route (feat.csv 'B LP + mod ENV2+LFO1', 'B LP + route CUT2'; was 20) */
 static uint32_t bd_lr_osc(const int16_t *x, uint32_t o)   /* oscillator o (0, 1): its model's cost over a SAW */
 {
@@ -195,11 +197,12 @@ static uint32_t bd_lr_osc(const int16_t *x, uint32_t o)   /* oscillator o (0, 1)
     if (m != 5u)
         return BD_LR_MODEL[m];
     n = 1u + (((uint32_t)clamp(x[(o ? X_O2P2 : X_O1P2)], 0, 127) * 6u + 63u) / 127u);
-    return 85u * n - 20u;                               /* SUPER: measured 3 saws +23.5 us, 7 saws +56.8 (feat.csv 'O1 SUPER3', 'O1 SUPER7'): 85 a saw less 20 (was 90 a saw less 70) */
+    return 76u * n - 20u;                               /* SUPER: 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md): +28.4 us at the test's 4 saws, 76 a saw less 20 (was 85). Before: measured 3 saws +23.5 us, 7 saws +56.8 (feat.csv 'O1 SUPER3', 'O1 SUPER7'): 85 a saw less 20 (was 90 a saw less 70) */
 }
 /* one voice of the part from its values p (the live ones: the L/RRY has no MORPH tags yet, ext.h); sl: filter A's slope as bd_slope has it (0 not run, 1 12 dB, 2 24 dB) */
 static uint32_t bd_lrry_voice(const int16_t *p, uint32_t sl)
 {
+    uint32_t bd_dry_a, bd_dry_b;
     const int16_t *x = &p[XW_BASE];
     uint32_t c = BD_LR_BASE, o2 = x[X_O2LVL] > 0 || x[X_RGLVL] > 0, ty = (uint32_t)clamp(p[P_TWTYPE], 0, 6), i;
     c += bd_lr_osc(x, 0);
@@ -219,39 +222,67 @@ static uint32_t bd_lrry_voice(const int16_t *p, uint32_t sl)
                 break;
             }
     }
-    c += BD_LR_DIRT[clamp(x[X_DATYPE], 0, 5)] + BD_LR_DIRT[clamp(x[X_DBTYPE], 0, 5)];
-    for (i = 0; i < NMSLOT; i++)
-        if (p[MSLOT_ID(i)] && p[MSLOT_ID(i) + 1u] && p[MSLOT_ID(i) + 2u])
-            c += BD_LR_SLOTV;
+    c += BD_LR_DIRT[clamp(x[X_DATYPE], 0, 5)];
+    {   /* DIRT A / B DRY (owner 2026-11-25): the clean input kept and added back, when DRY is above 0 or the matrix moves it */
+        uint32_t ra = 0, rb = 0;
+        for (i = 0; i < NMSLOT; i++)
+            if (p[MSLOT_ID(i)] && p[MSLOT_ID(i) + 2u]) {
+                ra |= p[MSLOT_ID(i) + 1u] == MD_DADRY;
+                rb |= p[MSLOT_ID(i) + 1u] == MD_DBDRY;
+            }
+        bd_dry_a = x[X_DATYPE] && (p[P_DADRY] > 0 || ra);
+        bd_dry_b = x[X_DBTYPE] && (p[P_DBDRY] > 0 || rb);
+    }
+    c += bd_dry_a ? BD_LR_DRY : 0u;
+    {   /* DIRT B (2026-11-23 refit): lrry_voice.c runs a DIRT unit only on a buffer that holds something. In DRIVE IN, CROSS, LANES and 3>FLT DIRT B sits on bus B, which is silent when filter B
+         * is off and no source reaches it (every sounding source's BAL + BLEND at -63 or lower, no matrix slot on BLEND); then it costs nothing. In the other layouts it is always charged */
+        uint32_t ly = (uint32_t)clamp(x[X_ROUTE], 0, 8), bq = 0;
+        static const uint8_t lvl[4] = {X_O1LVL, X_O2LVL, X_NZLVL, X_RGLVL}, bal[4] = {X_O1BAL, X_O2BAL, X_NZBAL, X_RGBAL};
+        (void)lvl; (void)bal;
+        if (ty == 0u && (ly == 0u || ly == 2u || ly == 3u || ly == 7u))
+            bq = 0;                                     /* (MEASURED 2026-11-23: DIRT A + B in DRIVE IN with filter B off, the sources at BAL 0, cost exactly what DIRT A alone did, one core and two cores, two runs) */
+        else
+            bq = 1;
+        c += bq ? BD_LR_DIRT[clamp(x[X_DBTYPE], 0, 5)] : 0u;
+        c += bq && bd_dry_b ? BD_LR_DRY : 0u;           /* (its DRY: only where DIRT B runs) */
+    }
+    {   /* the pans (2026-11-23 refit: STEREO PAN, four pans off centre on filter A, filter B, DIRT A and OSC 1, measured 14 us a voice over its stages' rows): 3.5 us for each pan
+         * off centre on a source or stage that runs */
+        uint32_t np = (x[X_O1PAN] != 0) + (o2 && x[X_O2PAN] != 0) + (x[X_NZLVL] > 0 && x[X_NZPAN] != 0) + (x[X_RGLVL] > 0 && x[X_RGPAN] != 0) + (x[X_SUBLVL] > 0 && x[X_SUBPAN] != 0) +
+                      (sl && x[X_FAPAN] != 0) + (ty && x[X_FBPAN] != 0) + (x[X_DATYPE] > 0 && x[X_DAPAN] != 0) + (x[X_DBTYPE] > 0 && x[X_DBPAN] != 0);
+        c += np * BD_LR_PAN;
+    }
+    {
+        uint32_t ns = 0;
+        for (i = 0; i < NMSLOT; i++)
+            ns += p[MSLOT_ID(i)] && p[MSLOT_ID(i) + 1u] && p[MSLOT_ID(i) + 2u];
+        c += ns ? BD_LR_MXV0 + ns * BD_LR_SLOTV : 0u;
+    }
     c += x[X_SUBLVL] > 0 ? BD_LR_SUB : 0u;
+    {   /* the LAYOUT (X_ROUTE, 2026-11-22): the step list of lrry_voice.c, plus the lane copies and sums of 3+1, 3>FLT and FOUR. ESTIMATED from the Mac render (8 notes: +3 to +7 %
+         * a voice), not measured on the unit: refit after the next unit run */
+        static const uint8_t BD_LR_LAYOUT[9] = {20, 0, 20, 20, 0, 0, 100, 120, 160};   /* tenths of us a voice. 2026-11-23 refit (bench 1123, LRRY-VOICES one core, keys 1 / 4 / 8, the slope of the average; LRRY/working docs/reports/voice-count-bench_2026-11-23.md), the same voice in every LAYOUT against DRIVE IN: SANDWICH -4.6, CROSS 0, LANES 0, FLT>DIRT -2.6, CHAIN -4.6, 3+1 +8.2, 3>FLT +9.9, FOUR +13.7 us (charged never below 0); was {20, 20, 20, 20, 20, 20, 30, 30, 40}, an estimate */
+        c += BD_LR_LAYOUT[clamp(x[X_ROUTE], 0, 8)];
+    }
     return BD_LR_T(c);
 }
-#endif
 static void bd_part(const track_t *t, bd_part_t *r)
 {
-    const engine_t *e = ENGINES[eng_idx(t->eng_req)];   /* (the sound's engine: a switch fades first, eng_req leads) */
     const int16_t *p = t->p;
-    uint32_t i, sl, bands, pi = (uint32_t)(t - trk), lf = 0, by = pi < 2u ? byp_m[pi] : 0u;   /* by: the BYPASS switches of the part (item 116: SAT, INSERT and EQ bypassed measured as not running) */
-    uint32_t sat = p[P_DIST] != 0;                      /* SAT on in the live values or at either morph end as it sounds (item 147) */
-    bd_tw_t w = {0, 0, 0, 0};                           /* item 142: the TWIN FILTER of the morph's two ends as they sound (budget_feat.c adds the live one) */
+    uint32_t i, sl, lf = 0;
     memset(r, 0, sizeof *r);
-    r->cap = vc_eng_cap(e);
-    r->cap = r->cap < NOTES_MAX ? r->cap : NOTES_MAX;
+    r->cap = NOTES_MAX;
     r->cap = r->cap < NVOICE ? r->cap : NVOICE;
     if (p[P_VOICE] == V_MONO || p[P_VOICE] == V_LEGATO)
         r->cap = 1;                                     /* MONO and LEGATO play one voice (measured: #28, #11, #03 mono, no miss to 12 keys on either core mode) */
     if (p[P_MUTE])
         return;                                         /* a muted part costs nothing */
     r->on = 1;
-    r->eng = BD_ENG_DEF;
-    for (i = 0; i < NELEM(BD_ENG); i++)
-        if (BD_ENG[i].e == e)
-            r->eng = BD_ENG[i].c;
-    sl = bd_slope(e, p);
-    if (pi < NSHOWN && (mph[pi].nid || mph[pi].fnid) && !morph_stale(t, &mph[pi])) {   /* the MORPH on this part: each end as morph.c morph_apply plays it (item 142) */
-        const morph_part_t *mp = &mph[pi];
-        int16_t q[EXT_P_LEN], d0 = 0, c0[8] = {0};      /* (one end at a time: End A's slope, SLOPE and engine choices are kept for the comparison with End B) */
-        uint32_t s0 = 0, s1, fade = 0, k;
+    sl = bd_slope(p);
+    if (mph.nid && !morph_stale(t, &mph)) {   /* the MORPH on this part: each end as morph.c morph_apply plays it (item 142) */
+        const morph_part_t *mp = &mph;
+        int16_t q[EXT_P_LEN], d0 = 0;                   /* (one end at a time: End A's slope and SLOPE are kept for the comparison with End B) */
+        uint32_t s0 = 0, s1, k;
         for (k = 0; k < 2u; k++) {
             const int16_t *v = q;
             if (!k && !memcmp(morph_cur(mp, 0), mp->base, P_COUNT) && !memcmp(morph_curx(mp, 0), mp->base + XW_BASE, NX))
@@ -259,63 +290,40 @@ static void bd_part(const track_t *t, bd_part_t *r)
                                                          * Original; only its range clamp could differ, for a live value already out of range). One blend less: tcr_deadline runs this at block 0 */
             else
                 bd_end(t, mp, k, q);
-            s1 = bd_slope(e, v);
-            sat |= v[P_DIST] != 0;                      /* (item 147: SAT is charged from the played ends like the filters and the TWIN) */
-            if (v != p)
-                bd_tw_of(&w, e, v);                     /* (the live TWIN: bd_feat) */
-            if (!k) {
+            s1 = bd_slope(v);
+            if (!k)
                 s0 = s1, d0 = v[P_FREED];
-                memcpy(c0, &v[P_E0], sizeof c0);
-                continue;
-            }
-            for (i = 0; i < mp->nid; i++)
-                if ((mp->ent[i].kind & 0x7Fu) == MK_FADE && mp->ent[i].id >= P_E0 && mp->ent[i].id < P_E0 + 8u && q[mp->ent[i].id] != c0[mp->ent[i].id - P_E0])
-                    fade = 1;                           /* an engine choice cross-faded between the ends as they sound: both shapes (a choice the player changed is his at both ends: none) */
         }
         sl = s0 > sl ? s0 : sl;
         sl = s1 > sl ? s1 : sl;
         if (s0 && s1 && d0 != q[P_FREED])
             sl = 2;                                     /* (the slopes cross-fade: both stages run) */
-        r->ext += (fade ? BD_FADE : 0u) + BD_MORPH;
+        r->ext += BD_MORPH;
     }
     r->filt = sl == 2u ? BD_F24 : sl ? BD_F12 : 0;
-    if (mods_off & MODS_PFX)                            /* (item 125: GLO > MODULES, PART FX OFF: the part's DIST, INSERT, EQ and DUCK are skipped, fx.c: they cost nothing; was charged as if on) */
-        by |= BY_INS | BY_SAT | BY_EQ;
-    i = (uint32_t)p[P_ITYPE];
-    r->ins = i == 0 || (by & BY_INS) ? 0 : i < NELEM(BD_INS) ? BD_INS[i] : BD_INS_MAX;
-    r->sat = sat && !(by & BY_SAT) ? BD_SAT : 0;
-    bands = (p[P_EQLG] != 0) + (p[P_EQMG] != 0) + (p[P_EQHG] != 0);
-    r->eq = bands && !(by & BY_EQ) ? BD_EQ_BASE + bands * BD_EQ_BAND : 0;
-    r->misc = p[P_DKDEP] > 0 && !(mods_off & MODS_PFX) ? BD_DUCK : 0;
-    r->misc += sl && p[P_KTRK] ? BD_KTRK : 0;
+    r->misc = sl && p[P_KTRK] ? BD_KTRK : 0;
     for (i = 0; i < NMSLOT; i++) {
         const int16_t *q = &p[MSLOT_ID(i)];
         if (q[0] && q[1] && q[2]) {
             r->misc += BD_MX_SLOT;
+            r->mxs++;
             lf |= (q[0] == MS_LFO ? 1u : 0u) | (q[0] == MS_LFO2 ? 2u : 0u);
         }
     }
     r->misc += ((lf & 1u) + (lf >> 1)) * BD_LFO;
     r->misc += arp_mode(t) ? BD_ARP : 0;                /* (item 125: the arp as it plays now: MODULES' ARP OFF costs nothing; was p[P_AMODE]) */
     r->base = BD_PART_ON;
-#if LRRY_ENGINE
-    /* L/RRY 4.3a: the stereo voice is the one source; the old engine, TWIN, SUB and the part's effects (SAT, INSERT, EQ, DUCK: OFF, not run) are not charged. CYCLE still is */
-    r->eng = bd_lrry_voice(p, bd_slope(&ENG_ANALOG, p));
+    /* L/RRY 4.3a: the stereo voice is the one source; the part's effects (SAT, INSERT, EQ, DUCK: OFF, not run) are not charged. CYCLE is */
+    r->eng = bd_lrry_voice(p, bd_slope(p));
     r->filt = 0;
-    r->ext = pi < NSHOWN && (mph[pi].nid || mph[pi].fnid) ? BD_MORPH : 0u;
-    r->ins = r->sat = r->eq = 0;
+    r->ext = mph.nid ? BD_MORPH : 0u;
     r->bst = clamp(p[P_TWTYPE], 0, 6) == 6 ? BD_LR_T(BD_LR_BURST) : 0u;   /* COMB on filter B: the note-on burst (BD_LR_BURST) */
-    r->bst0 = r->bst ? BD_LR_T(BD_LR_BURST0) : 0u;
-    if (r->misc >= BD_DUCK && p[P_DKDEP] > 0 && !(mods_off & MODS_PFX))
-        r->misc -= BD_DUCK;
+    r->bst0 = clamp(p[P_TWTYPE], 0, 6) == 6 ? BD_LR_T(BD_LR_BURST0) : 0u;
     for (i = 0; i < NMSLOT; i++)
         if (p[MSLOT_ID(i)] == MS_CYCLE && p[MSLOT_ID(i) + 1u] && p[MSLOT_ID(i) + 2u]) {
             r->ext += BD_CYCLE;
             break;
         }
-#else
-    bd_feat(t, r, &w);                                  /* TWIN FILTER (live, and the morph ends' from above), SUB, CYCLE (budget_feat.c) */
-#endif
 }
 
 static uint32_t part_cost(const track_t *t)
@@ -328,14 +336,14 @@ static uint32_t part_fixed(const track_t *t)
 {
     bd_part_t r;
     bd_part(t, &r);
-    return BD_U(r.ins + r.sat + r.eq + r.misc + r.base);
+    return BD_U(r.misc + r.base);
 }
 static void part_dl(const track_t *t, uint32_t *fixed, uint32_t *voice)   /* item 137: the deadline's figures, BUDGET_DL_MARGIN (= part_fixed / part_cost of before item 137 bit for bit);
-                                                         * item 142: both from ONE bd_part (it blends each morph end once: tcr_deadline asks it for both parts at every half's block 0) */
+                                                         * item 142: both from ONE bd_part */
 {
     bd_part_t r;
     bd_part(t, &r);
-    *fixed = BD_UDL(r.ins + r.sat + r.eq + r.misc + r.base);
+    *fixed = BD_UDL(r.misc + r.base);
     *voice = BD_UDL(r.eng + r.filt + r.ext);
 }
 
@@ -343,18 +351,17 @@ static void part_dl(const track_t *t, uint32_t *fixed, uint32_t *voice)   /* ite
 static uint8_t bd_lr_sends;     /* (L/RRY: the send effects run and a part sends to one of them: budget_solve2's LRRY_FXCAP) */
 static void bd_global(uint32_t *idle, uint32_t *fx)     /* host instructions a sample: the idle mix, and what the sends and the master stages add */
 {
-    uint32_t m = 0u /* (L/RRY: always the STEREO column) */, dm = (uint32_t)song.g[G_DMODE], rt = (uint32_t)song.g[G_RTYPE], p, cho = 0, dly = 0, rev = 0, mod;
+    uint32_t m = 0u /* (L/RRY: always the STEREO column) */, dm = (uint32_t)song.g[G_DMODE], rt = (uint32_t)song.g[G_RTYPE], cho = 0, dly = 0, rev = 0, mod;
     int32_t t = 0, lrb = 0;
     *idle = BD_IDLE[m];
-    for (p = 0; p < BD_N; p++)
-        cho |= !trk[p].p[P_MUTE] && trk[p].p[P_CHOR] != 0, dly |= !trk[p].p[P_MUTE] && trk[p].p[P_DLY] != 0, rev |= !trk[p].p[P_MUTE] && trk[p].p[P_REV] != 0;
+    cho |= !trk.p[P_MUTE] && trk.p[P_CHOR] != 0, dly |= !trk.p[P_MUTE] && trk.p[P_DLY] != 0, rev |= !trk.p[P_MUTE] && trk.p[P_REV] != 0;
     bd_lr_sends = LRRY_FX_SENDS && !(mods_off & MODS_SENDS) && (cho | dly | rev);
     if (LRRY_FX_SENDS && !(mods_off & MODS_SENDS)) {   /* (core.h LRRY_FX_SENDS 0: no buses compiled in, nothing charged: the idle mix and the master stages below only) */                     /* (SENDS OFF: the buses do not run) */
         dm = dm < 4u ? dm : 0u;                         /* (a value past OCT UP plays as DIGITAL, fx.c) */
         rt = rt < 6u ? rt : 2u;
         mod = (uint32_t)clamp(song.g[G_SHMOD], 0, 100);
         t = (int32_t)BD_BUS[m] + ((int32_t)BD_DLY[m][dm] - (int32_t)BD_BUS[m]);
-        if (!m && (byp_sh & BYS_REV))                   /* item 116: the REVERB BYPASS skips the reverb (measured -173.9 of 294.9, STEREO / LAYER): the bus section is the rest; the chorus and delay BYPASS saved nothing (+16, +26) and stay charged. DUEL: not measured, charged as before */
+        if (!m && (byp_sh & BYS_REV))                   /* item 116: the REVERB BYPASS skips the reverb (measured -173.9 of 294.9): the bus section is the rest; the chorus and delay BYPASS saved nothing (+16, +26) and stay charged. */
             t += (int32_t)BD_REV_BYP - (int32_t)BD_BUS[m];
         else if (rt == 3u && song.g[G_SHPITCH] == SHP_DOWN && mod && !m)
             t += (int32_t)BD_SHDM - (int32_t)BD_BUS[m];   /* (item 116: SHIM DOWN + MOD measured) */
@@ -365,7 +372,6 @@ static void bd_global(uint32_t *idle, uint32_t *fx)     /* host instructions a s
         else
             t += (int32_t)BD_REV[m][rt] - (int32_t)BD_BUS[m];
         t += cho ? (int32_t)BD_CHO[m] - (int32_t)BD_BUS[m] : 0;
-#if LRRY_ENGINE
         {   /* (L/RRY: the unit's measured rows, BD_LR_REV above, in place of the Mac rows; only SHIM DOWN / MOD's extra is still the Mac rows' at 71 %) */
             int32_t sx = 0;
             if (rt == 3u && song.g[G_SHPITCH] == SHP_DOWN)
@@ -376,23 +382,20 @@ static void bd_global(uint32_t *idle, uint32_t *fx)     /* host instructions a s
                   (sx > 0 ? (sx * (int32_t)BD_LR_FIXED_PCT + 50) / 100 : 0);
             t = 0;
         }
-#endif
     }
-    if (!m) {                                           /* the master stages (none runs in DUEL) */
-        t += (cmp_cfg & 0xF00u) && !(byp_sh & BYS_CMP) ? (int32_t)BD_COMP : 0;   /* (item 116: the master and compressor BYPASS measured as skipping all three, -146) */
+    if (!m) {                                           /* the master stages */
         t += wd_sel != 100u && !(byp_sh & BYS_MST) ? (int32_t)BD_WIDTH : 0;
         t += bm_sel && !(byp_sh & BYS_MST) ? (int32_t)BD_BMONO : 0;
     }
 #if LRRY_VELO
     t += sense_running() ? 57 : 0;                      /* KEY SENSE (after Velo's method; est.: the key scan is not on the CPU bar): a fixed core-0 load of 2 % after the margin, 57 host instructions a sample, not measured */
 #endif
-#if LRRY_ENGINE
     *idle = BD_LR_T(BD_LR_GLOBAL);                      /* the unit's measured fixed work a block (BD_LR_GLOBAL: 94.5 us + the part's 17.0 = 111.5 us with the sends compiled out; the old Mac idle row is not used) */
     t = (t * (int32_t)BD_LR_FIXED_PCT + 50) / 100 + lrb;   /* (lrb: the buses, measured, already in host instructions) */
     if (!m)                                             /* (2026-11-12: WIDTH and BASS MONO at their unit measurement, in place of the Mac rows at 71 %; COMP only when LRRY_COMP builds it back) */
         t += (wd_sel != 100u && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_WIDTH - ((int32_t)BD_WIDTH * (int32_t)BD_LR_FIXED_PCT + 50) / 100 : 0) +
-             (bm_sel && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_BMONO - ((int32_t)BD_BMONO * (int32_t)BD_LR_FIXED_PCT + 50) / 100 : 0);       /* what is left of t: the buses (only with LRRY_FX_SENDS 1) and COMP / WIDTH / BASS MONO / KEY SENSE, the old Mac rows at 71 %: ESTIMATES, not measured on the unit */
-#endif
+             (bm_sel && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_BMONO - ((int32_t)BD_BMONO * (int32_t)BD_LR_FIXED_PCT + 50) / 100 : 0) +
+             (aw_sel && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_WARM : 0);       /* what is left of t: the buses (only with LRRY_FX_SENDS 1) and COMP / WIDTH / BASS MONO / KEY SENSE, the old Mac rows at 71 %: ESTIMATES, not measured on the unit */
     *fx = (uint32_t)t;
 }
 static uint32_t global_cost(void)
@@ -411,15 +414,9 @@ static uint32_t global_cost_dl(void)
 /* ----------------------------------------------------------------- the pair --- */
 static void bd_build(bd_t *b)
 {
-    uint32_t p;
     bd_global(&b->idle, &b->fx);
-    b->p[0] = b->p[1] = (bd_part_t){0};                 /* L/RRY: a part that does not exist is all zero (budget_solve2 reads both slots) */
-    for (p = 0; p < BD_N; p++)
-        bd_part(&trk[p], &b->p[p]);
-}
-static uint32_t bd_worst(const uint32_t *c, const uint32_t *n)   /* both parts' notes (L/RRY 1.1 item 90: each part has its own NVOICE voices, no shared pool any more) */
-{
-    return n[0] * c[0] + n[1] * c[1];
+    b->p = (bd_part_t){0};
+    bd_part(&trk, &b->p);
 }
 /* L/RRY 4.9 (owner, lrry-0.1.0-test1: two voices shown, the second held note cut after a second or two), reworked by budget-real (owner: "show the maximum": the counter is the TRUE MAXIMUM of voices the unit
  * plays without a missed half, one core and two cores). Fitted to PHASE62_VOICE_COST_REPORT.md section 10 and bench_runs/2026-11-01-NOLIM1/runs.csv (the load of a 725 us block, average and peak, missed halves).
@@ -493,33 +490,49 @@ static uint32_t bd_meas_ovl;    /* the overload guard's count at bd_meas_t (fx.c
 #define LRRY_MEAS_GATE 0
 #endif
 static uint32_t bd_dev_pct(void) { return LRRY_MEAS_GATE && bd_meas_pct > LRRY_DEV_PCT ? bd_meas_pct : LRRY_DEV_PCT; }
-#if LRRY_ENGINE
 /* budget-real: the predicted peak load (1/100 % of a 725 us block) of k voices of the part r, at dev percent (bd_dev_pct): the model of the comment above. g: the globals (BD_U(idle + fx)). two: the two-core rule */
 static uint32_t bd_lr_peak(const bd_part_t *r, uint32_t g, uint32_t k, uint32_t two, uint32_t dev)
 {
-    uint32_t c = BD_U(r->eng + r->filt + r->ext), fx = BD_U(r->ins + r->sat + r->eq + r->misc + r->base);
+    uint32_t c = BD_U(r->eng + r->filt + r->ext), fx = BD_U(r->misc + r->base);
     uint32_t cu = (c * dev + 99u) / 100u, ccu = BD_U(BD_LR_T(BD_LR_CTL)) < cu ? BD_U(BD_LR_T(BD_LR_CTL)) : cu, au = cu - ccu;
     uint32_t bu = (BD_U(r->bst) * dev + 99u) / 100u, b0 = (BD_U(r->bst0) * dev + 99u) / 100u, cp, nb = k;
     uint32_t n1 = k / 2u, n0 = k - n1, h0 = (BD_U(BD_LR_HO0) * dev + 99u) / 100u, h1 = (BD_U(BD_LR_HO1) * dev + 99u) / 100u;
+    uint32_t mf0 = 0, mb = 0;
+#if LRRY_PIPELINE
+    /* MEASURED COST (owner 2026-11-26, voice.c lrry_meas_block): where the unit has measured the sound that plays, a settled voice's audio counts when it is dearer than the table's (au).
+     * The number can only come down from the table's, never go up. (Core 0's measured work and a new voice's dearer first blocks are NOT used here yet: the gates below were fitted to
+     * the table's figures, and with those added the number fell to 1 where 2 to 3 notes played clean on the unit, bench 1126-i; they steer the split, voice.c) */
+#define LRRY_M_U(tk) (((tk) * 147u + 128u) >> 8)           /* ticks a block -> 1/100 % of the block (1 us = 24 ticks = 13.78) */
+    if (lrry_h_set) {
+        uint32_t am = LRRY_M_U(lrry_h_set);           /* (the held figure, voice.c: the number does not flicker) */
+        if (am > au) {
+            au = am;
+            cu = au + ccu;
+        }
+    }
+#endif
     uint32_t cs = h0 + k * ccu + (n0 * au > h1 + n1 * au ? n0 * au : h1 + n1 * au);   /* the split: hand-over, every voice's control, then the longer side (core 0 waits for core 1 before the part's rest and the globals) */
 #if BD_PIPE_CODE
-    if (two == 2u && k >= 2u) {                          /* the pipelined runner (above): the longer core's work is the block; n1 as large as balances the cores */
-        uint32_t best = 0xFFFFFFFFu, n, w0, w1, m, f0 = g + fx + h0 + k * ccu, nbest = k, lim1 = k < LRRY_C1_MAX ? k : LRRY_C1_MAX;
-        for (n = 1; n <= lim1; n++) {
-            w0 = f0 + (k - n) * au;
-            w1 = h1 + n * au;
-            m = w0 > w1 ? w0 : w1;
-            if (m < best) {
-                best = m;
-                nbest = k - n;
-            }
+    if (two == 2u && k >= 2u) {                          /* the pipelined runner (above). 2026-11-23 (owner: "We must have accurate numbers"; four unit runs, 163 two-core tests): the unit shares the work
+                                                         * between the cores more evenly than whole voices: the block is the balanced share of all the work, (core 0's fixed work + every voice + core 1's head) / 2,
+                                                         * while core 1 is under LRRY_C1_MAX voices, plus BD_LR_IMB of a voice for what the split cannot balance; past LRRY_C1_MAX core 0 takes the rest whole */
+        uint32_t f0 = g + fx + h0 + k * ccu, lim1 = k < LRRY_C1_MAX ? k : LRRY_C1_MAX, best, nbest;
+        f0 = mf0 > f0 ? mf0 : f0;                       /* (MEASURED COST) */
+        uint32_t tot = f0 + k * au + h1;
+        if (2u * (h1 + lim1 * au) >= tot) {             /* (core 1 can take its half) */
+            best = (tot + 1u) / 2u;
+            nbest = k / 2u;
+        } else {
+            best = f0 + (k - lim1) * au;
+            nbest = k - lim1;
         }
+        best += (au * BD_LR_IMB + 50u) / 100u;
         if (best < g + fx + k * cu) {
             cp = best + BD_LR_J2;
             nb = nbest;
         } else
             cp = g + fx + k * cu + BD_LR_J2;
-        return cp + (r->bst ? b0 + nb * bu : 0u);
+        return cp + b0 + nb * bu + mb + (r->mxs ? BD_LR_MXPK0 + k * BD_LR_MXPK : 0u);
     }
 #endif
     if (two && k >= 2u && cs < k * cu) {                 /* (one voice: the split posts nothing, lrry_sp_t min_total. cores-balance: and the runner splits only when that costs less than one core: voice.c lrry_cost) */
@@ -527,7 +540,7 @@ static uint32_t bd_lr_peak(const bd_part_t *r, uint32_t g, uint32_t k, uint32_t 
         nb = n0;
     } else
         cp = g + fx + k * cu + (two ? BD_LR_J2 : BD_LR_J1);
-    return cp + (r->bst ? b0 + nb * bu : 0u);
+    return cp + b0 + nb * bu + mb + (r->mxs ? BD_LR_MXPK0 + k * BD_LR_MXPK : 0u);
 }
 /* 2026-11-12 (owner: "Yes, fit and check"; bench 1112N MEASURE-FIT, 1112O RECHECK-O): with the send effects running, the voices' total audio work k x au (au: bd_lr_peak's, a voice less its
  * control share) decides the chord start on two cores: every sound that played its number clean was at or under 72.6 points (M1 8 keys 7264, M2 5 keys 7040, SBX 3 keys 6876, A12 11, OPEN 13), the ones that
@@ -539,56 +552,22 @@ static uint32_t bd_lr_au(const bd_part_t *r)
     uint32_t cu = (BD_U(r->eng + r->filt + r->ext) * bd_dev_pct() + 99u) / 100u, ccu = BD_U(BD_LR_T(BD_LR_CTL));
     return cu > ccu ? cu - ccu : 0u;
 }
-#endif
-/* The numbers of both parts. A part's number is the most notes it can play while the other part plays the same number (or its own limit, when that is
- * lower): the worst case of that pair, whatever way the shared pool is split, stays under the limit. So a pair (a, b) from here always fits: with a >= b,
+/* lower): the worst case of that pair, whatever way the shared pool is split, stays under the limit. So a pair (a, b) from here always fits: with a >= b,
  * the pair (a, min(a, cap of the other)) is the one a was checked with and b is not above it. Each number depends on the settings only (never on what
  * plays, on the order of the calls or on the other number), and switching an item on in a part can only lower the numbers: its stages and voices
  * make the pair dearer. Never below 1. */
 static void budget_solve2(const bd_t *b, uint32_t *out, uint32_t two)
 {
-    uint32_t c[2] = {0, 0}, fx[2] = {0, 0}, g = BD_U(b->idle + b->fx), lim = BUDGET_LIMIT * 100u, p;
-    for (p = 0; p < BD_N; p++) {
-        const bd_part_t *r = &b->p[p];
-        c[p] = r->on ? BD_U(r->eng + r->filt + r->ext) : 0;
-        fx[p] = r->on ? BD_U(r->ins + r->sat + r->eq + r->misc + r->base) : 0;
-    }
-#if LRRY_ENGINE
-    for (p = 0; p < BD_N; p++) {                        /* L/RRY budget-real: the shown number is the most notes whose predicted peak stays under the gate (LRRY_CP_LIM / LRRY_CP_LIM1, above) */
-        uint32_t k;
-        if (!b->p[p].on) {
-            out[p] = b->p[p].cap;
-            continue;
-        }
-        for (k = b->p[p].cap; k > 1u; k--)
-            if (bd_lr_peak(&b->p[p], g, k, two, bd_dev_pct()) <= (two ? LRRY_CP_LIM : LRRY_CP_LIM1) && !(two && bd_lr_sends && k * bd_lr_au(&b->p[p]) > LRRY_FXCAP))
-                break;
-        out[p] = k;
-    }
-    return;
-#else
-    if (two) {                                          /* the two-core rule: each part on its own core, the globals on both paths (item 132, owner: the hand-over BUDGET_HO is not charged:
-                                                         * COST-CAL's estimate of it was -28, nothing) */
-        for (p = 0; p < BD_N; p++) {
-            uint32_t k;
-            for (k = b->p[p].cap; k > 1u; k--)
-                if (g + fx[p] + k * c[p] <= lim)
-                    break;
-            out[p] = k;
-        }
+    uint32_t g = BD_U(b->idle + b->fx), k;
+    /* L/RRY budget-real: the shown number is the most notes whose predicted peak stays under the gate (LRRY_CP_LIM / LRRY_CP_LIM1, above) */
+    if (!b->p.on) {
+        *out = b->p.cap;
         return;
     }
-#endif
-    for (p = 0; p < BD_N; p++) {
-        uint32_t n[2], k;
-        for (k = b->p[p].cap; k > 1u; k--) {            /* (the most that fits: a pair with more notes costs more) */
-            n[p] = k;
-            n[!p] = k < b->p[!p].cap ? k : b->p[!p].cap;
-            if (g + fx[0] + fx[1] + bd_worst(c, n) <= lim)
-                break;
-        }
-        out[p] = k;
-    }
+    for (k = b->p.cap; k > 1u; k--)
+        if (bd_lr_peak(&b->p, g, k, two, bd_dev_pct()) <= (two ? LRRY_CP_LIM : LRRY_CP_LIM1) && !(two && bd_lr_sends && k * bd_lr_au(&b->p) > LRRY_FXCAP))
+            break;
+    *out = k;
 }
 static void budget_solve(const bd_t *b, uint32_t *out) { budget_solve2(b, out, BD_TWO_NOW()); }   /* the rule in force (2 for the pipelined runner) */
 
@@ -602,73 +581,64 @@ static uint32_t bd_two_now(void)
 #endif
 }
 
-static uint32_t part_notes(int part)
+static uint32_t part_notes(void)
 {
     bd_t b;
-    uint32_t n[2];
-    if (part < 0 || part >= (int)BD_N)
-        return 0;
+    uint32_t n;
     bd_build(&b);
-    budget_solve(&b, n);
-    return n[part];
+    budget_solve(&b, &n);
+    return n;
 }
-static uint8_t part_notes_shown(int part)             /* the number the header shows (2026-11-12: the gate's own, bnotes, which budget_poll left; part_notes is the model without the runner's state) */
+static uint8_t part_notes_shown(void)             /* the number the header shows (2026-11-12: the gate's own, bnotes, which budget_poll left; part_notes is the model without the runner's state) */
 {
-    if (part >= 0 && part < (int)BD_N && bnotes[part])
-        return bnotes[part];
-    return (uint8_t)part_notes(part);
+    if (bnotes)
+        return bnotes;
+    return (uint8_t)part_notes();
 }
 
 /* what limits part p: the item whose removal gives it the most notes (ties: the dearer item) */
-static uint8_t part_notes_reason(int part)
+static uint8_t part_notes_reason(void)
 {
     bd_t b, q;
-    uint32_t n[2], m[2], k, best = 0, gain = 0, bcost = 0, o = part == 0;
-    static const uint8_t WHY[7] = {NR_FILTER, NR_INSERT, NR_SAT, NR_EQ, NR_FX, NR_OTHER, NR_MISC};
-    if (part < 0 || part >= (int)BD_N)
-        return NR_NONE;
+    uint32_t n, m, k, best = 0, gain = 0, bcost = 0;
+    static const uint8_t WHY[3] = {NR_FILTER, NR_FX, NR_MISC};
     bd_build(&b);
-    budget_solve(&b, n);
-    for (k = 0; k < 7u; k++) {
+    budget_solve(&b, &n);
+    for (k = 0; k < 3u; k++) {
         uint32_t cost = 0;
         q = b;
         switch (k) {
-        case 0: cost = q.p[part].filt > BD_F12 ? q.p[part].filt - BD_F12 : 0, q.p[part].filt = BD_F12 * (q.p[part].filt != 0); break;   /* (the 24 dB slope: down to 12 dB) */
-        case 1: cost = q.p[part].ins, q.p[part].ins = 0; break;
-        case 2: cost = q.p[part].sat, q.p[part].sat = 0; break;
-        case 3: cost = q.p[part].eq, q.p[part].eq = 0; break;
-        case 4: cost = q.fx, q.fx = 0; break;
-        case 5: cost = q.p[o].eng + q.p[o].filt + q.p[o].ext, q.p[o].eng = q.p[o].filt = q.p[o].ext = 0; break;
-        default: cost = q.p[part].misc + q.p[part].ext, q.p[part].misc = q.p[part].ext = 0; break;
+        case 0: cost = q.p.filt > BD_F12 ? q.p.filt - BD_F12 : 0, q.p.filt = BD_F12 * (q.p.filt != 0); break;   /* (the 24 dB slope: down to 12 dB) */
+        case 1: cost = q.fx, q.fx = 0; break;
+        default: cost = q.p.misc + q.p.ext, q.p.misc = q.p.ext = 0; break;
         }
         if (!cost)
             continue;
-        budget_solve(&q, m);
-        if (m[part] > n[part] && (m[part] - n[part] > gain || (m[part] - n[part] == gain && cost > bcost))) {
-            gain = m[part] - n[part];
+        budget_solve(&q, &m);
+        if (m > n && (m - n > gain || (m - n == gain && cost > bcost))) {
+            gain = m - n;
             bcost = cost;
             best = WHY[k];
         }
     }
     if (best)
         return (uint8_t)best;
-    if (n[part] >= b.p[part].cap)                       /* it has all it can have: the pool, NOTES_MAX, or the engine's own limit */
-        return b.p[part].cap < NOTES_MAX && b.p[part].cap < NVOICE ? NR_ENGINE : NR_NONE;
-    return NR_ENGINE;                                   /* the engine's own voices are what is left */
+    if (n >= b.p.cap)                       /* it has all it can have: the pool or NOTES_MAX */
+        return b.p.cap < NOTES_MAX && b.p.cap < NVOICE ? NR_ENGINE : NR_NONE;
+    return NR_ENGINE;                                   /* the voice's own limit is what is left */
 }
 
-#if LRRY_ENGINE
 /* phase 56: the measured voice (above budget_solve2). n voices of part 0 sound (active, not fading out); two: the two-core rule is in force. dev at 1.00 x the rows:
  *   one core (or fewer than two voices: the split posts nothing, lrry_sp_t min_total)  m = G + F + dev x n x c
  *   two cores                                                                         m = G + F + dev x (HO0 + n x cc + max(n0 x a, HO1 + n1 x a))    n1 = floor(n / 2) */
 static void bd_measure(const bd_t *b, uint32_t two)
 {
-    const bd_part_t *r = &b->p[0];
+    const bd_part_t *r = &b->p;
     uint32_t key, n = 0, i, c, cc, a, g, fx, x, m, dev;
     if (!r->on)
         return;
     c = BD_U(r->eng + r->filt + r->ext);
-    fx = BD_U(r->ins + r->sat + r->eq + r->misc + r->base);
+    fx = BD_U(r->misc + r->base);
     g = BD_U(b->idle + b->fx);
     key = c * 2654435761u ^ fx * 40503u ^ g;
     if (key != bd_meas_key) {                           /* another sound (or a change of its cost): start again */
@@ -679,7 +649,7 @@ static void bd_measure(const bd_t *b, uint32_t two)
         bd_meas_w = 0;
     }
     for (i = 0; i < NVOICE; i++)
-        n += trk[0].v[i].active && trk[0].v[i].stage != 4u;
+        n += trk.v[i].active && trk.v[i].stage != 4u;
     if (n != bd_meas_n || ovl_lite || ovl_count != bd_meas_ovl) {   /* (a new count, or the overload guard engaged / tripped: the window starts again) */
         bd_meas_n = (uint8_t)n;
         bd_meas_t = fm1_ms;
@@ -722,32 +692,26 @@ static void bd_measure(const bd_t *b, uint32_t two)
         dev = bd_meas_ring[i] > dev ? bd_meas_ring[i] : dev;
     bd_meas_pct = (uint16_t)dev;
 }
-#endif
 static void budget_poll(void)                           /* main loop, every frame (main.c, beside vcap_poll) */
 {
     bd_t b;
-    uint32_t n[2], p;
+    uint32_t n;
     /* (2026-11-11, owner: the screen said 12 on a bench build while 3 voices overloaded the unit. LRRY_NOLIMIT keeps the gate open, voice.c trk_nvoice ignores these numbers,
      * but they are worked out as in every build, so the header shows the real number: voice.c trk_nvoice_shown) */
 #if LRRY_BENCH
     if (bench_bopen) {                                 /* (bench builds: a cost row of src/bench.c holds the budget open: no numbers, every voice the
                                                         * VOICE CAP and the pool give, as the bench of 0.2.25 measured) */
-        for (p = 0; p < BD_N; p++)
-            bnotes[p] = bnotes1[p] = 0;
+        bnotes = bnotes1 = 0;
         return;
     }
 #endif
     bd_build(&b);
     lrry_sp_gx = (uint16_t)(b.fx < 65535u ? b.fx : 65535u);   /* (the voice split's view of core 0's effects and master stages: voice.c lrry_sp_gx) */
-#if LRRY_ENGINE
     bd_measure(&b, BD_TWO_NOW());                       /* (phase 56: the unit's own voice cost, before the numbers) */
-#endif
-    budget_solve2(&b, n, 0);
-    for (p = 0; p < BD_N; p++)
-        bnotes1[p] = (uint8_t)n[p];                     /* the one-core numbers, always (the runner falls back to them at once) */
+    budget_solve2(&b, &n, 0);
+    bnotes1 = (uint8_t)n;                     /* the one-core numbers, always (the runner falls back to them at once) */
     if (bd_two_now())
-        budget_solve2(&b, n, BD_TWO_NOW());             /* (2026-11-12, bench 1112D: this said 1, the old non-pipelined split with its 42 us hand-over and a half-and-half split, while the runner is
+        budget_solve2(&b, &n, BD_TWO_NOW());             /* (2026-11-12, bench 1112D: this said 1, the old non-pipelined split with its 42 us hand-over and a half-and-half split, while the runner is
                                                          * pipelined (2) and the header's model (part_notes) used 2: the gate gave 2 notes where the pipelined model, checked on the unit (LRRY-CHECK), gives 4) */
-    for (p = 0; p < BD_N; p++)
-        bnotes[p] = (uint8_t)n[p];
+    bnotes = (uint8_t)n;
 }

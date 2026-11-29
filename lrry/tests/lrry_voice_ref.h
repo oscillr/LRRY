@@ -117,8 +117,8 @@ static __attribute__((noinline)) void lrry_voice_ref(const lrry_pp_t *P, const l
         else if (P->fb_kind == LB_LADDER)
             lrry_lad_coef(&lc, C->pos_b, P->fb_res);
         else {
-            line[0] = LRRY_COMB_LINE(C->pp, C->vi, 0);
-            line[1] = LRRY_COMB_LINE(C->pp, C->vi, 1);
+            line[0] = LRRY_COMB_LINE(C->vi, 0);
+            line[1] = LRRY_COMB_LINE(C->vi, 1);
             if (!V->comb_on) {                          /* the lines start empty (once, when the voice first needs them) */
                 for (i = 0; i < LRRY_COMB_LEN; i++)
                     line[0][i] = line[1][i] = 0;
@@ -262,11 +262,13 @@ static __attribute__((noinline)) void lrry_voice_ref(const lrry_pp_t *P, const l
             if (P->d_type[0]) {
                 lrry_dirt_pair(P->d_type[0], P->d_drive[0], P->d_bits[0], &l, &r);
                 l = MUL_Q28(l, P->d_lvl[0]); r = MUL_Q28(r, P->d_lvl[0]);
+                lrry_dcb_tick(V->dcb[0], &l); lrry_dcb_tick(V->dcb[0] + 2, &r);   /* the DC blocker (crackle round 2026-11-19) */
                 lrry_pr_tick(&prd[0], &P->pd[0], &l, &r);
             }
             if (P->d_type[1]) {
                 lrry_dirt_pair(P->d_type[1], P->d_drive[1], P->d_bits[1], &l, &r);
                 l = MUL_Q28(l, P->d_lvl[1]); r = MUL_Q28(r, P->d_lvl[1]);
+                lrry_dcb_tick(V->dcb[1], &l); lrry_dcb_tick(V->dcb[1] + 2, &r);   /* the DC blocker (crackle round 2026-11-19) */
                 lrry_pr_tick(&prd[1], &P->pd[1], &l, &r);
             }
             oL = l; oR = r;
@@ -278,15 +280,17 @@ static __attribute__((noinline)) void lrry_voice_ref(const lrry_pp_t *P, const l
             if (P->d_type[0]) {
                 lrry_dirt_pair(P->d_type[0], P->d_drive[0], P->d_bits[0], &l1, &r1);
                 l1 = MUL_Q28(l1, P->d_lvl[0]); r1 = MUL_Q28(r1, P->d_lvl[0]);
+                lrry_dcb_tick(V->dcb[0], &l1); lrry_dcb_tick(V->dcb[0] + 2, &r1);   /* the DC blocker (crackle round 2026-11-19) */
                 lrry_pr_tick(&prd[0], &P->pd[0], &l1, &r1);
             }
             if (P->d_type[1]) {
                 lrry_dirt_pair(P->d_type[1], P->d_drive[1], P->d_bits[1], &l2, &r2);
                 l2 = MUL_Q28(l2, P->d_lvl[1]); r2 = MUL_Q28(r2, P->d_lvl[1]);
+                lrry_dcb_tick(V->dcb[1], &l2); lrry_dcb_tick(V->dcb[1] + 2, &r2);   /* the DC blocker (crackle round 2026-11-19) */
                 lrry_pr_tick(&prd[1], &P->pd[1], &l2, &r2);
             }
             oL = l1 + l2; oR = r1 + r2;
-            if (P->f_serial && P->d_type[0] && P->d_type[1]) {
+            if (P->f_serial) {                          /* SERIAL side by side: always halved (owner 2026-11-19) */
                 oL >>= 1; oR >>= 1;
             }
         }

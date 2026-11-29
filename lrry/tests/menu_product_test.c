@@ -14,7 +14,7 @@ int main(void)
     menu_item_t it;
     uint8_t a[3] = {11, 0, 64};
     reset();
-    settings_defaults(favorites.factory[15]);
+    settings_defaults(favorites.snd[15]);
     for (i = 0; i < 127u; i++) {
         n = menu_desc(i, &it);
         if (n > 10u) {
@@ -22,7 +22,7 @@ int main(void)
             ok &= it.id != 11u && strcmp(it.name, "USB SERIAL") != 0;
         }
     }
-    bad += check("product: the editor's MENU list has no USB SERIAL (id 11 not offered)", ok && rows == ED_MENU_N && rows == 31u && LRRY_CDC == 0);   /* (item 138: 31 rows: the retired CPU METER row is not offered, item 128) */
+    bad += check("product: the editor's MENU list has no USB SERIAL (id 11 not offered)", ok && rows == ED_MENU_N && rows == 25u && LRRY_CDC == 0);   /* (25 since the BBD chorus's HISS row, id 64, 2026-11-26) */   /* (24 since 2026-11-18: no multi, part, compressor or sidechain rows) */   /* (item 138: 31 rows: the retired CPU METER row is not offered, item 128) */
     n = request(ED_MENU_SET, a, 3);
     bad += check("product: MENU_SET of id 11 is refused (no such setting)", n == 7u || (n >= 7u && host_wire[5] == 1u));
     printf("%s\n", bad ? "MENU PRODUCT TEST FAILED" : "menu product test passed");

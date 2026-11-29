@@ -4,7 +4,7 @@
  * with 1 / 3 / 5 / 7 saws and a few stacks. Instructions come from proc_pid_rusage (macOS), the scale of tests/cpu_bench.c and budget.c: 1 us of a 725 us block = 144.8 host instructions
  * (BD_LR_T: 4.526 instructions a sample x 32), so  us = instructions a block / 144.8.   The host core (arm64) is not the unit's core (a 64-bit product is one instruction here): the figures rank
  * and compare, the unit's own numbers are in PHASE62_VOICE_COST_REPORT.md; the CAL column prints the unit's number where the report has one.
- * Build (from lrry, after ../gen_only.py):  cc -O1 -fno-builtin -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests -DNPART=1 -DNSHOWN=1
+ * Build (from lrry, after ../gen_only.py):  cc -O1 -fno-builtin -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests
  *      -DLRRY_VERSION_SHOWN='"x"' -o OUT tests/lrry_voice_cost_test.c -lm        run: OUT [reps]  (prints one table; `OUT digest` prints a hash of the kernel's output over all configurations) */
 #include <stddef.h>
 #define main hostsim_main
@@ -48,7 +48,7 @@ static void cfg(uint32_t idx, lrry_vc_t *C, vmod_t *m)
 #define IS(s) (!strcmp(nm, s))
     memset(P, 0, sizeof *P);
     memset(C, 0, sizeof *C);
-    C->inc[0] = 21418254u; C->inc[1] = 21440000u; C->incs = 10709127u; C->pos_a = -1; C->pos_b = -1; C->uc = 40 << 8; C->pp = 0; C->vi = 0;
+    C->inc[0] = 21418254u; C->inc[1] = 21440000u; C->incs = 10709127u; C->pos_a = -1; C->pos_b = -1; C->uc = 40 << 8; C->vi = 0;
     m->amp0 = 20000; m->amp1 = 20400;
     P->sub_tg[0] = P->sub_tg[1] = LRRY_ONE;
     for (k = 0; k < 2u; k++) { P->model[k] = LM_SAW; P->ratio[k] = 65536u * 3u / 2u; P->pw[k] = 0x80000000u; P->fmidx[k] = 5ll << 30; P->fold[k] = 3 << 24; }

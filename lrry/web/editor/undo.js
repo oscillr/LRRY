@@ -2,7 +2,7 @@
 // L/RRY editor: UNDO of parameter edits (0.2.25, owner). Every edit made in the editor is recorded as (where, id, old value, new value); a drag of
 // one control is ONE entry (edits of the same control within MERGE_MS join the entry before). A card's RESET and a BYPASS toggle are one entry of
 // several values. UNDO sends the old values back to the unit. Loads, saves and the piano roll (it has its own undo) are not recorded.
-// where: 0 / 1 a part, "g" a global, "m" a MENU setting. No DOM, no I/O: the writer is handed in (test_editor.mjs runs it against the mock unit).
+// where: 0 the part, "g" a global, "m" a MENU setting. No DOM, no I/O: the writer is handed in (test_editor.mjs runs it against the mock unit).
 export const MERGE_MS = 700, MAX = 100;
 
 export class UndoStack {

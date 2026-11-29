@@ -690,10 +690,33 @@ static void test_settings(void)
     sense_update(3, 200, 0, 3200);
     sense_update(3, 450, 1, 5400);
     check("OFF: readings change nothing (no events)", !sense_event_pop(&e));
-    /* ON: the top keys keep the fixed velocity */
+    /* ON: the top 7 keys, read through the PA10 probe (owner 2026-11-25, after Velo's TOP PROBE) */
     fresh();
-    check("ON: a note of the top 7 keys plays the fixed velocity", sense_vel(20) == SC_TOP_VEL && sense_vel(26) == SC_TOP_VEL);
-    check("ON: the top 7 keys are not gated", sense_gate(1u << 22, 0) == (1u << 22));
+    check("ON: before any note the top 7 keys hold the fixed velocity", sense_vel(20) == SC_TOP_VEL && sense_vel(26) == SC_TOP_VEL);
+    {
+        uint32_t i, held, after;
+        sense_update(3, 1023, 0, T);                      /* (the event clock) */
+        held = sense_gate(1u << 22, 0);
+        sense_update(3, 1023, 0, T + SC_GATE_MAX_US + 1000u);
+        after = sense_gate(1u << 22, 0);
+        check("ON: a top key with no probe reading waits, then plays the fixed velocity after SC_GATE_MAX_US", held == 0u && after == (1u << 22) && sense_vel(22) == SC_TOP_VEL);
+        fresh();
+        sense_update(3, 1023, 0, T);
+        for (i = 0; i < 4u; i++)
+            sense_probe(22, 770, 0);                      /* open: the baseline (Velo: ~770) */
+        sense_probe(22, 770 + 34, 1);
+        sense_probe(22, 770 + 30, 1);
+        held = sense_gate(1u << 22, 0);                   /* two readings: it waits */
+        sense_probe(22, 770 + 32, 1);
+        after = sense_gate(1u << 22, 0);                  /* the third: it plays, from the peak rise 34 */
+        check("ON: a top key waits for SC_TOP_N probe readings, then plays the peak rise mapped 20 .. 48 -> 1 .. 127 (34 -> 64)",
+              held == 0u && after == (1u << 22) && sense_vel(22) == 64u);
+        sense_probe(22, 770, 0);                          /* let go */
+        for (i = 0; i < 3u; i++)
+            sense_probe(22, 770 + 60, 1);                 /* a squeeze past SC_TOP_HI */
+        after = sense_gate(1u << 22, 0);
+        check("ON: a top key pressed past SC_TOP_HI plays 127; the other top keys keep theirs", after == (1u << 22) && sense_vel(22) == 127u && sense_vel(20) == SC_TOP_VEL);
+    }
     /* the curve: flat 100 .. the measured range. A hard landing (driven reading 690) on a key whose range is 695 .. 1000 (prime) */
     fresh();
     prime(6);

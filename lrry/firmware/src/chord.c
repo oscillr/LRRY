@@ -40,7 +40,7 @@ typedef struct { uint8_t id, ch, src, n, note[CHORD_MAX], tot, wait, vel; } mcho
 static mchord_t mchord[MCHORD_N];
 /* the last chord played per track (the CHORD page shows it): its root, notes, and the shape's tones above the
  * root (bit i = i semitones, 0..11) */
-static struct { uint8_t root, n, note[CHORD_MAX]; uint16_t mask; uint8_t gen; } chord_last[NTRK];
+static struct { uint8_t root, n, note[CHORD_MAX]; uint16_t mask; uint8_t gen; } chord_last;
 
 /* the tones of the chord (semitones above *root, ascending, iv[0] = 0) -> their number. *root is never moved:
  * a DIA chord on a root outside the scale (OFF-SCALE PLAY) has the shape of the scale note below it, built on that root (C# in
@@ -156,14 +156,14 @@ static uint32_t chord_build(track_t *t, uint32_t root, uint8_t *out)
 {
     int32_t r;
     uint16_t mask;
-    uint32_t m = chord_make(t, root, out, &r, &mask), i, k = trk_index(t);
+    uint32_t m = chord_make(t, root, out, &r, &mask), i;
     if (m > 1u) {
-        chord_last[k].root = (uint8_t)clamp(r, 0, 127);
-        chord_last[k].mask = mask;
-        chord_last[k].n = (uint8_t)m;
+        chord_last.root = (uint8_t)clamp(r, 0, 127);
+        chord_last.mask = mask;
+        chord_last.n = (uint8_t)m;
         for (i = 0; i < CHORD_MAX; i++)
-            chord_last[k].note[i] = i < m ? out[i] : 0u;
-        chord_last[k].gen++;
+            chord_last.note[i] = i < m ? out[i] : 0u;
+        chord_last.gen++;
     }
     return m;
 }
@@ -218,11 +218,11 @@ static int mchord_held(uint32_t id, uint32_t note)
     return 0;
 }
 
-static void mchord_forget(uint32_t track)               /* panic: the track's MIDI chords are gone */
+static void mchord_forget(void)                         /* panic: the part's MIDI chords are gone */
 {
     uint32_t i;
     for (i = 0; i < MCHORD_N; i++)
-        if (mchord[i].id == track + 1u)
+        if (mchord[i].id == 1u)
             mchord[i].id = 0;
 }
 
@@ -240,13 +240,11 @@ static uint32_t strum_blocks(const track_t *t)
     b = ((uint32_t)ms * FS + 500u * CTL) / (1000u * CTL);
     return b ? b : 1u;
 }
-/* a panic of track `track` (seq.c events_block, stop_all): its keys' tones that wait are forgotten (the started ones stay with the key) */
-static void strum_forget(uint32_t track)
+/* a panic of the part (seq.c events_block, stop_all): its keys' tones that wait are forgotten (the started ones stay with the key) */
+static void strum_forget(void)
 {
     uint32_t k;
-    for (k = 0; k < 27u; k++) {
-        if (kb_trk[k] == track)
-            kb_sw[k] = 0;
-    }
+    for (k = 0; k < 27u; k++)
+        kb_sw[k] = 0;
 }
 

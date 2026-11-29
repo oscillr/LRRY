@@ -15,7 +15,7 @@
  * icon's ink (the selected track's: the accent), the digit in what lies under it; rounded, as the
  * keycaps are. (filled: kept for the callers; every cushion is filled) */
 #define ICON_TRK 0xF0u                                /* + k (above ICON_COUNT, below ICON_AUTO) */
-static uint32_t trk_icon(uint32_t k, int filled) { (void)filled; return ICON_TRK + k % NTRK; }
+static uint32_t trk_icon(uint32_t k, int filled) { (void)filled; return ICON_TRK + 0u; }
 static int32_t cv_trk_r(int32_t x, int32_t y, uint32_t size, uint32_t k, uint16_t fill, uint16_t under, uint32_t ring)
 {
     const aafont_t *f = size > 16u ? &AF_M : &AF_S;
@@ -24,7 +24,7 @@ static int32_t cv_trk_r(int32_t x, int32_t y, uint32_t size, uint32_t k, uint16_
     int32_t in = size > 16u ? 2 : 0, w = (int32_t)size - 2 * in;
     int32_t nud = k == 0u ? 1 : 0;   /* the 1's ink centred looks right of centre (its flag): nudged left 1 px (2 looked left) */
     cv_rrect(x + in, y + in, w, w, -(w / 4), fill, under);
-    if (ring)                        /* an outline: MONO's part 2 (the digit in the fill's colour on what lies under it) */
+    if (ring)
         cv_rrect(x + in + 2, y + in + 2, w - 4, w - 4, -((w - 4) / 4), under, fill);
     GFX_HOOK_ALIGN(x + in - nud, y + in, x + in + w - nud, y + in + w, AL_HV, "track cushion digit");   /* (the 1: measured against its nudge) */
     if (ring)
@@ -38,11 +38,10 @@ static int32_t cv_trk(int32_t x, int32_t y, uint32_t size, uint32_t k, uint16_t 
 {
     return cv_trk_r(x, y, size, k, fill, under, 0u);
 }
-/* part k's badge (L/RRY 5a): lit, a filled cushion in the part's colour (MONO: part 1 solid white, part 2 a white
- * outline); not lit, DIM (faded). Size 16: S digit, 24: M digit on a 20 px cushion */
+/* outline); not lit, DIM (faded). Size 16: S digit, 24: M digit on a 20 px cushion */
 static int32_t cv_part(int32_t x, int32_t y, uint32_t size, uint32_t k, uint32_t lit, uint16_t under)
 {
-    return cv_trk_r(x, y, size, k, lit ? T_PTHEME(k) : T_DIM, under, lit && ux.bw && k == 1u);
+    return cv_trk_r(x, y, size, k, lit ? T_PTHEME : T_DIM, under, 0u);
 }
 
 /* icon id's cell number at *size 12, 16 or 24 px (missing at 16 or 24: its 12 px cell, *size 12), -1: none */
@@ -64,7 +63,7 @@ static int32_t icon_cell(uint32_t *size, uint32_t id)
 static void icon_ink(uint32_t size, uint32_t id, int32_t *b)
 {
     uint32_t sz = size, v, i;
-    int32_t k = id - ICON_TRK < NTRK ? -1 : icon_cell(&sz, id), in = id - ICON_TRK < NTRK && size > 16u ? 2 : 0;
+    int32_t k = id == ICON_TRK ? -1 : icon_cell(&sz, id), in = id == ICON_TRK && size > 16u ? 2 : 0;
     if (k < 0) {
         b[0] = b[1] = in;
         b[2] = b[3] = (int32_t)size - in;
@@ -85,8 +84,8 @@ static void icon_ink(uint32_t size, uint32_t id, int32_t *b)
 static int32_t cv_icon_on(int32_t x, int32_t y, uint32_t size, uint32_t id, uint16_t fg, uint16_t bg)
 {
     int32_t k;
-    if (id - ICON_TRK < NTRK)       /* a part's cushion in MID or THEME: that part's colour (SPEC 5a); DIM, ACCENT, INK stay */
-        return cv_trk(x, y, size, id - ICON_TRK, fg == T_MID || fg == T_THEME ? T_PTHEME(id - ICON_TRK) : fg, bg);
+    if (id == ICON_TRK)       /* a part's cushion in MID or THEME: that part's colour (SPEC 5a); DIM, ACCENT, INK stay */
+        return cv_trk(x, y, size, id - ICON_TRK, fg == T_MID || fg == T_THEME ? T_PTHEME : fg, bg);
     if ((k = icon_cell(&size, id)) < 0)
         return 0;
     cv_alpha_hc(x, y, size, size, size == 24u ? AI24_DATA + AI24_OFF[k] : size == 16u ? AI16_DATA + AI16_OFF[k] :
@@ -137,45 +136,32 @@ static const icon_map_t ICON_MAP[] = {
     /* arp, scale, pattern */
     {"MODE", ICON_ARP}, {"OCT", ICON_OCTAVE}, {"GATE", ICON_GATE}, {"SWG", ICON_SWING},
     {"PROB", ICON_PROB}, {"HOLD", ICON_HOLD}, {"ORD", ICON_ORDER}, {"ROOT", ICON_PITCH},
-    {"SCALE", ICON_SCALE}, {"QNT", ICON_QUANTIZE}, {"TRN", ICON_TRANSPOSE}, {"LEN", ICON_LENGTH},
-    {"DIV", ICON_DIVISION}, {"VOIC", ICON_OCTAVE},   /* (CHRD: below, PHYS's) */
+    {"SCALE", ICON_SCALE}, {"TRN", ICON_TRANSPOSE}, {"LEN", ICON_LENGTH},
+    {"DIV", ICON_DIVISION}, {"VOIC", ICON_OCTAVE},   /* (CHRD: below) */
     /* fx sends, voice */
-    {"SAT", ICON_DIST}, {"LOW", ICON_TONE}, {"MID", ICON_TONE}, {"HIGH", ICON_TONE}, {"LO HZ", ICON_CUTOFF},
-    {"MD HZ", ICON_CUTOFF}, {"HI HZ", ICON_CUTOFF}, {"PING", ICON_DELAY}, {"CHO", ICON_CHORUS}, {"DLY", ICON_DELAY}, {"REV", ICON_REVERB},
+    {"SAT", ICON_DIST}, {"LOW", ICON_TONE}, {"MID", ICON_TONE}, {"HIGH", ICON_TONE},
+    {"PING", ICON_DELAY}, {"CHO", ICON_CHORUS}, {"DLY", ICON_DELAY}, {"REV", ICON_REVERB},
     {"VCE", ICON_VOICE}, {"GLD", ICON_GLIDE}, {"GLMOD", ICON_GLIDE}, {"PRIO", ICON_ORDER},
-    {"ALLOC", ICON_VOICE}, {"DTUNE", ICON_DETUNE}, {"PAN", ICON_PAN}, {"MUTE", ICON_MUTE},
+    {"DTUNE", ICON_DETUNE}, {"PAN", ICON_PAN}, {"MUTE", ICON_MUTE},
     /* global */
     {"TEMPO", ICON_TEMPO}, {"CLK", ICON_TEMPO}, {"TUNE", ICON_TUNE}, {"TIME", ICON_TIME},
     {"FDBK", ICON_FEEDBACK}, {"COLR", ICON_TONE}, {"MIX", ICON_MIX}, {"SIZE", ICON_SIZE},
     {"DAMP", ICON_DAMP}, {"TYPE", ICON_REVERB}, {"CRT", ICON_RATE}, {"CDP", ICON_MOD}, {"MIDI", ICON_MIDI},
     {"SYNC", ICON_TEMPO}, {"ROUT", ICON_MIX}, {"CPU", ICON_CHIP}, {"SLOT", ICON_SAVE},
-    {"LOAD", ICON_LOAD}, {"SAVE", ICON_SAVE}, {"ENG", ICON_WAVE}, {"CLRSQ", ICON_CLEAR},
-    {"INIT", ICON_CLEAR}, {"ERASE", ICON_CLEAR}, {"CH", ICON_MIDI}, {"LEVEL", ICON_LEVEL},
-    /* engines (eng_*.c edit[] labels) */
-    {"DTN", ICON_DETUNE}, {"NOIS", ICON_NOISE}, {"CUT", ICON_CUTOFF}, {"RES", ICON_RESO},
-    {"DRV", ICON_DRIVE}, {"KTR", ICON_KEYTRACK}, {"ALG", ICON_ALGORITHM}, {"R2", ICON_RATIO},
-    {"R3", ICON_RATIO}, {"R4", ICON_RATIO}, {"IDX", ICON_MOD}, {"MDEC", ICON_DECAY},
-    {"FB", ICON_FEEDBACK}, {"PULSE WIDTH", ICON_PULSE}, {"CRSH", ICON_BITS},
-    {"SWP", ICON_SWEEP}, {"VIB", ICON_VIBRATO}, {"ARP", ICON_ARP}, {"TONE", ICON_TONE},
-    {"BITS", ICON_BITS}, {"WAVE 2", ICON_WAVE}, {"WAVE2", ICON_WAVE},
-    {"DCW", ICON_SHAPE}, {"ENV", ICON_ENV}, {"LINE", ICON_MIX}, {"SUB", ICON_SUB},
-    {"FOLD", ICON_FOLD}, {"DCY", ICON_DECAY}, {"INT2", ICON_TRANSPOSE},
-    {"INT3", ICON_TRANSPOSE}, {"PW", ICON_PULSE},
-    {"REG", ICON_DRAWBAR}, {"BODY", ICON_LEVEL}, {"TOP", ICON_TONE}, {"PERC", ICON_DECAY},
-    {"CLICK", ICON_ATTACK}, {"ROTR", ICON_VIBRATO},
-    {"POS", ICON_PHASE}, {"DENS", ICON_GRAIN}, {"SPRD", ICON_NOISE},
-    {"MODEL", ICON_PHYS}, {"STRC", ICON_SHAPE}, {"BRIT", ICON_TONE}, {"BOW", ICON_SUSTAIN}, {"EXC", ICON_MIX},   /* PHYS */
-    {"HARM", ICON_RATIO}, {"BEND", ICON_SWEEP}, {"CHRD", ICON_SCALE}, {"SYMP", ICON_MIX}, {"DECY", ICON_DECAY},
-    {"SNAP", ICON_NOISE},                                                    /* PHYS: MEMB, SYMP */
-    {"VOWL 1", ICON_VOICE}, {"VOWL 2", ICON_VOICE}, {"TALK", ICON_SWEEP}, {"SHIFT", ICON_TRANSPOSE},
-    {"BUZZ", ICON_PULSE}, {"BRTH", ICON_NOISE}, {"Q", ICON_RESO}, {"RAND", ICON_PROB},
-    {"FREQ", ICON_CUTOFF}, {"TRK", ICON_KEYTRACK}, {"DRFT", ICON_SWEEP},   /* NOISE (COLR, DENS, CRSH: above) */
-    {"MLVL", ICON_MOD}, {"MRAT", ICON_RATIO}, {"MEG", ICON_DECAY}, {"VMOD", ICON_ACCENT}, {"DTUN", ICON_DETUNE},
-    {"SLOT", ICON_LOAD},                                                    /* FM6 (ALG, FB: above) */
+    {"LOAD", ICON_LOAD}, {"SAVE", ICON_SAVE}, {"CLRSQ", ICON_CLEAR},
+    {"INIT", ICON_CLEAR}, {"ERASE", ICON_CLEAR}, {"LEVEL", ICON_LEVEL},
+    /* card labels */
+    {"NOIS", ICON_NOISE}, {"CUT", ICON_CUTOFF}, {"RES", ICON_RESO},
+    {"VIB", ICON_VIBRATO},
+    {"ARP", ICON_ARP}, {"BITS", ICON_BITS}, {"WAVE2", ICON_WAVE}, {"ENV", ICON_ENV},
+    {"FOLD", ICON_FOLD},
+    {"PERC", ICON_DECAY}, {"CLICK", ICON_ATTACK},
+    {"SPRD", ICON_NOISE}, {"MODEL", ICON_PHYS}, {"HARM", ICON_RATIO},
+    {"CHRD", ICON_SCALE}, {"SNAP", ICON_NOISE},
+    {"RAND", ICON_PROB},
+    {"SLOT", ICON_LOAD},
     /* fixed columns drawn by ui_draw.c (STEP page, preset browser) */
-    {"NOTE", ICON_PITCH}, {"STEP", ICON_STEPS}, {"FLAG", ICON_ACCENT}, {"ACC", ICON_ACCENT}, {"SLD", ICON_SLIDE},
-    {"TRACK", ICON_MIX},                  /* TRACKS page (LEVEL, LEN, PAN: above) */
-    {"RLS", ICON_RELEASE}, {"DEPTH", ICON_MIX},                            /* (DUCK, INSERT's DEPTH) */
+    {"NOTE", ICON_PITCH}, {"STEP", ICON_STEPS}, {"FLAG", ICON_ACCENT},
     {"KTRK", ICON_KEYTRACK}, {"ENV 2", ICON_ENV}, {"LFO 1", ICON_LFO_WAVE},   /* MULTI FILTER 2/2 (0.2.21) */
 };
 
@@ -190,7 +176,7 @@ static uint32_t icon_for_label(const char *l)
     return ICON_GENERIC;
 }
 
-/* WAVE / WAVE2 set to a shape: that shape's icon (value names of the engines and the LFO) */
+/* WAVE / WAVE2 set to a shape: that shape's icon (value names of the oscillator and the LFO) */
 static const icon_map_t WAVE_ICON[] = {
     {"SIN", ICON_W_SIN}, {"TRI", ICON_W_TRI}, {"SAW", ICON_W_SAW}, {"SQR", ICON_W_SQR},
     {"PLS", ICON_W_PLS}, {"PWM", ICON_W_PWM}, {"S&H", ICON_W_SH}, {"NOIS", ICON_NOISE},
@@ -214,26 +200,14 @@ static uint32_t param_icon(const param_desc_t *d, int32_t v)
         return ICON_LFO_WAVE;                 /* "WAVE" is also the oscillator wave */
     if (d == &TP[P_ARATE])
         return ICON_DIVISION;                 /* the arp's RATE is a note division, not Hz */
-    if (d->names == N_TRIO_MODE)
-        return ICON_CUTOFF;                   /* TRIO's MODE is the filter type, not the arp mode */
     if (d == &TP[P_TWTYPE] || d == &TP[P_FREEC] || d == &TP[P_FREED])
-        return ICON_CUTOFF;                   /* ANALOG's filter TYPE (1.5): "TYPE" is also the reverb's; the multimode filter's MODE, SLOPE (0.2.9) */
-    if (d == &TP[P_DKRATE])
-        return ICON_DIVISION;                 /* DUCK 1: PUMP's RATE, a note division */
-    if (d == &TP[P_DKSRC])
-        return ICON_MIX;
-    if (d == &TP[P_DKTHR])
-        return ICON_GATE;
+        return ICON_CUTOFF;                   /* the filter TYPE (1.5): "TYPE" is also the reverb's; the multimode filter's MODE, SLOPE (0.2.9) */
     if (d == &TP[P_ESYNC])
         return ICON_TEMPO;                    /* ENV SYNC (1.5): as LFO 2's SYNC */
-    if (d->names == N_NOISE_MODE)
-        return ICON_NOISE;                    /* NOISE's MODE is the source; its CLK the register clock */
-    if (d == &NOISE_CLK)
-        return ICON_RATE;
     return icon_for_label(d->label);
 }
 
-/* the MOD page: the icon of a source, of a destination (an engine parameter: its own) */
+/* the MOD page: the icon of a source, of a destination (an oscillator parameter: its own) */
 static uint32_t mod_src_icon(int32_t s)
 {
     static const uint8_t I[MS_N] = {ICON_MOD, ICON_LFO_WAVE, ICON_ENV, ICON_ACCENT, ICON_KEYTRACK, ICON_PROB,
@@ -264,23 +238,6 @@ static uint32_t mod_dst_icon(const track_t *t, int32_t d)   /* (L/RRY phase 51: 
     return id ? param_icon(track_desc(t, id), t->p[id]) : ICON_MOD;
 }
 
-/* engine name (ENGINES[]->name) -> icon */
-static uint32_t engine_icon(const char *name)
-{
-    static const icon_map_t M[] = {
-        {"ANALOG", ICON_WAVE},
-        {"PHASE", ICON_PHASE}, {"LOFI", ICON_BITS},
-        {"VOICE", ICON_MOUTH}, {"TRIO", ICON_TRIO}, {"WHEEL", ICON_DRAWBAR},
-        {"PHYS", ICON_PHYS},
-        {"NOISE", ICON_NOISE},
-        {"FM6", ICON_MOD},                    /* (symbol_modular: six operators patched; a glyph of its own wanted) */
-    };
-    uint32_t i;
-    for (i = 0; i < sizeof M / sizeof M[0]; i++)
-        if (str_eq(name, M[i].label))
-            return M[i].icon;
-    return ICON_GENERIC;
-}
 
 /* MOTION: the knob and its trace; recording into it (REC armed on the selected track, playing): its REC form */
 static uint32_t motion_icon(void) { return rec_on(TSEL) ? ICON_X_MOTION_REC : ICON_X_MOTION; }
@@ -299,7 +256,6 @@ static uint32_t page_icon(const page_t *pg)
 #else
 static uint32_t icon_for_label(const char *l) { (void)l; return ICON_NONE; }
 static uint32_t param_icon(const param_desc_t *d, int32_t v) { (void)d; (void)v; return ICON_NONE; }
-static uint32_t engine_icon(const char *name) { (void)name; return ICON_NONE; }
 static uint32_t mod_src_icon(int32_t s) { (void)s; return ICON_NONE; }
 static uint32_t mod_dst_icon(const track_t *t, int32_t d) { (void)t; (void)d; return ICON_NONE; }
 static uint32_t motion_icon(void) { return ICON_NONE; }

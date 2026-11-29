@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* LRRY_RAMPLACE=1 (two-core stage 1a, developer builds only; felucca.c includes this file only then). Part 2's voice code runs from two
- * unused RAM ranges instead of the flash: range X (0x01C00000.., the render side of seven engines, tools/ram_fns_x.py) and range Z
+/* LRRY_RAMPLACE=1 (two-core stage 1a, developer builds only; lrry.c includes this file only then). unused RAM ranges instead of the flash: range X (0x01C00000.., the render side of seven, tools/ram_fns_x.py) and range Z
  * (after the pool, the rest of the voice path, tools/ram_fns_z.py), linked there by firmware/app_ram.ld, loaded from the flash image.
  * Still everything on core 0: this build proves that the code can live and run there with the same sound.
  *

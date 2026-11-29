@@ -7,13 +7,14 @@
  *   X_ENV2 / X_LFO1 / X_LFO2 (to CUTOFF 2), X_ROUTE (SERIES / PARALLEL)
  *   P_DRV2 DRIVE                                                                       DIRT A's drive (on CRUSH: the bit depth)
  *   P_BLEND                                                                            added to every source's A / B balance (L/RRY's FILTER BLEND, kept: its matrix routes live)
- *   X_SUBLVL, X_SUBOCT, X_SUBPAN (phase 50)                                            the SUB LAYER (X_SUBWAVE phase 57; X_SUBHARM: no reader); X63 is retired (was SIDE)
+ *   X_SUBLVL, X_SUBOCT, X_SUBPAN (phase 50)                                            the SUB LAYER (X_SUBWAVE phase 57; X_SUBBAL: the SUB's A / B balance, owner 2026-11-23); X63 is retired (was SIDE)
  *   P_ATK .. P_REL, ENV 2, LFO 1 / 2, CYCLE, the matrix, P_LEVEL, P_TRIM, P_PAN, P_MUTE, glide, voice mode, arp, steps: L/RRY's, unchanged
- *   P_E2SHP, P_E0 .. P_E7 (the engine's slots), P_DIST .. P_REV (SAT and the sends): nothing in the voice reads them (effects OFF; no engine). Phase 51: P_ED_SHP and P_LD_SHP (AMP DEST's and LFO 1 DEST's
+ *   P_E2SHP, P_E0 .. P_E7 (retired slots), P_FREE_33 .. P_REV (SAT and the sends): nothing in the voice reads them (effects OFF). Phase 51: P_ED_SHP and P_LD_SHP (AMP DEST's and LFO 1 DEST's
  *   TIMBRE) and the matrix's TIMBRE move OSC 1 and OSC 2's P1 through the matrix (mod.c VR, MD_TIMBRE): this decode reads the block's P1 as any other value */
 #ifndef LRRY_PARAM_C
 #define LRRY_PARAM_C
 #include "lrry_voice.c"
+static int32_t lrry_lf1, lrry_lf2;                     /* (owner 2026-11-21, CELLAR's clicks) LFO 1 and LFO 2 for TWIN MOD's depths, as voice.c track_render slews them (mx_slew: a SAW's reset, a SQR's edge, an S&H step glide over a few ms, as every other LFO depth does) */
 #ifndef UF_TOP
 #define UF_TOP (UF_STEPS << 8)                          /* the open end of filter A's dial, Q8 (voice.c has the same line) */
 #endif
@@ -37,8 +38,8 @@ _Static_assert(MO_SAW == LM_SAW && MO_PULSE == LM_PULSE && MO_SUPER == LM_SUPER 
 /* PAN SLEW (owner 2026-11-12, "pan jumps never click"; bench 1111J: a square LFO throwing the pans hard left / right clicked on a bass sound): a pan moves at most
  * LRRY_PAN_SLEW (Q15) a block, so the full swing (-1 .. +1, 65535) takes 7 blocks, 5.1 ms; inside each block the stage and source gains ramp sample by sample as before.
  * (2026-11-12, benches 1112A / 1112B: 15 ms tested worse than 5 ms. The clicks that stayed came from the MULTI and TWIN filter pans flipped together the opposite ways
- * by one square LFO: in SERIES each cuts one side, so the patch gates itself on and off; every route alone and every other pair was clean. DUELL smooths its PAN knob
- * over a few ms and ramps matrix moves inside the block only, so 5 ms is already gentler than DUELL.)
+ * by one square LFO: in SERIES each cuts one side, so the patch gates itself on and off; every route alone and every other pair was clean. the earlier firmware smooths its PAN knob
+ * over a few ms and ramps matrix moves inside the block only, so 5 ms is already gentler than the earlier firmware.)
  * A pan that holds still is its value exactly (the same bits as without the slew); the first decode of a part starts at the targets. */
 #ifndef LRRY_PAN_SLEW
 #define LRRY_PAN_SLEW 9400
@@ -65,7 +66,7 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     lrry_pan_t k0[4];                                   /* (phase 56: the stage pans of the block before, kept for their ramp: lrry_voice.c lrry_pr_t) */
     int32_t pn[LRRY_NPAN], pq[LRRY_NPAN];               /* (the pan slew's state, kept; this block's pans, Q15, slewed) */
     uint8_t live = P->pan_live;
-    int32_t dg0[2] = {P->d_drive[0], P->d_drive[1]}, dl0[2] = {P->d_lvl[0], P->d_lvl[1]};   /* (the dirt units' drive and level of the block before: their ramp, lrry_dirt_ramp) */
+    int32_t dg0[2] = {P->d_drive[0], P->d_drive[1]}, dl0[2] = {P->d_lvl[0], P->d_lvl[1]}, dd0[2] = {P->d_dry[0], P->d_dry[1]};   /* (the dirt units' drive and level of the block before: their ramp, lrry_dirt_ramp) */
     k0[0] = P->pa; k0[1] = P->pb; k0[2] = P->pd[0]; k0[3] = P->pd[1];
     for (i = 0; i < LRRY_NPAN; i++)
         pn[i] = P->pan_now[i];
@@ -75,8 +76,8 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     for (i = 0; i < LRRY_NPAN; i++)
         P->pan_now[i] = pn[i];
     P->pan_live = live;
-    P->f_serial = XV(t, X_ROUTE) == 0;
-    P->d_serial = XV(t, X_DSER) == 1;
+    P->layout = (uint8_t)clamp(XV(t, X_ROUTE), 0, LRRY_NLAYOUT - 1);   /* LAYOUT (owner 2026-11-22): lrry_voice.c LRRY_LAYOUT */
+    P->f_serial = P->layout == LY_SANDWICH || P->layout == LY_CHAIN;   /* bus B joins bus A before filter B: the BALANCE sends a source to A, or partly on to B */
     lev[LS_O1] = clamp(XV(t, X_O1LVL), 0, 127) * LRRY_K127;
     lev[LS_O2] = clamp(XV(t, X_O2LVL), 0, 127) * LRRY_K127;
     lev[LS_NOISE] = clamp(XV(t, X_NZLVL), 0, 127) * LRRY_K127;
@@ -157,10 +158,18 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     P->sub_tg[0] = P->sub_tg[1] = LRRY_ONE;             /* SUB PAN (phase 50): a mono source, the pan law; the centre applies no gain */
     if (pq[LS_N])
         lrry_pan_mono(pq[LS_N], &P->sub_tg[0], &P->sub_tg[1]);
+    {                                                   /* SUB BAL (owner 2026-11-23): stored 0..127, 0 = bus A only (where the SUB went before: every patch keeps its sound), 64 both, 127 bus B only;
+                                                         * the sources' law (serial: the share sent on to B). FILTER BLEND does not move it: the SUB stayed on bus A under BLEND before */
+        int32_t b = LRRY_PAN_Q15(clamp(XV(t, X_SUBBAL), 0, 127) - 64) * 8192;
+        P->sub_ab[0] = b <= 0 ? LRRY_ONE : LRRY_ONE - b;
+        P->sub_ab[1] = P->f_serial ? (b > 0 ? b : 0) : (b >= 0 ? LRRY_ONE : LRRY_ONE + b);
+    }
     P->fa_mode = (uint8_t)clamp(p[P_FREEC], 0, UF_HP);   /* L/RRY's blend, 0 .. 127 */
     P->fa_p24 = p[P_FREED] == 2;
     P->fa_res = clamp(p[P_FREEB], 0, 127);
-    P->fa_always = P->fa_mode != 0;                     /* (L/RRY's bypass: MODE LP with the effective cut at the open end) */
+    P->fa_always = P->fa_mode != 0 || P->fa_res > 0;    /* (L/RRY's bypass: MODE LP with the effective cut at the open end. 2026-11-26, owner "yes, fix it": not with RESONANCE above 0:
+                                                         * a resonant filter at the open end is not the same as none, and switching it off and on as the cut crossed the open end was a jump
+                                                         * (#27 MOTH FUNERAL's note-start burst: ENV 2 threw the cut past the top in the note's first blocks, bench probe fprobe) */
     lrry_pan_set(&P->pa, pq[LS_N + 1]);
     ty = clamp(p[P_TWTYPE], 0, 6);
     P->fb_kind = ty == 0 ? LB_OFF : ty <= 4 ? LB_SVF : ty == 5 ? LB_LADDER : LB_COMB;
@@ -180,66 +189,99 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
         else if (dt)
             P->d_drive[s] = 16777216 + ds * LRRY_DRV_STEP;
         P->d_lvl[s] = clamp(XV(t, s ? X_DBLVL : X_DALVL), 0, 127) * LRRY_K127;
+        P->d_dry[s] = dt ? clamp(p[s ? P_DBDRY : P_DADRY], 0, 127) * LRRY_K127 : 0;   /* DIRT A / B DRY (owner 2026-11-25) */
         lrry_pan_set(&P->pd[s], pq[LS_N + 3 + s]);
         P->any_dirt |= dt != 0;
     }
     for (s = 0; s < 2u; s++) {
         P->d_drive0[s] = dg0[s];
         P->d_lvl0[s] = dl0[s];
+        P->d_dry0[s] = live ? dd0[s] : P->d_dry[s];   /* (a new note starts at its DRY, no ramp) */
         P->d_ramp |= live && (dg0[s] != P->d_drive[s] || dl0[s] != P->d_lvl[s]);
+    }
+}
+
+/* The two CUTOFF dials, smoothed (2026-11-26, bench LRRY-CRACKLE: a knob or MIDI jump of CUTOFF or TWIN CUTOFF, alone or with the DRIVE, moved the filters'
+ * coefficients in one step and clicked). Q8 of the cards' values, ~6 ms as the pitch bend (voice.c track_render), set at once while nothing sounded the block before.
+ * Only the dials: the envelopes, LFOs, KEY TRK and the per-note routes (m->cutoff, ms) are not smoothed. TWIN CUTOFF with LINK on (an offset) is not smoothed; on COMB (the TUNE, lrry_dial[2]) it is (2026-11-26, the same bench) */
+static int32_t lrry_dial[3];                     /* [2]: TWIN CUTOFF as the COMB's TUNE (-24..24 semitones), Q8 */
+static void lrry_dial_tick(const int16_t *p, int snap)
+{
+    int32_t tg[3], k, d;
+    tg[0] = clamp(p[P_FREEA], 0, UF_STEPS) << 8;
+    tg[1] = clamp(p[P_CUT2], 0, UF_STEPS) << 8;
+    tg[2] = clamp(p[P_CUT2], -24, 24) * 256;
+    for (k = 0; k < 3; k++) {
+        d = tg[k] - lrry_dial[k];
+        lrry_dial[k] = snap ? tg[k] : lrry_dial[k] + (d > 0 ? (d < 4 ? d : (d + 3) / 4) : (d > -4 ? d : (d - 3) / 4));
     }
 }
 
 /* one voice's block: its pitch and cutoffs (the voice's own: pitch with glide, bend, LFO and ENV to pitch, the per-note cutoff routes m->cutoff, KEY TRK, filter B's routes).
  * ucut0: filter A's dial (Q8). m: the voice's modulation as track_render built it. */
-static void lrry_voice_ctl(const track_t *t, const voice_t *v, const vmod_t *m, const lrry_pp_t *P, int32_t ucut0, uint32_t pp, uint32_t vi, lrry_vc_t *C)
+static void lrry_voice_ctl(const track_t *t, const voice_t *v, const vmod_t *m, const lrry_pp_t *P, int32_t ucut0, uint32_t vi, lrry_vc_t *C)
 {
     const int16_t *p = t->p;
     uint32_t k;
     int32_t kt = p[P_KTRK] ? UF_KT(p[P_KTRK], v->pitch_cur) : 0, uc = clamp(ucut0 + m->cutoff + kt, 0, UF_TOP), ucn = clamp(ucut0 + m->cutoff - m->acc1 + kt, 0, UF_TOP);
-    C->pp = pp;
     C->vi = vi;
     for (k = 0; k < 2u; k++) {                          /* pitch: the 1/16 semitone table (the voice's glide, bend, LFO, ENV to PITCH are in m->pitch16), then COARSE and the cents exactly (2^x table) and the voice's own residual m->fine (UNISON, TUNE, bend) */
-        uint32_t inc = pitch_inc((uint32_t)clamp(m->pitch16 + P->coarse[k] * 16, 0, 2047));
+        uint32_t inc = pitch_inc((uint32_t)clamp(m->pitch16 + ((m->amask >> k) & 1u ? m->adelta : 0) + P->coarse[k] * 16, 0, 2047));   /* (ARP TARGET, fault 4: a followed oscillator at the arp's note, voice.c atg_voice) */
         if (P->fine[k])
             inc = lt_scale_inc(inc, lt_pow2(P->fine[k] * 13981));   /* cents / 1200 octaves in Q24 (13981.0 a cent) */
         if (m->fine)
             inc += (uint32_t)((int32_t)(inc >> 12) * m->fine);
         C->inc[k] = inc;
     }
-    C->incs = m->inc >> P->sub_shift;
+    C->amask = (uint8_t)(m->amask & ATG_ALL);           /* ARP TARGET (fault 4, 2026-11-18; NOISE, SUB, RING 2026-11-22): the unit, core.h ATG_* (params.c atgt_bits) */
+    C->ag = m->again;
+    if (m->amask & ATG_SUB) {                           /* ARP TARGET SUB: the sub at the arp's note (as a followed oscillator, its own octave below) */
+        uint32_t si = pitch_inc((uint32_t)clamp(m->pitch16 + m->adelta, 0, 2047));
+        if (m->fine)
+            si += (uint32_t)((int32_t)(si >> 12) * m->fine);
+        C->incs = si >> P->sub_shift;
+    } else
+        C->incs = m->inc >> P->sub_shift;
     C->pos_a = -1;
     C->uc = uc;
     if ((P->fa_always || uc < UF_TOP) && !BYP(t, BY_MULTI))
         C->pos_a = 40 + ((uc * 99) >> 6);
     C->pos_b = -1;
     C->comb_d = 0;
+    C->comb_f = 0;
     if (P->fb_kind != LB_OFF && !BYP(t, BY_TWIN)) {     /* filter B: the cutoff as chain_f2.c f2_cut makes it (LINK, the three routes, the matrix's, KEY TRK 2), without the accent and the glide of a LINK switch */
         const mod_win_t *mod = &MODW(t);
-        int32_t ms = (E2Q(t, v) * DEP_AMT(XV(t, X_ENV2))) >> 7, lf = mulq15(t->lfo_val, t->lfo_fade), c, link = XV(t, X_LINK) != 0;
-        if (mod->on && mod->ldep < 32767)
-            lf = mulq15(lf, mod->ldep);
-        ms += (lf * DEP_AMT(XV(t, X_LFO1))) >> 7;
-        if (XV(t, X_LFO2)) {
-            lf = mulq15(t->lfo2.val, t->lfo2.fade);
-            if (mod->on && mod->ldep2 < 32767)
-                lf = mulq15(lf, mod->ldep2);
-            ms += (lf * DEP_AMT(XV(t, X_LFO2))) >> 7;
-        }
+        int32_t ms = (E2Q(t, v) * DEP_AMT(XV(t, X_ENV2))) >> 7, c, link = XV(t, X_LINK) != 0;
+        ms += (lrry_lf1 * DEP_AMT(XV(t, X_LFO1))) >> 7;   /* (the slewed LFOs, with the fade and the matrix's DEPTH in them: track_render) */
+        if (XV(t, X_LFO2))
+            ms += (lrry_lf2 * DEP_AMT(XV(t, X_LFO2))) >> 7;
         if (mod->on)
             ms += mod_f2_voice((track_t *)t, (voice_t *)v);
         if (P->fb_kind == LB_COMB) {                    /* tuned to the note: CUTOFF 2 is the TUNE (semitones) */
-            int32_t tune = clamp((clamp(p[P_CUT2], -24, 24) << 4) + ((ms * 2711) >> 15), -768, 768);
-            uint32_t incc = pitch_inc((uint32_t)clamp(m->pitch16 + tune, 0, 2047)), d;
-            if (m->fine)
+            int32_t tune0 = lrry_dial[2] / 16, tune = clamp(tune0 + ((ms * 2711) >> 15), -768, 768);
+            uint32_t incc = pitch_inc((uint32_t)clamp(m->pitch16 + tune, 0, 2047)), inc0 = pitch_inc((uint32_t)clamp(m->pitch16 + tune0, 0, 2047)), dq, d0, h = 0;
+            if (m->fine) {
                 incc += (uint32_t)((int32_t)(incc >> 12) * m->fine);
-            d = (uint32_t)((lt_inv56(incc) + (1u << 23)) >> 24);     /* the period in samples: 2^32 / inc */
-            while (d >= LRRY_COMB_LEN)
-                d >>= 1;                                /* a note the line cannot hold sounds an octave up (L/RRY's rule too) */
-            C->comb_d = d < 2u ? 2 : (int32_t)d;
+                inc0 += (uint32_t)((int32_t)(inc0 >> 12) * m->fine);
+            }
+            /* owner 2026-11-23 (a moving comb clicked): the period in 1/256 samples, read between two cells (C->comb_f), not rounded to whole samples; and the octave a
+             * note the line cannot hold is folded to comes from the TUNE without its modulation, so a sweep never flips it an octave (a modulated period beyond the
+             * line is held at its end). A steady comb (no modulation) keeps its octave rule as before */
+            d0 = (uint32_t)((lt_inv56(inc0) + (1u << 23)) >> 24);
+            while (d0 >= LRRY_COMB_LEN && h < 8u) {
+                d0 >>= 1;
+                h++;
+            }
+            dq = (uint32_t)((lt_inv56(incc) + (1u << 15)) >> 16) >> h;    /* the period, Q8 samples: 2^32 / inc, folded by the TUNE's octaves */
+            if (dq > (LRRY_COMB_LEN - 2u) << 8)
+                dq = (LRRY_COMB_LEN - 2u) << 8;
+            if (dq < 2u << 8)
+                dq = 2u << 8;
+            C->comb_d = (int32_t)((dq + 255u) >> 8);   /* the read: comb_d whole samples back, then comb_f / 256 towards the younger cell */
+            C->comb_f = (int32_t)(((uint32_t)C->comb_d << 8) - dq);
             C->pos_b = 0;
         } else {
-            c = link ? ucn + TW_OFF_Q8(clamp(p[P_CUT2], -TW_OFF_MAX, TW_OFF_MAX)) : clamp(p[P_CUT2], 0, UF_STEPS) * 256;
+            c = link ? ucn + TW_OFF_Q8(clamp(p[P_CUT2], -TW_OFF_MAX, TW_OFF_MAX)) : lrry_dial[1];   /* (LINK off: the smoothed dial, lrry_dial_tick) */
             if (XV(t, X_KTRK2))
                 c += UF_KT(XV(t, X_KTRK2), v->pitch_cur);
             c = clamp(c + ms, 0, UF_TOP);

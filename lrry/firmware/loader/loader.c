@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* L/RRY update loader (device side). Runs from RAM, started by the SPL from
  * an update record, with interrupts off: USB is polled from the main loop.
- * It is a USB-MIDI device "LRRY Update" (1209:0002; maker OSCILL/R) that answers the
+ * It is a USB-MIDI device "FM-1 LRRY Update" (1209:0002; maker OSCILL/R) that answers the
  * M-UPGRADE update protocol as "ota-FM-1_900" (hosts look for "ota-"), and
  * writes the app area only (ldr_core.c). The UBOOT soft key works here too.
  * Single compilation unit. */
@@ -16,7 +16,7 @@
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "fm1_time.h"
 #include "fm1_sys.h"
-/* the loader may write the app area and erase update records; never the head, nor Felucca's store
+/* the loader may write the app area and erase update records; never the head, nor the firmware's store
  * [0x97000, 0xE0000) (user data, never a record: ldr_core.c) */
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, 0x97000u) || FL_IN(off, n, 0xE0000u, 0xFC000u))
 #include "fm1_flash.h"
@@ -81,6 +81,7 @@ static void ldr_record_clear(void)
     fm1_updata_parm_clear();                        /* CRC 0: the SPL ignores it on a warm reset */
 }
 static void ldr_progress(uint32_t done, uint32_t total) { ldr_screen_progress(done, total); ldr_poll(); }
+static void ldr_checking(uint32_t done, uint32_t total) { ldr_screen_checking(done, total); ldr_poll(); }
 #include "ldr_core.c"
 
 extern uint32_t _bss_start[], _bss_end[];
@@ -94,7 +95,7 @@ void ldr_main(void)
     for (;;) {
         ldr_poll();
         usb_retry(ldr_ms());
-        if (usb.uboot_req) {                        /* soft key: mask-ROM UBOOT, as in Felucca */
+        if (usb.uboot_req) {                        /* soft key: mask-ROM UBOOT, as in the original firmware */
             usb_detach();
             fm1_delay_ms(30);
             fm1_enter_uboot();

@@ -25,13 +25,13 @@ lrry-<VERSION>-bench-<TAG>.fwsc (no lrry-latest.fwsc / lrry-version.json then: a
 LRRY_BENCH=1 builds MENU > SYSTEM > BENCH (src/bench.c, docs/BENCH_GUIDE.md; bench suite stage 0: e.g. BENCH_TAG=BENCHC0 with
 LRRY_RAMPLACE=1). LRRY_CORE1_PROBE=1 (BENCH-B's core 1 probe) is not in this line (core.h stops such a build).
 LRRY_PIPELINE (default 1 with LRRY_TWOCORE=1: the voices run one block ahead of the rest of the block so core 1 works through core 0's mix, master and control; 0 = the plain two-core runner, byte for byte as before; twocore_run.c has the design).
-LRRY_TWOCORE (default 1 in every non-bench build since 1.0, with LRRY_RAMPLACE=1; 0 = one core; not with LRRY_CORE1_PROBE): the second core plays part 2, started at every power-on and left alone for the session after a fault (docs/TWOCORE_STAGE1.md, CPU_PLAN.md).
+LRRY_TWOCORE (default 1 in every non-bench build since 1.0, with LRRY_RAMPLACE=1; 0 = one core; not with LRRY_CORE1_PROBE): the second core renders voices, started at every power-on and left alone for the session after a fault (docs/TWOCORE_STAGE1.md).
 LRRY_HOTRAM (default 3 in every build since 0.2.14; 0 = all in flash; 1, 2, 4..8 need a BENCH_TAG: the experiment builds R1..R8; 4..6 are R3 without some functions, 7 = group 1 only padded to R3's size, 8 = R3 without group 1): the functions of tools/hot_fns.py's groups 1..n run from RAM:
 lrry.c is compiled as always, their sections .text.<name> are renamed .hotx.<name> in lrry_hot.o, and the link uses
 firmware/app_hot.ld instead of app.ld (the RAM code block at the top of RAM, in call reach of the flash); the no-calls rule of
 .ram_text then covers the flash driver only (below _hot_start), and tools/elfcheck.py checks the block.
 
-LRRY_RAMPLACE=1 (two-core stage 1a; needs a BENCH_TAG and LRRY_HOTRAM 3): part 2's voice code in two unused RAM ranges, link-time only
+LRRY_RAMPLACE=1 (two-core stage 1a; needs a BENCH_TAG and LRRY_HOTRAM 3): core 1's voice code in two unused RAM ranges, link-time only
 (tools/ram_place.py): the functions of tools/ram_fns_x.py go to range X (0x01C00000, .ramx.*), those of tools/ram_fns_z.py to range Z
 (after the pool, .ramz.*); the link uses firmware/app_ram.ld; -DLRRY_RAMPLACE=1 builds in the start-up copy and check (src/ramplace.c),
 the wider PC window (hal/fm1_guard.h) and ABOUT's RAM CODE line. tools/elfcheck.py check_ramplace checks the result. Unset: nothing of it.
@@ -54,7 +54,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-if os.environ.get("LRRY_BENCH") != "1":        # L/RRY 1.0: a release (or any non-bench) build runs part 2 on core 1 by default (the automatic one-core fallback is in twocore.c);
+if os.environ.get("LRRY_BENCH") != "1":        # L/RRY 1.0: a release (or any non-bench) build renders voices on core 1 by default (the automatic one-core fallback is in twocore.c);
     os.environ.setdefault("LRRY_TWOCORE", "1")  # LRRY_TWOCORE=0 / LRRY_RAMPLACE=0 in the environment give the one-core build (the reference of the tests); set before the
     os.environ.setdefault("LRRY_RAMPLACE", "1") # tools imported below read the environment at import (tools/ram_place.py, hot_fns.py)
     os.environ.setdefault("LRRY_HOTRAM", "3")
@@ -94,7 +94,7 @@ VERSION = None                      # unused: the version string comes from buil
 def read_version():
     """the single source of truth: LRRY/VERSION (0.MINOR.BUILD)"""
     v = (SRC.parent / "VERSION").read_text().strip()
-    if not re.fullmatch(r"0\.\d+\.\d+|[1-9]\d*\.\d+|[1-9]\d*\.\d+\.\d+-(?:test|velocapture)\d+|lrry-\d+\.\d+\.\d+-(?:test|bench)\d+", v):   # L/RRY 1.1: 1.1.0-testN, N counts up with each distinct build; L/RRY 4.8: lrry-0.1.0-testN
+    if not re.fullmatch(r"0\.\d+\.\d+-(?:test|bench)-\d{4}-\d{2}-\d{2}(?:-[b-z])?|0\.\d+\.\d+|[1-9]\d*\.\d+|[1-9]\d*\.\d+\.\d+-(?:test|velocapture)\d+|lrry-\d+\.\d+\.\d+-(?:test|bench)\d+", v):   # L/RRY 1.1: 1.1.0-testN, N counts up with each distinct build; L/RRY 4.8: lrry-0.1.0-testN
         raise SystemExit(f"build: {SRC.parent / 'VERSION'} must hold 0.MINOR.BUILD, MAJOR.MINOR (1.0) or lrry-M.N.P-testN, found {v!r}")
     return v
 
@@ -141,7 +141,7 @@ def tc_all(*cmds):
 
 
 def generate():
-    """generated headers (UI fonts, icons, keycaps, palettes, tables, factory sounds and multis; L/RRY 0.2.9: no samples)"""
+    """generated headers (UI fonts, icons, keycaps, palettes, tables, the sounds, the MIDI map)"""
     GEN.mkdir(parents=True, exist_ok=True)
     for old in ("lrry_font.h", "lrry_icons.h", "lrry_samples.h"):   # headers of the bitmap font and icon atlas, the samples (0.2.9)
         (GEN / old).unlink(missing_ok=True)
@@ -153,10 +153,9 @@ def generate():
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
             [tools / "gen_splash_logo.py", GEN / "splash_logo.h"],   # the splash lockup mask (assets/splash_logo.svg)
             [tools / "gen_tables.py", GEN / "lrry_tables.h"],
-            [tools / "gen_fm6_patches.py", GEN / "lrry_fm6.h"],
             [tools / "gen_lrry_sounds.py", GEN / "lrry_sounds.h"],   # L/RRY: the 128 sounds of every build (tools/lrry_sounds_128.py)
-            [tools / "gen_midi_map.py", GEN / "midi_map_defaults.h"],   # the shipped MIDI map (docs/MIDI_MAP_DEFAULTS.csv; cloud job C: gen_only.py had it, this list did not)
-            [tools / "gen_lrry_multis.py", GEN / "lrry_multis.h"]]  # L/RRY factory multis M01..M04 (tools/factory_multis); M13..M16 too with LRRY_TEST_MODE=1 (env, as the -D below)
+            [tools / "gen_midi_map.py", GEN / "midi_map_defaults.h"],
+            [tools / "gen_words.py", SRC / "firmware" / "words.tsv", SRC / "web" / "words", GEN / "ann_words.h"]]   # the screen reader's words file and its link (fm1-reader)   # the shipped MIDI map (docs/MIDI_MAP_DEFAULTS.csv; cloud job C: gen_only.py had it, this list did not)
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []
@@ -530,7 +529,7 @@ def main():
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     a = ap.parse_args()
     ver = read_version()
-    tag = f"{ver}-beta" if ver.startswith("0.") else ver    # 1.0 and later: lrry-1.0.fwsc, no -beta
+    tag = f"{ver}-beta" if ver.startswith("0.") and "-test-" not in ver and "-bench-" not in ver else ver    # 1.0 and later: lrry-1.0.fwsc, no -beta; a dated test build: lrry-0.1.0-test-2026-11-19.fwsc
     if a.release:
         print(f"note: --release {a.release} ignored; the version is {ver} (the VERSION file)")
     btag = bench_tag()
@@ -541,7 +540,7 @@ def main():
         name = f"{ver}.fwsc"
     if not ldr_screen():
         name = name.replace(".fwsc", "-noscreen.fwsc")
-    PRODUCT = "FM-1_9177"                       # package identity: L/RRY's own (owner 2026-11-13; was DUELL's FM-1_901, free on the Firmware Hub)
+    PRODUCT = "FM-1_9177"                       # package identity: L/RRY's own (owner 2026-11-13, free on the Firmware Hub)
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:

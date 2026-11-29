@@ -6,21 +6,17 @@
  * on the Mac: the list, the table, the log, and the host model's figure of every row, firmware/src/bench_model.h).
  *
  * Stage 0 of the automated bench suite (2026-10-19): the bench of wip/bench0226 (BENCH-A2's rows and screen) ported to the two-core line
- * (stage1a: cloud/base's per-part state and NOTES budget, RAMPLACE). BENCH-B1's synthetic core 1 rows are left out (two-core stage 1's
- * twocore.c replaces them with real part 2 jobs); its STRESS 10M row stays, on one core (K3). New in the log: the NOTES budget's numbers of each
+ * (stage1a: cloud/base's per-part state and NOTES budget, RAMPLACE). BENCH-B1's synthetic core 1 rows are left out (two-core stage 1's its STRESS 10M row stays, on one core (K3). New in the log: the NOTES budget's numbers of each
  * part and what limits them, whether the row held the budget open, the RAM code check (LRRY_RAMPLACE builds) and the restart counter.
  *
  * MENU > SYSTEM > BENCH (the GUIDE row's place: menu_items.c; ui_guide.c guide_open opens it). K4 (turned right) or OCT+ starts it; then no hand is
  * needed: the rows of BENCH_SCN run one after the other, each
- *   STOP   STOP ALL (every voice faded, the effect lines flushed), 150 ms
- *   SET    the row's setting, at once (both parts: their sound from INIT and the engine's dearest factory sound, bench_model.h BENCH_DEAR; every
+ *   STOP   STOP ALL (every voice faded, the effect lines flushed), 150 ms every
  *          global value at its default; the mode; the master stages; the modules), in the main loop as the UI's own loads. The NOTES budget
  *          (budget.c): the cost rows hold it open (bench_bopen: no numbers, every voice the VOICE CAP and the pool give, as the 0.2.25 bench
  *          measured), the M16 rows play with it as the owner does
  *   SETTLE 700 ms (and until a WAVE table build is done): the engine fades, the mode's dip, the tables
- *   NOTES  the row's notes from an internal generator (USB-MIDI events into the MIDI-in ring, on the parts' own channels; LAYER: part 1's
- *          channel, both parts sound them), 500 ms for the attacks
- *   MEASURE 3 s: the audio interrupt's own time per half (audio.c fm1_alnk0_irq: TIMER4 across the half less TIMER5 nested in it, the same
+ *   NOTES  the row's notes from an internal generator (USB-MIDI events into the MIDI-in ring, on the parts' own channels; MEASURE 3 s: the audio interrupt's own time per half (audio.c fm1_alnk0_irq: TIMER4 across the half less TIMER5 nested in it, the same
  *          figure as the CPU bar, ABOUT and the TEST screen: cpu_sum / cpu_n / cpu_pk / cpu_miss), as a share of the half's time (CPU_BUDGET_US):
  *          the average, the peak, the halves missed (over the half's time or overtaken by the DMA); the voices sounding (the average); the
  *          voices the overload rule cut (audio.c shed_count) and the overload guard's LIGHT FX (fx.c ovl_lite): the audio path is the normal
@@ -33,7 +29,7 @@
  * project_restore_runtime, the device settings the rows touched); a power cycle does the same from the last autosave. Nothing starts by itself
  * at power-on. The run's clock is ui_input (ui_input.c: bench_input, many times a frame, in the main loop's wait too).
  * Each row's line goes to the USB serial console as it is done ("BENCH,..." CSV text, tools/bench_log.py), and K2 on the BENCH screen sends
- * them all again. K3: STRESS 10M (the heavy 8 + 8 DUEL scene for 10 minutes, the budget open), not in the automatic list. */
+ * them all again. K3: STRESS 10M, not in the automatic list. */
 
 #ifndef BENCH_FN                                       /* (lrry.c: the sections of their own) */
 #define BENCH_FN
@@ -49,117 +45,62 @@
 #endif
 
 /* ------------------------------------------------------------------ the rows --- */
-enum { BG_IDLE, BG_VOICE, BG_PART, BG_FILT, BG_BUS, BG_MASTER, BG_SCENE, BG_M16, BG_C1, BG_STRESS, BG_N };
-static const char *const BG_NAME[BG_N] BENCH_RO = {"IDLE", "VOICE", "PART", "FILTER", "BUS", "MASTER", "SCENE", "M16", "CORE1", "STRESS"};
+enum { BG_IDLE, BG_VOICE, BG_FILT, BG_BUS, BG_MASTER, BG_SCENE, BG_C1, BG_STRESS, BG_N };
+static const char *const BG_NAME[BG_N] BENCH_RO = {"IDLE", "VOICE", "FILTER", "BUS", "MASTER", "SCENE", "CORE1", "STRESS"};
 typedef struct {
     const char *name;           /* the table's name (tests/bench_sim.c: it fits the column) */
     const char *ref;            /* the row it is compared with (its delta: this - ref), 0 none */
     const char *base;           /* tests/bench_baseline.txt's line of the same stage (the host bench's own delta), 0 none */
-    uint8_t grp, mode;          /* BG_*, DM_* */
-    uint8_t e[2];               /* engine + 1 (0: the part keeps its power-on sound and plays nothing) */
-    uint8_t n[2];               /* notes asked for (LAYER: n[0] on part 1's channel; both parts sound them) */
-    uint8_t ins, sat, eq, duck; /* INSERT type, SAT drive, EQ bands 0..3, DUCK on: part 1, both parts with `both` */
-    uint8_t both;
-    uint8_t cho, dly, rev;      /* sends of the sounding parts */
+    uint8_t grp;                /* BG_* */
+    uint8_t e[1];               /* E_ON: the part plays the bench's sound (0: it keeps its power-on sound and plays nothing) */
+    uint8_t n[1];               /* notes asked for */
+    uint8_t cho, dly, rev;      /* the sends */
     uint8_t dmode, rtype, shp;  /* G_DMODE + 1, G_RTYPE + 1, G_SHPITCH + 1 (0: the default) */
     uint8_t shm;                /* G_SHMOD */
-    uint8_t comp, width, bm;    /* COMP ratio index (0 off), WIDTH % (0: 100, neutral), BASS MONO (0 off, 1..BM_N) */
-    uint8_t flt;                /* part 1's multimode filter: 0 as the sound has it, 1 open, 12 / 24: CUT 41 RES 40 LP at that slope */
-    uint8_t sendsoff, m16;      /* GLO > MODULES SENDS OFF; the factory multi M16 STRESS TEST (n[0] keys) */
+    uint8_t width, bm;          /* WIDTH % (0: 100, neutral), BASS MONO (0 off, 1..BM_N) */
+    uint8_t flt;                /* filter A: 0 as the sound has it, 1 open, 12 / 24: CUT 41 RES 40 LP at that slope */
+    uint8_t sendsoff;           /* GLO > MODULES SENDS OFF */
     uint16_t secs;              /* the measure, s (0: 3) */
 } bench_scn_t;
 
-#define E_ANALOG 1u
-#define E_PHASE 3u
-#define E_LOFI 4u
-#define E_VOICE 6u
-#define E_TRIO 7u
-#define E_WHEEL 8u
-#define E_PHYS 10u
-#define E_NOISE 12u
-#define E_FM6 13u
-#define E_WAVE 15u
-#define VX(nm, en, k, bs) {.name = nm, .ref = "IDLE ST", .base = bs, .grp = BG_VOICE, .mode = DM_STEREO, .e = {en, 0}, .n = {k, 0}}
-#define PT(nm, bs, ...) {.name = nm, .ref = "ANALOG 1", .base = bs, .grp = BG_PART, .mode = DM_STEREO, .e = {E_ANALOG, 0}, .n = {1, 0}, __VA_ARGS__}
-#define BS(nm, m, rf, bs, ...) {.name = nm, .ref = rf, .base = bs, .grp = BG_BUS, .mode = m, .e = {E_ANALOG, E_ANALOG}, .n = {1, 1}, __VA_ARGS__}
-#define MS(nm, bs, ...) {.name = nm, .ref = "BUS ON ST", .base = bs, .grp = BG_MASTER, .mode = DM_STEREO, .e = {E_ANALOG, E_ANALOG}, .n = {1, 1}, __VA_ARGS__}
-#define TYP .e = {E_ANALOG, E_ANALOG}, .ins = 6, .sat = 64, .eq = 1, .both = 1, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_DIGITAL + 1, \
-            .rtype = 3, .comp = 4
-#define HVY .e = {E_ANALOG, E_ANALOG}, .ins = 6, .sat = 64, .eq = 1, .both = 1, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_RAND + 1, \
-            .rtype = 4, .shp = SHP_DOWN + 1, .shm = 50, .comp = 4, .width = 150, .bm = 5
-#define SC(nm, m, k, ...) {.name = nm, .grp = BG_SCENE, .mode = m, .n = {k, k}, __VA_ARGS__}
+#define E_ON 1u                                         /* (.e: the part plays the bench's sound, bench_model.h BENCH_DEAR) */
+#define VX(nm, k, bs) {.name = nm, .ref = "IDLE ST", .base = bs, .grp = BG_VOICE, .e = {E_ON}, .n = {k}}
+#define BS(nm, rf, bs, ...) {.name = nm, .ref = rf, .base = bs, .grp = BG_BUS, .e = {E_ON}, .n = {1}, __VA_ARGS__}
+#define MS(nm, bs, ...) {.name = nm, .ref = "BUS ON ST", .base = bs, .grp = BG_MASTER, .e = {E_ON}, .n = {1}, __VA_ARGS__}
+#define TYP .e = {E_ON}, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_DIGITAL + 1, .rtype = 3
+#define HVY .e = {E_ON}, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_RAND + 1, .rtype = 4, .shp = SHP_DOWN + 1, .shm = 50, .width = 150, .bm = 5
+#define SC(nm, k, ...) {.name = nm, .grp = BG_SCENE, .n = {k}, __VA_ARGS__}
 static const bench_scn_t BENCH_SCN[] BENCH_RO = {
-    /* the idle mixer and the buses: nothing playing, the power-on sounds */
-    {.name = "IDLE ST", .base = "idle", .grp = BG_IDLE, .mode = DM_STEREO},
-    {.name = "IDLE LAYER", .ref = "IDLE ST", .grp = BG_IDLE, .mode = DM_LAYER},
-    {.name = "IDLE DUEL", .ref = "IDLE ST", .grp = BG_IDLE, .mode = DM_SPLIT},
-    {.name = "NO FX ST", .ref = "IDLE ST", .grp = BG_IDLE, .mode = DM_STEREO, .sendsoff = 1},
-    /* each engine: its dearest factory sound, 1 and 4 notes on part 1 (STEREO, no part stage, no send) */
-    VX("ANALOG 1", E_ANALOG, 1, "voice/ANALOG"), VX("ANALOG 4", E_ANALOG, 4, 0),
-    VX("FM6 1", E_FM6, 1, "voice/FM6"), VX("FM6 4", E_FM6, 4, 0),
-    VX("PHASE 1", E_PHASE, 1, "voice/PHASE"), VX("PHASE 4", E_PHASE, 4, 0),
-    VX("LOFI 1", E_LOFI, 1, "voice/LOFI"), VX("LOFI 4", E_LOFI, 4, 0),
-    VX("VOICE 1", E_VOICE, 1, "voice/VOICE"), VX("VOICE 4", E_VOICE, 4, 0),
-    VX("TRIO 1", E_TRIO, 1, "voice/TRIO"), VX("TRIO 4", E_TRIO, 4, 0),
-    VX("WHEEL 1", E_WHEEL, 1, "voice/WHEEL"), VX("WHEEL 4", E_WHEEL, 4, 0),
-    VX("PHYS 1", E_PHYS, 1, "voice/PHYS"), VX("PHYS 4", E_PHYS, 4, 0),
-    VX("NOISE 1", E_NOISE, 1, "voice/NOISE"), VX("NOISE 4", E_NOISE, 4, 0),
-    VX("WAVE 1", E_WAVE, 1, "voice/WAVE"), VX("WAVE 4", E_WAVE, 4, 0),
-    /* the part stages, on one ANALOG voice */
-    PT("INS SOFT CLIP", "insert/SOFT_CLIP", .ins = 1), PT("INS HARD CLIP", "insert/HARD_CLIP", .ins = 2), PT("INS FOLD", "insert/FOLD", .ins = 3),
-    PT("INS FUZZ", "insert/FUZZ", .ins = 4), PT("INS BIT CRUSHER", "insert/BIT_CRUSHER", .ins = 5), PT("INS PHASER", "insert/PHASER", .ins = 6),
-    PT("INS FLANGER", "insert/FLANGER", .ins = 7), PT("INS CHORUS", "insert/CHORUS", .ins = 8), PT("INS TAPE", "insert/TAPE", .ins = 9),
-    PT("INS VINYL", "insert/VINYL", .ins = 10), PT("SAT 64", "part/SAT", .sat = 64),
-    PT("EQ 1 BAND", 0, .eq = 1), PT("EQ 2 BANDS", 0, .eq = 2), PT("EQ 3 BANDS", "part/EQ", .eq = 3), PT("DUCK PUMP", "part/DUCK", .duck = 1),
-    /* the multimode filter, 4 WAVE voices: open, 12 dB, 24 dB */
-    {.name = "FLT OPEN", .grp = BG_FILT, .mode = DM_STEREO, .e = {E_WAVE, 0}, .n = {4, 0}, .flt = 1},
-    {.name = "FLT 12DB", .ref = "FLT OPEN", .grp = BG_FILT, .mode = DM_STEREO, .e = {E_WAVE, 0}, .n = {4, 0}, .flt = 12},
-    {.name = "FLT 24DB", .ref = "FLT OPEN", .grp = BG_FILT, .mode = DM_STEREO, .e = {E_WAVE, 0}, .n = {4, 0}, .flt = 24},
-    /* the buses: both parts one ANALOG voice, one effect fed at 100, against SENDS OFF; STEREO, then DUEL (a bus per part) */
-    BS("BUS OFF ST", DM_STEREO, 0, 0, .sendsoff = 1),
-    BS("BUS ON ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/nothing_fed_(HALL,_DIGITAL:_pow"),
-    BS("CHORUS ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/CHORUS_(STEREO:_the_stereo_chor", .cho = 100),
-    BS("DL DIGI ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/DIGITAL", .dly = 100, .dmode = DMD_DIGITAL + 1),
-    BS("DL PING ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/PING-PONG", .dly = 100, .dmode = DMD_PING + 1),
-    BS("DL RAND ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/RANDOM", .dly = 100, .dmode = DMD_RAND + 1),
-    BS("DL OCT+ ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/OCT_UP", .dly = 100, .dmode = DMD_OCTUP + 1),
-    BS("RV ROOM ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/ROOM", .rev = 100, .rtype = 1, .shp = SHP_UP + 1),
-    BS("RV SPRING ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/SPRING", .rev = 100, .rtype = 2, .shp = SHP_UP + 1),
-    BS("RV HALL ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/HALL", .rev = 100, .rtype = 3, .shp = SHP_UP + 1),
-    BS("RV SHIM ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/SHIM", .rev = 100, .rtype = 4, .shp = SHP_UP + 1),
-    BS("RV RESO ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/RESO", .rev = 100, .rtype = 5, .shp = SHP_UP + 1),
-    BS("RV PLATE ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/PLATE", .rev = 100, .rtype = 6, .shp = SHP_UP + 1),
-    BS("SHIM DN ST", DM_STEREO, "BUS OFF ST", "bus/STEREO/SHIM_PITCH_DOWN", .rev = 100, .rtype = 4, .shp = SHP_DOWN + 1),
-    BS("BUS OFF DU", DM_SPLIT, 0, 0, .sendsoff = 1),
-    BS("BUS ON DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/nothing_fed_(HALL,_DIGITAL:_pow"),
-    BS("CHORUS DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/CHORUS_(STEREO:_the_stereo_chor", .cho = 100),
-    BS("DL DIGI DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/DIGITAL", .dly = 100, .dmode = DMD_DIGITAL + 1),
-    BS("DL PING DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/PING-PONG", .dly = 100, .dmode = DMD_PING + 1),
-    BS("DL RAND DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/RANDOM", .dly = 100, .dmode = DMD_RAND + 1),
-    BS("DL OCT+ DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/OCT_UP", .dly = 100, .dmode = DMD_OCTUP + 1),
-    BS("RV ROOM DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/ROOM", .rev = 100, .rtype = 1, .shp = SHP_UP + 1),
-    BS("RV SPRING DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/SPRING", .rev = 100, .rtype = 2, .shp = SHP_UP + 1),
-    BS("RV HALL DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/HALL", .rev = 100, .rtype = 3, .shp = SHP_UP + 1),
-    BS("RV SHIM DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/SHIM", .rev = 100, .rtype = 4, .shp = SHP_UP + 1),
-    BS("RV RESO DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/RESO", .rev = 100, .rtype = 5, .shp = SHP_UP + 1),
-    BS("RV PLATE DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/PLATE", .rev = 100, .rtype = 6, .shp = SHP_UP + 1),
-    BS("SHIM DN DU", DM_SPLIT, "BUS OFF DU", "bus/DUEL/SHIM_PITCH_DOWN", .rev = 100, .rtype = 4, .shp = SHP_DOWN + 1),
-    /* the master stages (STEREO: none runs in DUEL) */
-    MS("COMP 4:1", "master/COMP", .comp = 4), MS("WIDTH 150", "master/WIDTH", .width = 150), MS("BASS MONO", "master/BASSMONO", .bm = 5),
-    /* the scenes: both parts ANALOG's dearest sound, typical and heavy effects, 4 + 4 and 8 + 8 notes asked for (the pool has 8 voices) */
-    SC("TYP LAY 4+4", DM_LAYER, 4, TYP), SC("TYP LAY 8+8", DM_LAYER, 8, TYP),
-    SC("TYP ST 4+4", DM_STEREO, 4, TYP), SC("TYP ST 8+8", DM_STEREO, 8, TYP),
-    SC("TYP DUEL 4+4", DM_SPLIT, 4, TYP), SC("TYP DUEL 8+8", DM_SPLIT, 8, TYP),
-    SC("HVY LAY 4+4", DM_LAYER, 4, HVY), SC("HVY LAY 8+8", DM_LAYER, 8, HVY),
-    SC("HVY ST 4+4", DM_STEREO, 4, HVY), SC("HVY ST 8+8", DM_STEREO, 8, HVY),
-    SC("HVY DUEL 4+4", DM_SPLIT, 4, HVY), SC("HVY DUEL 8+8", DM_SPLIT, 8, HVY),
-    /* M16 STRESS TEST (the factory multi, LAYER) with 1, 2, 3 keys */
-    {.name = "M16 1 KEY", .grp = BG_M16, .mode = DM_LAYER, .n = {1, 1}, .m16 = 1},
-    {.name = "M16 2 KEYS", .grp = BG_M16, .mode = DM_LAYER, .n = {2, 2}, .m16 = 1},
-    {.name = "M16 3 KEYS", .grp = BG_M16, .mode = DM_LAYER, .n = {3, 3}, .m16 = 1},
-    /* (not in the automatic list: K3 on the BENCH screen) the 8 + 8 heavy DUEL scene for 10 minutes, one core, the budget open (BENCH-B3's
-     * STRESS 10M without core 1's load) */
-    {.name = "STRESS 10M", .ref = "HVY DUEL 8+8", .grp = BG_STRESS, .mode = DM_SPLIT, .n = {8, 8}, HVY, .secs = 600},
+    /* the idle mixer and the buses: nothing playing, the power-on sound */
+    {.name = "IDLE ST", .base = "idle", .grp = BG_IDLE},
+    {.name = "NO FX ST", .ref = "IDLE ST", .grp = BG_IDLE, .sendsoff = 1},
+    /* the voice: the bench's sound, 1 and 4 notes (no send) */
+    VX("VOICE 1", 1, "voice/LRRY"), VX("VOICE 4", 4, 0),
+    /* filter A, 4 voices: open, 12 dB, 24 dB */
+    {.name = "FLT OPEN", .grp = BG_FILT, .e = {E_ON}, .n = {4}, .flt = 1},
+    {.name = "FLT 12DB", .ref = "FLT OPEN", .grp = BG_FILT, .e = {E_ON}, .n = {4}, .flt = 12},
+    {.name = "FLT 24DB", .ref = "FLT OPEN", .grp = BG_FILT, .e = {E_ON}, .n = {4}, .flt = 24},
+    /* the buses: one voice, one effect fed at 100, against SENDS OFF */
+    BS("BUS OFF ST", 0, 0, .sendsoff = 1),
+    BS("BUS ON ST", "BUS OFF ST", "bus/STEREO/nothing_fed_(HALL,_DIGITAL:_pow"),
+    BS("CHORUS ST", "BUS OFF ST", "bus/STEREO/CHORUS_(STEREO:_the_stereo_chor", .cho = 100),
+    BS("DL DIGI ST", "BUS OFF ST", "bus/STEREO/DIGITAL", .dly = 100, .dmode = DMD_DIGITAL + 1),
+    BS("DL PING ST", "BUS OFF ST", "bus/STEREO/PING-PONG", .dly = 100, .dmode = DMD_PING + 1),
+    BS("DL RAND ST", "BUS OFF ST", "bus/STEREO/RANDOM", .dly = 100, .dmode = DMD_RAND + 1),
+    BS("DL OCT+ ST", "BUS OFF ST", "bus/STEREO/OCT_UP", .dly = 100, .dmode = DMD_OCTUP + 1),
+    BS("RV ROOM ST", "BUS OFF ST", "bus/STEREO/ROOM", .rev = 100, .rtype = 1, .shp = SHP_UP + 1),
+    BS("RV SPRING ST", "BUS OFF ST", "bus/STEREO/SPRING", .rev = 100, .rtype = 2, .shp = SHP_UP + 1),
+    BS("RV HALL ST", "BUS OFF ST", "bus/STEREO/HALL", .rev = 100, .rtype = 3, .shp = SHP_UP + 1),
+    BS("RV SHIM ST", "BUS OFF ST", "bus/STEREO/SHIM", .rev = 100, .rtype = 4, .shp = SHP_UP + 1),
+    BS("RV RESO ST", "BUS OFF ST", "bus/STEREO/RESO", .rev = 100, .rtype = 5, .shp = SHP_UP + 1),
+    BS("RV PLATE ST", "BUS OFF ST", "bus/STEREO/PLATE", .rev = 100, .rtype = 6, .shp = SHP_UP + 1),
+    BS("SHIM DN ST", "BUS OFF ST", "bus/STEREO/SHIM_PITCH_DOWN", .rev = 100, .rtype = 4, .shp = SHP_DOWN + 1),
+    /* the master stages */
+    MS("WIDTH 150", "master/WIDTH", .width = 150), MS("BASS MONO", "master/BASSMONO", .bm = 5),
+    /* the scenes: the bench's sound, typical and heavy effects, 4 and 8 notes */
+    SC("TYP ST 4", 4, TYP), SC("TYP ST 8", 8, TYP), SC("HVY ST 4", 4, HVY), SC("HVY ST 8", 8, HVY),
+    /* (not in the automatic list: K3 on the BENCH screen) the heavy scene with 8 notes for 10 minutes, one core, the budget open */
+    {.name = "STRESS 10M", .ref = "HVY ST 8", .grp = BG_STRESS, .n = {8}, HVY, .secs = 600},
 };
 #define BENCH_NSCN (sizeof BENCH_SCN / sizeof BENCH_SCN[0])
 #define BENCH_NAUTO (BENCH_NSCN - 1u)                  /* (the STRESS row is the last: only K3 runs it) */
@@ -178,13 +119,12 @@ typedef struct {
     uint16_t over;              /* halves core 1 needed more than 80 % of */
     uint32_t c1units;           /* core 1: units of its load done a half, x100 */
     uint16_t c1holds;           /* core 1 parked for a flash access during the row (FLASH HOLDS) */
-    uint8_t bn[2], bw[2];       /* the NOTES budget's number of each part (part_notes_shown) and what limits it (NR_*), at the measure's end */
+    uint8_t bn, bw;             /* the NOTES budget's number (part_notes_shown) and what limits it (NR_*), at the measure's end */
     uint8_t bopen;              /* the row held the budget open (a cost row) */
     uint8_t rp;                 /* the RAM code check at the row's end: 0 OK, bit 0 range X, bit 1 range Z differ; 0xFF: no RAM code (not RAMPLACE) */
 } bench_res_t;
 static bench_res_t bench_res[BENCH_NSCN] BENCH_BSS;
 static uint8_t bench_refi[BENCH_NSCN] BENCH_BSS;                 /* the ref row's index (bench_resolve) */
-static uint8_t bench_dear[NENGINES] BENCH_BSS;                   /* the dearest factory sound of each engine (bench_model.h; tests/bench_sim.c may set it) */
 
 enum { BS_IDLE, BS_STOP, BS_SET, BS_SETTLE, BS_ATTACK, BS_MEASURE, BS_END, BS_DONE };
 static struct {
@@ -205,7 +145,7 @@ static struct {
 static project_t bench_saved __attribute__((section(".pool.zbench")));
 static struct {                                        /* the audio side's words the rows set (the UI's own syncs do not run while the BENCH screen is up) */
     uint32_t cmp;
-    uint8_t wd, bm, mods, mode, xf, split;   /* (item 160: no BALANCE word: the parts' levels are in the project restored with the session) */
+    uint8_t wd, bm, mods;
     int8_t space;
 } bench_keep BENCH_BSS;
 
@@ -239,11 +179,6 @@ static BENCH_FN void bench_resolve(void)
     uint32_t i;
     for (i = 0; i < BENCH_NSCN; i++)
         bench_refi[i] = (uint8_t)bench_find(BENCH_SCN[i].ref);
-    if (!bench.dear_ok) {                              /* (once: tests/bench_sim.c may set its own after) */
-        for (i = 0; i < NENGINES && i < sizeof BENCH_DEAR; i++)
-            bench_dear[i] = BENCH_DEAR[i];
-        bench.dear_ok = 1;
-    }
     bench.model_ok = (BENCH_NSCN == BENCH_MODEL_N && bench_sig_n(BENCH_NSCN) == BENCH_MODEL_SIG) ||
                      (BENCH_NSCN == BENCH_MODEL_NA && bench_sig_n(BENCH_NSCN) == BENCH_MODEL_SIGA);   /* (the header is BENCH-B's list; BENCH-A's is its start) */
 }
@@ -292,7 +227,7 @@ static BENCH_FN char *bench_fixn(char *d, int32_t v, uint32_t dec)   /* v / 10^d
     return d;
 }
 static BENCH_FN char *bench_x10(char *d, int32_t v) { return bench_fixn(d, v, 1u); }
-static const char *const BENCH_NR[NR_N] BENCH_RO = {"-", "ENGINE", "FILTER", "INSERT", "SAT", "EQ", "FX", "OTHER", "MISC"};   /* (budget.h NR_*) */
+static const char *const BENCH_NR[NR_N] BENCH_RO = {"-", "ENGINE", "FILTER", "INSERT", "SAT", "EQ", "FX", "MISC"};   /* (budget.h NR_*) */
 static BENCH_FN uint32_t bench_rp_now(void)            /* the RAM code compared with its flash image now (ramplace.c; about 1 ms): ABOUT's state too */
 {
 #if LRRY_RAMPLACE
@@ -308,12 +243,11 @@ static BENCH_FN const char *bench_rp_word(uint32_t rp)
 }
 static BENCH_FN void bench_line_head(char *b)
 {
-    char *d = bench_put(b, "BENCH,#,name,group,mode,notes,avg,peak,miss,shed,lfx,vox,model,ratio,ref,delta,model_delta,base,c1,c1pk,c1late,c1over,c1units,c1holds,busier,clean,notes1,notes2,why1,why2,budget,ramcode,boots\r\n");
+    char *d = bench_put(b, "BENCH,#,name,group,notes,avg,peak,miss,shed,lfx,vox,model,ratio,ref,delta,model_delta,base,c1,c1pk,c1late,c1over,c1units,c1holds,busier,clean,notes_now,why,budget,ramcode,boots\r\n");
     (void)d;
 }
 static BENCH_FN void bench_line(char *b, uint32_t i)            /* one row as CSV (b: 256 bytes) */
 {
-    static const char *const MN[DM_N] BENCH_RO = {"DUEL", "STEREO", "LAYER"};
     const bench_scn_t *s = &BENCH_SCN[i];
     const bench_res_t *r = &bench_res[i];
     uint32_t ri = bench_refi[i], m = bench_model(i), clean;
@@ -325,11 +259,7 @@ static BENCH_FN void bench_line(char *b, uint32_t i)            /* one row as CS
     d = bench_put(d, ",");
     d = bench_put(d, BG_NAME[s->grp]);
     d = bench_put(d, ",");
-    d = bench_put(d, MN[s->mode % DM_N]);
-    d = bench_put(d, ",");
-    d = bench_num(d, s->n[0]);                         /* (LAYER: part 1's notes, both parts sound them) */
-    d = bench_put(d, "+");
-    d = bench_num(d, s->mode == DM_LAYER ? s->n[0] : s->n[1]);
+    d = bench_num(d, s->n[0]);
     d = bench_put(d, ",");
     if (!(r->flags & RF_DONE)) {
         d = bench_put(d, r->flags & RF_SKIP ? "SKIPPED" : "NOT RUN");
@@ -393,19 +323,14 @@ static BENCH_FN void bench_line(char *b, uint32_t i)            /* one row as CS
     d = bench_put(d, ",");
     d = bench_put(d, !(r->flags & RF_DONE) ? "" : clean ? "CLEAN" : (r->flags & RF_C1FAIL) ? "C1 FAILED" : "MISSED");
     if (r->flags & RF_DONE) {                          /* (stage 0: the NOTES budget, the RAM code, the restart counter) */
-        uint32_t p;
-        for (p = 0; p < 2u; p++) {
-            d = bench_put(d, ",");
-            d = bench_num(d, r->bn[p]);
-        }
-        for (p = 0; p < 2u; p++) {
-            d = bench_put(d, ",");
-            d = bench_put(d, BENCH_NR[r->bw[p] % NR_N]);
-        }
+        d = bench_put(d, ",");
+        d = bench_num(d, r->bn);
+        d = bench_put(d, ",");
+        d = bench_put(d, BENCH_NR[r->bw % NR_N]);
         d = bench_put(d, r->bopen ? ",OPEN," : ",ON,");
         d = bench_put(d, bench_rp_word(r->rp));
     } else
-        d = bench_put(d, ",,,,,,");
+        d = bench_put(d, ",,,,");
     d = bench_put(d, ",");
     d = bench_num(d, (int32_t)BENCH_BOOTS);
     bench_put(d, "\r\n");
@@ -451,7 +376,7 @@ typedef struct {
     uint32_t st_max, st_mean[4], dl_mean[4];           /* where in the half (us after its start): the latest start of a job; per block of the half the mean start and the mean deadline */
     uint32_t c1x10, c1pkx10;                           /* core 1's busy share (x10 %) over the test, and of its busiest half */
     uint32_t slack, calm_ms, lrun, vrun;               /* the settings in force (slack in ticks) */
-    uint32_t nocore1;                                  /* item 112: `core1 off` in force (core 1 is treated as down: core 0 plays part 2, the one-core budget) */
+    uint32_t nocore1;                                  /* item 112: `core1 off` in force */
     uint32_t vwin_k, vwin_ms, floor;                   /* BENCHT3: very late blocks (K) within the window (ms) that pause the jobs (K 0: off); the deadline's floor on / off */
     uint32_t ev_n, ev_k;                               /* very late jobs seen, kept in the ring */
     struct { uint32_t blk, at_ms, a1, a2; int32_t sd, rt, mg; } ev[BTM_NEV];
@@ -665,12 +590,12 @@ static BENCH_FN void bench_note(uint32_t ch, uint32_t note, uint32_t on)
 static const uint8_t BENCH_N8[8] BENCH_RO = {48, 52, 55, 59, 62, 65, 69, 72};
 static BENCH_FN void bench_part(uint32_t p, const bench_scn_t *s)   /* a part from INIT, then the row's sound and stages (as tests/cpu_bench.c setpart) */
 {
-    track_t *t = &trk[p];
-    uint32_t i, e = s->e[p] ? s->e[p] - 1u : TRK_DEF[p][0], st = s->e[p] && (p == 0u || s->both);
-    for (i = 0; i < P_E0; i++)                         /* every common value at its default: the mixer, the arp, the matrix, the stages */
-        t->p[i] = TP[i].def;
-    init_engine_of(t, e);
-    apply_preset_to(t, s->e[p] ? bench_dear[e % NENGINES] : TRK_DEF[p][1]);
+    track_t *t = &trk;
+    uint32_t i;
+    for (i = 0; i < P_COUNT; i++)                      /* every value at its default: the mixer, the arp, the matrix */
+        t->p[i] = param_desc_of(i)->def;
+    init_sound_of(t);
+    apply_preset_to(t, s->e[p] ? BENCH_DEAR : 0u);
     t->p[P_LEVEL] = TP[P_LEVEL].def;
     t->p[P_PAN] = TP[P_PAN].def;
     t->p[P_MUTE] = 0;
@@ -681,29 +606,10 @@ static BENCH_FN void bench_part(uint32_t p, const bench_scn_t *s)   /* a part fr
     t->p[P_VOICE] = V_POLY;
     t->p[P_AMODE] = 0;
     t->p[P_CHOR] = s->cho, t->p[P_DLY] = s->dly, t->p[P_REV] = s->rev;
-    t->p[P_ITYPE] = st ? s->ins : 0;
-    if (st && s->ins)
-        t->p[P_IA] = t->p[P_IB] = t->p[P_IC] = 64, t->p[P_IMIX] = 127;
-    t->p[P_DIST] = st ? s->sat : 0;
-    t->p[P_EQLG] = t->p[P_EQMG] = t->p[P_EQHG] = 0;
-    if (st && s->eq >= 1u)
-        t->p[P_EQLG] = 5, t->p[P_EQLF] = -4;
-    if (st && s->eq >= 2u)
-        t->p[P_EQMG] = -4, t->p[P_EQMF] = 5, t->p[P_EQMQ] = 3;
-    if (st && s->eq >= 3u)
-        t->p[P_EQHG] = 6, t->p[P_EQHF] = 2;
-    t->p[P_DKDEP] = 0;
-    if (st && s->duck)
-        t->p[P_DKDEP] = 90, t->p[P_DKATK] = 20, t->p[P_DKRLS] = 70, t->p[P_DKSRC] = 0;
     if (p == 0u && s->flt == 1u)
         t->p[P_FREEA] = UF_STEPS, t->p[P_FREEC] = 0, t->p[P_KTRK] = 0;
     else if (p == 0u && (s->flt == 12u || s->flt == 24u))
         t->p[P_FREEA] = 41, t->p[P_FREEB] = 40, t->p[P_FREEC] = 0, t->p[P_KTRK] = 0, t->p[P_FREED] = s->flt == 24u ? 2 : 1;
-}
-static BENCH_FN void bench_load_m16(void)              /* M16 STRESS TEST as a multi LOAD has it (multi.c project_load: slot 16 as stored, the factory one unless
-                                                        * the owner saved over it), then LAYER whatever MULTI LOAD says */
-{
-    project_load(15u);
 }
 static BENCH_FN void bench_set(const bench_scn_t *s)            /* the row's whole setting (main loop). The UI's per-frame syncs (ui_input.c:
                                                         * cmp_sync, ms_sync, mods_apply, mode_settings) are not running while the BENCH screen is up, so
@@ -711,45 +617,31 @@ static BENCH_FN void bench_set(const bench_scn_t *s)            /* the row's who
 {
     uint32_t i;
     for (i = 0; i < G_COUNT; i++)
-        if (i != G_SLOT && i != G_LOAD && i != G_SAVE)
-            song.g[i] = GP[i].def;
+        song.g[i] = GP[i].def;
     song.g[G_RLOCUT] = 0;                              /* (as tests/cpu_bench.c) */
-    bench_bopen = (uint8_t)(s->grp != BG_M16);         /* (the cost rows: the NOTES budget held open from the next frame on, before the notes;
-                                                        * the M16 rows: the budget as the owner plays it) */
+    bench_bopen = 1;                                   /* (the cost rows: the NOTES budget held open from the next frame on, before the notes) */
     mods_off = (uint8_t)(s->sendsoff ? MODS_SENDS : 0u);
-    perf_space = 0;
-    /* (L/RRY: mode, XFADE and SPLIT are constants, nothing to set: mix_xf = 0, mix_split = 0;) */
-    if (s->m16)
-        bench_load_m16();
-    else
-        for (i = 0; i < NPART; i++)                    /* (2026-11-11: L/RRY has ONE part; DUELL's loop of 2 wrote a part 2 that does not exist, past trk[] into
-                                                        * abuf, the DAC's buffer: the click at every bench reset) */
-            bench_part(i, s);
+    { i = 0;
+bench_part(i, s);
+}
     if (s->dmode) song.g[G_DMODE] = (int16_t)(s->dmode - 1u);
     if (s->rtype) song.g[G_RTYPE] = (int16_t)(s->rtype - 1u);
     if (s->shp) song.g[G_SHPITCH] = (int16_t)(s->shp - 1u);
     song.g[G_SHMOD] = (int16_t)s->shm;
-    cmp_cfg = (uint32_t)CMP_THR_DEF | (uint32_t)s->comp << 8 | (uint32_t)CMP_ATK_DEF << 16 | (uint32_t)CMP_REL_DEF << 24;
     wd_sel = (uint8_t)(s->width ? s->width : 100u);
     bm_sel = s->bm;
-    /* (L/RRY: mode, XFADE and SPLIT are constants, nothing to set: lrry_mode_req = s->mode;) */
     ui.force = 1;
 }
 static BENCH_FN void bench_notes_on(const bench_scn_t *s)
 {
     uint32_t p, i;
     bench.nnotes = 0;
-    if (s->m16) {                                      /* M16: keys C4 E4 G4 on part 1's channel (LAYER: both parts) */
-        static const uint8_t K[3] BENCH_RO = {60, 64, 67};
-        for (i = 0; i < s->n[0] && i < 3u; i++)
-            bench.notes[bench.nnotes] = K[i], bench.nch[bench.nnotes++] = midi_pch[0];
-    } else
-        for (p = 0; p < NPART; p++) {                  /* (L/RRY: one part) */
-            if (!s->e[p] || (s->mode == DM_LAYER && p == 1u))
-                continue;                              /* (LAYER: part 2 takes part 1's notes; its own channel is ignored there) */
-            for (i = 0; i < s->n[p] && i < 8u; i++)
-                bench.notes[bench.nnotes] = (uint8_t)(BENCH_N8[i] + 7u * p), bench.nch[bench.nnotes++] = midi_pch[p];
+    { p = 0;
+        if (!(!s->e[p])) {
+        for (i = 0; i < s->n[p] && i < 8u; i++)
+            bench.notes[bench.nnotes] = BENCH_N8[i], bench.nch[bench.nnotes++] = midi_pch;
         }
+    }
     for (i = 0; i < bench.nnotes; i++)
         bench_note(bench.nch[i], bench.notes[i], 1u);
 }
@@ -765,11 +657,11 @@ static BENCH_FN void bench_notes_off(void)
 /* A console session runs the UI's frame (ui_input.c: mods_apply, cmp_sync, ms_sync, the sense settings are read every frame), so the audio side's words (mods_off, cmp_cfg, wd_sel,
  * bm_sel, sense_enable) cannot be written here: the settings they come from are. The session's own values are kept at its start and put back by `bench reset` and at its end. The
  * BYPASS switches (byp_m, byp_sh) are plain RAM flags (editor_bypass.c): they start every test at 0. */
-static struct { uint8_t mods, ks; int16_t cp1, ms0, bm; } bench_xk BENCH_BSS;
+static struct { uint8_t mods, ks; int16_t ms0, bm; } bench_xk BENCH_BSS;
 static BENCH_FN void bench_extras_keep(void)
 {
     bench_xk.mods = (uint8_t)mods_get();
-    bench_xk.cp1 = song.cp[1], bench_xk.ms0 = song.ms[0], bench_xk.bm = song.bm;
+    bench_xk.ms0 = song.ms[0], bench_xk.bm = song.bm;
 #if LRRY_VELO
     bench_xk.ks = (uint8_t)(ui_idle & (KEYVEL_ON_BIT | AFTERT_OFF_BIT));
 #endif
@@ -779,8 +671,8 @@ static BENCH_FN void bench_extras_back(void)
     uint32_t b;
     for (b = 0; b < 4u; b++)
         mods_put(1u << b, (uint32_t)(bench_xk.mods >> b) & 1u);
-    song.cp[1] = bench_xk.cp1, song.ms[0] = bench_xk.ms0, song.bm = bench_xk.bm;
-    byp_m[0] = byp_m[1] = 0;
+    song.ms[0] = bench_xk.ms0, song.bm = bench_xk.bm;
+    byp_m = 0;
     byp_sh = 0;
 #if LRRY_VELO
     ui_idle = (uint8_t)((ui_idle & ~(KEYVEL_ON_BIT | AFTERT_OFF_BIT)) | bench_xk.ks);
@@ -791,11 +683,7 @@ static BENCH_FN void bench_keep_session(void)
 {
     project_capture(&proj_scratch);                    /* (through proj_scratch, as every other caller: a new pointer here would change */
     memcpy(&bench_saved, &proj_scratch, sizeof bench_saved);   /* how the compiler builds project.c's functions for the normal code) */
-    bench_keep.cmp = cmp_cfg;
     bench_keep.wd = wd_sel, bench_keep.bm = bm_sel, bench_keep.mods = mods_off;
-    bench_keep.mode = lrry_mode_req;
-    bench_keep.xf = mix_xf, bench_keep.split = mix_split;
-    bench_keep.space = perf_space;
     bench_extras_keep();
 }
 static BENCH_FN void bench_restore_session(void)
@@ -803,11 +691,7 @@ static BENCH_FN void bench_restore_session(void)
     transport_req = 4;                                 /* STOP ALL first */
     memcpy(&proj_scratch, &bench_saved, sizeof proj_scratch);
     (void)project_restore_runtime(&proj_scratch);
-    cmp_cfg = bench_keep.cmp;
     wd_sel = bench_keep.wd, bm_sel = bench_keep.bm, mods_off = bench_keep.mods;
-    /* (L/RRY: mode, XFADE and SPLIT are constants, nothing to set: lrry_mode_req = bench_keep.mode;) */
-    /* (L/RRY: mode, XFADE and SPLIT are constants, nothing to set: mix_xf = bench_keep.xf, mix_split = bench_keep.split;) */
-    perf_space = bench_keep.space;
     bench_extras_back();
     bench_bopen = 0;                                   /* (the NOTES budget as before the run) */
     ui.force = 1;
@@ -864,10 +748,11 @@ static BENCH_FN int bench_skip(const bench_scn_t *s)            /* a row that ca
 }
 static BENCH_FN uint32_t bench_voices(void)
 {
-    uint32_t p, i, n = 0;
-    for (p = 0; p < NLIVE; p++)
-        for (i = 0; i < NVOICE; i++)
-            n += trk[p].v[i].active != 0;
+    uint32_t i, n = 0;
+    {
+for (i = 0; i < NVOICE; i++)
+            n += trk.v[i].active != 0;
+}
     return n;
 }
 static BENCH_FN void bench_measure_begin(void)
@@ -896,13 +781,8 @@ static BENCH_FN void bench_measure_end(bench_res_t *r)
     r->shed = (uint16_t)bench_clamp((int32_t)(shed_count - bench.shed0), 0, 65535);
     r->vox = (uint16_t)(bench.vn ? bench.vsum * 10u / bench.vn : 0u);
     r->lfx = (uint8_t)(bench.vn ? bench.lfn * 100u / bench.vn : 0u);
-    {
-        uint32_t p;
-        for (p = 0; p < 2u; p++) {                     /* (what the budget gives this setting, also when the row held it open) */
-            r->bn[p] = p < NPART ? part_notes_shown((int)p) : 0;   /* (L/RRY: one part; the CSV keeps its two columns) */
-            r->bw[p] = p < NPART ? part_notes_reason((int)p) : 0;
-        }
-    }
+    r->bn = part_notes_shown();                       /* (what the budget gives this setting, also when the row held it open) */
+    r->bw = part_notes_reason();
     r->bopen = bench_bopen;
     r->rp = (uint8_t)bench_rp_now();                   /* (after the counters: its 1 ms is not in the row) */
     r->flags |= RF_DONE;
@@ -941,7 +821,7 @@ static BENCH_FN int bench_main_tick(void)
         }
         break;
     case BS_SETTLE:
-        if ((dt >= 700u && !wvj.on) || dt >= 3000u) {
+        if (dt >= 700u) {
             bench_notes_on(s);
             bench.phase = BS_ATTACK;
             bench.t = fm1_ms;
@@ -1053,7 +933,7 @@ static BENCH_FN void bench_draw_state(int32_t y0)               /* page 1: what 
         y += 15;
         cv_text_on(10, y, &AF_S, "K2: SEND THE LOG (USB SERIAL)", T_MID, T_BG);
         y += 15;
-        cv_text_on(10, y, &AF_S, "K3: STRESS 10 MIN (HEAVY 8+8 DUEL)", T_MID, T_BG);
+        cv_text_on(10, y, &AF_S, "K3: STRESS 10 MIN (HEAVY 8)", T_MID, T_BG);
         y += 15;
     }
     cv_text_on(10, y, &AF_S, bench.model_ok ? "MODEL: HOST, SAME ROWS" : "MODEL: STALE (NOT SHOWN)", bench.model_ok ? T_MID : T_REC, T_BG);
@@ -1066,7 +946,7 @@ static BENCH_FN void bench_draw_state(int32_t y0)               /* page 1: what 
         for (zi = 0; zi < sizeof tv; zi++)
             tz[zi] = 0;
         bench_tc_get(&tv);
-        bench_put(b, tv.up && !tv.failed ? "TWO CORES: CORE 1 RUNS PART 2" : "ONE CORE: ");
+        bench_put(b, tv.up && !tv.failed ? "TWO CORES: VOICES SHARED" : "ONE CORE: ");
         if (!(tv.up && !tv.failed))
             bench_tc_why(b + str_len(b), &tv);
         cv_text_on(10, y, &AF_S, b, tv.up && !tv.failed ? T_ACCENT : T_REC, T_BG);
@@ -1217,13 +1097,9 @@ static BENCH_FN int bench_input(uint32_t pressed, uint32_t notes)
  *   bench info                    the INFO line (version, tag, RAM code check, restarts) and a STATE line
  *   bench reset                   begins a bench session (the owner's session is kept, to be put back) or restarts it: STOP ALL, every part and every
  *                                 global value from INIT (the bench's IDLE ST row), the timeline emptied; no run, the NOTES budget as the owner plays it
- *   bench end                     the session over: the owner's session put back, the keys sound again (also 3 minutes after the last word)
- *   bench load multi N            multi M01..M16 (as MULTI LOAD / MIDI program change: ui.c pc_recall); the reply has its name
- *   bench load patch PART NN      patch slot #NN (1..128) to part 1 or 2 (the sound only); the reply has its name
- *   bench mode DUEL|STEREO|LAYER
- *   bench set PART NAME VALUE     a part's value (PART 1 or 2; NAME is the label the unit shows, SRC8 DST8 AMT8 RATE2 WAVE2 CUT ..., or its id number;
+ *   bench end                     the session over: the owner's session put back, the keys sound again (also 3 minutes after the last word) the reply has its name the reply has its name NAME is the label the unit shows, SRC8 DST8 AMT8 RATE2 WAVE2 CUT ..., or its id number;
  *   bench set g NAME VALUE        VALUE a number or an enum's name: LFO2, S&H, CUT ..) / a global value (BPM ..): clamped to the range, as the editor's
- *   bench scene NAME              a row of the bench's list as its setting (BENCH_SCN: "HVY DUEL 8+8"), the NOTES budget held open
+ *   bench scene NAME              a row of the bench's list as its setting, the NOTES budget held open
  *   bench budget OPEN|ON
  *   bench ev T on CH NOTE VEL     the timeline: T is ms from the test's start; CH 1..16. Events must come in time order (ERR order otherwise).
  *            T off CH NOTE        The player puts each into the MIDI-in ring at the START OF THE HALF (128 frames) it falls in, so it plays at the
@@ -1295,12 +1171,15 @@ static BENCH_FN uint32_t bench_ms_to_h(uint32_t ms) { return (ms * 441u * 2u + 1
     } while (0)
 static BENCH_FN void bench_reset_phases(void)
 {
-    uint32_t p, i;
-    rng_state = 0x1234567u;                            /* libc.c: the shared generator (events, the arp, note-on seeds, part 1's voice stage) */
+    uint32_t i;
+#ifndef BENCH_HOST                                      /* (the probe's variables are audio.c's, which the host simulation, tests/bench_sim.c, does not build) */
+    shp_h0 = audio_halves;                              /* (probe 2026-11-26: the sheds of this run) */
+    shp_n = 0;
+#endif
+    rng_state = 0x1234567u;                            /* libc.c: the shared generator */
     mod_seed = 0x2545F491u;                            /* mod.c: RAND of a note-on */
-    bench_mono_seed = 0x1234567u;                      /* voice.c mono_play: the random start phases of a UNISON note */
-    for (p = 0; p < NLIVE; p++) {
-        track_t *t = &trk[p];
+    {
+        track_t *t = &trk;
         memset(&t->lfo1, 0, sizeof t->lfo1);           /* LFO 1 and LFO 2: phase, value, fade, S&H, previous */
         memset(&t->lfo2, 0, sizeof t->lfo2);
         t->rngs = 0;                                   /* the part's own voice-stage generator */
@@ -1310,44 +1189,38 @@ static BENCH_FN void bench_reset_phases(void)
         t->m_env = t->m_env2 = 0;
         t->mw = t->at = t->ex_off = 0;                 /* the controllers of the test before: CC1, channel aftertouch, CC11 (mod.c) */
         t->m_vel = t->m_key = 0;
-        memset(&ins[p], 0, sizeof ins[p]);             /* the INSERT (phaser, flanger, chorus, tape, vinyl): a silent part keeps its line, phases and noise */
-        t->ins_run = 0;
-        t->dist_hp = DIST_OFF;                         /* SAT: its filters start from the first sample again */
-        t->dist_lp1 = t->dist_lp2 = 0;
         for (i = 0; i < NVOICE; i++)                   /* the voices that are not sounding: their leftovers (an oscillator keeps its phase from the note before) */
             if (!t->v[i].active)
                 memset(&t->v[i], 0, sizeof t->v[i]);
-    }                                                  /* (L/RRY 4.4a: the engines' own state (VOICE's breath noise, WHEEL's rotary and bars, FM6's LFO) is gone with their DSP: nothing to reset) */
-    memset(f2s, 0, sizeof f2s);                        /* chain_f2.c: filter 2's state, the TRIO-style cutoff drift and its generator `nst` per voice: seeded once (`if (!s->nst)`) and kept from note to note, so a test started on a
-                                                         * voice that had played another patch drifted differently (benchsim: 11 'does not repeat after reset'; WAVE_J item 2 guessed filter 1; it is the chain's filter 2) */
-    memset(cy_lin, 0, sizeof cy_lin);                  /* cycle.c (0.2.31): the CYCLE envelope's progress, value and stage per voice: a new note starts the rise from where the generator stands, so a test after another patch's started elsewhere */
-    memset(cy_y, 0, sizeof cy_y);
-    memset(cy_st, 0, sizeof cy_st);
-    memset(cy_memo, 0, sizeof cy_memo);
-    memset(mx_sl, 0, sizeof mx_sl);                    /* mod.c (T0229): the matrix's source slew (the values of the block before, their sources, which slots hold one) */
-    memset(mod_mixmv, 0, sizeof mod_mixmv);            /* .. and the mix ramp's state (fx.c): which parts' matrix moved PAN / LEVEL / a send, the values the last block ended at */
-    memset(mx_was, 0, sizeof mx_was);
-    memset(mx_ok, 0, sizeof mx_ok);
-    memset(mx_lv, 0, sizeof mx_lv);
-    memset(sp_cur, 0, sizeof sp_cur);
-    memset(sp_prv, 0, sizeof sp_prv);
-    memset(sp_go, 0, sizeof sp_go);
-    memset(sp_ok, 0, sizeof sp_ok);
-    memset(mx_sd, 0, sizeof mx_sd);
-    memset(dist_x, 0, sizeof dist_x);                  /* SAT's follower (T0229: it follows the matrix-modulated SAT too, so it carries the test before's value) */
-    memset(dist_live, 0, sizeof dist_live);
+    }
+    {                       /* (2026-11-17) L/RRY's own voice: a silent voice's oscillator phases and filter states (they run free: the test before's are kept otherwise), and the
+                                                         * part's decode and its stage pans' slew (voice.c lrry_vs, lrry_pp, lrry_ran): every test starts from the same voice state */
+        uint32_t on = 0;
+        for (i = 0; i < NVOICE; i++)
+            if (!trk.v[i].active)
+                memset(&lrry_vs[i], 0, sizeof lrry_vs[i]);
+            else
+                on = 1;
+        if (!on)
+            memset(&lrry_pp, 0, sizeof lrry_pp), lrry_key_ok = 0, lrry_ran = 0;
+    }
+    memset(&cy_lin, 0, sizeof cy_lin);                  /* cycle.c (0.2.31): the CYCLE envelope's progress, value and stage per voice: a new note starts the rise from where the generator stands, so a test after another patch's started elsewhere */
+    memset(&cy_y, 0, sizeof cy_y);
+    memset(&cy_st, 0, sizeof cy_st);
+    memset(&cy_memo, 0, sizeof cy_memo);
+    memset(&mx_sl, 0, sizeof mx_sl);                    /* mod.c (T0229): the matrix's source slew (the values of the block before, their sources, which slots hold one) */
+    memset(&mod_mixmv, 0, sizeof mod_mixmv);            /* .. and the mix ramp's state (fx.c): which parts' matrix moved PAN / LEVEL / a send, the values the last block ended at */
+    memset(&mx_ok, 0, sizeof mx_ok);
+    memset(&mx_lv, 0, sizeof mx_lv);
+    memset(&mx_sd, 0, sizeof mx_sd);
     BENCH_RESET_BUS(fx, hl);                           /* the effect buses: the chorus, the delay's modulation, the reverbs' drifts and write points */
-    BENCH_RESET_BUS(fx_b, hl_b);
-    fx.lo_lp = fx.lo_k = fx.lo_g = fx_b.lo_lp = fx_b.lo_k = fx_b.lo_g = 0;   /* the reverb's LOW CUT from rest (as snd_lines_clear): in the joined line the owner's M07 (LOW CUT 79) left its low-pass set and
+    fx.lo_lp = fx.lo_k = fx.lo_g = 0;                  /* the reverb's LOW CUT from rest (as snd_lines_clear): in the joined line the owner's M07 (LOW CUT 79) left its low-pass set and
                                                        * M08 after it did not repeat (benchsim); found by clearing the fx fields one at a time, join0233 */
     dlyev_clear();                                     /* the delay's RANDOM / OCT UP voices and generator */
-    for (p = 0; p < NLIVE; p++)
-        memset(eqs[p].s, 0, sizeof eqs[p].s);
-    lim_env = lim_env_r = LIM_T;                       /* the master: limiters, SPACE's width, BASS MONO, the compressor, WIDTH, the DC blockers, PERFORM's lines */
-    sw_a = 4096, sw_b = 0, sw_em = sw_es = 0, sw_g = 4096;
+    lim_env = lim_env_r = LIM_T;                       /* the master: limiters, BASS MONO, the compressor, WIDTH, the DC blockers, PERFORM's lines */
     memset(&bm, 0, sizeof bm);
-    memset(&cmp, 0, sizeof cmp);
     memset(&wdn, 0, sizeof wdn);
+    memset(aw.lp, 0, sizeof aw - sizeof aw.a);         /* (ANALOG WARMTH's filters from rest; its amount stays where it is: the setting) */
     dc_l = dc_r = dce_l = dce_r = 0;
     for (i = 0; i < 16u; i++) {                        /* MIDI: each channel's bend, wheel, pedal and RPN selection (what CC121 does), the MORPH triggers armed again */
         midi_channel_t *c = midi_channel(i);
@@ -1356,9 +1229,9 @@ static BENCH_FN void bench_reset_phases(void)
         midi_morph_fired[i] = 0;
         midi_expression_channel(i);
     }
-    memset(duck_st, 0, sizeof duck_st);                /* DUCK (PUMP): the beat counter, the envelope, the key followers */
-    perf_lines_clear();
     vage = 0;                                          /* voice.c: the voices' age clock (the oldest-first steals compare ages) */
+    drift_clk = 0;                                     /* voice.c (2026-11-27): ANALOG DRIFT's block clock, the wander of its tuning (owner 2026-11-26); it ran on from the test before, so a patch with DRIFT
+                                                       * did not repeat (benchsim's reset list) */
 }
 
 /* ---- the audio interrupt's half (audio.c, before the half's clock starts) ---- */
@@ -1467,7 +1340,7 @@ static BENCH_FN void bench_result(void)
     uint32_t n = btl.n1 - btl.n0, sum = btl.s1 - btl.s0, rp = bench_rp_now(), p;
     uint32_t avg = n ? (uint32_t)bench_clamp((int32_t)((uint64_t)sum * 1000u / ((uint64_t)n * CPU_BUDGET_US)), 0, 9999) : 0u;
     uint32_t pk = (uint32_t)bench_clamp((int32_t)((uint64_t)btl.pk1 * 1000u / CPU_BUDGET_US), 0, 9999);
-    d = bench_put(b, "BTH,name,status,avg,peak,miss,shed,lfx,vox,halves,notes1,notes2,why1,why2,budget,ramcode,boots,lost,flashes,uac_hz,uac_under,uac_over,uac_missed,uac_stalls,erase_max_us,c1,c1pk,c1late,c1over,c1units,c1holds,tc,tcwhy,tcblocks,tcintime,tclate,tcvlate,tcsilent,tcwait,tcown,tcrefused,tcnoans,tcpauses,tcresumes,tctrims,tcparks,tcvlok,tcpfault,tcprun,tcpwin,tcplate,c1stack,tmjobs,tmposted,tmowndown,tmownpark,tmownpause,tmowndl,tmbadclk,tmsdmax,tmsdmean,tmrtmax,tmrtmean,tmmgmin,tmmgmean,tmvn,tmvrtmax,tmvrtmean,tmvsdmax,tmvblk0,tmvblk1,tmvblk2,tmvblk3,hsd0,hsd1,hsd2,hsd3,hsd4,hsd5,hsd6,hsd7,hrt0,hrt1,hrt2,hrt3,hrt4,hrt5,hrt6,hrt7,hmg0,hmg1,hmg2,hmg3,hmg4,hmg5,hmg6,hmg7,tmstmax,tmst0,tmst1,tmst2,tmst3,tmdl0,tmdl1,tmdl2,tmdl3,tmslack,tmcalm,tmlrun,tmvrun,tmownfl,tmvwink,tmvwinms,tmfloor\r\n");
+    d = bench_put(b, "BTH,name,status,avg,peak,miss,shed,lfx,vox,halves,notes,why,budget,ramcode,boots,lost,flashes,uac_hz,uac_under,uac_over,uac_missed,uac_stalls,erase_max_us,c1,c1pk,c1late,c1over,c1units,c1holds,tc,tcwhy,tcblocks,tcintime,tclate,tcvlate,tcsilent,tcwait,tcown,tcrefused,tcnoans,tcpauses,tcresumes,tctrims,tcparks,tcvlok,tcpfault,tcprun,tcpwin,tcplate,c1stack,tmjobs,tmposted,tmowndown,tmownpark,tmownpause,tmowndl,tmbadclk,tmsdmax,tmsdmean,tmrtmax,tmrtmean,tmmgmin,tmmgmean,tmvn,tmvrtmax,tmvrtmean,tmvsdmax,tmvblk0,tmvblk1,tmvblk2,tmvblk3,hsd0,hsd1,hsd2,hsd3,hsd4,hsd5,hsd6,hsd7,hrt0,hrt1,hrt2,hrt3,hrt4,hrt5,hrt6,hrt7,hmg0,hmg1,hmg2,hmg3,hmg4,hmg5,hmg6,hmg7,tmstmax,tmst0,tmst1,tmst2,tmst3,tmdl0,tmdl1,tmdl2,tmdl3,tmslack,tmcalm,tmlrun,tmvrun,tmownfl,tmvwink,tmvwinms,tmfloor\r\n");
     (void)d;
     BENCH_OUT(b);
     d = bench_put(b, "BT,");
@@ -1486,14 +1359,10 @@ static BENCH_FN void bench_result(void)
     d = bench_x10(d, (int32_t)(btl.vn ? btl.vsum * 10u / btl.vn : 0u));
     d = bench_put(d, ",");
     d = bench_num(d, (int32_t)n);
-    for (p = 0; p < 2u; p++) {                         /* the NOTES budget's numbers of the parts as they stand at the end, and what limits them */
-        d = bench_put(d, ",");
-        d = bench_num(d, p < NPART ? part_notes_shown((int)p) : 0);
-    }
-    for (p = 0; p < 2u; p++) {
-        d = bench_put(d, ",");
-        d = bench_put(d, BENCH_NR[(p < NPART ? part_notes_reason((int)p) : 0) % NR_N]);
-    }
+    d = bench_put(d, ",");                             /* the NOTES budget's number as it stands at the end, and what limits it */
+    d = bench_num(d, part_notes_shown());
+    d = bench_put(d, ",");
+    d = bench_put(d, BENCH_NR[part_notes_reason() % NR_N]);
     d = bench_put(d, bench_bopen ? ",OPEN," : ",ON,");
     d = bench_put(d, bench_rp_word(rp));
     d = bench_put(d, ",");
@@ -1748,8 +1617,8 @@ static BENCH_FN void bench_con_set(const char *p)
         }
         d = &GP[id];
     } else {
-        if (!bench_int(w, &part) || part < 1 || part > (int32_t)NPART) {
-            bench_err("PART is 1 or 2, or g");
+        if (!bench_int(w, &part) || part < 1 || part > 1) {
+            bench_err("PART is 1, or g");
             return;
         }
         if (!bench_int(x, &id))
@@ -1762,7 +1631,7 @@ static BENCH_FN void bench_con_set(const char *p)
             bench_err("no such value");
             return;
         }
-        d = param_desc_of(trk[part - 1].eng_req % NENGINES, (uint32_t)id);
+        d = param_desc_of((uint32_t)id);
     }
     if (!bench_tok(&p, w, sizeof w) || !bench_val(d, w, &v)) {
         bench_err("no such value to set");
@@ -1771,7 +1640,7 @@ static BENCH_FN void bench_con_set(const char *p)
     if (d->max > d->min)
         v = bench_clamp(v, d->min, d->max);
     if (part)
-        trk[part - 1].p[id] = (int16_t)v;
+        trk.p[id] = (int16_t)v;
     else
         song.g[id] = (int16_t)v;
     ui.force = 1;
@@ -1868,9 +1737,9 @@ static BENCH_FN void bench_con_ev(const char *p)
     }
 }
 /* ---- the COST-CAL words (L/RRY 1.1 item 105; tools/gen_cost_suite.py; the kept values and the syncs: bench_extras_keep above) ---- */
-static const char *const BC_MODS[4] BENCH_RO = {"ARP", "SEQ", "SENDS", "PFX"};
-static const char *const BC_BYM[11] BENCH_RO = {"MULTI", "TWIN", "LFO1", "LFO2", "ENV2", "CYC", "SAT", "INS", "EQ", "DUCK", "SEND"};   /* core.h BY_* order */
-static const char *const BC_BYS[5] BENCH_RO = {"CHO", "DLY", "REV", "MST", "CMP"};                                                  /* core.h BYS_* order */
+static const char *const BC_MODS[3] BENCH_RO = {"ARP", "SEQ", "SENDS"};
+static const char *const BC_BYM[11] BENCH_RO = {"MULTI", "TWIN", "LFO1", "LFO2", "ENV2", "CYC", "", "", "", "", "SEND"};   /* core.h BY_* order */
+static const char *const BC_BYS[5] BENCH_RO = {"CHO", "DLY", "REV", "MST", ""};                                                  /* core.h BYS_* order */
 static BENCH_FN uint32_t bench_word(const char *x, const char *const *names, uint32_t n)   /* the place of x in the list (case ignored), n: not in it */
 {
     uint32_t i;
@@ -1879,65 +1748,54 @@ static BENCH_FN uint32_t bench_word(const char *x, const char *const *names, uin
             return i;
     return n;
 }
-static BENCH_FN void bench_morph_flat(uint32_t pi)     /* the part's MORPH off: the Original is the sound as it stands now, End B the Original, so nothing differs and the fader moves nothing (budget.c, the audio path) */
+static BENCH_FN void bench_morph_flat(void)         /* the part's MORPH off: the Original is the sound as it stands now, End B the Original, so nothing differs and the fader moves nothing (budget.c, the audio path) */
 {
     morph_part_t *mp;
-    if (pi >= NSHOWN)
-        return;
-    morph_rebase_part(pi);                             /* (base = the live values; the factory End B it rolls is replaced below) */
-    mp = &mph[pi];
+    morph_rebase_part();                             /* (base = the live values; the unit's End B it rolls is replaced below) */
+    mp = &mph;
     MORPH_LOCK();
     memcpy(mp->h[1][mp->top[1]], mp->base, P_COUNT);
     memcpy(mp->hx[1][mp->top[1] % XH], mp->base + XW_BASE, NX);
-    /* (L/RRY 4.4a: no FM6 patch bytes in the morph any more) */
     mp->seed[1][mp->top[1]] = 0;
     memset(mp->pin, 0, sizeof mp->pin);
     morph_build(mp);
     MORPH_UNLOCK();
 }
-static BENCH_FN void bench_con_sound(const char *p)    /* sound PART ENGINE DEAR|N: the engine's factory sound N (DEAR: the dearest, the budget table's rows) on the part, from INIT, then cleaned as
-                                                        * tests/poly_calib.c clean() + setpart(): the multimode filter bypassed, no TWIN, SUB, matrix slot, MORPH, INSERT, SAT, EQ, DUCK, arp, sends; POLY */
+static BENCH_FN void bench_con_sound(const char *p)    /* sound PART DEAR|N: L/RRY's sound N (DEAR: the bench's, bench_model.h BENCH_DEAR) on the part, from INIT, then cleaned as
+                                                        * tests/poly_calib.c clean() + setpart(): filter A bypassed, no TWIN, SUB, matrix slot, MORPH, arp, sends; POLY */
 {
-    char w[16], x[16];
+    char x[16];
     int32_t part = 0, k = 0;
-    uint32_t e, i, n;
+    uint32_t i, n = ds_count();
     track_t *t;
-    if (!bench_arg(&p, &part) || part < 1 || part > (int32_t)NPART || !bench_tok(&p, w, sizeof w) || !bench_tok(&p, x, sizeof x)) {
-        bench_err("usage: sound PART ENGINE DEAR|N");
+    if (!bench_arg(&p, &part) || part < 1 || part > 1 || !bench_tok(&p, x, sizeof x)) {
+        bench_err("usage: sound PART DEAR|N");
         return;
     }
-    for (e = 0; e < NENGINES; e++)
-        if (bench_ieq(ENGINES[e]->name, w))
-            break;
-    bench_resolve();                                   /* (fills bench_dear, the dearest sound of each engine) */
-    if (e >= NENGINES || (!bench_ieq(x, "DEAR") && (!bench_int(x, &k) || k < 0))) {
-        bench_err("no such engine or sound number");
+    if (!bench_ieq(x, "DEAR") && (!bench_int(x, &k) || k < 0)) {
+        bench_err("no such sound number");
         return;
     }
-    n = ds_count(e);
     if (bench_ieq(x, "DEAR"))
-        k = bench_dear[e];
+        k = (int32_t)BENCH_DEAR;
     k = n ? (int32_t)((uint32_t)k % n) : 0;
-    t = &trk[part - 1];
-    for (i = 0; i < P_E0; i++)
-        t->p[i] = TP[i].def;
-    init_engine_of(t, e);
+    t = &trk;
+    for (i = 0; i < P_COUNT; i++)
+        t->p[i] = param_desc_of(i)->def;
+    init_sound_of(t);
     apply_preset_to(t, (uint32_t)k);
     t->p[P_LEVEL] = TP[P_LEVEL].def, t->p[P_PAN] = TP[P_PAN].def, t->p[P_MUTE] = 0;
     for (i = 0; i < NMSLOT; i++)
         t->p[MSLOT_ID(i)] = t->p[MSLOT_ID(i) + 1] = t->p[MSLOT_ID(i) + 2] = 0;
     t->p[P_TWTYPE] = TT_OFF, t->p[P_DRV2] = 0, t->p[P_RES2] = 0;
-    XV(t, X_SUBLVL) = 0, XV(t, X_SUBHARM) = 0;
+    XV(t, X_SUBLVL) = 0, XV(t, X_SUBBAL) = 0;
     t->p[P_KTRK] = 0, t->p[P_FREEA] = UF_STEPS, t->p[P_FREEB] = 40, t->p[P_FREEC] = 0, t->p[P_FREED] = 1;   /* (the filter bypassed: the budget's "MULTI off") */
     t->p[P_LD_FLT] = t->p[P_E2FLT] = t->p[P_ED_FLT] = t->p[P_L2FLT] = 0;
     t->p[P_SUS] = 127, t->p[P_CHRD] = 0, t->p[P_VOICE] = V_POLY, t->p[P_AMODE] = 0;
     t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = 0;
-    t->p[P_ITYPE] = 0, t->p[P_DIST] = 0;
-    t->p[P_EQLG] = t->p[P_EQMG] = t->p[P_EQHG] = 0;
-    t->p[P_DKDEP] = 0;
-    bench_morph_flat((uint32_t)part - 1u);
+    bench_morph_flat();
     ui.force = 1;
-    bench_say("OK sound", ENGINES[e]->name, ds_name(e, (uint32_t)k));
+    bench_say("OK sound", ds_name((uint32_t)k), 0);
 }
 static BENCH_FN void bench_con_cal(const char *w, const char *p)   /* mods, bypass, master, morph, keysense */
 {
@@ -1945,15 +1803,15 @@ static BENCH_FN void bench_con_cal(const char *w, const char *p)   /* mods, bypa
     int32_t n = 0, a = 0, part = 0;
     uint32_t b, on;
     x[0] = y[0] = z[0] = 0;
-    if (bench_ieq(w, "mods")) {                        /* mods ARP|SEQ|SENDS|PFX|ALL ON|OFF: GLO > MODULES (OFF: the module is switched off) */
+    if (bench_ieq(w, "mods")) {                        /* mods ARP|SEQ|SENDS|ALL ON|OFF: GLO > MODULES (OFF: the module is switched off) */
         if (!bench_tok(&p, x, sizeof x) || !bench_tok(&p, y, sizeof y) || !(bench_ieq(y, "ON") || bench_ieq(y, "OFF")) ||
-            (bench_word(x, BC_MODS, 4) >= 4u && !bench_ieq(x, "ALL"))) {
-            bench_err("usage: mods ARP|SEQ|SENDS|PFX|ALL ON|OFF");
+            (bench_word(x, BC_MODS, 3) >= 3u && !bench_ieq(x, "ALL"))) {
+            bench_err("usage: mods ARP|SEQ|SENDS|ALL ON|OFF");
             return;
         }
         on = (uint32_t)bench_ieq(y, "OFF");
-        for (b = 0; b < 4u; b++)
-            if (bench_ieq(x, "ALL") || bench_word(x, BC_MODS, 4) == b)
+        for (b = 0; b < 3u; b++)
+            if (bench_ieq(x, "ALL") || bench_word(x, BC_MODS, 3) == b)
                 mods_put(1u << b, on);
         bench_say("OK mods", x, y);
     } else if (bench_ieq(w, "bypass")) {               /* bypass 1|2|g NAME ON|OFF: the editor's BYPASS (ON: bypassed). Part: MULTI TWIN LFO1 LFO2 ENV2 CYC SAT INS EQ DUCK SEND. g: CHO DLY REV MST CMP. NAME ALL: every one */
@@ -1964,8 +1822,8 @@ static BENCH_FN void bench_con_cal(const char *w, const char *p)   /* mods, bypa
         }
         g = x[0] == 'g' || x[0] == 'G';
         all = (uint32_t)bench_ieq(y, "ALL");
-        if (!g && (!bench_int(x, &part) || part < 1 || part > (int32_t)NPART)) {
-            bench_err("PART is 1 or 2, or g");
+        if (!g && (!bench_int(x, &part) || part < 1 || part > 1)) {
+            bench_err("PART is 1, or g");
             return;
         }
         b = g ? bench_word(y, BC_BYS, 5) : bench_word(y, BC_BYM, 11);
@@ -1978,39 +1836,37 @@ static BENCH_FN void bench_con_cal(const char *w, const char *p)   /* mods, bypa
         if (g)
             byp_sh = (uint8_t)(on ? byp_sh | bit : byp_sh & ~bit);
         else
-            byp_m[part - 1] = (uint16_t)(on ? byp_m[part - 1] | bit : byp_m[part - 1] & ~bit);
+            byp_m = (uint16_t)(on ? byp_m | bit : byp_m & ~bit);
         ui.force = 1;
         bench_say("OK bypass", y, z);
     } else if (bench_ieq(w, "master")) {               /* master COMP 0..8 | WIDTH 0..200 | BM 0..BM_N: the master compressor's RATIO (0 off), WIDTH (100 off), BASS MONO (0 off) */
         if (!bench_tok(&p, x, sizeof x) || !bench_arg(&p, &n)) {
-            bench_err("usage: master COMP 0..8 | WIDTH 0..200 | BM 0..11");
+            bench_err("usage: master WIDTH 0..200 | BM 0..11");
             return;
         }
-        if (bench_ieq(x, "COMP") && n >= 0 && n <= 8)
-            song.cp[1] = (int16_t)n;
-        else if (bench_ieq(x, "WIDTH") && n >= 0 && n <= 200)
+        if (bench_ieq(x, "WIDTH") && n >= 0 && n <= 200)
             song.ms[0] = (int16_t)n;
         else if (bench_ieq(x, "BM") && n >= 0 && n <= (int32_t)BM_N)
             song.bm = (int16_t)n;
         else {
-            bench_err("usage: master COMP 0..8 | WIDTH 0..200 | BM 0..11");
+            bench_err("usage: master WIDTH 0..200 | BM 0..11");
             return;
         }
         bench_say("OK master", x, 0);
-    } else if (bench_ieq(w, "morph")) {                /* morph PART OFF | ON | ROLL SEED AMOUNT | FADER 0..127: OFF = no morph; ON = the loaded factory sound's own End B again; ROLL = End B rolled from the sound */
-        if (!bench_arg(&p, &part) || part < 1 || part > (int32_t)NPART || !bench_tok(&p, x, sizeof x)) {
+    } else if (bench_ieq(w, "morph")) {                /* morph PART OFF | ON | ROLL SEED AMOUNT | FADER 0..127: OFF = no morph; ON = the loaded sound's own End B again; ROLL = End B rolled from the sound */
+        if (!bench_arg(&p, &part) || part < 1 || part > 1 || !bench_tok(&p, x, sizeof x)) {
             bench_err("usage: morph PART OFF | ON | ROLL SEED AMOUNT | FADER 0..127");
             return;
         }
         if (bench_ieq(x, "OFF"))
-            bench_morph_flat((uint32_t)part - 1u);
+            bench_morph_flat();
         else if (bench_ieq(x, "ON"))
-            morph_rebase_part((uint32_t)part - 1u);
+            morph_rebase_part();
         else if (bench_ieq(x, "ROLL") && bench_arg(&p, &n) && bench_arg(&p, &a) && n > 0 && a >= 0 && a <= 100) {
-            morph_rebase_part((uint32_t)part - 1u);
-            morph_roll_cfg((uint32_t)part - 1u, 1u, (uint32_t)n, (uint32_t)a, 0u);
+            morph_rebase_part();
+            morph_roll_cfg(1u, (uint32_t)n, (uint32_t)a, 0u);
         } else if (bench_ieq(x, "FADER") && bench_arg(&p, &n) && n >= 0 && n <= 127)
-            morph_ready((uint32_t)part - 1u)->fader = (uint8_t)n;
+            morph_ready()->fader = (uint8_t)n;
         else {
             bench_err("usage: morph PART OFF | ON | ROLL SEED AMOUNT | FADER 0..127");
             return;
@@ -2070,6 +1926,8 @@ static __attribute__((noinline)) BENCH_FN uint32_t bench_cal_mem(const uint32_t 
     return s;
 }
 static uint32_t bench_cal_ram[1024];
+/* the flash probe's 16 KB: the sounds' value table (20 KB, flash), word-aligned (2026-11-27: it read LT_BLEP8, which moved to RAM with LT_TANH) */
+#define BENCH_CAL_FLASH (const uint32_t *)(((uintptr_t)(const void *)DS_PAIR + 3u) & ~(uintptr_t)3u)
 static BENCH_FN void bench_cal(void)
 {
     uint32_t k, r, t0, us[7] = {-1, -1, -1, -1, -1, -1, -1}, sink = 0, i;
@@ -2086,13 +1944,13 @@ static BENCH_FN void bench_cal(void)
             else if (k == 2u)
                 sink += bench_cal_mem((const uint32_t *)_pool_start, 16383u, 200000u);
             else if (k == 3u)
-                sink += bench_cal_mem((const uint32_t *)(const void *)LT_BLEP8, 4095u, 200000u);
+                sink += bench_cal_mem(BENCH_CAL_FLASH, 4095u, 200000u);
             else if (k == 4u)
                 sink += bench_cal_alu_r(200000u);
             else if (k == 5u)
                 sink += bench_cal_mem_r(bench_cal_ram, 1023u, 200000u);
             else
-                sink += bench_cal_mem_r((const uint32_t *)(const void *)LT_BLEP8, 4095u, 200000u);
+                sink += bench_cal_mem_r(BENCH_CAL_FLASH, 4095u, 200000u);
             bench_cal_sink = sink;                      /* (a volatile store: the loop is done before the clock is read again) */
             t0 = (fm1_ticks() - t0) / FM1_TICKS_PER_US;
             if (t0 < us[k])
@@ -2135,9 +1993,9 @@ static BENCH_FN void bvk_cfg(uint32_t idx, lrry_vc_t *C, vmod_t *m)
         z[i] = 0;
     for (i = 0; i < sizeof *C; i++)
         ((uint8_t *)C)[i] = 0;
-    C->inc[0] = 21418254u; C->inc[1] = 21440000u; C->incs = 10709127u; C->pos_a = -1; C->pos_b = -1; C->uc = 40 << 8; C->pp = 0; C->vi = 0;
+    C->inc[0] = 21418254u; C->inc[1] = 21440000u; C->incs = 10709127u; C->pos_a = -1; C->pos_b = -1; C->uc = 40 << 8; C->vi = 0;
     m->amp0 = 20000; m->amp1 = 20400;
-    P->f_serial = 0; P->d_serial = 0;
+    P->f_serial = 0; P->layout = 3;                     /* LANES (was ROUTE PARALLEL, DIRT ROUTE PARALLEL) */
     P->sub_tg[0] = P->sub_tg[1] = LRRY_ONE;
     P->pa.g = P->pb.g = P->pd[0].g = P->pd[1].g = 0;
     for (k = 0; k < 2u; k++) { P->model[k] = LM_SAW; P->ratio[k] = 65536u * 3u / 2u; P->pw[k] = 0x80000000u; P->fmidx[k] = 5ll << 30; P->fold[k] = 3 << 24; }
@@ -2173,14 +2031,14 @@ static BENCH_FN void bvk_cfg(uint32_t idx, lrry_vc_t *C, vmod_t *m)
         C->pos_a = 90;
         P->fa_p24 = idx == 17u || idx == 26u;
         if (idx == 16u) { P->fa_mode = 64; P->fa_always = 1; }
-        if (idx == 24u) { P->pa.side = 1; P->pa.g = Q28C(0.6); P->pa0.side = 1; P->pa0.g = Q28C(0.9); }
+        if (idx == 24u) { P->pa.side = 1; P->pa.g = Q28C(0.6); P->pa.c = Q28C(0.8); P->pa0.side = 1; P->pa0.g = Q28C(0.9); P->pa0.c = Q28C(0.4359); }
     }
     if (idx == 18u || idx == 25u) { P->fb_kind = LB_SVF; C->pos_b = 80; }
     if (idx == 19u || idx == 26u) { P->fb_kind = LB_LADDER; C->pos_b = 80; }
     if (idx == 20u) { P->fb_kind = LB_COMB; C->pos_b = 0; C->comb_d = 200; }
     if (idx == 21u || idx == 23u) { P->d_type[0] = LD_SOFT; P->any_dirt = 1; }
     if (idx == 22u) { P->d_type[0] = LD_FOLD; P->any_dirt = 1; }
-    if (idx == 23u || idx == 26u) { P->d_type[1] = LD_HARD; P->any_dirt = 1; P->d_serial = 1; }
+    if (idx == 23u || idx == 26u) { P->d_type[1] = LD_HARD; P->any_dirt = 1; P->layout = 4; }   /* (FLT>DIRT: was DIRT ROUTE SERIES) */
     if (idx == 26u) { P->d_type[0] = LD_FUZZ; P->sub_g = Q28C(0.5); BVK_GAIN(LS_O2, Q28C(0.5)); BVK_GAIN(LS_NOISE, Q28C(0.3)); BVK_GAIN(LS_RING, Q28C(0.4)); P->model[1] = LM_SUPER; P->sup_n[1] = 7;
         for (k = 0; k < 7u; k++) { P->sup_mul[1][k] = (uint32_t)(Q28C(1.0) + ((int32_t)k - 3) * 200000); P->sup_pl[1][k] = P->sup_pr[1][k] = Q28C(0.5); }
         P->lvp[1][0][0] = P->lvp[1][0][1] = P->lvp_off[1][0][0] = P->lvp_off[1][0][1] = Q28C(0.5); P->lvp[1][1][0] = P->lvp[1][1][1] = Q28C(0.5); }
@@ -2277,7 +2135,7 @@ static BENCH_FN void bench_con(const char *p)
         bench_sess_begin();
         if (ui.menu == 5u)                             /* (the BENCH screen left, as OCT- does: it takes the UI's frame, so MORPH, program changes and the syncs would not run) */
             ui.menu = 1, ui.force = 1;
-        transport_req = 4;                             /* STOP ALL; then every value from INIT (IDLE ST: STEREO, both parts' power-on sounds) */
+        transport_req = 4;                             /* STOP ALL; then every value from INIT */
         bench_set(&BENCH_SCN[0]);
         bench_bopen = 0;                               /* (the NOTES budget as the owner plays it; `scene` and `budget` hold it open) */
         bench_extras_back();                           /* (item 105: MODULES, COMP, WIDTH, BASS MONO, KEY SENSE as the session began, the BYPASS switches off) */
@@ -2325,10 +2183,10 @@ static BENCH_FN void bench_con(const char *p)
         bench_say("OK", w, x);
         return;
     }
-    if (bench_ieq(w, "core1")) {                       /* item 112: core1 off | on. OFF treats core 1 as down (twocore_run.c TCR_NOCORE1_NOW): core 0 plays part 2 and the budget has the one-core numbers, exactly as with core 1 down, no power-cycle; bench reset / end put it on */
+    if (bench_ieq(w, "core1")) {                       /* item 112: core1 off | on. bench reset / end put it on */
         x[0] = 0;
         if (!bench_tok(&p, x, sizeof x) || !(bench_ieq(x, "on") || bench_ieq(x, "off"))) {
-            bench_err("usage: core1 off | on (off: core 0 plays part 2 itself and the budget has the one-core numbers; until bench reset / end)");
+            bench_err("usage: core1 off | on (off: core 0 renders every voice itself and the budget has the one-core numbers; until bench reset / end)");
             return;
         }
         bench_tm_set(7u, bench_ieq(x, "off") ? 1u : 0u);
@@ -2381,6 +2239,86 @@ static BENCH_FN void bench_con(const char *p)
         BENCH_REPLY(b);
         return;
     }
+    if (bench_ieq(w, "fprobe")) {                      /* (probe 2026-11-26, owner "yes, build a filter probe") filter A of the first voice started from rest since the last fprobe, its first 16 blocks
+                                                        * (lrry_voice.c lrry_fp): BENCH,FP block pos kk a1 a2 a3 k t0 fade lp stage2 in out ic1 ic2 jc1 jc2; then armed again */
+        char b[300], *d;
+        uint32_t i, nn = lrry_fp_n;
+        for (i = 0; i < nn && i < 16u; i++) {
+            const lrry_fp_t *f = &lrry_fp[i];
+            const int32_t v[16] = {f->pos, f->kk, f->a1, f->a2, f->a3, f->ck, f->t0, f->fax, f->flp, f->frun2, f->inmx, f->outmx, f->ic1, f->ic2, f->jc1, f->jc2};
+            uint32_t q;
+            d = bench_put(b, "BENCH,FP "); d = bench_num(d, (int32_t)i);
+            for (q = 0; q < 16u; q++) { d = bench_put(d, " "); d = bench_num(d, v[q]); }
+            bench_put(d, "\r\n");
+            BENCH_REPLY(b);
+        }
+        lrry_fp_v = 0; lrry_fp_n = 0; lrry_fp_arm = 1;
+        fmt_int(b, (int32_t)nn);
+        bench_say("OK fprobe", b, 0);                  /* (the runner's reply line: the blocks printed) */
+        return;
+    }
+    if (bench_ieq(w, "vage")) {                        /* (probe 2026-11-26) a voice's render by its age, then cleared: per core, per bucket: calls, mean us x10, max us, filter-coef misses and reciprocal misses per 100 calls */
+        char b[300], *d;
+        uint32_t c, i;
+        (void)c;
+#if defined(LRRY_TWOCORE) && LRRY_TWOCORE               /* (the age buckets are the two-core build's, voice.c LRRY_VCALL; tests/bench_sim.c is one core) */
+        for (c = 0; c < 2u; c++) {                     /* the passes' mean us x10 for the ages 0, 1, 2 and 64+ (set-up, oscillators, sources, layout, out), then cleared */
+            static const uint8_t AB[4] = {0, 1, 2, 7};
+            uint32_t a, q;
+            d = bench_put(b, c ? "BENCH,VPASS1" : "BENCH,VPASS0");
+            for (a = 0; a < 4u; a++) {
+                uint32_t nn = vp_n[c][AB[a]] ? vp_n[c][AB[a]] : 1u;
+                d = bench_put(d, " ");
+                for (q = 0; q < 5u; q++) { d = bench_num(d, (int32_t)((uint64_t)vp_ps[c][AB[a]][q] * 10u / TC_TICKS_PER_US / nn)); d = bench_put(d, q < 4u ? "," : ""); }
+            }
+            for (a = 0; a < VP_NB; a++) for (q = 0; q < 5u; q++) vp_ps[c][a][q] = 0;
+            bench_put(d, "\r\n");
+            BENCH_REPLY(b);
+        }
+        for (c = 0; c < 2u; c++) {
+            d = bench_put(b, c ? "BENCH,VAGE1" : "BENCH,VAGE0");
+            for (i = 0; i < VP_NB; i++) {
+                uint32_t nn = vp_n[c][i];
+                d = bench_put(d, " "); d = bench_num(d, (int32_t)nn);
+                d = bench_put(d, ","); d = bench_num(d, nn ? (int32_t)((uint64_t)vp_t[c][i] * 10u / TC_TICKS_PER_US / nn) : 0);
+                d = bench_put(d, ","); d = bench_num(d, (int32_t)(vp_mx[c][i] / TC_TICKS_PER_US));
+                d = bench_put(d, ","); d = bench_num(d, nn ? (int32_t)((uint64_t)vp_fm[c][i] * 100u / nn) : 0);
+                d = bench_put(d, ","); d = bench_num(d, nn ? (int32_t)((uint64_t)vp_im[c][i] * 100u / nn) : 0);
+                vp_n[c][i] = vp_t[c][i] = vp_mx[c][i] = vp_fm[c][i] = vp_im[c][i] = 0;
+            }
+            bench_put(d, "\r\n");
+            BENCH_REPLY(b);
+        }
+#endif
+        d = bench_put(b, "BENCH,VSTG");                /* .. and the longest block of each stage and of each note-on stage, cleared (as `bench stgmax`, which the runner cannot call) */
+        for (i = 0; i < 21u; i++) { d = bench_put(d, " "); d = bench_num(d, (int32_t)(stg_mx[i] / 3u)); stg_mx[i] = 0; }
+        d = bench_put(d, " NT");
+        for (i = 0; i < 8u; i++) { d = bench_put(d, " "); d = bench_num(d, (int32_t)(nt_mx[i] / 3u)); nt_mx[i] = 0; }
+        bench_put(d, "\r\n");
+        BENCH_REPLY(b);
+#ifndef BENCH_HOST
+        d = bench_put(b, "BENCH,SHEDS");                /* (probe: the run's sheds: half, held, voices, the two halves' us) */
+        d = bench_put(d, " n"); d = bench_num(d, (int32_t)shp_n);
+        for (i = 0; i < shp_n && i < 8u; i++) {
+            uint32_t q;
+            d = bench_put(d, " ");
+            for (q = 0; q < 5u; q++) { d = bench_num(d, (int32_t)shp_ev[i][q]); d = bench_put(d, q < 4u ? "," : ""); }
+        }
+        bench_put(d, "\r\n");
+        BENCH_REPLY(b);
+#endif
+#if defined(LRRY_TWOCORE) && LRRY_TWOCORE               /* (MEASURED COST is the two-core build's, voice.c) */
+        d = bench_put(b, "BENCH,MCOST");               /* MEASURED COST's figures (voice.c), us: first block core 0 / core 1, second block core 0 / core 1, settled, core 0's other work and its voices; the NOTES numbers */
+        {   const uint32_t fv[6] = {lrry_m_first[0], lrry_m_first[1], lrry_m_second[0], lrry_m_second[1], lrry_m_set, lrry_m_fix};
+            for (i = 0; i < 6u; i++) { d = bench_put(d, " "); d = bench_num(d, (int32_t)(fv[i] / 16u / TC_TICKS_PER_US)); }
+            d = bench_put(d, " k"); d = bench_num(d, (int32_t)lrry_m_fixk);
+            d = bench_put(d, " notes"); d = bench_num(d, (int32_t)bnotes); d = bench_put(d, "/"); d = bench_num(d, (int32_t)bnotes1); }
+        bench_put(d, "\r\n");
+        BENCH_REPLY(b);
+#endif
+        bench_say("OK vage", 0, 0);
+        return;
+    }
     if (bench_ieq(w, "vk")) {                          /* PHASE62: the voice kernel's cost by feature (bench_vk above); `bench vk` all, `bench vk N` one */
         int32_t k = -1;
         char x1[8];
@@ -2403,7 +2341,7 @@ static BENCH_FN void bench_con(const char *p)
         d = bench_num(d, (int32_t)m.ev_n);
         d = bench_put(d, ",shown ");
         d = bench_num(d, (int32_t)m.ev_k);
-        bench_put(d, " (ms since the test's start, block in the half, voices part 1 + part 2, delay, run, margin in us)\r\n");
+        bench_put(d, " (ms since the test's start, block in the half, voices, delay, run, margin in us)\r\n");
         BENCH_REPLY(b);
         for (i = 0; i < m.ev_k; i++) {
             d = bench_put(b, "BENCH,TCM,");
@@ -2433,42 +2371,20 @@ static BENCH_FN void bench_con(const char *p)
     if (bench_ieq(w, "load")) {
         char nm[16];
         if (!bench_tok(&p, w, sizeof w)) {
-            bench_err("usage: load multi N | patch PART NN");
+            bench_err("usage: load patch PART NN");
             return;
         }
-        if (bench_ieq(w, "multi")) {
-            if (!bench_arg(&p, &n) || n < 1 || n > (int32_t)MU_SLOTS || !project_used((uint32_t)n - 1u)) {
-                bench_err("no such multi");
+        if (bench_ieq(w, "patch")) {
+            if (!bench_arg(&p, &n) || !bench_arg(&p, &m) || n < 1 || n > 1 || m < 1 || m > (int32_t)UP_SLOTS) {
+                bench_err("usage: load patch PART(1) NN(1..128)");
                 return;
             }
-            pc_recall(PCQ_MULTI, (uint32_t)n - 1u, 0);
-            project_name((uint32_t)n - 1u, nm);
-            fmt_int(x, n);
-            bench_say("OK multi", x, nm);
-        } else if (bench_ieq(w, "patch")) {
-            if (!bench_arg(&p, &n) || !bench_arg(&p, &m) || n < 1 || n > (int32_t)NPART || m < 1 || m > (int32_t)UP_SLOTS) {
-                bench_err("usage: load patch PART(1,2) NN(1..128)");
-                return;
-            }
-            pc_recall((uint32_t)n - 1u, (uint32_t)m - 1u, 0);
+            pc_recall((uint32_t)m - 1u, 0);
             sl_name((uint32_t)m - 1u, nm);
             fmt_int(x, m);
             bench_say("OK patch", x, nm);
         } else
-            bench_err("usage: load multi N | patch PART NN");
-        return;
-    }
-    if (bench_ieq(w, "mode")) {
-        static const char *const MN[3] BENCH_RO = {"DUEL", "STEREO", "LAYER"};
-        uint32_t i;
-        if (bench_tok(&p, x, sizeof x))
-            for (i = 0; i < 3u; i++)
-                if (bench_ieq(MN[i], x)) {
-                    /* (L/RRY: the mode is a constant, nothing to set here) */
-                    bench_say("OK mode", MN[i], 0);
-                    return;
-                }
-        bench_err("mode: DUEL STEREO LAYER");
+            bench_err("usage: load patch PART NN");
         return;
     }
     if (bench_ieq(w, "sound")) {                       /* (item 105) */

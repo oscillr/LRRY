@@ -42,11 +42,16 @@
 #define UT_CAP_H 16
 #define UT_CAP_R 5              /* outer corner radius; the dim half's is one less (1 px outline) */
 #define UT_CAP_CELL 12          /* the number cell (outline included) and the letter / voices text cells: 12 px each, the text centred in its cell by its advance */
+#define UT_CAP_LET 12           /* (owner 2026-11-23: "a split in the middle, like the Duell has", each centred in its own side; DUELL's cells) the letter cell, outline included */
+#define UT_CAP_DIV 1            /* a 1 px split in the outline colour between the letter and the voices number */
+#define UT_CAP_VOI 15           /* the voices cell's inside (DUELL: 14 fitted "16", one more px), the right outline one more */
+#define UT_CAP_TIGHT16 24       /* two digits: the second digit's pen this many 1/16 px closer (the pair centred by its ink), as DUELL */
+#define UT_CAP_GROW (UT_CAP_LET + UT_CAP_DIV + UT_CAP_VOI + 1 - (UT_CAP_W - UT_CAP_CELL + 1))   /* 4: how much wider than the old L/RRY capsule, to its left (owner 2026-11-23: "A16 doesn't fit the box") */
 #define UT_CAP_BASE 16          /* the capitals' last row of the capsule text; the page title shares it */
 #define UT_CAP_DIM_PCT 27       /* a lit capsule's dim half: BG -> the part colour, % (VIOLET: 66,15,75) */
 #define UT_CAP_OFF_PCT 10       /* an unlit capsule's dim half: BG -> TEXT, % (VIOLET: 32,28,32); its outline and number cell are T_DIM */
 #define UT_CAP_LETTER_PCT 88    /* the morph end letter: BG -> TEXT, % (VIOLET: 222,218,230); the number and the voices number are T_TEXT (white; dark in the light palettes) */
-#define UT_CAP_VOICES_OWN 1    /* item 117: STEREO and LAYER show the SELECTED part's number (the same one in both capsules, as the one shared number was). 1: each capsule shows its OWN part's number (as in DUEL, and as the pictures' 8 | 6) */
+#define UT_CAP_VOICES_OWN 1    /* item 117: the capsules show the part's number (the same one in both capsules, as the one shared number was). 1: each capsule shows its OWN part's number */
 
 /* ---- header: the page title (face T, T_TEXT, centred on the screen's middle, no line, no colour) ---- */
 #define UT_TITLE_CX 120
@@ -115,12 +120,12 @@
 /* HOME's graph area (screen rows): the knob-1 dot + MORPH on one baseline, the note at the bottom */
 #define UT_GR_TITLE_X 9         /* the dot's left edge; its label's pen is + UT_CARD_LBL_DX */
 #define UT_GR_TITLE_BASE 43
-#define UT_GR_NOTE_X 9          /* "HOLD SAVE = SAVE PATCH", left aligned, T_DIM */
+#define UT_GR_NOTE_X 9          /* "Hold SAVE = save patch", left aligned, T_DIM */
 #define UT_GR_NOTE_BASE 101
 /* the envelope / LFO graphs (grid_on 1): the area under the envelope's line, and the guide line (the baseline of the ENV, the zero line of the LFO) */
 #define UT_GR_FILL_PCT 11       /* T_BASE -> T_THEME, % (VIOLET 32,8,41: the picture's 32,8,41) */
 #define UT_GR_GUIDE_PCT 33      /* T_BASE -> T_TEXT, % (VIOLET 90,85,98 in the picture) */
-#define UT_PIC_TINT_PCT 50      /* item 165 (owner): the PHASE picture's second cycle, a lighter tint of the part colour: part colour -> TEXT, % (lighter on the dark palettes, toward the text on the light ones: readable on all) */
+#define UT_PIC_TINT_PCT 50      /* item 165 (owner): the picture's second cycle, a lighter tint of the part colour: part colour -> TEXT, % (lighter on the dark palettes, toward the text on the light ones: readable on all) */
 
 /* ---- TEMPLATE 2, the ENGINE page (item 115; FINAL_V1_02_engine, 240 x 240, 1 px = 1 px; screen rows unless "rel" = inside its card; geometry of ui_redesign/_scripts/final_pages.py, last page_engine) ----
  * Row 1: ONE card, rows 27 .. 50 (x 3 .. 236): the numbered dot 1 (11 px, = the name's cap height) at x 9 and the engine's name (M, left aligned, NO highlight pill) at x 28, both on baseline row 43.
@@ -152,7 +157,7 @@
 #define UT_T2_ENUM_BAR 0        /* 0: a NAME (WAVE SAW) has no bar, as the picture; 1: it gets one */
 #define UT_T2_LIST_Y 7          /* the engine list's first row, from the picture card's top (3 rows of UT_T3_ROW_H + 2 gaps = 61 px in 76) */
 
-/* ---- TEMPLATE 3, the list pages PATCHES / PATTERNS / MULTIS (item 115; FINAL_V1_03_patches) ----
+/* ---- TEMPLATE 3, the list pages PATCHES / PATTERNS (item 115; FINAL_V1_03_patches) ----
  * Heads: four cards in ONE row, rows 27 .. 63 (37 px), 2 px apart from x 3; each: the dot (11 px) at x +3 and the label (S, floor face) at x +16 on baseline row 43, the value (L) at x +6 on baseline row 62;
  * a card is as wide as its label needs (dot + label + 3), the last one takes the rest up to x 236 (PATCH 60, TYPE 51, FAV 43, RESTORE 75 in the picture). No bar. An action head (LOAD, ERASE, SAVE, RESTORE) shows its label only.
  * Rows: seven, the first at screen row 67, one every 21 px, each 19 px high over x 3 .. 236 (radius 4); the selected row filled with the part colour, its text white; the row number at x 14, the name at x 66, both on baseline rel 14
@@ -166,7 +171,7 @@
 #define UT_T3_LBL_PAD_R 3       /* label ink -> the card's right edge */
 #define UT_T3_LBL_BASE 43       /* rel to the screen: capitals' last row (head canvas row = this - UT_T3_HEAD_Y) */
 #define UT_T3_VAL_PAD 6
-#define UT_T3_VAL_PAD_R 2       /* a value may use up to this far from the card's right edge (WHEEL, M 15, is 43 px in a 51 px card: 2 px of air) */
+#define UT_T3_VAL_PAD_R 2       /* a value may use up to this far from the card's right edge (a wide M 15 word is 43 px in a 51 px card: 2 px of air) */
 #define UT_T3_VAL_BASE 62       /* screen row */
 #define UT_T3_LIST_Y 67
 #define UT_T3_ROW_PITCH 21
@@ -184,12 +189,10 @@
 
 /* ---- TEMPLATE 4, the MIXER page (GLO's first page and QUICK GLO over any page, the same screen; item 117; FINAL_V1_09_mixer, 240 x 240, 1 px = 1 px; screen rows unless "rel" = inside its card) ----
  * Geometry measured on the picture (its body is the owner's old PAGES_V2_glo-a cells, so the cards are ROUND, radius 4, not template 1's hard corners): two MUTE cards 116 x 60 at x 3 / 121, rows 30 .. 89;
- * under them LEVEL 1 | LEVEL 2 (K1, K2) rows 93 .. 151 and PAN 1 | PAN 2 (K3, K4) rows 155 .. 213, cards 116 x 59 at x 3 / 121: part 1 on the left, part 2 on the right, on both rows.
- * MUTE card (rel): the word MUTE 1 / MUTE 2 (S, grey) baseline 15, "Hold" + the GLO keycap baseline 32, "and press" + the OCT- / OCT+ keycap baseline 48 (the keycaps stand on those baselines), text and keycaps from x 3;
  * the small level meter at the right: 6 x 44 at x rel 106, rows rel 8 .. 51, radius 3, track = card -> TEXT 13 % (VIOLET 40,34,48), the level in the part's colour from the bottom.
  * LEVEL / PAN card (rel): the numbered dot (11 px = the label's cap height, white) at x 3, the label (S, grey) pen = dot + 14, baseline 15; the value (L) baseline 37 from x 3, its unit (M, grey) 4 px after it on the same baseline
  * (PAN has none: its own signed number, no % sign); the thin bar rel 51 .. 53, x 3, width 110 (the card - 6), radius 1, track = card -> TEXT 13 %, fill in the part's colour (DIM when the part is muted); PAN's bar fills from
- * the middle and its middle carries a 1 px tick (5 rows, rel 50 .. 54, grey). The value's colour is the part's colour (the picture's two violet / pink tones are the old page's gradient; part 1 violet, part 2 pink here). */
+ * the middle and its middle carries a 1 px tick (5 rows, rel 50 .. 54, grey). The value's colour is the part's colour. */
 #define UT_T4_X0 3              /* left column; the right one is UT_T4_DX further */
 #define UT_T4_DX 118
 #define UT_T4_W 116
@@ -243,9 +246,8 @@
 #define UT_OFF_TXT_ARP "THE ARPEGGIATOR IS SWITCHED OFF"
 #define UT_OFF_TXT_SEQ "THE SEQUENCER IS SWITCHED OFF"
 #define UT_OFF_TXT_SENDS "THE EFFECT SENDS ARE SWITCHED OFF"
-#define UT_OFF_TXT_PFX "THE PART EFFECTS ARE SWITCHED OFF"
-#define UT_OFF_NOTE_IT "TURN A KNOB TO SWITCH IT ON IN MODULES"      /* ARP, SEQ */
-#define UT_OFF_NOTE_THEM "TURN A KNOB TO SWITCH THEM ON IN MODULES"  /* SENDS, PART FX */
+#define UT_OFF_NOTE_IT "Turn a knob to switch it on in SETTINGS > MODULES"      /* ARP, SEQ */
+#define UT_OFF_NOTE_THEM "Turn a knob to switch them on in SETTINGS > MODULES"  /* SENDS */
 #define UT_T5_X 9               /* state text, row labels and note */
 #define UT_T5_STATE_BASE 48
 #define UT_T5_ROW1_BASE 92
@@ -266,7 +268,7 @@
  * Measured on FINAL_V1_08_setup.png (240 x 240) and final_pages.py page_setup. Title SETUP (no counter: the footer carries 1/5), the question (M, white) at x 9 on baseline 39, three big option blocks, a legend row, the shared footer.
  * Every block has fixed rows whichever option is picked (only the box moves): the box = a hard-cornered card x 3 .. 236 filled with the SELECTED PART'S colour over the background at UT_T6_SEL_PCT % (VIOLET 66,15,75);
  * the name (L) on its baseline, its explanation lines (S, grey; lilac on the picked box) from baseline DESC1, 15 px apart; a pill (RECOMMENDED, DEFAULT) after the name: the part's colour, the name's capital rows high.
- * Rows: box top, box height, name baseline, first explanation baseline (SETUP 1/5: LAYER, STEREO, DUEL as the picture; SETUP 5/5 the same rules for LATER, NOW). */
+ * Rows: box top, box height, name baseline, first explanation baseline. */
 #define UT_T6_X 9               /* the question's, the names' and the explanations' left edge */
 #define UT_T6_Q_BASE 39
 #define UT_T6_BOX_X 3
@@ -405,7 +407,7 @@
 #define UT_A_UNIT_GAP 0         /* value -> % (owner rule A.2: no space) and value -> "/16" */
 #define UT_A_UNIT_GAP_W UT_T2_UNIT_GAP   /* value -> any other unit (ms, st, LP, HP, +2): as the ENGINE cells today */
 #define UT_A_BAR_Y 55           /* rel: rows 205 .. 207 */
-#define UT_A_PILL_BASE 44       /* rel: the key pill's last row, row 194 (MULTIS LOAD / SAVE: rows 182 .. 194) */
+#define UT_A_PILL_BASE 44       /* rel: the key pill's last row, row 194 (rows 182 .. 194) */
 /* the measured parts of the area's pictures (for the picture code; screen rows): */
 #define UT_A_ROLL_Y 52          /* SEQUENCER roll rows 52 .. 143 */
 #define UT_A_ROLL_H 92
@@ -422,14 +424,14 @@
 #define UT_BOX_QS_Y0 49         /* QUICK SEQ: 2 rows 38 high, 44 apart (49 .. 86, 93 .. 130) */
 #define UT_BOX_QS_H 38
 #define UT_BOX_QS_DY 44
-#define UT_L5_Y0 50             /* PATCHES / MULTIS / PATTERNS: five rows from row 50, 20 apart, 19 high (MULTIS M01 filled 50 .. 68), x 9 .. 230 */
+#define UT_L5_Y0 50             /* PATCHES / PATTERNS: five rows from row 50, 20 apart, 19 high, x 9 .. 230 */
 #define UT_L5_PITCH 20
 #define UT_L5_H 19
 #define UT_L5_ROWS 5
 #define UT_L5_X 9
 #define UT_L5_W 222
 #define UT_L5_TEXT_BASE 15      /* rel to the row's top: text rows 55 .. 65 */
-#define UT_L5_TAG_X 14          /* the number (#5, M01, P01) */
+#define UT_L5_TAG_X 14          /* the number */
 #define UT_L5_NAME_X 52
 #define UT_L5_STAR_X 214
 

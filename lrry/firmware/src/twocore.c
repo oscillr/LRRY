@@ -4,7 +4,7 @@
  * From the bench that ran on the owner's unit (wip/bench0226 src/bench.c, BENCH-B3): the record across a reset, the armed start, the
  * supply raise before the start, the heartbeat watch, the read check, the flash park; rewritten against the stage-1 words and without the
  * bench's screen. What is NOT here (cloud job 5): the runner (the hand-over every block, the deadline, the three cases, pausing the jobs),
- * the job itself (TC_JOB_RUN: part 2's stages), the strike counter's storage, the notice, the menu line.
+ * the job itself, the strike counter's storage, the notice, the menu line.
  *
  * Who calls what (all core 0):
  *   power-on, interrupts off, before audio_init     tc_boot (main.c)
@@ -58,7 +58,6 @@ static TC_FN uint32_t tc_answer(uint32_t j)
         return TCA_CLAIMED;
     return TCA_NONE;
 }
-/* the last job posted is answered and over: core 1 is back in its waiting loop (in RAM) and reads nothing of part 2 */
 static TC_FN int tc_closed(void)
 {
     uint32_t a;
@@ -121,8 +120,7 @@ static TC_FN void tc_watch(uint32_t now_ms)
     }
     tc.park = 0;                                        /* (the flash accesses of the pass before are over: jobs may go again) */
 }
-/* before every flash read, erase or program through the driver (storage_hw.c; the XIP map is off meanwhile, and part 2's job reads its
- * tables from the flash): the runner posts no job from now on (tc.park; it plays part 2 itself) and the last job must be over within
+/* before every flash read, erase or program through the driver (storage_hw.c; tables from the flash): the runner posts no job from now on and the last job must be over within
  * TC_PARK_US, else core 1 is stopped (TCR_FLASH). A park within the time is no fault (counted: tc.parks). The audio interrupt keeps running */
 static TC_FN void tc_flash_park(void)
 {

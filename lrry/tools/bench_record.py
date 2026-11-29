@@ -27,7 +27,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bench_analyze as an  # noqa: E402
 
-DEVICE = os.environ.get("LRRY_REC_DEVICE", "LRRY")
+DEVICE = os.environ.get("LRRY_REC_DEVICE", "FM-1 LRRY")
+UNIT_NAMES = ("FM-1 LRRY", "FM_1 LRRY", "LRRY", "L/RRY")   # the unit's input: "FM-1 LRRY" since 2026-11-25 (macOS lists it as "FM_1 LRRY"), "LRRY" on older builds (or a Mac that kept the old name)
+
+
+def resolve_device(name):
+    """one of the unit's names -> the one the Mac lists now (else the name as given)"""
+    if name not in UNIT_NAMES:
+        return name
+    try:
+        out = subprocess.run(["system_profiler", "SPAudioDataType", "-json"], capture_output=True, text=True, timeout=30).stdout
+        listed = {it.get("_name") for it in json.loads(out)["SPAudioDataType"][0]["_items"] if it.get("coreaudio_device_input")}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
+        return name
+    return next((n for n in UNIT_NAMES if n in listed), name)
 RATE = int(os.environ.get("LRRY_REC_RATE", "44100"))   # (the unit's USB audio runs at 48000 Hz here: LRRY_REC_RATE=48000)
 KEEP_DEFAULT = 5
 
@@ -72,8 +85,9 @@ def device_rate(name=DEVICE):
 
 
 def rate_from_items(items, name=DEVICE):
-    for it in items:
-        if it.get("_name") == name and it.get("coreaudio_device_input"):
+    names = UNIT_NAMES if name in UNIT_NAMES else (name,)
+    for it in sorted(items, key=lambda it: names.index(it.get("_name")) if it.get("_name") in names else len(names)):
+        if it.get("_name") in names and it.get("coreaudio_device_input"):
             try:
                 return int(it["coreaudio_device_srate"])
             except (KeyError, ValueError):
@@ -126,12 +140,17 @@ def wav_frames(path):
         return 0, RATE
 
 
+SOX_BUFFER = 131072                                      # sox's buffer in bytes (2026-11-26: the default 8192 lost audio, "coreaudio: unhandled buffer overrun", in 78 of 150 tests)
+SOX_BUFFER_S = SOX_BUFFER / (RATE * 4.0)                 # (its length in seconds: 16-bit stereo)
+
+
 def length_fault(info, tol_abs=0.5, tol_rel=0.02):
     """the recorded length against the clock it ran by: a capture that lost frames (or stalled) is shorter than the time that passed"""
     if info.wall_s <= 0:
         return None
     d = info.seconds - info.wall_s
-    if abs(d) > max(tol_abs, tol_rel * info.wall_s):
+    tol = max(tol_abs, tol_rel * info.wall_s)
+    if d < -tol or d > tol + SOX_BUFFER_S:              # (longer by up to sox's own buffer is its flush at the stop, not a loss: 2026-11-26)
         return f"the recording is {info.seconds:.2f} s long but ran {info.wall_s:.2f} s ({d:+.2f} s)"
     return None
 
@@ -146,11 +165,13 @@ class SoxRecorder:
         self.t0 = 0.0
 
     def command(self, path):
-        return [self.sox, "-D", "-q", "-V2", "-t", "coreaudio", self.device, "-r", str(RATE), "-b", "16", "-c", "2", "-e", "signed-integer", path]
+        return [self.sox, "--buffer", str(SOX_BUFFER), "-D", "-q", "-V2", "-t", "coreaudio", self.device, "-r", str(RATE), "-b", "16", "-c", "2", "-e", "signed-integer", path]
 
     def check(self):
         if not self.sox:
             raise RateError("sox is not installed (brew install sox)")
+        if self.rate_fn is None:
+            self.device = resolve_device(self.device)          # "FM-1 LRRY" since 2026-11-25, "LRRY" on older builds
         require_rate(self.device, self.rate_fn or device_rate)
 
     def path_for(self, outdir, name):

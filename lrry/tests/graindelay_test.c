@@ -9,7 +9,7 @@
  * This file is a rewrite in integer C (Q8 read heads, Q15 gains, int16 buffer) of what those files do; no source line is
  * copied, and the upstream code is float. CHOMPI is MIT: Copyright (c) 2026 CHOMPI Club; see lrry/LICENSES/MIT-CHOMPI.txt
  * (the same text follows, as the licence asks for the notice with a "substantial portion"; the file stays under the MIT
- * licence for that part, the rest of Felucca is GPL-3.0-only).
+ * licence for that part, the rest of L/RRY is GPL-3.0-only).
  *
  *   MIT License
  *   Copyright (c) 2026 CHOMPI Club

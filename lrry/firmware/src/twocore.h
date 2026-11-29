@@ -92,7 +92,7 @@ static uint32_t tc_pat[TC_PAT_N] TC_BSS;               /* written once by core 0
 
 #include "twocore_reasons.h"
 
-/* core 1's job: voices 4..7 for one block into its own accumulator (L/RRY 4.3b: twocore_run.c tc_job_run; was part 2's stages, L/RRY's split by part). The computer's tests may name
+/* core 1's job: voices 4..7 for one block into its own accumulator. The computer's tests may name
  * another function with TC_JOB_RUN */
 #ifndef TC_JOB_RUN
 #define TC_JOB_RUN tc_job_run
@@ -197,7 +197,7 @@ typedef struct { uint32_t magic, state, last; } tc_nv_t;   /* the record across 
 typedef struct {
     uint8_t up;                 /* core 1 answered at this power-on and is not held */
     uint8_t failed;             /* TCR_* that stopped it this session (0: none) */
-    volatile uint8_t park;      /* a flash access: the runner posts no job (and plays part 2 itself) until tc_watch's next pass */
+    volatile uint8_t park;      /* a flash access: the runner posts no job until tc_watch's next pass */
     uint8_t strike;             /* the stop of this session counts as a strike (tc_is_strike) */
     uint32_t job;               /* the last job number posted (core 0's own copy of tc_mb.job) */
     uint32_t beat, beat_t;      /* the beat last seen, and when (ms) */
@@ -208,7 +208,7 @@ typedef struct {
     uint8_t boot_last;          /* TCR_*: the last session's outcome as found at this power-on (TCR_SKIPBOOT when the boot guard skipped the start) */
 } tc_t;
 
-/* ---------------------------------------------------------------- core 1's stack mark (after Felucca 1.6.1's; core 0 fills it before the start) --- */
+/* ---------------------------------------------------------------- core 1's stack mark (after the original firmware's; core 0 fills it before the start) --- */
 #define TC_STK_FILL 0xC1C1C1C1u
 static inline void tc_stack_fill(uint32_t *lo, uint32_t words)
 {

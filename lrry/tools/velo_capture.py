@@ -122,6 +122,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", help="the unit's serial port (default: the only /dev/cu.usbmodem*)")
     ap.add_argument("--free", action="store_true", help="free recording instead of the guided session")
+    ap.add_argument("--all", action="store_true", help="every key (27: the top 7 through the PA10 probe), one block of 5 presses each, the key lit on the unit (owner 2026-11-25: each key 5 times in one go, no more)")
+    ap.add_argument("--normal", action="store_true", help="with --all: medium presses instead of firm ones")
     ap.add_argument("--seconds", type=int, default=60, help="length of a free recording (default 60)")
     ap.add_argument("--countdown", type=float, default=3.0, help="seconds of get-ready before each block (default 3)")
     ap.add_argument("--out", help="folder (default: velo_captures/ next to tools/)")
@@ -154,7 +156,10 @@ def main(argv=None):
     print("Capture is on. Make sure KEY VELOCITY is ON (MENU > CONTROL) and the play screen is showing. Ctrl-C stops early.\n")
     t0 = time.monotonic()
     steps = []
-    if not a.free:
+    if a.all:
+        for k in range(27):
+            steps.append((k, "normal", "MEDIUM", "the lit key, a medium note each time") if a.normal else (k, "hard", "FIRM", "the lit key, a firm hit each time"))
+    elif not a.free:
         for k in SESSION_KEYS:
             for sid, big, how in STYLES:
                 steps.append((k, sid, big, how))
@@ -177,8 +182,9 @@ def main(argv=None):
                     k, sid, big, how = steps[cur]
                     f.write(f"# segment,{key_name(k)},{k},{sid},{sess.last_note_ts}\n")
                     sys.stdout.write("\r".ljust(100) + "\r")
+                    port.send(f"velocap led {k}")
                     print(f"\n[{cur + 1}/{len(steps)}] Play {key_name(k)} {big}, {PRESSES} times: {how}.")
-                    print("      One press about every 2 seconds, lift your finger completely each time.")
+                    print("      About one press a second, lift your finger completely each time.")
                     cd = a.countdown
                     while cd > 0:
                         print(f"      get ready... {int(cd + 0.99)}", end="\r", flush=True)
@@ -219,6 +225,7 @@ def main(argv=None):
     except EOFError as e:
         print(f"\n{e}")
     try:
+        port.send("velocap led off")
         port.send("velocap off")
         for ln in port.lines(0.5):
             sess.take(ln)

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 OSCILL/R (L/RRY). Part of L/RRY, a modified version of Felucca. */
-/* KEY SENSE CAPTURE (LRRY_VELO_CAPTURE=1, a developer build ONLY: felucca.c stops a build without the USB serial console, build.py refuses --release). The raw logger of
+/* KEY SENSE CAPTURE (LRRY_VELO_CAPTURE=1, a developer build ONLY: lrry.c stops a build without the USB serial console, build.py refuses --release). The raw logger of
  * docs/VELO_CSV.md: every converter reading of a key that is not at rest goes into a small ring from the one place all readings pass
  * (hal/fm1_input.h fm1__an_take, the scan tick), and velocap_drain (velocap.c, main loop only) sends the rows over the USB serial console.
  * This header is plain C, the tick side only: a copy of the reading into the ring, no wait, no call, no change to sense.c's behaviour.
@@ -30,6 +30,7 @@ static struct {
     uint32_t pts[VC_NKEY][VC_PRE];      /* the last readings of a key at rest (to be sent when it starts to move) */
     uint16_t pw[VC_NKEY][VC_PRE];
     uint8_t pn[VC_NKEY], post[VC_NKEY];
+    uint8_t led;                        /* the guided session's key to press, lit on the unit (owner 2026-11-25): 1 + key, 0 none (console `velocap led N | off`) */
 } vc VC_BSS;
 
 static void velocap_note(uint32_t key, uint32_t vel);

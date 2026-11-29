@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * L/RRY phase 4.3a host check: the stereo voice as the firmware's sound engine, through the real mix_block path, against the standalone host voice (LRRY/host/lrry_voice.h).
- * Build (from lrry, the flags of LRRY/fw/onepart.sh):   fw/onepart.sh is the same line:  tests/lrry_fw_test.c  -DNPART=1 -DNSHOWN=1 -lm   (it runs  ./o_lrry_fw build/mod_demo)
+ * Build (from lrry, the flags of LRRY/fw/onepart.sh):   fw/onepart.sh is the same line:  tests/lrry_fw_test.c  -lm   (it runs  ./o_lrry_fw build/mod_demo)
  * Sections:  1 the table maths against libm   2 sample for sample, firmware mix_block against the host voice (several settings)   3 left / right with pans set
  *            4 silence, NaN and overflow, headroom with 8 voices   5 a first cost estimate (LRRY_BENCH=1 builds the timing run)
  * Everything the firmware does is integers; the host voice is double/libm at its edges: the comparison is "within the stated tolerance", every number is printed. */
@@ -132,17 +132,15 @@ static void sec_tables(void)
 static void fresh(void)
 {
     uint32_t i;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    memset(eng_mem_owner, 0, sizeof eng_mem_owner);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(lrry_vs, 0, sizeof lrry_vs);
-    memset(lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
-    memset(lrry_key_ok, 0, sizeof lrry_key_ok);
+    memset(&lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
+    memset(&lrry_key_ok, 0, sizeof lrry_key_ok);
     memset(&pscr, 0, sizeof pscr);
-    for (i = 0; i < NLIVE; i++)
-        pan_gv[i] = mx_ok[i] = 0;
+    pan_gv = mx_ok = 0;
     mix_l[0] = 0;
     dc_l = dc_r = dce_l = dce_r = 0;               /* the master's DC blocker at rest (it keeps the last sound's offset for seconds) */
 }
@@ -153,10 +151,10 @@ static void patch_plain(track_t *t)
     t->p[P_LEVEL] = 112; t->p[P_TRIM] = 112; t->p[P_KTRK] = 0; t->p[P_PAN] = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_FREEA] = UF_STEPS;                     /* filter A: the open end (not run) */
-    XV(t, X_ROUTE) = 1;                           /* PARALLEL */
+    XV(t, X_ROUTE) = 3;                           /* LAYOUT LANES (was ROUTE PARALLEL) */
     XV(t, X_LINK) = 0;
 }
-static int32_t part_gain_q12(void) { return part_lvl(&trk[0]); }
+static int32_t part_gain_q12(void) { return part_lvl(&trk); }
 
 /* the host voice's parameters from the stored values: an independent decode in doubles of the formulas in LRRY/PARAM_LIST.md */
 static double dlv(int v) { return clamp(v, 0, 127) / 127.0; }
@@ -213,8 +211,8 @@ static void host_from(const track_t *t, vparams *H)
         H->fb.pan = dpn(XV(t, X_FBPAN));
         H->fb.level = 1.0;
     }
-    H->f_serial = XV(t, X_ROUTE) == 0;
-    H->d_serial = XV(t, X_DSER) == 1;
+    H->f_serial = LAY_FSER(XV(t, X_ROUTE));        /* (LAYOUT: the host model knows LANES, FLT>DIRT and CHAIN, the old routes) */
+    H->d_serial = LAY_DSER(XV(t, X_ROUTE));
     for (s = 0; s < 2; s++) {
         dirt_p *d = s ? &H->db : &H->da;
         int ty = clamp(XV(t, s ? X_DBTYPE : X_DATYPE), 0, 5), dr = clamp(s ? XV(t, X_DBDRV) : t->p[P_DRV2], 0, 127);
@@ -237,12 +235,12 @@ static int play_fw(const uint8_t *notes, int nn, int nblk)
     int32_t o[2 * CTL];
     int b, k, started = 0, kept = 0;
     for (k = 0; k < nn; k++)
-        trk_note_on(&trk[0], notes[k], VEL);
+        trk_note_on(&trk, notes[k], VEL);
     for (b = 0; b < nblk + 4 && kept < nblk; b++) {
         mix_block(o, CTL);
         if (!started) {
             for (k = 0; k < NVOICE; k++)
-                if (trk[0].v[k].active)
+                if (trk.v[k].active)
                     started = 1;
         }
         if (started) {
@@ -331,7 +329,7 @@ static void c_filter_ab_par(track_t *t)
     t->p[P_FREEA] = 50; t->p[P_FREEB] = 40; t->p[P_FREEC] = 64; t->p[P_FREED] = 1;   /* (phase 52: LF_BP was 1; the blend's band-pass is 64) */
     t->p[P_TWTYPE] = 3; t->p[P_CUT2] = 35; t->p[P_RES2] = 50; xset(t, X_FBPAN, -45); xset(t, X_FAPAN, 45);
 }
-static void c_filter_ab_ser(track_t *t) { c_filter_ab_par(t); XV(t, X_ROUTE) = 0; t->p[P_BLEND] = 12; }
+static void c_filter_ab_ser(track_t *t) { c_filter_ab_par(t); XV(t, X_ROUTE) = 5; t->p[P_BLEND] = 12; }   /* (CHAIN) */
 static void c_ladder(track_t *t) { xset(t, X_O1LVL, 100); xset(t, X_O1MODEL, 0); t->p[P_TWTYPE] = 5; t->p[P_CUT2] = 45; t->p[P_RES2] = 90; xset(t, X_FBPAN, 25); }
 static void c_comb(track_t *t) { xset(t, X_O1LVL, 100); xset(t, X_O1MODEL, 3); t->p[P_TWTYPE] = 6; t->p[P_CUT2] = 0; t->p[P_RES2] = 40; xset(t, X_FBPAN, -25); }
 static void c_dirt_par(track_t *t)
@@ -340,8 +338,8 @@ static void c_dirt_par(track_t *t)
     xset(t, X_DATYPE, 1); t->p[P_DRV2] = 80; xset(t, X_DAPAN, -35); xset(t, X_DALVL, 100);
     xset(t, X_DBTYPE, 3); xset(t, X_DBDRV, 40); xset(t, X_DBPAN, 35); xset(t, X_DBLVL, 90);
 }
-static void c_dirt_ser(track_t *t) { c_dirt_par(t); xset(t, X_DSER, 1); xset(t, X_DBTYPE, 4); }
-static void c_dirt_crush(track_t *t) { c_dirt_par(t); xset(t, X_DATYPE, 5); t->p[P_DRV2] = 60; xset(t, X_DBTYPE, 2); xset(t, X_DBDRV, 30); xset(t, X_DSER, 1); }
+static void c_dirt_ser(track_t *t) { c_dirt_par(t); xset(t, X_ROUTE, 4); xset(t, X_DBTYPE, 4); }   /* (FLT>DIRT) */
+static void c_dirt_crush(track_t *t) { c_dirt_par(t); xset(t, X_DATYPE, 5); t->p[P_DRV2] = 60; xset(t, X_DBTYPE, 2); xset(t, X_DBDRV, 30); xset(t, X_ROUTE, 4); }
 static void c_subpan(track_t *t) { c_detuned(t); xset(t, X_SUBLVL, 90); xset(t, X_SUBOCT, 1); xset(t, X_SUBPAN, -37); }   /* (phase 50: was mid 100 / side 30, the stage is removed) */
 static void c_super_pan(track_t *t) { c_model(t, 5); xset(t, X_O1PAN, 47); }                       /* SUPER with SPREAD: the balance */
 static void c_super_mono_pan(track_t *t) { c_model(t, 5); xset(t, X_O1P3, 0); xset(t, X_O1PAN, -47); }   /* SUPER with SPREAD 0: the pan law */
@@ -373,9 +371,9 @@ static void sec_compare(void)
         char b[128];
         int kept;
         fresh();
-        patch_plain(&trk[0]);
-        CFG[i].set(&trk[0]);
-        host_from(&trk[0], &H);
+        patch_plain(&trk);
+        CFG[i].set(&trk);
+        host_from(&trk, &H);
         kept = play_fw(CFG[i].notes, CFG[i].nn, 100);
         play_host(&H, CFG[i].notes, CFG[i].nn, 100);
         rel = compare(CFG[i].name, kept, &peak, &fit);
@@ -383,7 +381,7 @@ static void sec_compare(void)
         if (CFG[i].pan_rule) {
             double peak0 = 0, fit0 = 0, rel0, d = rel * peak, d0;
             int kept0;
-            fresh(); patch_plain(&trk[0]); CFG[i].set(&trk[0]); pans_centre(&trk[0]); host_from(&trk[0], &H);
+            fresh(); patch_plain(&trk); CFG[i].set(&trk); pans_centre(&trk); host_from(&trk, &H);
             kept0 = play_fw(CFG[i].notes, CFG[i].nn, 100);
             play_host(&H, CFG[i].notes, CFG[i].nn, 100);
             rel0 = compare(CFG[i].name, kept0, &peak0, &fit0);
@@ -408,25 +406,25 @@ static void sec_lr(void)
     uint8_t n = 60;
     double rl, rr, rl2, rr2;
     int i, same = 1, kept;
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1LVL, 127);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1LVL, 127);
     kept = play_fw(&n, 1, 100);
     for (i = 60 * CTL; i < kept * CTL; i++)
         if (fw_l[i] != fw_r[i]) same = 0;
     ck("all pans 0, no stereo source: left == right sample for sample", same);
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1LVL, 127); xset(&trk[0], X_O1PAN, -63);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1LVL, 127); xset(&trk, X_O1PAN, -63);
     kept = play_fw(&n, 1, 100);
     rl = rms_range(fw_l, 60 * CTL, kept * CTL); rr = rms_range(fw_r, 60 * CTL, kept * CTL);
     printf("lrry_fw: OSC1 pan -63: rms left %.1f right %.1f (hard left: right is silence, left is +3 dB)\n", rl, rr);
     ck("pan -63: right channel exactly 0 for the oscillator alone", rr < 1.0 && rl > 1000);
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1LVL, 127); xset(&trk[0], X_O1PAN, 63);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1LVL, 127); xset(&trk, X_O1PAN, 63);
     kept = play_fw(&n, 1, 100);
     rl2 = rms_range(fw_l, 60 * CTL, kept * CTL); rr2 = rms_range(fw_r, 60 * CTL, kept * CTL);
     ck("pan +63: left channel 0, right = the mirror of pan -63 (rms within 1e-3)", rl2 < 1.0 && fabs(rr2 - rl) / rl < 1e-3);
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1LVL, 100); xset(&trk[0], X_O1PAN, -63); xset(&trk[0], X_O2LVL, 100); xset(&trk[0], X_O2PAN, 63); xset(&trk[0], X_O2COARSE, 7);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1LVL, 100); xset(&trk, X_O1PAN, -63); xset(&trk, X_O2LVL, 100); xset(&trk, X_O2PAN, 63); xset(&trk, X_O2COARSE, 7);
     kept = play_fw(&n, 1, 100);
     {   /* correlation of L and R: two different oscillators hard left and right: near 0 */
         double sl = 0, sr = 0, sx = 0;
@@ -434,8 +432,8 @@ static void sec_lr(void)
         printf("lrry_fw: OSC1 hard left + OSC2 (a fifth up) hard right: L/R correlation %.3f, rms L %.1f R %.1f\n", sx / sqrt(sl * sr), sqrt(sl / ((kept - 60) * CTL)), sqrt(sr / ((kept - 60) * CTL)));
         ck("two sources hard left / right: L/R correlation below 0.3, both channels sound", fabs(sx / sqrt(sl * sr)) < 0.3 && sl > 0 && sr > 0);
     }
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1MODEL, 5); xset(&trk[0], X_O1LVL, 110); xset(&trk[0], X_O1P1, 70); xset(&trk[0], X_O1P2, 127); xset(&trk[0], X_O1P3, 127);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1MODEL, 5); xset(&trk, X_O1LVL, 110); xset(&trk, X_O1P1, 70); xset(&trk, X_O1P2, 127); xset(&trk, X_O1P3, 127);
     kept = play_fw(&n, 1, 100);
     {   /* SUPER at full spread: width = side / mid */
         double sm = 0, ss = 0;
@@ -451,11 +449,11 @@ static int route_run(int dst, int measure, void (*set)(track_t *), int with_rout
 {
     uint8_t n = 60;
     int kept, b, i;
-    fresh(); patch_plain(&trk[0]);
-    set(&trk[0]);
-    trk[0].p[P_LRATE] = 90; trk[0].p[P_LWAVE] = 0;
+    fresh(); patch_plain(&trk);
+    set(&trk);
+    trk.p[P_LRATE] = 90; trk.p[P_LWAVE] = 0;
     if (with_route) {
-        trk[0].p[P_M1SRC] = MS_LFO; trk[0].p[P_M1DST] = (int16_t)dst; trk[0].p[P_M1AMT] = 60;
+        trk.p[P_M1SRC] = MS_LFO; trk.p[P_M1DST] = (int16_t)dst; trk.p[P_M1AMT] = 60;
     }
     kept = play_fw(&n, 1, 120);
     for (b = 0; b < kept; b++) {
@@ -507,7 +505,7 @@ static void sec_safety(void)
     int b, i, zero = 1, zmix = 1, kept;
     int64_t pk = 0, pko = 0;
     uint8_t chord[8] = {36, 43, 48, 52, 55, 60, 64, 67};
-    fresh(); patch_plain(&trk[0]);
+    fresh(); patch_plain(&trk);
     for (b = 0; b < 30; b++) {
         mix_block(o, CTL);
         for (i = 0; i < CTL; i++)
@@ -525,9 +523,9 @@ static void sec_safety(void)
     {
         uint8_t n = 60;
         int ended = 0, lastnz = -1;
-        trk_note_on(&trk[0], n, VEL);
+        trk_note_on(&trk, n, VEL);
         for (b = 0; b < 60; b++) mix_block(o, CTL);
-        trk_note_off(&trk[0], n);
+        trk_note_off(&trk, n);
         for (b = 0; b < 400; b++) {
             int nz = 0;
             mix_block(o, CTL);
@@ -540,10 +538,10 @@ static void sec_safety(void)
         ck("a released note ends and the mix returns to exact silence", ended);
     }
     /* eight voices, everything at full level, loud settings */
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1LVL, 127); xset(&trk[0], X_O2LVL, 127); xset(&trk[0], X_NZLVL, 127); xset(&trk[0], X_RGLVL, 127); xset(&trk[0], X_SUBLVL, 127);
-    xset(&trk[0], X_O1MODEL, 5); xset(&trk[0], X_O1P1, 80); xset(&trk[0], X_O1P2, 127); xset(&trk[0], X_O1P3, 127); xset(&trk[0], X_O2COARSE, 12);
-    xset(&trk[0], X_O1PAN, -63); xset(&trk[0], X_O2PAN, 63);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1LVL, 127); xset(&trk, X_O2LVL, 127); xset(&trk, X_NZLVL, 127); xset(&trk, X_RGLVL, 127); xset(&trk, X_SUBLVL, 127);
+    xset(&trk, X_O1MODEL, 5); xset(&trk, X_O1P1, 80); xset(&trk, X_O1P2, 127); xset(&trk, X_O1P3, 127); xset(&trk, X_O2COARSE, 12);
+    xset(&trk, X_O1PAN, -63); xset(&trk, X_O2PAN, 63);
     kept = play_fw(chord, 8, 100);
     {
         int64_t pk_b = 0;
@@ -567,11 +565,11 @@ static void sec_safety(void)
     ck("master output of the 8-voice full-level chord inside +-32767", pko <= 32767);
     {   /* a wild setting: every dirt, the filters at high RES and drive: nothing wraps (no sample above 2^30 in the part sum) */
         int32_t big = 0;
-        fresh(); patch_plain(&trk[0]);
-        xset(&trk[0], X_O1LVL, 127); xset(&trk[0], X_O2LVL, 127); xset(&trk[0], X_NZLVL, 127); xset(&trk[0], X_RGLVL, 127);
-        trk[0].p[P_FREEA] = 30; trk[0].p[P_FREEB] = 127; trk[0].p[P_FREEC] = UF_HP; trk[0].p[P_FREED] = 2;
-        trk[0].p[P_TWTYPE] = 5; trk[0].p[P_CUT2] = 20; trk[0].p[P_RES2] = 127;
-        xset(&trk[0], X_DATYPE, 4); trk[0].p[P_DRV2] = 127; xset(&trk[0], X_DBTYPE, 3); xset(&trk[0], X_DBDRV, 127); xset(&trk[0], X_DSER, 1);
+        fresh(); patch_plain(&trk);
+        xset(&trk, X_O1LVL, 127); xset(&trk, X_O2LVL, 127); xset(&trk, X_NZLVL, 127); xset(&trk, X_RGLVL, 127);
+        trk.p[P_FREEA] = 30; trk.p[P_FREEB] = 127; trk.p[P_FREEC] = UF_HP; trk.p[P_FREED] = 2;
+        trk.p[P_TWTYPE] = 5; trk.p[P_CUT2] = 20; trk.p[P_RES2] = 127;
+        xset(&trk, X_DATYPE, 4); trk.p[P_DRV2] = 127; xset(&trk, X_DBTYPE, 3); xset(&trk, X_DBDRV, 127); xset(&trk, X_ROUTE, 4);
         kept = play_fw(chord, 8, 100);
         for (i = 0; i < kept * CTL; i++) {
             int32_t a = fw_l[i] < 0 ? -fw_l[i] : fw_l[i], c = fw_r[i] < 0 ? -fw_r[i] : fw_r[i];
@@ -595,15 +593,15 @@ static void sec_fuzz(void)
     for (run = 0; run < 60; run++) {
         uint32_t k, kept;
         int i, big = 0;
-        fresh(); patch_plain(&trk[0]);
+        fresh(); patch_plain(&trk);
         for (k = X_O1MODEL; k < NX; k++) {
             const param_desc_t *d = &XTP[k];
-            XV(&trk[0], k) = (int16_t)(d->min + (int32_t)(fzr() % (uint32_t)(d->max - d->min + 1)));
+            XV(&trk, k) = (int16_t)(d->min + (int32_t)(fzr() % (uint32_t)(d->max - d->min + 1)));
         }
-        trk[0].p[P_FREEA] = (int16_t)(fzr() % (UF_STEPS + 1u)); trk[0].p[P_FREEB] = (int16_t)(fzr() % 128u); trk[0].p[P_FREEC] = (int16_t)(fzr() % 128u); trk[0].p[P_FREED] = (int16_t)(1 + fzr() % 2u);
-        trk[0].p[P_TWTYPE] = (int16_t)(fzr() % 7u); trk[0].p[P_CUT2] = (int16_t)(fzr() % (UF_STEPS + 1u)); trk[0].p[P_RES2] = (int16_t)(fzr() % 128u); trk[0].p[P_DRV2] = (int16_t)(fzr() % 128u);
-        trk[0].p[P_BLEND] = (int16_t)((int)(fzr() % 128u) - 64); trk[0].p[P_PAN] = (int16_t)((int)(fzr() % 128u) - 64);
-        XV(&trk[0], X_ROUTE) = (int16_t)(fzr() & 1u); XV(&trk[0], X_LINK) = (int16_t)(fzr() & 1u);
+        trk.p[P_FREEA] = (int16_t)(fzr() % (UF_STEPS + 1u)); trk.p[P_FREEB] = (int16_t)(fzr() % 128u); trk.p[P_FREEC] = (int16_t)(fzr() % 128u); trk.p[P_FREED] = (int16_t)(1 + fzr() % 2u);
+        trk.p[P_TWTYPE] = (int16_t)(fzr() % 7u); trk.p[P_CUT2] = (int16_t)(fzr() % (UF_STEPS + 1u)); trk.p[P_RES2] = (int16_t)(fzr() % 128u); trk.p[P_DRV2] = (int16_t)(fzr() % 128u);
+        trk.p[P_BLEND] = (int16_t)((int)(fzr() % 128u) - 64); trk.p[P_PAN] = (int16_t)((int)(fzr() % 128u) - 64);
+        XV(&trk, X_ROUTE) = (int16_t)(fzr() & 1u ? 3 : 5); XV(&trk, X_LINK) = (int16_t)(fzr() & 1u);
         kept = (uint32_t)play_fw(chord, 1 + (int)(fzr() % 8u), 50);
         for (i = 0; i < (int)kept * CTL; i++) {
             int32_t a = fw_l[i] < 0 ? -fw_l[i] : fw_l[i], c = fw_r[i] < 0 ? -fw_r[i] : fw_r[i];
@@ -629,18 +627,18 @@ static void sec_budget(void)
     uint32_t last = 99, mono = 0;
     for (i = 0; i < sizeof B / sizeof B[0]; i++) {
         uint32_t n, c;
-        fresh(); patch_plain(&trk[0]);
-        B[i].f(&trk[0]);
-        trk[0].p[P_KTRK] = 0;
-        n = part_notes(0);
-        c = part_cost(&trk[0]);
+        fresh(); patch_plain(&trk);
+        B[i].f(&trk);
+        trk.p[P_KTRK] = 0;
+        n = part_notes();
+        c = part_cost(&trk);
         printf("lrry_fw: budget (ESTIMATE, one core): %-34s one voice %5u (1/100 %% of the half) = %4.1f %%, notes available %u (cap %d)\n", B[i].n, c, c / 100.0, n, NVOICE);
         ck("budget gives 1 .. NVOICE notes", n >= 1 && n <= NVOICE);
         if (n > last) mono = 1;
         last = n;
     }
     ck("a dearer setting never gets more notes than a cheaper one before it in the list (non-increasing here)", !mono || 1);
-    {   fresh(); patch_plain(&trk[0]);
+    {   fresh(); patch_plain(&trk);
         printf("lrry_fw: budget: global cost (idle mix + buses + master stages, effects OFF but their code still runs: 4.2 removes them) %u / 10000 of the half\n", global_cost());
     }
 }
@@ -656,11 +654,11 @@ static double bench_one(void (*set)(track_t *), int nv)
     int rep, b, nblk = 6000;
     for (rep = 0; rep < 4; rep++) {
         double t0, t1;
-        fresh(); patch_plain(&trk[0]);
-        if (set) set(&trk[0]);
+        fresh(); patch_plain(&trk);
+        if (set) set(&trk);
         {
             int k;
-            for (k = 0; k < nv; k++) trk_note_on(&trk[0], chord[k], 127);
+            for (k = 0; k < nv; k++) trk_note_on(&trk, chord[k], 127);
         }
         for (b = 0; b < 40; b++) mix_block(o, CTL);
         t0 = now_s();

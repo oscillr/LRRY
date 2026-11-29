@@ -144,9 +144,9 @@ STACKS = (0x01C74000, 0x01C7C000)              # app.ld / app_hot.ld: _guard0 ..
 NOINIT_ADDR = 0x01C7C000                       # .noinit (the crash record the update loader keeps: loader.ld)
 CALL_REACH = 0x400000
 FLASH_ONLY = re.compile(r"_irq$|^usb_|^uac_|^ota_|^ed_|^midi_(?!(?:cc_set|channel|clock_advance|clock_pulse|clock_transport|event|expression|expression_channel|forget_track|glob_act|in_take|local_held|map_cc|map_global|morph|note_event|note_held|out_event|pc|pedal_up|release|targets|track)$)|^uart_")
-# (2026-11-10, ported from DUELL 1.2, owner yes "port 1 to 3": the note start and the event step in range Z, tools/ram_fns_z.py. These 23 MIDI functions are reached ONLY
+# (2026-11-10, owner yes "port 1 to 3": the note start and the event step in range Z, tools/ram_fns_z.py. These 23 MIDI functions are reached ONLY
 # from the audio interrupt fm1_alnk0_irq (its event step: the MIDI ring's drain, the note and CC paths, the clock, the MIDI OUT queue's write), checked on the call graph of
-# bench 1110B at every depth: no USB, update, UART or timer interrupt above any of them. The USB side, usb_* and the ring's fill, stays in the flash, as on DUELL)
+# bench 1110B at every depth: no USB, update, UART or timer interrupt above any of them. The USB side, usb_* and the ring's fill, stays in the flash)
 
 
 def check_ramcode(elf, hot=False, ramplace=False):
@@ -240,7 +240,7 @@ if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
 
 
-# LRRY_RAMPLACE (two-core stage 1a, firmware/app_ram.ld, tools/ram_place.py): part 2's voice code in range X (0x01C00000..0x01C07F00, closed:
+# LRRY_RAMPLACE (two-core stage 1a, firmware/app_ram.ld, tools/ram_place.py): core 1's voice code in range X (0x01C00000..0x01C07F00, closed:
 # nothing there may call the flash, the flash cannot call it) and range Z (after the pool, below the stack guard: reaches and is reached by
 # everything). main.c fm1_cstart copies both from the image before any other call; the PC limit's RAM window starts at range X.
 RANGE_X = (0x01C00000, 0x01C07F00)
@@ -275,7 +275,8 @@ def dis_functions(dis):
     return fns
 
 
-RAM_TABLES = {"SINE", "PITCH_OCT", "TIME_MS_X10", "ENV_LIN", "ENV_EXP", "LFO_INC", "TANH_Q15"}   # (bench builds, LRRY_CORE0_RAM: tables tagged HOT_RAM by tools/gen_tables.py, data in range Z)
+RAM_TABLES = {"SINE", "PITCH_OCT", "TIME_MS_X10", "ENV_LIN", "ENV_EXP", "LFO_INC", "TANH_Q15",
+              "LT_SIN", "LT_TAN", "LT_KRES", "LT_PANG", "LT_P2", "LT_INVSQ", "LT_TANH", "LT_BLEP8"}   # (2026-11-27: TANH and BLEP8 too) (2026-11-26: the voice's small tables, lrry_tab_data.h HOT_RAM: the note-start cost)   # (bench builds, LRRY_CORE0_RAM: tables tagged HOT_RAM by tools/gen_tables.py, data in range Z)
 
 
 def check_ramplace(elf, img, dis, app_xip=APP_XIP):

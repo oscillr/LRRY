@@ -19,22 +19,31 @@
  * BUTTON MAP), new groups (SCALE LEDS in DISPLAY), SCOPE and OVERVIEW removed (their editor ids 18 and 23 retired, never reused).
  * MI order = the order the device shows (a tab's rows follow each other); the editor's ids are editor_menu.c ED_MENU's, by row, so
  * the order is no id. MI_NAME is the editor's name (at most 12 characters, ed_str) and the device's label unless MI_LABEL has one */
-enum { MI_COLOR, MI_LEDS, MI_SCLLED, MI_ANIM, MI_SCROFF, MI_NOTESLEFT, MI_CPU,                    /* DISPLAY */
-       MI_ACCEL, MI_HOLD, MI_CHADD, MI_PREVIEW,  /* CONTROL (KNOB ACCEL .. STEP KEYS ..; PHASE58: PERF LEAVE is gone with PERFORM; L/RRY: MULTI LOAD and HOME OPENS are gone with the MODE page) */
+/* L/RRY : SETTINGS in the earlier firmware's sections and order, without PERFORM: PLAYING, RECORDING, MORPH (HOME's
+ * MORPH SET page), MODULES (was GLO > MODULES), MIDI (was GLO > MIDI, MIDI LEARN, SIDECHAIN), SYSTEM (was DISPLAY, CONTROL's feel, SYSTEM) */
+enum {
 #if LRRY_VELO
-       MI_KEYVEL,                                      /* (KEY VELOCITY OFF / ON: builds with KEY SENSE built in only, LRRY_VELO; no row, no editor id otherwise) */
+       MI_KEYVEL,                                      /* PLAYING: (KEY VELOCITY OFF / ON: builds with KEY SENSE built in only, LRRY_VELO; no row, no editor id otherwise) */
        MI_AFTERT,                                      /* (L/RRY 1.0: AFTERTOUCH OFF / ON, its own line, the same builds) */
 #endif
-       MI_ALGO,                                        /* (L/RRY phase 56: ALGORITHM KNOB, what the ALGORITHM knob turns: algo_code below; no editor id) */
-       MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_TUNE,                 /* AUDIO (CLICK .. COUNT-IN, TUNE; 0.2.19: OUTPUT EQ removed; 0.2.25: USB LEVEL removed) */
-       MI_RESTORE, MI_PANEL,                                                        /* SYSTEM (RESTORE LAST, BUTTON MAP) */
+       MI_ALGO,                                        /* (L/RRY phase 56: ALGORITHM KNOB, what the ALGORITHM knob turns: algo_code below) */
+       MI_TUNE,                                        /* TUNE (the project's G_TUNE) */
+       MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_CHADD, MI_PREVIEW,   /* RECORDING: CLICK, CLICK LEVEL, COUNT-IN (contiguous: rp_get), STEP KEYS, STEP PREVIEW */
+       MI_RSMART, MI_RARP, MI_RPITCH,                  /* MORPH: MORPH SET's SMART, ARP, PITCH (morph.cfg MC_WILD inverted, MC_ARP, MC_PIT) */
+       MI_ARP, MI_SEQ, MI_SENDS,                          /* MODULES (core.h MODS_*; ui.c mods_*) */
+       MI_P1CH, MI_MIDIIN,                             /* MIDI: the channel (ui_input.c midi_ch_*), MIDI IN (the project's G_ROUTE), */
+       MI_MLEARN,                                      /* MIDI LEARN (opens its screen, ui.menu 4) */
+       MI_COLOR, MI_LEDS, MI_SCLLED, MI_ANIM, MI_SCROFF, MI_NOTESLEFT, MI_CPU,   /* SYSTEM: the look (was DISPLAY), */
+       MI_ACCEL, MI_HOLD,                              /* the feel (was CONTROL), */
+       MI_RESTORE, MI_PANEL,                           /* RESTORE LAST, BUTTON MAP (no row) */
 #if LRRY_CDC
        MI_SERIAL,                                      /* (USB SERIAL: developer builds only, LRRY_CDC: the product has no serial console, so no row that would do nothing) */
 #endif
 #if LRRY_TEST_MODE
        MI_TEST,                                        /* (developer builds only: LRRY_TEST_MODE; the release has no TEST row) */
 #endif
-       MI_ABOUT, MI_ERASE, MI_COUNT };
+       MI_ABOUT, MI_ERASE,                             /* ERASE DATA last */
+       MI_COUNT };
                                                        /* (1.1: the metronome's rows in AUDIO; 1.2: RESTORE LAST in
                                                         * SYSTEM, SCALE LEDS STEP PREVIEW CHORD ENTRY in CONTROL, SCOPE in
                                                         * DISPLAY, TUNE in AUDIO, MIDI IN in MIDI, INFO (now TEST) in SYSTEM;
@@ -50,15 +59,22 @@ static int menu_valued(uint32_t row);
 #else
 #define MI_READONLY(row) ((row) == MI_ABOUT)
 #endif
-static int menu_valued(uint32_t row) { return row < MI_COUNT && row != MI_PANEL && row != MI_ERASE && !MI_READONLY(row); }   /* (a row with a value) */
-#define MI_PROJECT(row) ((row) == MI_TUNE)   /* the project's value (song.g), not a setting */
-static const char *const MI_NAME[MI_COUNT] = {"COLOR", "LEDS", "SCALE LEDS", "ANIMATION", "SCREEN OFF", "NOTES LEFT", "CPU METER",
-                                              "KNOB ACCEL", "BUTTON HOLD", "STEP KEYS", "STEP PREVIEW",
+#define MI_OPENS(row) ((row) == MI_MLEARN)   /* (the rows that open a sub-section or a screen: OCT+) */
+static int menu_valued(uint32_t row) { return row < MI_COUNT && row != MI_PANEL && row != MI_ERASE && !MI_READONLY(row) && !MI_OPENS(row); }   /* (a row with a value) */
+#define MI_PROJECT(row) ((row) == MI_TUNE || (row) == MI_MIDIIN || ((row) >= MI_RSMART && (row) <= MI_RPITCH))   /* the project's value (song.g), not a setting; 
+                                                        * MORPH's three: saved by their own path (ui_input.c morph_settings) */
+static void midi_ch_put(uint32_t ch);      /* (ui_input.c: MIDI > CHANNEL) */
+static const char *const MI_NAME[MI_COUNT] = {
 #if LRRY_VELO
                                               "KEY VELOCITY", "AFTERTOUCH",
 #endif
-                                              "ALGORITHM",
-                                              "CLICK", "CLICK LEVEL", "COUNT-IN", "TUNE",
+                                              "ALGORITHM", "TUNE",
+                                              "CLICK", "CLICK LEVEL", "COUNT-IN", "STEP KEYS", "STEP PREVIEW",
+                                              "MORPH SMART", "MORPH ARP", "MORPH PITCH",   /* (the editor's keys; the unit says SMART, ARP, PITCH under MORPH: MI_LABEL) */
+                                              "ARP", "SEQ", "EFFECTS",   /* (2026-11-22: SENDS is EFFECTS: OFF, PATCH, GLOBAL; ui.c fx_mode_get) */
+                                              "CHANNEL", "MIDI IN", "MIDI LEARN",
+                                              "COLOR", "LEDS", "SCALE LEDS", "ANIMATION", "SCREEN OFF", "NOTES LEFT", "CPU METER",
+                                              "KNOB ACCEL", "BUTTON HOLD",
                                               "RESTORE LAST", "BUTTON MAP",
 #if LRRY_CDC
                                               "USB SERIAL",
@@ -72,6 +88,8 @@ static const char *const MI_NAME[MI_COUNT] = {"COLOR", "LEDS", "SCALE LEDS", "AN
 static const char *const MI_LABEL[MI_COUNT] = {
     [MI_LEDS] = "LIGHTS", [MI_SCLLED] = "SCALE LIGHTS",   /* (owner 2026-10-25; MI_NAME stays the editor's key, the editor says it in MENU_LONG) */
     [MI_ALGO] = "ALGORITHM KNOB",                     /* (L/RRY phase 56; the row is two units tall: menu_units) */
+    [MI_RSMART] = "SMART", [MI_RARP] = "ARP", [MI_RPITCH] = "PITCH",   /* (MORPH SET's three, under MORPH) */
+    [MI_RESTORE] = "RESTORE LAST\n",                  /* : a second line that says what the chosen value does (ui_menu.c menu_help) */
     [MI_ACCEL] = "KNOB ACCELERATION",                 /* (L/RRY 1.1 label audit, owner: no cryptic ACCEL; MI_NAME stays the editor's key, the editor says it in MENU_LONG) */
 #if LRRY_CDC
     [MI_SERIAL] = "USB SERIAL\nDEVELOPER CONSOLE"      /* (USB SERIAL: its hint) */
@@ -86,19 +104,24 @@ static const char *menu_label(uint32_t row)
  * a row is one unit (21 px and a 1 px rule) or two (a two-line label); a page holds MPAGE_UNITS units; a tab with more goes on
  * on a page 2 (menu_place), its pill then reads "CONTROL 1/2". Tabs are in the order the device shows them; a tab's index is what
  * the editor is told, not an id (1.2: MIDI came in before SYSTEM, SYSTEM's index 3 -> 4) */
-enum { MTAB_DISPLAY, MTAB_CONTROL, MTAB_AUDIO, MTAB_SYSTEM, MTAB_COUNT };   /* (L/RRY: MIDI is GLO's, no tab here) */
-#define MPAGE_UNITS 7u
-static const char *const MTAB_NAME[MTAB_COUNT] = {"DISPLAY", "CONTROL", "AUDIO", "SYSTEM"};
+/* : the tabs are the SECTIONS of the list SETTINGS opens on, in its order; no tab bar,
+ * MPAGE_UNITS 8: the rows start under the title */
+enum { MTAB_PLAYING, MTAB_RECORDING, MTAB_MORPH, MTAB_MODULES, MTAB_MIDI, MTAB_SYSTEM, MTAB_COUNT };   /* ('s order without PERFORM) */
+#define MTAB_LIST MTAB_COUNT                           /* (the sections of the list: 0 .. MTAB_LIST - 1) */
+#define MPAGE_UNITS 8u
+static const char *const MTAB_NAME[MTAB_COUNT] = {"PLAYING", "RECORDING", "MORPH", "MODULES", "MIDI", "SYSTEM"};
 static const uint8_t MI_TAB[MI_COUNT] = {
-    MTAB_DISPLAY, MTAB_DISPLAY, MTAB_DISPLAY, MTAB_DISPLAY, MTAB_DISPLAY, MTAB_DISPLAY, 0xFFu,   /* COLOR LEDS SCALE LEDS ANIMATION SCREEN OFF NOTES LEFT (CPU METER, last of its group: no tab, no row: the CPU bar is gone in L/RRY 1.1; the row, its stored bit and its editor id 26 stay reserved) */
-    MTAB_CONTROL, MTAB_CONTROL, MTAB_CONTROL, MTAB_CONTROL,                               /* KNOB ACCEL BUTTON HOLD STEP KEYS
-                                                                                          * STEP PREVIEW */
 #if LRRY_VELO
-    MTAB_CONTROL, MTAB_CONTROL,                                                           /* KEY VELOCITY, AFTERTOUCH (OFF / ON; CONTROL page 2) */
+    MTAB_PLAYING, MTAB_PLAYING,                                                           /* KEY VELOCITY, AFTERTOUCH */
 #endif
-    MTAB_CONTROL,                                                                         /* ALGORITHM KNOB (L/RRY phase 56: last of CONTROL, two units) */
-    MTAB_AUDIO, MTAB_AUDIO, MTAB_AUDIO, MTAB_AUDIO,                                       /* CLICK CLICK LEVEL COUNT-IN TUNE */
-    MTAB_SYSTEM, MTAB_SYSTEM,                                                             /* RESTORE LAST BUTTON MAP */
+    MTAB_PLAYING, MTAB_PLAYING,                                                           /* ALGORITHM KNOB (two units), TUNE */
+    MTAB_RECORDING, MTAB_RECORDING, MTAB_RECORDING, MTAB_RECORDING, MTAB_RECORDING,       /* CLICK CLICK LEVEL COUNT-IN STEP KEYS STEP PREVIEW */
+    MTAB_MORPH, MTAB_MORPH, MTAB_MORPH,                                                   /* SMART ARP PITCH */
+    MTAB_MODULES, MTAB_MODULES, MTAB_MODULES,                                             /* ARP SEQ SENDS (shown as GLO > MODULES showed them: menu_shown) */
+    MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,                                                     /* CHANNEL MIDI IN MIDI LEARN */
+    MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, 0xFFu,   /* COLOR LEDS SCALE LEDS ANIMATION SCREEN OFF NOTES LEFT (CPU METER: no row, the CPU bar is gone in L/RRY 1.1; its stored bit and editor id 26 stay reserved) */
+    MTAB_SYSTEM, MTAB_SYSTEM,                                                             /* KNOB ACCEL BUTTON HOLD */
+    MTAB_SYSTEM, 0xFFu,                                                                   /* RESTORE LAST, BUTTON MAP (no row, OCT- and OCT+ held at power-on still open it, main.c) */
 #if LRRY_CDC
     MTAB_SYSTEM,                                                                          /* USB SERIAL */
 #endif
@@ -119,18 +142,24 @@ static uint32_t mtab_first(uint32_t t)                 /* a tab's first row */
         i++;
     return i;
 }
-static uint32_t mtab_rows(uint32_t t)                  /* .. and how many it has */
+static uint32_t mtab_end(uint32_t t)                   /* .. and the row after its last (rows without a place may sit between: menu_shown) */
 {
-    uint32_t i, n = 0;
-    for (i = 0; i < MI_COUNT; i++)
-        n += MI_TAB[i] == t;
-    return n;
+    uint32_t i = MI_COUNT;
+    while (i && MI_TAB[i - 1u] != t)
+        i--;
+    return i;
+}
+static int menu_shown(uint32_t row)                    /* a row that shows: one with a section (not CPU METER, BUTTON MAP) */
+{
+    return row < MI_COUNT && MI_TAB[row] < MTAB_COUNT && !(row == MI_SENDS && !LRRY_FX_SENDS);   /* (SENDS only with the effect buses built in) */
 }
 /* L/RRY 0.2.14: a row's units (1, or 2 for a two-line label) and its place: the page of its tab and the unit it starts at. Rows fill a
  * page in MI order until the next one does not fit; the rest go on the next page (a few loops over ~26 rows: no table to keep) */
 static uint32_t menu_units(uint32_t row)
 {
     const char *l = menu_label(row);
+    if (!menu_shown(row))
+        return 0;                                      /* (a row without a place: CPU METER, BUTTON MAP) */
     if (row == MI_ALGO)
         return 2u;                                     /* (L/RRY phase 56: a long destination name takes two lines of the value, ui_menu.c menu_row) */
     while (*l && *l != '\n')
@@ -142,7 +171,7 @@ static uint32_t menu_place(uint32_t row, uint32_t *unit)   /* the page (0 ..) of
     uint32_t i = mtab_first(MI_TAB[row % MI_COUNT]), pg = 0, u = 0, n;
     for (;; i++) {
         n = menu_units(i);
-        if (u + n > MPAGE_UNITS) {
+        if (n && u + n > MPAGE_UNITS) {
             pg++;
             u = 0;
         }
@@ -156,7 +185,7 @@ static uint32_t menu_place(uint32_t row, uint32_t *unit)   /* the page (0 ..) of
 }
 static uint32_t mtab_pages(uint32_t t)                 /* a tab's pages (1 ..) */
 {
-    return menu_place(mtab_first(t) + mtab_rows(t) - 1u, 0) + 1u;
+    return menu_place(mtab_end(t) - 1u, 0) + 1u;
 }
 /* the two-valued rows: a bit of ui_prefs (PREF_REC: of ui_rec_prefs, ui.c PREF_SCALE_LEDS_OFF) and its names (bit clear =
  * the default, bit set). A step up (a knob right,
@@ -231,7 +260,7 @@ static const menu_flag_t *menu_flag(uint32_t row)
 }
 
 /* L/RRY phase 56 (owner, test2: "the ALGORITHM knob does nothing"): MENU > CONTROL > ALGORITHM KNOB names what the ALGORITHM knob turns (ui_input.c algo_input), on every page.
- * The list: MORPH (the default, owner 2026-11-11: the knob moves the morph; HOME's MORPH page KNOB 1, the fader), MORPH AMOUNT (its KNOB 4), then the matrix's destination list (mod.c), in the DESTINATION knob's order (params.c
+ * The list: MORPH (the default, owner 2026-11-11: the knob moves the morph; the morph fader), MORPH AMOUNT (its KNOB 4), then the matrix's destination list (mod.c), in the DESTINATION knob's order (params.c
  * MDST_ORDER) under the matrix's names (mod_dst_name, a two-line name on one line): every destination that is a stored parameter (mod_lock_id, the PARAMETER LOCKS rule). Not in it: OFF,
  * L/RRY's retired depths and the spares (mod_dst_removed, no parameter), PITCH, AMP LEVEL and TIMBRE (no stored parameter of their own: a matrix amount, two values). The code is stored
  * in ui_algo_set (ui.c): 0 MORPH AMOUNT, 1 MORPH, 2 + the destination's number */
@@ -308,7 +337,9 @@ static uint32_t menu_n(uint32_t row)
     }
     return row == MI_COLOR ? NPALETTES : (row >= MI_CLICK && row <= MI_COUNTIN) ? 3u :
            row == MI_HOLD ? 4u : row == MI_LEDS ? LEDS_COUNT : row == MI_SCROFF ? NELEM(SCROFF_N) :
-           row == MI_TUNE ? TUNE_N : row == MI_ANIM ? 3u : 2u;
+           row == MI_TUNE ? TUNE_N : row == MI_ANIM ? 3u :
+           row == MI_P1CH ? 16u :   /* (a channel 1..16) */
+           row == MI_ARP || row == MI_SEQ || row == MI_SENDS ? 3u : 2u;      /* (ARP, SEQ: OFF, ON (FOLLOWS PATCH), KEEPS RUNNING: ui.c mods_run_get) */
 }
 static uint32_t menu_get(uint32_t row)
 {
@@ -322,6 +353,13 @@ static uint32_t menu_get(uint32_t row)
     case MI_SCROFF: return scr_get();
     case MI_ANIM: return ui_prefs & PREF_ANIM_OFF ? 1u : (ui_idle & 1u) ? 2u : 0u;
     case MI_ALGO: return algo_index(algo_code());
+    case MI_RSMART: return !(morph.cfg & MC_WILD);
+    case MI_RARP: return (morph.cfg & MC_ARP) != 0u;
+    case MI_RPITCH: return (morph.cfg & MC_PIT) != 0u;
+    case MI_P1CH: return midi_ch_get();
+    case MI_MIDIIN: return song.g[G_ROUTE] == 1;       /* (0 OWN CHANNEL, 1 ANY CHANNEL: the project's G_ROUTE, as stored before) */
+    case MI_ARP: case MI_SEQ: return mods_run_get(row - MI_ARP);
+    case MI_SENDS: return fx_mode_get();               /* (2026-11-22 EFFECTS: 0 OFF, 1 PATCH, 2 GLOBAL) */
     case MI_NOTESLEFT: return notes_show_on();         /* 1 = ON (the stored bit is OFF: set = OFF, clear = ON, the default) */
 #if LRRY_VELO
     case MI_KEYVEL: return keyvel_on() ? 1u + keyvel_type() : 0u;   /* 0 OFF, 1..5 SOFTER .. HARDER (the ON bit: set = ON, clear = OFF, the default; the type in ui_sense_type) */
@@ -356,6 +394,15 @@ static const char *menu_vname(uint32_t row, uint32_t v)
     }
 #endif
     case MI_NOTESLEFT: return v & 1u ? "ON" : "OFF";
+    case MI_RSMART: case MI_RARP: case MI_RPITCH: return v & 1u ? "ON" : "OFF";
+    case MI_MIDIIN: return v & 1u ? "ANY CHANNEL" : "OWN CHANNEL";   /* (L/RRY's words, as GLO > MIDI had: one part) */
+    case MI_ARP: case MI_SEQ: return v == 0u ? "OFF" : v == 1u ? "ON" : "KEEPS RUNNING";   /* (the words GLO > MODULES showed) */
+    case MI_SENDS: return v == 0u ? "OFF" : v == 1u ? "PATCH" : "GLOBAL";
+    case MI_P1CH: {                                    /* a channel 1..16 */
+        static char b[PV_LEN];
+        fmt_int(b, (int32_t)v + 1);
+        return b;
+    }
     case MI_ALGO: return algo_name(algo_at(v), 1);   /* L/RRY 0.2.14: leaving PERFORM / loading a sound: SPACE and KILL fade to neutral (default) / stay */
     case MI_LEDS: return LEDS_NAME[LEDS_MENU[v % LEDS_COUNT]];
     case MI_TUNE: {                                    /* A4 in Hz with one decimal ("440.0"; the menu adds "Hz") */
@@ -415,6 +462,13 @@ static void menu_put(uint32_t row, uint32_t v)
     case MI_ALGO: ui_algo_set = (uint8_t)(0x80u | algo_at(v)); break;   /* (read where the knob turns: ui_input.c algo_input) */   /* (read where PERFORM is left: ui_perform.c) */
     case MI_CLICK: case MI_CLKLVL: case MI_COUNTIN: rp_put(row - MI_CLICK, v); break;   /* (at once: click.c, seq.c) */
     case MI_TUNE: song.g[G_TUNE] = (int16_t)((int32_t)v + TUNE_MIN); break;
+    case MI_RSMART: case MI_RARP: case MI_RPITCH:      /* (as MORPH SET's knobs did: ui_input.c morph_knob; the row shows the value, no message) */
+        (void)morph_do(row == MI_RSMART ? MQ_SMART : row == MI_RARP ? MQ_ARP : MQ_PITCH, v & 1u);
+        break;
+    case MI_P1CH: midi_ch_put(v); break;            /* (seq.c midi_pch at once, the settings bytes saved ~2 s later) */
+    case MI_MIDIIN: song.g[G_ROUTE] = (int16_t)(v & 1u); break;
+    case MI_ARP: case MI_SEQ: mods_run_put(row - MI_ARP, v); break;   /* (as GLO > MODULES' knob did: ui.c) */
+    case MI_SENDS: fx_mode_put(v); break;
     }
 }
 /* the menu's step, any of KNOB 1..4 or OCT+ (s > 0) / OCT- (s < 0): the next / previous value, stopping at the ends;

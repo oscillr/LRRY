@@ -5,12 +5,10 @@
  * parameter of a track it edits) picks its parameter on the selected track, as it edits it; the next CC that comes
  * (midi_control.c midi_learned: any channel ROUT hears) is set to it, and stays until something else is learned on it.
  * Then turn the next knob. OCT- clears the picked parameter's CC, OCT+ (or GLO + D4 again) is done. The footer's first
- * row says what is picked and its CC (ml_line). The map: midi_control.c (ML_N entries in favorites.factory[14], kept
+ * row says what is picked and its CC (ml_line). The map: midi_control.c (ML_N entries in favorites.snd[14], kept
  * with the settings, saved as each one changes); one CC sets one parameter, a parameter has one CC: learning one again
  * replaces both. The editor reads and edits it (editor_learn.c). Its state: ui.ml (ui.c) */
-typedef char ml_row_free[NENGINES <= 15 && ENGI_WAVE == 14u ? 1 : -1];   /* (factory[14]: no engine's favourites: WAVE, engine 14, keeps
-                                                                                * its flags in row 1, favorites.c fav_byte) */
-static uint8_t *const ml_tab = favorites.factory[14];
+static uint8_t *const ml_tab = favorites.snd[14];
 static volatile uint8_t *const ml_io = ui.ml.io;         /* (midi_control.c ml_arm, ml_heard) */
 
 static uint32_t ml_code(uint32_t id) { return id >= P_E0 ? ML_E0 + id - P_E0 : id + 1u; }
@@ -57,7 +55,7 @@ static int ml_drop(uint32_t cc, uint32_t k, uint32_t id)
 static uint32_t ml_learn(uint32_t cc, uint32_t k, uint32_t id)
 {
     uint32_t i;
-    if (!ml_free_cc(cc) || k >= NTRK || id >= P_COUNT)
+    if (!ml_free_cc(cc) || k > 0u || id >= P_COUNT)
         return 2;
     (void)ml_drop(cc, k, id);
     for (i = 0; i < ML_N; i++)
@@ -107,7 +105,6 @@ static void ml_knob(const track_t *t, uint32_t id)
 {
     if (!ui.ml.on || id >= P_COUNT)
         return;
-    ui.ml.trk = (uint8_t)trk_index(t);
     ui.ml.id = (uint8_t)id;
     ui.ml.pick = 1;
     ml_heard = 0;
@@ -117,9 +114,9 @@ static void ml_knob(const track_t *t, uint32_t id)
 static void ml_name(char *b)
 {
     b[0] = 'T';
-    b[1] = (char)('1' + ui.ml.trk);
+    b[1] = '1';
     b[2] = ' ';
-    ev_name(&trk[ui.ml.trk % NTRK], ui.ml.id, b + 3);
+    ev_name(&trk, ui.ml.id, b + 3);
 }
 /* each frame: a CC heard for the picked parameter is learned */
 static void ml_poll(void)
@@ -132,7 +129,7 @@ static void ml_poll(void)
     if (!ui.ml.on || !ui.ml.pick)
         return;
     cc--;
-    r = ml_learn(cc, ui.ml.trk, ui.ml.id);
+    r = ml_learn(cc, 0u, ui.ml.id);
     if (r != 1u) {
         ui_message(r ? "CC NOT LEARNABLE" : "LEARN FULL");
         return;
@@ -156,7 +153,7 @@ static void ml_oct(uint32_t oct)
         ml_off();
         ui_message("LEARN DONE");
     } else if (oct & 1u) {
-        if (!ui.ml.pick || !ml_drop(ML_NOCC, ui.ml.trk, ui.ml.id)) {
+        if (!ui.ml.pick || !ml_drop(ML_NOCC, 0u, ui.ml.id)) {
             ui_message(ui.ml.pick ? "NO CC TO CLEAR" : "TURN A KNOB");
             return;
         }
@@ -175,7 +172,7 @@ static void ml_line(char *b)
         return;
     }
     ml_name(b);
-    cc = ml_cc_of(ui.ml.trk, ui.ml.id);
+    cc = ml_cc_of(0u, ui.ml.id);
     if (!cc) {
         str_cpy(b + str_len(b), ": SEND A CC", 12);
         return;

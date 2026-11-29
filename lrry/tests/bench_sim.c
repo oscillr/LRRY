@@ -3,23 +3,23 @@
 /* L/RRY BENCH on the Mac (firmware/src/bench.c; docs/BENCH_GUIDE.md): the bench runner itself, its row list, its table and its log, against a
  * simulated audio interrupt; and the host model's figure of every row (firmware/src/bench_model.h).
  *   build/host/bench_sim                       the checks (host_tests.sh benchsim)
- *   BENCH_MODEL_UPDATE=1 build/host/bench_sim  writes firmware/src/bench_model.h (the dearest sound of each engine, measured as tests/cpu_bench.c
+ *   BENCH_MODEL_UPDATE=1 build/host/bench_sim  writes firmware/src/bench_model.h (the dearest L/RRY sound, measured as tests/cpu_bench.c
  *                                              does, and every row's average in the host model)
  * The simulated interrupt: a half (HALF_FRAMES) every 2902 us of simulated time, four mix_block calls of CTL frames; its time is the host's
  * instruction count in the loadcost scale (tests/cpu_bench.c: 420 k instructions = one half = 100 %, -O1 -fno-builtin, the device's memset),
  * so a row's average here is the host model's prediction for that row; cpu_sum / cpu_n / cpu_pk / cpu_miss as audio.c keeps them. The
  * main loop: a frame (ui_test.c frame: ui_input, then ui_draw) every 16 ms, so the bench is driven through the real BENCH screen.
  * Checks:
- *   1 the list: every name unique and within the table's name column (AF_S, 94 px); every ref and every bench_baseline.txt line exists
+ *   1 the list: every name unique and within the table's name column (AF_S, 94 px); every ref exists (tests/bench_baseline.txt went with the golden lists, 2026-11-18)
  *   2 a whole run started from the menu (the BENCH row, a knob right, then OCT+): every row measured, in order, the progress, the pages drawn,
  *     the voices of the rows (1, 4, the pool's 8), the delta rows against their refs
  *   3 the log: the INFO and header lines, one CSV line per row with the header's field count, the END line
- *   4 nothing written to the flash, and the session put back after the run (both parts' values, the mode, the master words)
+ *   4 nothing written to the flash, and the session put back after the run (the part's values)
  *   5 OCT- stops a run: the rows after it NOT RUN, the session put back
  *   6 the model header is current (its row count and the names' signature); with the instruction counter (macOS) every row within 15 %
  *     (and 2 points) of it
- *   7 (bench suite stage 0) the NOTES budget: held open (no numbers) while a cost row measures, given while an M16 row does; the log's
- *     budget column OPEN / ON, the ramcode column (- here: no RAMPLACE on the Mac), the boots column; K3 starts the STRESS row (10 minutes)
+ *   7 (bench suite stage 0) the NOTES budget: held open (no numbers) while a row measures; the log's
+ *     budget column OPEN, the ramcode column (- here: no RAMPLACE on the Mac), the boots column; K3 starts the STRESS row (10 minutes)
  * (BENCH-B's core 1 checks are not in this line: two-core stage 1 brings core 1.) */
 #define UI_TEST_NO_MAIN 1
 #define LRRY_FLASH 1
@@ -28,6 +28,8 @@
 #ifndef LRRY_BENCH
 #define LRRY_BENCH 1
 #endif
+#define TC_TICKS() 0u                                  /* (the stage timers of voice.c (LRRY_BENCH: NT, STG) read core 0's clock; there is none on this one-core host build: all zero) */
+#define TC_TICKS_PER_US 24u
 #define BENCH_TC_SIM 1                                 /* core 1's view for the log (firmware/src/bench.c bench_tc_get): faked below, see sim_tc_* */
 #include <stddef.h>
 #include <stdint.h>
@@ -41,6 +43,7 @@ void *memset(void *d, int c, size_t n) { return mf_memset(d, c, (unsigned)n); }
 void *memcpy(void *d, const void *s, size_t n) { return mf_memcpy(d, s, (unsigned)n); }
 static void fm1_irq_off(void);
 static void fm1_irq_on(void);
+uint32_t _pool_start[16384], _pool_end[1];              /* (the linker's pool symbols: bench.c's calibration reads the pool; the Mac has none) */
 #include "ui_test.c"
 static uint8_t nor[0x100000];
 static uint32_t nor_writes;
@@ -86,7 +89,7 @@ static void c0_stack_bounds(uint32_t **b) { b[0] = host_c0u; b[1] = host_c0u + 2
 #include "../firmware/src/bench.c"
 /* the twin's core 1 (BENCH_SIM_TC=<scenario> in --serve; the default is "ok"): per half, 4 blocks counted as the runner (twocore_run.c) would:
  *   ok         core 1 up, every block in time
- *   late       one block of four late (core 0 played part 2)       vlate   one block of four very late, done in the half, nothing paused (BENCHT3)
+ *   late       one block of four late (core 0 played the part)       vlate   one block of four very late, done in the half, nothing paused (BENCHT3)
  *   vlaterun   as vlate, but the very late block pauses the jobs (a run of very late blocks)               vlatepause  the same through the old rule (vrun 1)
  *   silent     one very late block that was silent (a pause: fault) own     core 1 up but every block played by core 0 (paused)
  *   floor      as ok, and 7 of the own blocks are 'the floor' (core 1's measured run time does not fit before the latest deadline)
@@ -204,7 +207,8 @@ static void sim_tc_half(void)
         sim_tm_job(1);
 }
 
-#define BENCH_NA 88u
+#define BENCH_NA 27u                                   /* the automatic rows (bench.c BENCH_SCN without STRESS) */
+_Static_assert(BENCH_NA == sizeof BENCH_SCN / sizeof BENCH_SCN[0] - 1u, "BENCH_NA: the automatic rows");
 static uint8_t host_erase_row_of(void) { return bench.on ? (uint8_t)(bench.row + 1u) : 0u; }   /* (1-based; 0: not running) */                                   /* (BENCH_NA: the automatic rows; the STRESS row after them) */
 
 
@@ -331,13 +335,9 @@ static void sim_frame(void)                            /* 16 ms: the halves due,
 }
 static void sim_power_on(void)
 {
-    uint32_t p;
     memset(nor, 0xFF, sizeof nor);
     ui_power_on();
-    for (p = 0; p < NTRK; p++)
-        memset(fm6_patch[p], 0, sizeof fm6_patch[p]);
     flash_ok = 1;
-    multi_boot();
     frame();
     song.master_q12 = 2048;
     sim_us = next_half_us = 0;
@@ -349,31 +349,11 @@ static bench_res_t main_res[BENCH_NSCN];              /* (the whole run's rows: 
 /* ---- the runs */
 static void open_bench(void)
 {
-    ui.menu = 1;
-    ui.menu_sel = MI_GUIDE;
-    sim_knob(EN_K1, 1);                                    /* (a knob right on the BENCH row opens it) */
+    ui.menu = 5;                                           /* (L/RRY has no SETTINGS row that opens the BENCH screen: the row went with the GUIDE row; reported. The screen itself is opened here as that row did.) */
+    bench_open();
     sim_frame();
 }
 static void press_oct(uint32_t up);
-static int open_row(int oct)                           /* from the menu's tabs, the BENCH row (the GUIDE's place) opened as the owner does: K1 right or OCT+ */
-{
-    uint32_t i;
-    ui.menu = 1;
-    ui.guide = 0;
-    ui.force = 1;
-    sim_frame();
-    ui.menu_sel = MI_GUIDE;
-    sim_frame();
-    if (oct)
-        press_oct(1);
-    else {
-        sim_knob(EN_K1, 1);
-        sim_frame();
-    }
-    for (i = 0; i < 3u; i++)
-        sim_frame();
-    return ui.menu == 5u && !ui.guide;
-}
 static void press_oct(uint32_t up)
 {
     fm1_in.buttons |= 1u << panel.btn[up ? B_OCTUP : B_OCTDN];
@@ -408,20 +388,37 @@ static uint32_t log_lines(const char *prefix, uint32_t *fields_bad, uint32_t wan
     return n;
 }
 
-/* the dearest factory sound of each engine (as tests/cpu_bench.c: one held note of each sound against the same sound silent, STEREO, no stage,
- * no send), host model */
+/* the dearest L/RRY sound (as tests/cpu_bench.c: one held note of each sound against the same sound silent, no stage, no send), host model */
 static double row_avg(uint32_t i) { return bench_res[i].avg / 10.0; }
-static uint64_t host_cost(const bench_scn_t *s)        /* instructions of 200 blocks of the scene, settled */
+static uint32_t dear_k = BENCH_DEAR;                    /* the sound the model header names (find_dearest: measured) */
+static void bench_sound(uint32_t k)                    /* sound k on the part as bench.c bench_part leaves the bench's sound (after bench_set) */
+{
+    track_t *t = &trk;
+    apply_preset_to(t, k);
+    t->p[P_LEVEL] = TP[P_LEVEL].def;
+    t->p[P_PAN] = TP[P_PAN].def;
+    t->p[P_MUTE] = 0;
+    t->p[P_SUS] = 127;
+    t->p[P_CHRD] = 0;
+    t->p[P_VOICE] = V_POLY;
+    t->p[P_AMODE] = 0;
+    t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = 0;
+}
+static uint64_t host_cost_sound(uint32_t k, uint32_t notes)   /* host_cost of the one-part scene with sound k and `notes` held */
 {
     uint64_t sum = 0, a;
     uint32_t h;
+    bench_scn_t s;
+    memset(&s, 0, sizeof s);
+    s.e[0] = E_ON, s.n[0] = (uint8_t)notes;
     transport_req = 4;
     for (h = 0; h < 40u; h++)
         mix_block(ob, CTL);
-    bench_set(s);
+    bench_set(&s);
+    bench_sound(k);
     for (h = 0; h < 30u; h++)
         sim_frame();
-    bench_notes_on(s);
+    bench_notes_on(&s);
     for (h = 0; h < 25u; h++)
         sim_frame();
     for (h = 0; h < 200u; h++) {
@@ -434,26 +431,15 @@ static uint64_t host_cost(const bench_scn_t *s)        /* instructions of 200 bl
 }
 static void find_dearest(void)
 {
-    static const uint8_t ENGS[10] = {0, 12, 2, 3, 5, 6, 7, 9, 11, 14};
-    uint32_t t, k, best;
-    double mx, v;
-    bench_scn_t s;
-    for (t = 0; t < 10u; t++) {
-        uint32_t e = ENGS[t];
-        mx = -1e9, best = 0;
-        for (k = 0; k < ds_count(e); k++) {
-            memset(&s, 0, sizeof s);
-            s.mode = DM_STEREO, s.e[0] = (uint8_t)(e + 1u);
-            bench_dear[e] = (uint8_t)k;
-            v = -(double)host_cost(&s);
-            s.n[0] = 1;
-            v += (double)host_cost(&s);
-            if (v > mx + (mx > 0 ? mx * 0.02 : 0))        /* (2 % ahead to win: near-ties keep the first, the choice stays put) */
-                mx = v, best = k;
-        }
-        bench_dear[e] = (uint8_t)best;
-        printf("bench_sim: dearest %s: #%u %s (%.1f %% a voice)\n", ENGINES[e]->name, best, ds_name(e, best), mx / (200.0 * CTL) * 100.0 / 3281.25);
+    uint32_t k, best = 0;
+    double mx = -1e9, v;
+    for (k = 0; k < ds_count(); k++) {
+        v = (double)host_cost_sound(k, 1) - (double)host_cost_sound(k, 0);
+        if (v > mx + (mx > 0 ? mx * 0.02 : 0))        /* (2 % ahead to win: near-ties keep the first, the choice stays put) */
+            mx = v, best = k;
     }
+    dear_k = best;
+    printf("bench_sim: dearest sound: #%u %s (%.1f %% a voice)\n", best, ds_name(best), mx / (200.0 * CTL) * 100.0 / 3281.25);
 }
 static int write_model(const char *path)
 {
@@ -464,14 +450,12 @@ static int write_model(const char *path)
     fprintf(f, "/* SPDX-License-Identifier: GPL-3.0-only */\n"
                "/* GENERATED by tests/bench_sim.c (BENCH_MODEL_UPDATE=1 build/host/bench_sim; host_tests.sh benchsim checks it is current): the host\n"
                " * model's figure of every BENCH row (src/bench.c BENCH_SCN), the row's average load in %% x10 as the bench measures it on the Mac\n"
-               " * (instruction counts, -O1 -fno-builtin, 420 k instructions = one half = 100 %%: tests/cpu_bench.c's scale), and the dearest factory\n"
-               " * sound of each engine (one held note, measured the same way). The automatic rows; STRESS 10M has its scene's figure. */\n");
+               " * (instruction counts, -O1 -fno-builtin, 420 k instructions = one half = 100 %%: tests/cpu_bench.c's scale), and the dearest L/RRY\n"
+               " * sound (one held note, measured the same way). The automatic rows; STRESS 10M has its scene's figure. */\n");
     fprintf(f, "#define BENCH_MODEL_N %uu\n#define BENCH_MODEL_SIG 0x%08Xu\n#define BENCH_MODEL_NA %uu\n#define BENCH_MODEL_SIGA 0x%08Xu\n",
             (unsigned)BENCH_NSCN, bench_sig_n(BENCH_NSCN), (unsigned)BENCH_NA, bench_sig_n(BENCH_NA));
-    fprintf(f, "static const uint8_t BENCH_DEAR[NENGINES] BENCH_RO = {");
-    for (i = 0; i < NENGINES; i++)
-        fprintf(f, "%s%u", i ? ", " : "", bench_dear[i]);
-    fprintf(f, "};\nstatic const uint16_t BENCH_MODEL_AVG[%u] BENCH_RO = {\n", (unsigned)BENCH_NSCN);
+    fprintf(f, "#define BENCH_DEAR %uu                                    /* the bench's sound (sounds.c) */\n", dear_k);
+    fprintf(f, "static const uint16_t BENCH_MODEL_AVG[%u] BENCH_RO = {\n", (unsigned)BENCH_NSCN);
     for (i = 0; i < BENCH_NSCN; i++) {
         uint32_t v = (bench_res[i].flags & RF_DONE) ? bench_res[i].avg : bench_refi[i] != BR_NONE ? bench_res[bench_refi[i]].avg : 0u;   /* (STRESS: its scene's) */
         fprintf(f, "    %u,%s/* %s */\n", v, v < 100u ? "  " : v < 1000u ? " " : "", BENCH_SCN[i].name);
@@ -524,13 +508,10 @@ static uint32_t tl_run(const char *name, uint32_t ms, int32_t *keep, uint32_t ke
     sink.buf = 0;
     return sink.h;
 }
-static void tl_setup(const char *mode, const char *load)   /* a fresh scene: reset, the mode, a load, the settle */
+static void tl_setup(const char *load)                 /* a fresh scene: reset, a load, the settle */
 {
-    char b[64];
     (void)con("reset");
     adv(300);
-    snprintf(b, sizeof b, "mode %s", mode);
-    (void)con(b);
     if (load && *load)
         (void)con(load);
     adv(1500);
@@ -560,24 +541,15 @@ static void scn_patch(uint32_t i)                      /* patch #i+1 on part 1, 
 {
     char b[64];
     snprintf(b, sizeof b, "load patch 1 %u", i + 1u);
-    tl_setup("STEREO", b);
+    tl_setup(b);
     (void)con("ev 0 on 1 48 90"), (void)con("ev 0 on 1 52 100"), (void)con("ev 0 on 1 55 100");
     (void)con("ev 800 ramp 1 AT 0 127 800");
     (void)con("ev 1800 off 1 48"), (void)con("ev 1800 off 1 52"), (void)con("ev 1800 off 1 55");
 }
-static void scn_multi(uint32_t i)                      /* multi M(i+1), LAYER, a chord with the mod wheel and aftertouch moving */
-{
-    char b[64];
-    snprintf(b, sizeof b, "load multi %u", i + 1u);
-    tl_setup("LAYER", b);
-    (void)con("ev 0 on 1 48 90"), (void)con("ev 0 on 1 55 100"), (void)con("ev 0 on 2 60 100");
-    (void)con("ev 600 ramp 1 AT 0 127 800");
-    (void)con("ev 1500 off 1 48"), (void)con("ev 1500 off 1 55"), (void)con("ev 1500 off 2 60");
-}
 static void scn_arp(uint32_t i)                        /* the arpeggiator on part 1 (MODE UP .. SEQ), a chord held: its step clock runs from the test's start */
 {
     char b[64];
-    tl_setup("STEREO", "load patch 1 3");
+    tl_setup("load patch 1 3");
     snprintf(b, sizeof b, "set 1 MODE %u", i + 1u);
     (void)con(b);
     (void)con("set 1 RATE 1"), (void)con("set 1 AHOLD 0");
@@ -595,22 +567,13 @@ static void scn_row(uint32_t i)                        /* a row of the bench lis
     snprintf(b, sizeof b, "scene %s", s->name);
     (void)con(b);
     adv(1500);
-    for (p = 0; p < 2u; p++) {
-        if (!s->e[p] || (s->mode == DM_LAYER && p == 1u))
+    for (p = 0; p < 1u; p++) {
+        if (!s->e[p])
             continue;
         for (k = 0; k < s->n[p] && k < 8u; k++) {
             snprintf(b, sizeof b, "ev 0 on %u %u 64", p + 1u, BENCH_N8[k] + 7u * p);
             (void)con(b);
             snprintf(b, sizeof b, "ev 1500 off %u %u", p + 1u, BENCH_N8[k] + 7u * p);
-            (void)con(b);
-        }
-    }
-    if (s->m16) {
-        static const uint8_t K[3] = {60, 64, 67};
-        for (k = 0; k < s->n[0] && k < 3u; k++) {
-            snprintf(b, sizeof b, "ev 0 on 1 %u 64", K[k]);
-            (void)con(b);
-            snprintf(b, sizeof b, "ev 1500 off 1 %u", K[k]);
             (void)con(b);
         }
     }
@@ -625,9 +588,7 @@ static int stage1_checks(void)
     {
         const char *r;
         project_t before, after;
-        trk[0].p[P_LEVEL] = 77;
-        trk[1].p[P_PAN] = 30;
-        lrry_mode_req = DM_STEREO;
+        trk.p[P_LEVEL] = 77;
         adv(500);
         project_capture(&before);
         { uint32_t i; for (i = 0; i < 256u; i++) host_c0u[i] = C0_STK_FILL; for (i = 0; i < 64u; i++) host_c0s[i] = C0_STK_FILL; }
@@ -636,66 +597,68 @@ static int stage1_checks(void)
         bad += check("8 `bench info`: the INFO line (version, tag, RAM code, restarts) and the STATE line", strstr(r, "BENCH,INFO,") && strstr(r, "ramcode -,boots") && strstr(r, "BENCH,STATE,sess 0,run 0,evfree 256"));
         bad += check("8 `bench info`: core 0's stack marks c0stack user/exception in bytes (developer builds)", strstr(r, ",c0stack 40/20,") != 0);
         bad += check("8 the words need a session first (bench reset), the session starts with it",
-                     is_err("load multi 7") && is_err("ev 0 on 1 60 90") && is_ok("reset") && btl.sess && bench.holds);
-        bad += check("8 reset: STEREO, both parts from INIT, the NOTES budget as played", lrry_mode_req == DM_STEREO && !bench_bopen && trk[0].p[P_LEVEL] != 77);
-        r = con("load multi 7");
-        bad += check("8 load multi 7: 'OK multi 7 FINAL REEL' (the runner checks the name)", !strcmp(r, "OK multi 7 FINAL REEL\r\n"));
+                     is_err("load patch 2 1") && is_err("ev 0 on 1 60 90") && is_ok("reset") && btl.sess && bench.holds);
+        bad += check("8 reset: the part from INIT, the NOTES budget as played", !bench_bopen && trk.p[P_LEVEL] != 77);
         r = con("load patch 1 61");
-        bad += check("8 load patch 1 61: 'OK patch 61 EVOLVING PAD'", !strcmp(r, "OK patch 61 EVOLVING PAD\r\n"));
-        bad += check("8 load: no such multi / part / slot is ERR", is_err("load multi 17") && is_err("load multi 0") && is_err("load patch 3 1") && is_err("load patch 1 129") && is_err("load foo"));
-        bad += check("8 mode: DUEL STEREO LAYER, others ERR", is_ok("mode LAYER") && lrry_mode_req == DM_LAYER && is_ok("mode duel") && lrry_mode_req == DM_SPLIT && is_ok("mode STEREO") && is_err("mode MONO") && is_err("mode"));
+        {
+            char nm[16], want[64];
+            sl_name(60u, nm);
+            snprintf(want, sizeof want, "OK patch 61 %s\r\n", nm);
+            bad += check("8 load patch 1 61: 'OK patch 61 <the browse list's name of place 61>'", !strcmp(r, want));
+        }
+        bad += check("8 load: no such part / slot is ERR", is_err("load patch 2 1") && is_err("load patch 1 129") && is_err("load foo"));
         bad += check("8 set: a part's value by label, by enum name, clamped; a global value; wrong names, parts and values are ERR",
-                     is_ok("set 1 SRC8 LFO2") && trk[0].p[P_M8SRC] == 12 && is_ok("set 1 DST8 CUT") && trk[0].p[P_M8DST] == 2 && is_ok("set 1 AMT8 63") && trk[0].p[P_M8AMT] == 63 &&
-                     is_ok("set 1 AMT8 99") && trk[0].p[P_M8AMT] == 63 && is_ok("set 1 AMT8 -64") && trk[0].p[P_M8AMT] == -64 && is_ok("set 2 WAVE2 S&H") && trk[1].p[P_L2WAVE] == 4 &&
-                     is_ok("set g TEMPO 100") && song.g[G_BPM] == 100 && is_ok(strcat(strcpy(b, "set 1 "), "9 5")) && trk[0].p[9] == 5 &&
+                     is_ok("set 1 SRC8 LFO2") && trk.p[P_M8SRC] == 12 && is_ok("set 1 DST8 CUT") && trk.p[P_M8DST] == 2 && is_ok("set 1 AMT8 63") && trk.p[P_M8AMT] == 63 &&
+                     is_ok("set 1 AMT8 99") && trk.p[P_M8AMT] == 63 && is_ok("set 1 AMT8 -64") && trk.p[P_M8AMT] == -64 && is_ok("set 1 WAVE2 S&H") && trk.p[P_L2WAVE] == 4 && is_err("set 2 CUT 1") &&
+                     is_ok("set g TEMPO 100") && song.g[G_BPM] == 100 && is_ok(strcat(strcpy(b, "set 1 "), "9 5")) && trk.p[9] == 5 &&
                      is_err("set 3 CUT 1") && is_err("set 1 NOSUCH 1") && is_err("set 1 SRC8 NOSUCH") && is_err("set g NOSUCH 1") && is_err("set 1 CUT"));
         bad += check("8 scene: a row of the bench list (the budget held open); budget ON / OPEN; a wrong row is ERR",
-                     is_ok("scene HVY DUEL 8+8") && bench_bopen && lrry_mode_req == DM_SPLIT && is_ok("budget ON") && !bench_bopen && is_ok("budget OPEN") && bench_bopen && is_err("scene NO SUCH ROW") && is_err("budget MAYBE"));
+                     is_ok("scene HVY ST 8") && bench_bopen && is_ok("budget ON") && !bench_bopen && is_ok("budget OPEN") && bench_bopen && is_err("scene NO SUCH ROW") && is_err("budget MAYBE"));
         bad += check("8 ev: wrong channel, velocity, note, kind, order are ERR; clear empties", is_ok("ev 1000 on 1 60 90") && is_err("ev 500 on 1 60 90") && is_err("ev 2000 on 17 60 90") &&
                      is_err("ev 2000 on 1 60 0") && is_err("ev 2000 on 1 128 90") && is_err("ev 2000 foo 1") && is_err("ev 2000 ramp 1 20 0 127 0") && is_err("ev x") && is_ok("ev clear") && btl.w == btl.r);
         bad += check("8 measure, run: a window must be forward, a test at least 100 ms; no second run while one runs",
                      is_err("measure 500 500") && is_ok("measure 500 1500") && is_err("run T 50") && is_ok("run T 3000") && is_err("run U 3000") && is_ok("stop"));
         adv(100);
-        bad += check("8 stop: the result line says STOPPED; the header and the row have the same number of fields (114: 31, the 16 core 1 columns, BENCHT2's 58 and BENCHT3's 9)",
-                     strstr(host_log, "BT,T,STOPPED,") && csv_fields(strstr(host_log, "BTH,")) == 114u && csv_fields(strstr(host_log, "BT,T,")) == 114u);
+        bad += check("8 stop: the result line says STOPPED; the header and the row have the same number of fields (112: 29, the 16 core 1 columns, BENCHT2's 58 and BENCHT3's 9)",
+                     strstr(host_log, "BT,T,STOPPED,") && csv_fields(strstr(host_log, "BTH,")) == 112u && csv_fields(strstr(host_log, "BT,T,")) == 112u);
         bad += check("8 the result line carries core 1: mode 2, why OK, then the counters",
                      strstr(host_log, "BT,T,STOPPED,") && strstr(strstr(host_log, "BT,T,"), ",2,OK,"));
         {   /* BENCHT2: the runtime switches and the timing words */
             const char *inf;
             bad += check("8 BENCHT2 slack, calm, lrun, vrun: a number sets it and `info` says so; default puts it back",
                          !strcmp(con("slack 10443"), "OK slack 10443\r\n") && !strcmp(con("calm 2500"), "OK calm 2500\r\n") && !strcmp(con("lrun 7"), "OK lrun 7\r\n") && !strcmp(con("vrun 3"), "OK vrun 3\r\n") &&
-                         (inf = con("info"), strstr(inf, ",slack 10443,calm 2500,lrun 7,vrun 3,vwin 0/2000,floor 0\r\n")) &&
-                         is_ok("slack default") && is_ok("calm def") && is_ok("lrun default") && is_ok("vrun default") && (inf = con("info"), strstr(inf, ",slack 3481,calm 10000,lrun 4,vrun 0,vwin 0/2000,floor 0\r\n")));
+                         (inf = con("info"), strstr(inf, ",slack 10443,calm 2500,lrun 7,vrun 3,vwin 0/2000,floor 0,core1 on\r\n")) &&
+                         is_ok("slack default") && is_ok("calm def") && is_ok("lrun default") && is_ok("vrun default") && (inf = con("info"), strstr(inf, ",slack 3481,calm 10000,lrun 4,vrun 0,vwin 0/2000,floor 0,core1 on\r\n")));
             bad += check("8 BENCHT2 the limits: a negative, too large or missing number, a word that is not a number, lrun 0 are ERR and change nothing; vrun 0 is allowed (BENCHT4: off)",
                          is_err("slack -1") && is_err("slack 400001") && is_err("slack") && is_err("slack x") && is_err("calm 80001") && is_err("calm") && is_err("lrun 0") && is_err("vrun 1001") && is_err("vrun") && is_err("vrun -1") && is_ok("vrun 0") &&
-                         is_ok("slack 0") && is_ok("slack 400000") && is_ok("calm 0") && is_ok("calm 80000") && is_ok("lrun 1000") && (inf = con("info"), strstr(inf, ",slack 400000,calm 80000,lrun 1000,vrun 0,vwin 0/2000,floor 0\r\n")));
+                         is_ok("slack 0") && is_ok("slack 400000") && is_ok("calm 0") && is_ok("calm 80000") && is_ok("lrun 1000") && (inf = con("info"), strstr(inf, ",slack 400000,calm 80000,lrun 1000,vrun 0,vwin 0/2000,floor 0,core1 on\r\n")));
             bad += check("8 BENCHT2 pause off: the late run huge, the very late run and window off (nothing pauses the jobs but a real fault); pause on: the defaults; a wrong word is ERR",
-                         is_ok("vrun 4") && is_ok("vwin 8") && is_ok("pause off") && (inf = con("info"), strstr(inf, ",lrun 1000,vrun 0,vwin 0/2000,floor 0\r\n")) && is_ok("pause on") && (inf = con("info"), strstr(inf, ",lrun 4,vrun 0,vwin 0/2000,floor 0\r\n")) &&
+                         is_ok("vrun 4") && is_ok("vwin 8") && is_ok("pause off") && (inf = con("info"), strstr(inf, ",lrun 1000,vrun 0,vwin 0/2000,floor 0,core1 on\r\n")) && is_ok("pause on") && (inf = con("info"), strstr(inf, ",lrun 4,vrun 0,vwin 0/2000,floor 0,core1 on\r\n")) &&
                          is_err("pause maybe") && is_err("pause"));
             bad += check("8 BENCHT2 reset puts the settings back; `tcm` answers with its header line",
-                         is_ok("slack 99") && is_ok("pause off") && is_ok("reset") && (inf = con("info"), strstr(inf, ",slack 3481,calm 10000,lrun 4,vrun 0,vwin 0/2000,floor 0\r\n")) &&
+                         is_ok("slack 99") && is_ok("pause off") && is_ok("reset") && (inf = con("info"), strstr(inf, ",slack 3481,calm 10000,lrun 4,vrun 0,vwin 0/2000,floor 0,core1 on\r\n")) &&
                          strstr(con("tcm"), "BENCH,TCM,very late jobs 0,shown 0"));
         }
         {   /* BENCHT3: the very late window and the floor */
             const char *inf;
             bad += check("8 BENCHT3 vwin K [MS] and floor: they set, `info` says so (BENCHT4: vwin 0/2000 floor 0 at the start), default puts them back, K 0 is off, pause off turns the window off, reset puts them back",
-                         (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0\r\n")) && !strcmp(con("vwin 5 1500"), "OK vwin 5\r\n") && (inf = con("info"), strstr(inf, ",vwin 5/1500,floor 0\r\n")) &&
-                         is_ok("vwin 3") && (inf = con("info"), strstr(inf, ",vwin 3/1500,floor 0\r\n")) && is_ok("vwin 0") && (inf = con("info"), strstr(inf, ",vwin 0/1500,")) &&
-                         !strcmp(con("floor 1"), "OK floor 1\r\n") && (inf = con("info"), strstr(inf, ",floor 1\r\n")) && is_ok("floor 0") && is_ok("vwin 8 2000") && (inf = con("info"), strstr(inf, ",vwin 8/2000,floor 0\r\n")) &&
-                         is_ok("vwin default") && is_ok("floor 1") && is_ok("floor default") && (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0\r\n")) && is_ok("vwin 8") && is_ok("pause off") && (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0\r\n")) && is_ok("reset") &&
-                         (inf = con("info"), strstr(inf, ",vrun 0,vwin 0/2000,floor 0\r\n")));
+                         (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0,core1 on\r\n")) && !strcmp(con("vwin 5 1500"), "OK vwin 5\r\n") && (inf = con("info"), strstr(inf, ",vwin 5/1500,floor 0,core1 on\r\n")) &&
+                         is_ok("vwin 3") && (inf = con("info"), strstr(inf, ",vwin 3/1500,floor 0,core1 on\r\n")) && is_ok("vwin 0") && (inf = con("info"), strstr(inf, ",vwin 0/1500,")) &&
+                         !strcmp(con("floor 1"), "OK floor 1\r\n") && (inf = con("info"), strstr(inf, ",floor 1,core1 on\r\n")) && is_ok("floor 0") && is_ok("vwin 8 2000") && (inf = con("info"), strstr(inf, ",vwin 8/2000,floor 0,core1 on\r\n")) &&
+                         is_ok("vwin default") && is_ok("floor 1") && is_ok("floor default") && (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0,core1 on\r\n")) && is_ok("vwin 8") && is_ok("pause off") && (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0,core1 on\r\n")) && is_ok("reset") &&
+                         (inf = con("info"), strstr(inf, ",vrun 0,vwin 0/2000,floor 0,core1 on\r\n")));
             bad += check("8 BENCHT3 the limits: vwin K above 16 or below 0, MS 0 or above 60000, a missing or non-number, floor 2, floor with no value are ERR and change nothing",
                          is_err("vwin 17") && is_err("vwin -1") && is_err("vwin 5 0") && is_err("vwin 5 60001") && is_err("vwin") && is_err("vwin x") && is_err("vwin 5 y") && is_err("floor 2") && is_err("floor") && is_err("floor x") &&
-                         (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0\r\n")) && is_ok("vwin 16 60000") && (inf = con("info"), strstr(inf, ",vwin 16/60000,floor 0\r\n")) && is_ok("reset"));
+                         (inf = con("info"), strstr(inf, ",vwin 0/2000,floor 0,core1 on\r\n")) && is_ok("vwin 16 60000") && (inf = con("info"), strstr(inf, ",vwin 16/60000,floor 0,core1 on\r\n")) && is_ok("reset"));
         }
-        bad += check("8 end: the owner's session put back (both parts' values, the mode); the keys sound again",
-                     is_ok("end") && !btl.sess && !bench.holds && !kb_boot_hold && (project_capture(&after), after.t[0].p[P_LEVEL] == 77 && after.t[1].p[P_PAN] == 30 && lrry_mode_req == DM_STEREO));
+        bad += check("8 end: the owner's session put back (the part's values); the keys sound again",
+                     is_ok("end") && !btl.sess && !bench.holds && !kb_boot_hold && (project_capture(&after), after.t[0].p[P_LEVEL] == 77 ));
         bad += check("8 a normal word (status) is not touched; `bench` alone and an unknown word say so", is_err("") && is_err("frobnicate"));
     }
     /* 8b the timeline: events land at their half; the window; the ramps */
     {
         uint32_t h1000 = (1000u * 441u * 2u + 1280u) / 2560u, first_nz = 0, k;
-        (void)con("reset"), (void)con("mode STEREO");
+        (void)con("reset");
         adv(2000);
         is_ok("ev 1000 on 1 60 100");
         is_ok("ev 2000 off 1 60");
@@ -709,7 +672,7 @@ static int stage1_checks(void)
         printf("bench_sim: a note at 1000 ms: half %u (frame %u), the first sample that is not 0: frame %u\n", h1000, h1000 * 128u, first_nz);
         bad += check("8 an event plays at the half it falls in: silence before it, sound within two blocks of the half's start", first_nz >= h1000 * 128u && first_nz < h1000 * 128u + 64u);
         bad += check("8 the window: 'halves' is the window's length (500..1500 ms = 345 halves)", strstr(host_log, "BT,EDGE,DONE,") && strstr(host_log, ",345,") != 0);
-        (void)con("reset"), (void)con("mode STEREO");
+        (void)con("reset");
         adv(1500);
         is_ok("ev 100 ramp 1 AT 0 127 1000");
         is_ok("ev 1100 ramp 1 20 100 0 400");
@@ -730,7 +693,7 @@ static int stage1_checks(void)
             while (btl.state != TS_DONE && fm1_ms - t0 < 5000u) {
                 sim_frame();
                 if (btl.state == TS_RUN) {
-                    uint32_t at = trk[0].at;
+                    uint32_t at = trk.at;
                     if (at < prev)
                         mono = 0;
                     prev = at;
@@ -748,7 +711,7 @@ static int stage1_checks(void)
     {
         uint32_t hn, hm, hm2, pass;
         for (pass = 0; pass < 3u; pass++) {
-            tl_setup("STEREO", "load patch 1 61");
+            tl_setup("load patch 1 61");
             (void)con("ev 0 on 1 48 90"), (void)con("ev 0 on 1 55 100");
             if (pass)
                 (void)con("ev 300 ramp 1 20 0 127 1500");
@@ -800,12 +763,10 @@ static int stage1_checks(void)
     }
     /* 8d the reset list: every test repeats sample for sample, whatever ran before (forward then backward) */
     {
-        int d_patch, d_multi, d_row, d_off;
-        d_patch = repeat_sweep("the 128 factory patches", 128u, scn_patch, 2500u, 0);
-        bad += check("8 the reset list: every factory patch repeats (a chord, aftertouch, release; played forward, then backward)", d_patch == 0);
-        d_multi = repeat_sweep("the 16 factory multis", MU_SLOTS, scn_multi, 2300u, 0);
-        bad += check("8 the reset list: every factory multi repeats", d_multi == 0);
-        d_row = repeat_sweep("the bench rows (88)", BENCH_NAUTO, scn_row, 2300u, 0);
+        int d_patch, d_row, d_off;
+        d_patch = repeat_sweep("the 128 sounds", 128u, scn_patch, 2500u, 0);
+        bad += check("8 the reset list: every sound repeats (a chord, aftertouch, release; played forward, then backward)", d_patch == 0);
+        d_row = repeat_sweep("the bench rows", BENCH_NAUTO, scn_row, 2300u, 0);
         bad += check("8 the reset list: every row of the bench list repeats", d_row == 0);
         {
             int d_arp = repeat_sweep("the arpeggiator modes (15)", 15u, scn_arp, 2300u, 0);
@@ -899,13 +860,7 @@ int main(int argc, char **argv)
 
     /* 1 the list */
     {
-        uint32_t dup = 0, wide = 0, refs = 0, bases = 0;
-        FILE *f = fopen("tests/bench_baseline.txt", "r");
-        static char bl[8192];
-        size_t bn = f ? fread(bl, 1, sizeof bl - 1u, f) : 0;
-        if (f)
-            fclose(f);
-        bl[bn] = 0;
+        uint32_t dup = 0, wide = 0, refs = 0;
         for (i = 0; i < BENCH_NSCN; i++) {
             for (j = i + 1u; j < BENCH_NSCN; j++)
                 dup += str_eq(BENCH_SCN[i].name, BENCH_SCN[j].name);
@@ -914,13 +869,9 @@ int main(int argc, char **argv)
                 wide++;
             }
             refs += BENCH_SCN[i].ref && bench_refi[i] == BR_NONE;
-            if (BENCH_SCN[i].base) {
-                snprintf(b, sizeof b, "\n%s ", BENCH_SCN[i].base);
-                bases += !strstr(bl, b);
-            }
         }
         printf("bench_sim: %u rows (%u in the automatic run), %u pages of the table\n", (unsigned)BENCH_NSCN, (unsigned)BENCH_NAUTO, bench_pages() - 1u);
-        bad += check("the list: names unique, each within the name column, every ref and bench_baseline.txt line found", !dup && !wide && !refs && !bases && bn);
+        bad += check("the list: names unique, each within the name column, every ref found", !dup && !wide && !refs);
     }
 
     /* 6a the model header (and BENCH_MODEL_UPDATE: the dearest sounds first) */
@@ -936,21 +887,14 @@ int main(int argc, char **argv)
     /* 2 a whole run, from the menu */
     {
         project_t before;
-        uint32_t cmp0 = cmp_cfg, mode0 = lrry_mode_req, w0 = nor_writes, vok, order = 1, v1, v4, v8, vl, bud_cost = 0, bud_m16 = 0;
-        trk[0].p[P_LEVEL] = 77;                         /* (a session of the owner's: put back after the run) */
-        trk[1].p[P_PAN] = 30;
-        project_capture(&proj_scratch);                 /* (one round trip first: a restore settles FM6's SLOT, P_E7, from its packed patch) */
+        uint32_t w0 = nor_writes, vok, order = 1, v1, v4, v8, bud_cost = 0;
+        trk.p[P_LEVEL] = 77;                         /* (a session of the owner's: put back after the run) */
+        project_capture(&proj_scratch);                 /* (one round trip first) */
         (void)project_restore_runtime(&proj_scratch);
         for (i = 0; i < 20u; i++)
             sim_frame();
         project_capture(&before);
-        bad += check("the BENCH row (the GUIDE's place) opened with K1 right: the BENCH screen, not the GUIDE", open_row(0));
-        press_oct(0);
-        bad += check("..and with OCT+: the BENCH screen, not the GUIDE", open_row(1) && !bench.on);
         ui.menu = 0;
-        guide_open(0);
-        bad += check("the first start's GUIDE still opens (guide_open(0))", ui.guide && ui.menu == 0u);
-        ui.guide = 0;
         ui.force = 1;
         sim_frame();
         open_bench();
@@ -963,13 +907,8 @@ int main(int argc, char **argv)
                 if (bench.row < last_row)
                     order = 0;
                 last_row = bench.row;
-                if (bench.phase == BS_MEASURE) {       /* (7: the budget while a row measures: off in the cost rows, on in M16's) */
-                    int given = bnotes[0] || bnotes[1];
-                    if (BENCH_SCN[bench.row].grp == BG_M16)
-                        bud_m16 += given;
-                    else
-                        bud_cost += given;
-                }
+                if (bench.phase == BS_MEASURE)         /* (7: the budget while a row measures: held open, no numbers) */
+                    bud_cost += bnotes != 0;
                 if ((fm1_ms / 16u) % 397u == 0u) {     /* (the pages drawn now and then while it runs) */
                     bench.page = (uint8_t)((bench.page + 1u) % bench_pages());
                     ui.force = 1;
@@ -982,18 +921,18 @@ int main(int argc, char **argv)
             done += (bench_res[i].flags & RF_DONE) != 0u;
         printf("bench_sim: the run took %u simulated s (%u rows measured)\n", secs, done);
         memcpy(main_res, bench_res, sizeof main_res);
-        bad += check("the run: every row measured, in order, about 7 minutes", !bench.on && order && done == BENCH_NAUTO && secs > 300u && secs < 600u);
-        v1 = bench_res[bench_find("ANALOG 1")].vox, v4 = bench_res[bench_find("ANALOG 4")].vox;
-        v8 = bench_res[bench_find("TYP ST 8+8")].vox, vl = bench_res[bench_find("TYP LAY 4+4")].vox;
-        vok = v1 >= 9u && v1 <= 11u && v4 >= 38u && v4 <= 42u && v8 <= 160u && v8 >= 120u && vl >= 70u && vl <= 80u;   /* (L/RRY 1.1 item 90: each part its own 8 voices, no shared pool of 8) */
-        printf("bench_sim: voices ANALOG 1 %.1f, ANALOG 4 %.1f, TYP ST 8+8 %.1f (8 a part), TYP LAY 4+4 %.1f\n", v1 / 10.0, v4 / 10.0, v8 / 10.0, vl / 10.0);
-        bad += check("the rows' voices: 1, 4, at most 8 a part with 8 + 8 asked for (16), LAYER doubles", vok);
+        bad += check("the run: every row measured, in order, about 2 minutes (28 rows since 2026-11-18)", !bench.on && order && done == BENCH_NAUTO && secs > 60u && secs < 300u);
+        v1 = bench_res[bench_find("VOICE 1")].vox, v4 = bench_res[bench_find("VOICE 4")].vox;
+        v8 = bench_res[bench_find("TYP ST 8")].vox;
+        vok = v1 >= 9u && v1 <= 11u && v4 >= 38u && v4 <= 42u && v8 <= 80u && v8 >= 70u;   /* (L/RRY: one part, 8 voices) */
+        printf("bench_sim: voices VOICE 1 %.1f, VOICE 4 %.1f, TYP ST 8 %.1f (8 asked for, 8 voices)\n", v1 / 10.0, v4 / 10.0, v8 / 10.0);
+        bad += check("the rows' voices: 1, 4, at most 8 with 8 asked for (one part, 8 voices)", vok);
         {
-            uint32_t ia = bench_find("INS PHASER"), ra = bench_find("ANALOG 1"), ic = bench_find("IDLE ST"), dl = bench_find("DL RAND ST"), bo = bench_find("BUS OFF ST");
-            int ok = bench_res[ia].avg > bench_res[ra].avg && bench_res[ra].avg > bench_res[ic].avg && bench_res[dl].avg > bench_res[bo].avg &&
-                     bench_res[bench_find("HVY DUEL 8+8")].avg > bench_res[bench_find("TYP DUEL 8+8")].avg;
-            printf("bench_sim: IDLE ST %.1f %%, ANALOG 1 %.1f %%, INS PHASER %.1f %%, BUS OFF ST %.1f %%, DL RAND ST %.1f %%\n", row_avg(ic), row_avg(ra), row_avg(ia), row_avg(bo), row_avg(dl));
-            bad += check("the stages cost something: a voice over idle, an insert over its voice, RANDOM over SENDS OFF, heavy over typical", ok);
+            uint32_t ra = bench_find("VOICE 1"), ic = bench_find("IDLE ST"), dl = bench_find("DL RAND ST"), bo = bench_find("BUS OFF ST");
+            int ok = bench_res[ra].avg > bench_res[ic].avg && bench_res[dl].avg > bench_res[bo].avg &&
+                     bench_res[bench_find("HVY ST 8")].avg > bench_res[bench_find("TYP ST 8")].avg;
+            printf("bench_sim: IDLE ST %.1f %%, VOICE 1 %.1f %%, BUS OFF ST %.1f %%, DL RAND ST %.1f %%\n", row_avg(ic), row_avg(ra), row_avg(bo), row_avg(dl));
+            bad += check("the stages cost something: a voice over idle, RANDOM over SENDS OFF, heavy over typical", ok);
         }
         {                                               /* (the log as the console had it: host_tests.sh feeds it to tools/bench_log.py) */
             FILE *lf = fopen(getenv("BENCH_SIM_LOG") ? getenv("BENCH_SIM_LOG") : "build/host/bench_sim.log", "w");
@@ -1005,13 +944,13 @@ int main(int argc, char **argv)
         /* 3 the log */
         n = log_lines("BENCH,", &fb, 0);
         {
-            uint32_t f2 = 0, nh = log_lines("BENCH,#", &f2, 33u), nr = log_lines("BENCH,", &f2, 33u);
+            uint32_t f2 = 0, nh = log_lines("BENCH,#", &f2, 30u), nr = log_lines("BENCH,", &f2, 30u);
             printf("bench_sim: log: %u row lines, header %u, field errors %u\n", n, nh, f2);
             (void)nr;
         }
-        bad += check("the log: INFO, the header, a line per row with the header's 33 fields, END",
-                     log_lines("BENCH,INFO", &fb, 0) == 1u && log_lines("BENCH,#", &fb, 33u) == 1u && log_lines("BENCH,END", &fb, 0) == 1u &&
-                     n == BENCH_NAUTO && (log_lines("BENCH,", &fb, 33u), fb == 0u));
+        bad += check("the log: INFO, the header, a line per row with the header's 30 fields, END",
+                     log_lines("BENCH,INFO", &fb, 0) == 1u && log_lines("BENCH,#", &fb, 30u) == 1u && log_lines("BENCH,END", &fb, 0) == 1u &&
+                     n == BENCH_NAUTO && (log_lines("BENCH,", &fb, 30u), fb == 0u));
         {
             uint32_t k = 0;
             for (i = 0; i < host_log_n && k < 5u; i++)
@@ -1031,15 +970,11 @@ int main(int argc, char **argv)
                 if (host_erase_row[i])
                     printf("bench_sim: an erase at 0x%05X during row %u (%s)\n", host_erase_off[i], host_erase_row[i], BENCH_SCN[host_erase_row[i] - 1u].name);
             bad += check("nothing written to the flash during the run", nor_writes == w0);
-            for (j = 0; j < 2u; j++)
-                for (i = 0; i < P_COUNT; i++)
-                    if (after.t[j].p[i] != before.t[j].p[i])
-                        printf("bench_sim: part %u value %u: %d, was %d\n", j + 1u, i, after.t[j].p[i], before.t[j].p[i]);
-            if (lrry_mode_req != mode0 || cmp_cfg != cmp0 || after.t[0].engine != before.t[0].engine)
-                printf("bench_sim: mode %u (was %u), cmp %08x (was %08x), engine %u (was %u)\n", lrry_mode_req, mode0, cmp_cfg, cmp0, after.t[0].engine, before.t[0].engine);
-            bad += check("the session put back: both parts' values, the mode, the master words",
-                         !memcmp(after.t[0].p, before.t[0].p, sizeof after.t[0].p) && !memcmp(after.t[1].p, before.t[1].p, sizeof after.t[1].p) &&
-                         after.t[0].engine == before.t[0].engine && lrry_mode_req == mode0 && cmp_cfg == cmp0 && trk[0].p[P_LEVEL] == 77);
+            for (i = 0; i < P_COUNT; i++)
+                if (after.t[0].p[i] != before.t[0].p[i])
+                    printf("bench_sim: value %u: %d, was %d\n", i, after.t[0].p[i], before.t[0].p[i]);
+            bad += check("the session put back: the part's values",
+                         !memcmp(after.t[0].p, before.t[0].p, sizeof after.t[0].p) && trk.p[P_LEVEL] == 77);
         }
         /* the pages, drawn once each after the run */
         for (i = 0; i < bench_pages(); i++) {
@@ -1049,14 +984,13 @@ int main(int argc, char **argv)
         }
         bad += check("every page of the table drawn (no fault)", 1);
         {
-            uint32_t m3 = bench_find("M16 3 KEYS"), a4 = bench_find("ANALOG 4");
-            printf("bench_sim: NOTES while measuring: cost rows given %u frames, M16 rows given %u frames; M16 3 KEYS NOTES %u + %u (%s, %s), voices %.1f; ANALOG 4 NOTES %u (%s, budget %s)\n",
-                   bud_cost, bud_m16, bench_res[m3].bn[0], bench_res[m3].bn[1], BENCH_NR[bench_res[m3].bw[0] % NR_N], BENCH_NR[bench_res[m3].bw[1] % NR_N],
-                   bench_res[m3].vox / 10.0, bench_res[a4].bn[0], BENCH_NR[bench_res[a4].bw[0] % NR_N], bench_res[a4].bopen ? "open" : "on");
-            bad += check("7 the NOTES budget: held open while the cost rows measure, given while the M16 rows do; the rows say so (OPEN / ON)",
-                         !bud_cost && bud_m16 && bench_res[a4].bopen && !bench_res[m3].bopen && bench_res[m3].bn[0] >= 1u && !bench_bopen);
-            bad += check("7 the log: budget OPEN and ON rows, ramcode '-' (no RAMPLACE here), boots 3, INFO with ramcode and boots",
-                         strstr(host_log, ",OPEN,-,3\r\n") && strstr(host_log, ",ON,-,3\r\n") && strstr(host_log, ",ramcode -,boots 3,c0stack 1024/256,cores 2,why OK,slack 3481,calm 10000,lrun 4,vrun 0,vwin 0/2000,floor 0\r\n"));
+            uint32_t a4 = bench_find("VOICE 4");
+            printf("bench_sim: NOTES while measuring: rows given %u frames; VOICE 4 NOTES %u (%s, budget %s)\n",
+                   bud_cost, bench_res[a4].bn, BENCH_NR[bench_res[a4].bw % NR_N], bench_res[a4].bopen ? "open" : "on");
+            bad += check("7 the NOTES budget: held open while the rows measure; the rows say so (OPEN)",
+                         !bud_cost && bench_res[a4].bopen && !bench_bopen);
+            bad += check("7 the log: budget OPEN rows, ramcode '-' (no RAMPLACE here), boots 3, INFO with ramcode and boots",
+                         strstr(host_log, ",OPEN,-,3\r\n") && strstr(host_log, ",ramcode -,boots 3,c0stack 1024/256,cores 2,why OK,slack 3481,calm 10000,lrun 4,vrun 0,vwin 0/2000,floor 0,core1 on\r\n"));
         }
         if (update) {
             bad += write_model("firmware/src/bench_model.h");
@@ -1086,7 +1020,7 @@ int main(int argc, char **argv)
 
     /* 5 OCT- stops a run */
     {
-        uint32_t cmp0 = cmp_cfg, mode0 = lrry_mode_req, t0 = fm1_ms;
+        uint32_t t0 = fm1_ms;
         host_log_n = 0;
         press_oct(1);
         while (bench.on && bench.row < 2u && fm1_ms - t0 < 60000u)
@@ -1096,7 +1030,7 @@ int main(int argc, char **argv)
             sim_frame();
         bad += check("OCT- stops a run: the rest NOT RUN, STOPPED in the log, the session back",
                      !bench.on && bench.aborted && !(bench_res[5].flags & RF_DONE) && (bench_res[0].flags & RF_DONE) &&
-                     log_lines("BENCH,END", &fb, 0) == 1u && strstr(host_log, "STOPPED") && lrry_mode_req == mode0 && cmp_cfg == cmp0);
+                     log_lines("BENCH,END", &fb, 0) == 1u && strstr(host_log, "STOPPED"));
         press_oct(0);
         bad += check("OCT- again: back to the menu's tabs", ui.menu == 1u);
     }
@@ -1113,7 +1047,7 @@ int main(int argc, char **argv)
         while (bench.on && !(bench.phase == BS_MEASURE && fm1_ms - bench.t > 5000u) && fm1_ms - t0 < 30000u)
             sim_frame();
         {
-            int open_now = bench_bopen && !bnotes[0] && !bnotes[1];
+            int open_now = bench_bopen && !bnotes;
             press_oct(0);
             bad += check("7 ..the budget open while it measures; OCT- stops it", open_now && !bench.on && bench.aborted && !bench_bopen);
         }

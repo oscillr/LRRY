@@ -3,7 +3,7 @@
  * page; the list is MORPH (the default), MORPH AMOUNT, then every matrix destination that is a stored parameter, in the DESTINATION knob's order under the matrix's names; a choice moves that parameter as its
  * card's knob does and says the value in the header; a destination the selection makes do nothing is not moved and the header says why; the row and every value fit the menu's row
  * (a long name on its two lines); the stored byte (settings [15][29]): an older record's 0 or 1 reads as the default.
- * Build (from lrry):  ../onepart.sh 1 1 lrry_algo */
+ * Build (from lrry):  ../onepart.sh lrry_algo */
 #define UI_TEST_NO_MAIN 1
 #ifndef MD_E1
 #define MD_E1 0   /* (tests/ui_test.c names a L/RRY matrix destination in a check this file does not run) */
@@ -49,7 +49,7 @@ int main(void)
     }
     printf("lrry_algo: the list has %u entries (MORPH, MORPH AMOUNT, %u destinations)\n", n, n - 2u);
     ck("the list: MORPH, MORPH AMOUNT, then destinations with a stored parameter only (no OFF, spare, PITCH, AMP LEVEL, TIMBRE); MULTI CUTOFF and OSC 1 PAN in it", okl && (seen & 3u) == 3u);
-    ck("menu_n is the list's length, the row is in CONTROL, two units, label ALGORITHM KNOB", menu_n(MI_ALGO) == n && MI_TAB[MI_ALGO] == MTAB_CONTROL && menu_units(MI_ALGO) == 2u &&
+    ck("menu_n is the list's length, the row is in PLAYING, two units, label ALGORITHM KNOB", menu_n(MI_ALGO) == n && MI_TAB[MI_ALGO] == MTAB_PLAYING && menu_units(MI_ALGO) == 2u &&
        !strcmp(menu_label(MI_ALGO), "ALGORITHM KNOB") && str_len(MI_NAME[MI_ALGO]) <= 12u);
     lw = text_w(&AF_M, menu_label(MI_ALGO));
     for (i = 0; i < n; i++) {                           /* every value fits: on one line beside the label, or each of its two lines */
@@ -74,20 +74,20 @@ int main(void)
     /* the default: MORPH (the fader) on any page */
     ui.page = (uint8_t)page_of("FILTER");
     frame();
-    a0 = (int32_t)morph_fader_of(0);
+    a0 = (int32_t)morph_fader_of();
     turn(EN_ALGO, 3);
-    ck("default: ALGORITHM turned right 3 on a part page moves MORPH by 3, the header says it", (int32_t)morph_fader_of(0) == a0 + 3 && !strncmp(ui.msg, "MORPH ", 6) && strncmp(ui.msg, "MORPH AMOUNT", 12));
+    ck("default: ALGORITHM turned right 3 on a part page moves MORPH by 3, the header says it", (int32_t)morph_fader_of() == a0 + 3 && !strncmp(ui.msg, "MORPH ", 6) && strncmp(ui.msg, "MORPH AMOUNT", 12));
     printf("lrry_algo: header \"%s\"\n", ui.msg);
     ui.page = (uint8_t)page_of("TEMPO");
     frame();
     turn(EN_ALGO, -3);
-    ck("default: on a GLOBAL page too (TEMPO): left 3 moves it back", (int32_t)morph_fader_of(0) == a0);
+    ck("default: on a GLOBAL page too (TEMPO): left 3 moves it back", (int32_t)morph_fader_of() == a0);
 
     /* MORPH AMOUNT */
     choose(ALGO_AMOUNT);
-    a0 = (int32_t)morph_amount_of(0);
+    a0 = (int32_t)morph_amount_of();
     turn(EN_ALGO, 3);
-    ck("MORPH AMOUNT: right 3 raises it by 3, the header says MORPH AMOUNT", (int32_t)morph_amount_of(0) == a0 + 3 && !strncmp(ui.msg, "MORPH AMOUNT ", 13));
+    ck("MORPH AMOUNT: right 3 raises it by 3, the header says MORPH AMOUNT", (int32_t)morph_amount_of() == a0 + 3 && !strncmp(ui.msg, "MORPH AMOUNT ", 13));
     turn(EN_ALGO, -3);
 
     /* a parameter: MULTI CUTOFF */

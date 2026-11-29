@@ -7,9 +7,9 @@
  *   MEASURE   one slow half does not engage it, two in a row do; a load between 70 and 85 % holds it (hysteresis); under 70 % it lets go after
  *             3 s (not before), a rise over 70 % on the way starts the 3 s again; single slow halves never engage it
  *   EFFECTS   engaged: RAND and OCT+ run the plain delay (no event voice, the delay's modulation not run in its place), SHIM untouched; released:
- *             the events again. STEREO, LAYER, DUEL (both buses)
+ *             the events again
  *   FADES     how long the crossfades take (ms) on the way down and back
- *   CLICK     engaged and released in the middle of plucks and of a held pad through RAND and SHIM (MOD 0 and 51, STEREO, LAYER, DUEL): around the
+ *   CLICK     engaged and released in the middle of plucks and of a held pad through RAND and SHIM (MOD 0 and 51): around the
  *             switches no sample step above 1.3 x the largest step of the steady renders (RAND, DIGITAL) + 50, the criterion of the delay modes' own
  *             switch (dlyev_test.c); the difference to the never-engaged render no step above 1.3 x the two steady renders' difference + 50
  *   COST      host instructions a sample of the whole mix with the guard engaged against not, RANDOM (report and a floor)
@@ -67,31 +67,29 @@ static uint64_t instr_now(void)
 #define HALVES_OF_MS(ms) ((uint32_t)((ms) * (double)FS / 1000.0 / HALF_FRAMES + 0.5))
 
 /* ------------------------------------------------------------------ the scene --- */
-static uint32_t eng_named(const char *n) { uint32_t e; for (e = 0; e < NENGINES; e++) if (str_eq(ENGINES[e]->name, n)) return e; return 0; }
 #define MAXS (10u * FS)
 static int32_t rec_l[MAXS], rec_r[MAXS];
 static uint32_t rec_n;
-static uint32_t s_mode, s_blk, s_pad;                  /* s_pad: the next scene is a held pad (PWM PAD under a 300 Hz low-pass: nearly sines, two low notes from the start) instead of the plucks */                          /* the scene's MODE, its block count (the notes' clock) */
-/* the DSP from rest in mode, both parts a pluck (ANALOG #8) sent to the delay and the reverb; SHIM at PITCH pitch / MOD mod, delay MODE dm */
-static void scene(uint32_t mode, int pitch, int smod, int dm)
+static uint32_t s_blk, s_pad;                  /* s_pad: the next scene is a held pad (PWM PAD under a 300 Hz low-pass: nearly sines, two low notes from the start) instead of the plucks */                          /* the scene's MODE, its block count (the notes' clock) */
+/* the DSP from rest, the part a pluck (L/RRY sound 8) sent to the delay and the reverb; SHIM at PITCH pitch / MOD mod, delay MODE dm */
+static void scene(int pitch, int smod, int dm)
 {
     uint32_t k;
-    memset(trk, 0, sizeof trk);
-    memset(&trk[0].mdw, 0, sizeof trk[0].mdw);
-    memset(mph, 0, sizeof mph);
+    memset(&trk, 0, sizeof trk);
+    memset(&trk.mdw, 0, sizeof trk.mdw);
+    memset(&mph, 0, sizeof mph);
     memset(&morph, 0, sizeof morph);
-    memset(ins, 0, sizeof ins);
     memset(&song, 0, sizeof song);
     vage = 0;
     mod_seed = 0x2545F491u;
     host_tracks_init();
-    lrry_mode_force(mode == DM_SPLIT ? DM_STEREO : DM_SPLIT);
-    lrry_mode_force(mode);
+    memset(lrry_vs, 0, sizeof lrry_vs);
+    memset(&pscr, 0, sizeof pscr);
+    pan_gv = mx_ok = 0;
+    rev_clear(); memset(cho_buf, 0, sizeof cho_buf);
     memset(dly_buf, 0, sizeof dly_buf);
     memset(&fx, 0, sizeof fx);
-    memset(&fx_b, 0, sizeof fx_b);
     memset(&hl, 0, sizeof hl);
-    memset(&hl_b, 0, sizeof hl_b);
     dlyev_clear();
     dly_plain_pp = 0;
     lim_env = lim_env_r = LIM_T;
@@ -112,48 +110,45 @@ static void scene(uint32_t mode, int pitch, int smod, int dm)
     song.g[G_DMDEP] = 71;                               /* (CHANCE in the event modes: M16's) */
     song.g[G_DMODE] = (int16_t)dm;
     song.g[G_RTYPE] = 3;                                /* SHIM */
-    fx.rtype = fx_b.rtype = 3;
+    fx.rtype = 3;
     song.g[G_RSIZE] = 100;
     song.g[G_RDAMP] = 60;
     song.g[G_SHPITCH] = (int16_t)pitch;
     song.g[G_SHMOD] = (int16_t)smod;
-    for (k = 0; k < 2u; k++) {
-        if (s_pad) {
-            uint32_t e, j;
-            for (e = 0; e < NENGINES; e++)
-                for (j = 0; j < ds_count(e); j++)
-                    if (str_eq(ds_get(e, j)->name, "PWM PAD"))
-                        host_ds_load(&trk[k], e, j);
-            trk[k].p[P_FREEA] = 30, trk[k].p[P_FREEB] = 0, trk[k].p[P_FREEC] = 0, trk[k].p[P_FREED] = 2;   /* (24 dB low-pass at ~300 Hz: close to two sines, small steps) */
-            trk[k].p[P_ED_FLT] = 0;
-        } else
-            host_preset(&trk[k], eng_named("ANALOG"), 8);
-        trk[k].p[P_TRIM] = 100;
-        trk[k].p[P_PAN] = 0;
-        trk[k].p[P_CHOR] = 0;
-        trk[k].p[P_DLY] = 127;
-        trk[k].p[P_REV] = 100;
-    }
-    s_mode = mode, s_blk = 0;
+    if (s_pad) {
+        uint32_t j;
+        for (j = 0; j < DS_N; j++)
+            if (str_eq(ds_get(j)->name, "PWM PAD"))
+                host_ds_load(&trk, j);
+        trk.p[P_FREEA] = 30, trk.p[P_FREEB] = 0, trk.p[P_FREEC] = 0, trk.p[P_FREED] = 2;   /* (24 dB low-pass at ~300 Hz: close to two sines, small steps) */
+        trk.p[P_ED_FLT] = 0;
+    } else
+        host_ds_load(&trk, 8);
+    trk.p[P_TRIM] = 100;
+    trk.p[P_PAN] = 0;
+    trk.p[P_CHOR] = 0;
+    trk.p[P_DLY] = 127;
+    trk.p[P_REV] = 100;
+    s_blk = 0;
     rec_n = 0;
 }
-/* the notes of block s_blk: a pluck pair every 0.5 s, 120 ms long; part 2 too in DUEL (its own side) */
+/* the notes of block s_blk: a pluck pair every 0.5 s, 120 ms long */
 static void notes(void)
 {
-    uint32_t t = s_blk * CTL, sidx = t / (FS / 2u), within = t % (FS / 2u), p, np = s_mode == DM_SPLIT ? 2u : 1u;
+    uint32_t t = s_blk * CTL, sidx = t / (FS / 2u), within = t % (FS / 2u), p, np = 1u;
     if (s_pad) {
         if (!s_blk)
             for (p = 0; p < np; p++)
-                trk_note_on(&trk[p], 48u + 3u * p, 90), trk_note_on(&trk[p], 55u + 3u * p, 90);
+                trk_note_on(&trk, 48u + 3u * p, 90), trk_note_on(&trk, 55u + 3u * p, 90);
         s_blk++;
         return;
     }
     for (p = 0; p < np; p++) {
         uint32_t a = (sidx % 2u ? 55u : 52u) + 3u * p, b = (sidx % 2u ? 62u : 59u) + 3u * p;
         if (within < CTL)
-            trk_note_on(&trk[p], a, 100), trk_note_on(&trk[p], b, 100);
+            trk_note_on(&trk, a, 100), trk_note_on(&trk, b, 100);
         if (within >= 120u * FS / 1000u && within < 120u * FS / 1000u + CTL)
-            trk_note_off(&trk[p], a), trk_note_off(&trk[p], b);
+            trk_note_off(&trk, a), trk_note_off(&trk, b);
     }
     s_blk++;
 }
@@ -195,8 +190,6 @@ static int32_t step_of(const int32_t *x, uint32_t a, uint32_t b)
     }
     return m;
 }
-static const uint32_t MODES[3] = {DM_STEREO, DM_LAYER, DM_SPLIT};
-static const char *const MNAME[3] = {"STEREO", "LAYER", "DUEL"};
 
 #ifndef OVL_NOGUARD
 static void engage(void) { ovl_step(1u, 255u); }      /* the test hook: the load measure as two halves over 85 % report it */
@@ -208,10 +201,31 @@ int main(void)
     uint32_t m, i, k;
     setvbuf(stdout, NULL, _IONBF, 0);
 
+    {                                                   /* HASH: under the threshold, bit for bit with the guard compiled out. (2026-11-27: first, so both builds render it from the same
+                                                         * power-on state: after the guard build's own sections a sound's running parts (LFO 2, the drift's walk) were elsewhere than in the
+                                                         * -DOVL_NOGUARD build, which skips them, and every hash differed for that alone) */
+        static const int SC[6][3] = {{2, 0, DMD_RAND}, {2, 51, DMD_RAND}, {SHP_DOWN, 51, DMD_OCTUP}, {SHP_UP, 0, DMD_RAND},   /* (2: a stored BOTH, which plays UP) */
+                                     {SHP_DOWN, 30, DMD_PING}, {SHP_UP, 51, DMD_DIGITAL}};
+        for (m = 0; m < 1u; m++)
+            for (k = 0; k < 6u; k++) {
+                scene(SC[k][0], SC[k][1], SC[k][2]);
+                hh = 1469598103934665603ull;
+                for (i = 0; i < 25u; i++) {
+                    halves(HALVES_OF_MS(100), 60u + i % 20u);   /* 60 .. 79 % */
+                    halves(1, 97u);                            /* (a single slow half: never two in a row) */
+                }
+                printf("HASH %d/%d/%d %016llx\n", SC[k][0], SC[k][1], SC[k][2], (unsigned long long)hh);
+#ifndef OVL_NOGUARD
+                if (ovl_count)
+                    expect("HASH: the guard did not engage in the hash renders", 0);
+#endif
+            }
+    }
+
 #ifndef OVL_NOGUARD
     {                                                   /* MEASURE: through the ISR */
         uint32_t ok1, ok2, held, n, rel;
-        scene(DM_STEREO, SHP_DOWN, 0, DMD_RAND);
+        scene(SHP_DOWN, 0, DMD_RAND);
         halves(HALVES_OF_MS(500), 30u);
         halves(1, 93u);
         ok1 = !ovl_lite;
@@ -245,10 +259,10 @@ int main(void)
     {                                                   /* EFFECTS and FADES */
         static const int DMS[2] = {DMD_RAND, DMD_OCTUP};
         uint32_t ok_on = 1, ok_off = 1, ok_sh = 1, d, f_dl = 0, b_dl = 0;
-        for (m = 0; m < 3u; m++)
+        for (m = 0; m < 1u; m++)
             for (d = 0; d < 2u; d++) {
                 uint32_t e0, fd_ = 0, bd_ = 0;
-                scene(MODES[m], SHP_DOWN, 30, DMS[d]);
+                scene(SHP_DOWN, 30, DMS[d]);
                 blocks(FS / CTL);
                 ok_on &= dlyev.x > 0;
                 engage();
@@ -259,9 +273,7 @@ int main(void)
                         fd_ = rec_n - e0;
                 }
                 blocks(4);
-                ok_on &= !dlyev.x && (MODES[m] == DM_SPLIT || !dly_side);
-                if (MODES[m] == DM_SPLIT)
-                    ok_on &= !dlyev_b.x;
+                ok_on &= !dlyev.x && !dly_side;
                 ok_sh &= fx.sh_x == 1u && fx.sh_cfg == SHP_DOWN && fx.sh_g == 32767;   /* (SHIM is not the guard's: it plays on as set) */
                 release();
                 e0 = rec_n;
@@ -271,11 +283,9 @@ int main(void)
                         bd_ = rec_n - e0;
                 }
                 ok_off &= dlyev.x > 0;
-                if (MODES[m] == DM_SPLIT)
-                    ok_off &= dlyev_b.x > 0;
                 f_dl = fd_ > f_dl ? fd_ : f_dl, b_dl = bd_ > b_dl ? bd_ : b_dl;
             }
-        expect("EFFECTS: engaged, RAND / OCT+ run as the plain delay (no event voice); STEREO, LAYER, DUEL (both buses)", ok_on);
+        expect("EFFECTS: engaged, RAND / OCT+ run as the plain delay (no event voice)", ok_on);
         expect("  .. SHIM (PITCH DOWN, MOD 30 here) is not touched by the guard", ok_sh);
         expect("  .. released: the events again, faded in", ok_off);
         printf("ovlguard: FADES (the slowest of the scenes, blocks of 0.73 ms) engaged: the events out in %.1f ms; released: back in full after %.1f ms\n",
@@ -289,12 +299,12 @@ int main(void)
         static const char *const KN[2] = {"plucks", "a held pad"};
         uint32_t mo, c, nr, kd, at[4];
         for (kd = 0; kd < 2u; kd++)
-        for (m = 0; m < 3u; m++)
+        for (m = 0; m < 1u; m++)
             for (mo = 0; mo < 2u; mo++) {
                 int32_t base = 0, sw = 0, dab = 0, dsa = 0, v;
                 s_pad = kd;
                 for (k = 0; k < 2u; k++) {             /* steady: RAND (never engaged), then DIGITAL (what the guard plays); SHIM DOWN in both */
-                    scene(MODES[m], SHP_DOWN, MODS[mo], k ? DMD_DIGITAL : DMD_RAND);
+                    scene(SHP_DOWN, MODS[mo], k ? DMD_DIGITAL : DMD_RAND);
                     if (k)
                         song.g[G_DMDEP] = 0;
                     blocks(7u * FS / CTL);
@@ -305,7 +315,7 @@ int main(void)
                     }
                 }
                 nr = rec_n;
-                scene(MODES[m], SHP_DOWN, MODS[mo], DMD_RAND);
+                scene(SHP_DOWN, MODS[mo], DMD_RAND);
                 blocks(FS / CTL + 17u);                 /* (engaged in the middle of a pluck's ring) */
                 at[0] = rec_n, engage();
                 blocks(2u * FS / CTL);
@@ -328,8 +338,8 @@ int main(void)
                         dsa = d1 > dsa ? d1 : dsa, dab = d2 > dab ? d2 : dab;
                     }
                 }
-                printf("ovlguard: CLICK %s, %s, MOD %d: engaged and released twice: largest step around the switches %d (steady renders, anywhere: %d); the difference to the never-engaged render steps at most %d (the two steady renders' difference: %d)\n",
-                       KN[kd], MNAME[m], MODS[mo], sw, base, dsa, dab);
+                printf("ovlguard: CLICK %s, MOD %d: engaged and released twice: largest step around the switches %d (steady renders, anywhere: %d); the difference to the never-engaged render steps at most %d (the two steady renders' difference: %d)\n",
+                       KN[kd], MODS[mo], sw, base, dsa, dab);
                 expect("CLICK: no step around the switches over 1.3 x the steady renders' + 50, and the change itself no step over 1.3 x the steady difference's + 50",
                        sw < 13 * base / 10 + 50 && dsa < 13 * dab / 10 + 50);
             }
@@ -337,11 +347,11 @@ int main(void)
     }
 
     {                                                   /* COST: the whole mix, guard on against off (RANDOM; SHIM DOWN MOD 51 as a heavy bus beside it) */
-        for (m = 0; m < 3u; m += 2u) {
+        for (m = 0; m < 1u; m++) {
             double c[2];
             for (k = 0; k < 2u; k++) {
                 uint64_t i0;
-                scene(MODES[m], SHP_DOWN, 51, DMD_RAND);
+                scene(SHP_DOWN, 51, DMD_RAND);
                 blocks(FS / CTL);
                 if (k)
                     engage();
@@ -350,32 +360,14 @@ int main(void)
                 blocks(2u * FS / CTL);
                 c[k] = (double)(instr_now() - i0) / (2.0 * FS);
             }
-            printf("ovlguard: COST %s, RANDOM (SHIM DOWN MOD 51 beside it), a plucked pair: %.0f host instructions a sample, %.0f with the guard engaged (%.1f %% of the half saved, 33 = 1 %%)\n",
-                   MNAME[m], c[0], c[1], (c[0] - c[1]) / 33.0);
+            printf("ovlguard: COST RANDOM (SHIM DOWN MOD 51 beside it), a plucked pair: %.0f host instructions a sample, %.0f with the guard engaged (%.1f %% of the half saved, 33 = 1 %%)\n",
+                   c[0], c[1], (c[0] - c[1]) / 33.0);
             if (c[0] > 0)
-                expect(m ? "COST DUEL: the guard saves at least 4 % of the half (host model)" : "COST STEREO: the guard saves at least 2 % of the half (host model)", c[0] - c[1] > (m ? 4.0 : 2.0) * 33.0);
+                expect("COST: the guard saves at least 2 % of the half (host model)", c[0] - c[1] > 2.0 * 33.0);
         }
     }
 #endif
 
-    {                                                   /* HASH: under the threshold, bit for bit with the guard compiled out */
-        static const int SC[6][3] = {{2, 0, DMD_RAND}, {2, 51, DMD_RAND}, {SHP_DOWN, 51, DMD_OCTUP}, {SHP_UP, 0, DMD_RAND},   /* (2: a stored BOTH, which plays UP) */
-                                     {SHP_DOWN, 30, DMD_PING}, {SHP_UP, 51, DMD_DIGITAL}};
-        for (m = 0; m < 3u; m++)
-            for (k = 0; k < 6u; k++) {
-                scene(MODES[m], SC[k][0], SC[k][1], SC[k][2]);
-                hh = 1469598103934665603ull;
-                for (i = 0; i < 25u; i++) {
-                    halves(HALVES_OF_MS(100), 60u + i % 20u);   /* 60 .. 79 % */
-                    halves(1, 97u);                            /* (a single slow half: never two in a row) */
-                }
-                printf("HASH %s %d/%d/%d %016llx\n", MNAME[m], SC[k][0], SC[k][1], SC[k][2], (unsigned long long)hh);
-#ifndef OVL_NOGUARD
-                if (ovl_count)
-                    expect("HASH: the guard did not engage in the hash renders", 0);
-#endif
-            }
-    }
     printf("ovlguard: %d checks, %d failed\n", ncheck, bad);
     return bad ? 1 : 0;
 }

@@ -155,11 +155,11 @@ static lz_job_t lz_spawn(lz_setup_t setup, void *arg, const uint8_t *notes, uint
         close(fd[0]);
         setup(arg);
         for (i = 0; i < nn; i++)
-            input_on(&trk[0], notes[i], 100);
+            input_on(&trk, notes[i], 100);
         for (b = 0; b < nb; b++) {
             if (b == off)
                 for (i = 0; i < nn; i++)
-                    input_off(&trk[0], notes[i]);
+                    input_off(&trk, notes[i]);
             if (lz_pre_block)
                 lz_pre_block();
             mix_block(out, CTL);

@@ -51,9 +51,9 @@ def edit(text, cc, new):
 
 lines, rev = gen.build(ROOT.parent / "docs" / "MIDI_MAP_DEFAULTS.csv")
 direct = [c for c, v in lines.items() if v[2] != 3]
-check("the shipped csv builds: 70 direct lines and the 23 locked numbers (MIDI_MAP_FINAL), a revision 1..255", len(direct) == 70 and len(lines) - len(direct) == 23 and 1 <= rev <= 255)
+check("the shipped csv builds: 66 direct lines (70 before the INSERT effect left, 2026-11-18; +1 CC 119 ANALOG DRIFT, 2026-11-26) and the 23 locked numbers (MIDI_MAP_FINAL), a revision 1..255", len(direct) == 66 and len(lines) - len(direct) == 23 and 1 <= rev <= 255)
 lines, _ = gen.build(HERE / "midimap_legacy.csv")
-check("the legacy csv builds: today's 24 CCs but BALANCE (REMOVED, item 157) and the 23 locked numbers", len([c for c, v in lines.items() if v[2] != 3]) == 23 and len(lines) == 46)
+check("the legacy csv builds: its 24 CCs but the five REMOVED (111, 112, 116, 117, 118) and the 23 locked numbers", len([c for c, v in lines.items() if v[2] != 3]) == 19 and len(lines) == 42)
 check("the shipped csv runs through the command line", run(shipped, None))
 
 check("FAIL 1: a duplicate CC", run(shipped + "5,P_PAN,P,SHIPPED\n", "duplicate CC 5"))

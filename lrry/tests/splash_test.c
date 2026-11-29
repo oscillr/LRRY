@@ -34,18 +34,17 @@ int main(void)
 {
     uint32_t i, p0, page0;
     setvbuf(stdout, NULL, _IONBF, 0);
-    expect("the default theme is VIOLET", UI_DEFAULT_INDEX == 0u && !strcmp(UI_PALETTES[UI_DEFAULT_INDEX].name, "VIOLET"));
-    expect("a fresh unit (settings blank) starts in VIOLET", (settings.magic = 0, settings_init(), settings.palette == UI_DEFAULT_INDEX));
+    expect("the default theme is ORANGE (L/RRY)", UI_DEFAULT_INDEX == 1u && !strcmp(UI_PALETTES[UI_DEFAULT_INDEX].name, "ORANGE"));
+    expect("a fresh unit (settings blank) starts in ORANGE", (settings.magic = 0, settings_init(), settings.palette == UI_DEFAULT_INDEX));
     expect("the version is L/RRY " LRRY_VERSION " (the VERSION file)", !strcmp(LRRY_VERSION_SHOWN, LRRY_VERSION_STR) && !strcmp(LRRY_VERSION_SHOWN, LRRY_VERSION_STR));
 
     ui_power_on();
-    ui_prefs2 |= (uint8_t)(PREF_GUIDE_SEEN >> 16);     /* (L/RRY 0.2.11: the GUIDE seen, so the splash is the plain one; the first start's: guide_test.c) */
     frames(200);
     page0 = ui.page;
     splash_begin();
     frames(500);
     expect("the splash is up after 0.5 s", splash_on);
-    expect("MIDI-side notes do not end it and sound", (trk_note_on(&trk[0], 60, 100), frames(300), splash_on && trk[0].v[0].active));
+    expect("MIDI-side notes do not end it and sound", (trk_note_on(&trk, 60, 100), frames(300), splash_on && trk.v[0].active));
     frames(450);
     expect("it is over after SPLASH_MS", !splash_on && ui.force | 1);
     for (i = 0; i < 5u; i++) frame();

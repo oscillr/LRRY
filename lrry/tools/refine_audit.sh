@@ -13,8 +13,6 @@ cd "$(dirname "$0")/.."
 mkdir -p build/host build/gen_test
 python3 tools/refine_dupkeys.py >/dev/null || { python3 tools/refine_dupkeys.py; exit 1; }
 python3 tools/gen_lrry_sounds.py build/gen/lrry_sounds.h >/dev/null
-python3 tools/gen_lrry_multis.py build/gen/lrry_multis.h >/dev/null
-python3 tools/gen_lrry_multis.py build/gen_test/lrry_multis.h --test-mode >/dev/null
 cc -O2 -w -DHOST_MIX_FOLLOWS_MASTER=1 -DLRRY_TEST_MODE=1 -Ibuild/gen_test -Ibuild/gen -Ifirmware/src -Itests -o build/host/sound_audit tests/sound_audit.c -lm
 name=${1:-all}; mode=${2:-}
 if [ "$name" = all ] || [ "$mode" = all ]; then build/host/sound_audit; exit $?; fi

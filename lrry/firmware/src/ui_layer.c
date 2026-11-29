@@ -1,24 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca quick layers: while a page button is held, the keys and KNOB 1..4
+/* L/RRY quick layers: while a page button is held, the keys and KNOB 1..4
  * are its shortcuts and its map shows over the page. One table (LAYERS) drives the gesture, the keys, the knobs,
  * the LEDs and the overlay:
  *   FX   (L/RRY 0.2.2: not a layer any more. The FX hold layer and its performance effects are removed: FX is a plain page button, a
  *              short press opens the FX pages and holding it does nothing special. The LAYER_RES slot keeps the other layers' ids)
  *   GLO  QUICK (L/RRY 0.2.11, LK_QUICK): GLO's MAIN PAGE, graph GR_GLO, which draw_layer draws, as a layer over any page (QUICK GLO: hold GLO; a tap
- *              still opens GLO's pages). The keys play notes there as on every page; 0.2.24 (owner: PAN could not be set from the panel): KNOB 1 LEVEL 1,
- *              KNOB 2 LEVEL 2, KNOB 3 PAN 1, KNOB 4 PAN 2 (glo_knob; item 117: K1 K3 part 1, K2 K4 part 2, as the screen: part 1 left, part 2 right), and the MUTES moved to the keys: with GLO held OCT- mutes /
- *              unmutes part 1, OCT+ part 2 (layer_glo_oct: on the press, no octave on the release); between the parts' columns the level
- *              meters (glo_meters). Let go: the page under it is back. 0.2.21: GLO's page is gone from the page round (a tap of GLO opens TEMPO): this layer is its only place, so the RESTART of GLO held + PLAY, which only worked on that page, is gone too)
- *   EDIT SET   QUICK FILTER (L/RRY 0.2.9): KNOB 1..4 CUT RES MODE and the AMP ENV's REL (ly_page: 0.2.14, the multimode filter on every
- *              engine; up to 0.2.8 ENG, No., FAV: the ENGINE page has them). 0.2.11: the keys stay notes (ly_keys): no INIT key and no engine quick actions
+ *              still opens GLO's pages). The keys play notes there as on every page; 0.2.24 (owner: PAN could not be set from the panel): KNOB 1 LEVEL 1, between the parts' columns the level
+ *              meters (glo_meters). Let go: the page under it is back. 0.2.21: GLO's page is gone from the page round (a tap of GLO opens its first page; TEMPO is SEQ's page since 2026-11-24): this layer is its only place, so the RESTART of GLO held + PLAY, which only worked on that page, is gone too)
+ *   EDIT SET   QUICK FILTER (L/RRY 0.2.9): KNOB 1..4 CUT RES MODE and the AMP ENV's REL (ly_page). 0.2.11: the keys stay notes (ly_keys): no INIT key and no quick actions
  *              any more (INIT is EDIT > ENGINE, K4). OCT- puts back the four
  *   LFO ENV ARP QUICK (L/RRY 0.2.9, LK_QUICK): QUICK LFO (LFO 1 RATE, its FLT depth, LFO 2 RATE, its FLT depth; a RATE whose LFO is synced:
  *              its SYNC), QUICK ENV (AMP ATK REL, ENV 2's FLT depth and DEC), QUICK ARP (MODE RATE GATE OCT), the selected part's (ly_page).
  *              The keys stay notes (no kb_mask: they are not the layer's, a key is no combo), OCT- / OCT+ keep the octave, no put back,
  *              no lock (#83: two quick taps step the family's pages as before). One seen bit for the three and GLO (bit 0)
  *   SEQ  SET   (1.2, on every page) TOOLS: the white keys from F3 the sequence tools
- *              (ui_tools.c: CLEAR, REVERSE, SHIFT < >, RANDOM, COOK, TRANS + / TRANS - on E4, F4; 0.2.14: the DRUM tracks' BEAT and lane tools are gone); KNOB 1..4 LEN DIV SWING GATE (the PATTERN page's up to
+ *              (ui_tools.c: CLEAR, REVERSE, SHIFT < >, RANDOM, COOK, TRANS + / TRANS - on E4, F4); KNOB 1..4 LEN DIV SWING GATE (the PATTERN page's up to
  *              1.1.5: the page is gone, they are here). Each action one undo (SAVE held), OCT- the track as the layer
  *              opened (tl_open)
  *   REC  SET   (1.1.5, on every page; REC's tap still arms / disarms) L/RRY 1.0 layout (QUICK_REC_NEW_LAYOUT.png; FIRMWARE_CHANGE_LIST_2026-10-28.md
@@ -36,7 +33,7 @@
  * the other page buttons are swallowed. In SET layers OCT± do not shift the octave: OCT- (on release, not with OCT+)
  * puts back what the layer changed since it opened. A HOLD key's effect lasts until the key is let go, the map with
  * it. No layer in the menu, a dialog, NAME or the UPDATE MODE countdown. After a tap, until the layer has been opened
- * once: "HOLD [GLO] QUICK" (the seen bits are kept with the settings, favorites.c spare byte).
+ * once: no hint any more (owner 2026-11-24: "HOLD [GLO] QUICK" hid the page's header; the seen bits stay with the settings).
  * The lock (Discussion #83): a double tap (the second press within LY_DTAP_MS of the first tap, both let go before
  * HOLD, nothing else touched) opens the map and keeps it open with no button held (ui.lock): ly_down() counts the lock
  * as the button held, so the keys (seq.c keyboard_block: kb_lock), KNOB 1..4, OCT- act exactly as held (PLAY starts
@@ -57,7 +54,7 @@ static const layer_t LAYERS[LAYER_N] = {
     {0, 0, 0, "", "", ""},
     {0, 0, 0, "", "", ""},                                  /* (LAYER_RES: the FX hold layer, removed in 0.2.2) */
     {B_GLO, LK_QUICK, FAM_HOME, "QUICK GLO", "GLO", ""},
-    {B_EDIT, LK_SET, FAM_EDIT, "QUICK OSC", "EDIT", "SET"},   /* (0.2.9: every layer's header is QUICK and the page, the bolt before it in the accent: ui_draw.c head_msg; QUICK SCALE removed, owner 2026-10-28: SCL is a plain page button) */
+    {B_EDIT, LK_SET, FAM_EDIT, "QUICK EDIT", "EDIT", "SET"},   /* (owner 2026-11-24, layout A: hold EDIT is the filters and DIRT, as the EDIT button; was QUICK OSC) */   /* (0.2.9: every layer's header is QUICK and the page, the bolt before it in the accent: ui_draw.c head_msg; QUICK SCALE removed, owner 2026-10-28: SCL is a plain page button) */
     {B_SEQ, LK_SET, FAM_SEQ, "QUICK SEQ", "SEQ", "TOOLS"},
     {B_REC, LK_SET, FAM_HOME, "QUICK REC", "REC", "SET"},
     {B_LFO, LK_QUICK, FAM_LFO, "QUICK LFO", "LFO", ""},
@@ -67,22 +64,20 @@ static const layer_t LAYERS[LAYER_N] = {
 };
 static const uint8_t LY_KC[LAYER_N] = {0, 0, KC_GLO, KC_EDIT, KC_SEQ, KC_REC, KC_LFO, KC_ENV, KC_ARP, KC_FX};
 /* SEQ TOOLS' knobs: LEN DIV SWING GATE (the length the tools work in; up to 1.1.5 the PATTERN page's) */
-static const page_t LY_SEQ = {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SSWING, P_SGATE}};
+static const page_t LY_SEQ = {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SGATE, 0xFF}};   /* (owner 2026-11-24: no SWING, the one swing is TEMPO's) */
 /* L/RRY 0.2.9, the QUICK EDIT layers' knobs, the selected part's (EDIT, LFO, ENV, ARP: LY_Q[q], q = ly_q(l)): the same parameters, cards
  * (names, values, greying), motion and MIDI LEARN as on their pages. QUICK FILTER's K1..K3 are the MULTIMODE filter's CUT RES MODE (ids 45..47)
- * on every engine, K4 the AMP ENV's REL (0.2.14, owner: up to 0.2.13 ANALOG TRIO NOISE showed their own filter here, and ANALOG's TYPE
- * switched that one, not the multimode filter he meant; their own filters stay on their EDIT pages VCF, TRIO FILTER, NOISE FILT; all ten
- * shown engines have the multimode filter, ufilt 1 or 2; SLOPE stays on the FILTER page). QUICK LFO: a synced LFO's RATE does nothing (its
+ * K4 the AMP ENV's REL (SLOPE stays on the FILTER page). QUICK LFO: a synced LFO's RATE does nothing (its
  * card is faded on the LFO page), so its knob is the active one, SYNC (to OFF: RATE again) */
 static const page_t LY_Q[5] = {
-    {"OSC", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_O1LVL, XW_BASE + X_O2LVL, XW_BASE + X_SUBLVL, XW_BASE + X_NZLVL}},   /* PHASE58 (owner): QUICK OSC: OSC 1 LEVEL, OSC 2 LEVEL, SUB LEVEL, NOISE LEVEL (was QUICK MULTI: CUT RES MODE REL) */
+    {"EDIT", FAM_EDIT, SC_TRACK, GR_NONE, {P_FREEA, P_CUT2, P_DRV2, XW_BASE + X_DBDRV}},   /* owner 2026-11-24 (layout A): hold EDIT: MULTI CUTOFF, TWIN CUTOFF, DIRT A DRIVE, DIRT B DRIVE, as the EDIT button (they were hold FX's; the levels went to hold GLO); the cards follow the pages' hide rules */
     {"LFO", FAM_LFO, SC_TRACK, GR_NONE, {P_LRATE, P_LD_FLT, P_L2RATE, XW_BASE + X_LFO2}},   /* (L/RRY 1.1: K4 is LFO 2's TWIN CUTOFF depth; its MULTI CUTOFF depth no longer acts) */
     {"ENV", FAM_ENV, SC_TRACK, GR_NONE, {P_ATK, P_REL, P_E2FLT, P_E2DEC}},
     {"ARP", FAM_ARP, SC_TRACK, GR_NONE, {P_AMODE, P_ARATE, P_AGATE, P_AOCT}},
-    {"FX", FAM_FX, SC_TRACK, GR_NONE, {P_FREEA, P_CUT2, P_DRV2, XW_BASE + X_DBDRV}},   /* PHASE58 (owner): QUICK FX: MULTI CUTOFF, TWIN CUTOFF, DIRT A DRIVE, DIRT B DRIVE; the cards follow the pages' hide rules (TWIN OFF: K2; a dirt TYPE OFF: its DRIVE) and do not close up in a layer */
+    {"FX", FAM_FX, SC_TRACK, GR_NONE, {P_CHOR, P_DLY, P_REV, 0xFF}},   /* owner 2026-11-24 (layout A): hold FX: CHORUS MIX, DELAY MIX, REVERB MIX, FX being only the effects */
 };
-static const page_t LY_GLO = {"GLO", FAM_GLO, SC_TRACK, GR_NONE, {XW_BASE + X_O1PAN, XW_BASE + X_O2PAN, XW_BASE + X_NZPAN, XW_BASE + X_RGPAN}};   /* PHASE58 (owner): QUICK GLO: PAN OSC 1, PAN OSC 2, PAN NOISE, PAN RING */
-static page_t ly_qp;                                    /* LY_Q[q] as the part's engine and SYNC make it now (ly_page) */
+static const page_t LY_GLO = {"GLO", FAM_GLO, SC_TRACK, GR_NONE, {XW_BASE + X_O1LVL, XW_BASE + X_O2LVL, XW_BASE + X_SUBLVL, XW_BASE + X_NZLVL}};   /* owner 2026-11-24 (layout A): hold GLO: LEVEL OSC 1, OSC 2, SUB, NOISE, GLO being the mixer (they were hold EDIT's; was the four pans) */
+static page_t ly_qp;                                    /* LY_Q[q] as the part and SYNC make it now (ly_page) */
 static uint32_t ly_q(uint32_t l) { return l == LAYER_EDIT ? 0u : l == LAYER_LFO ? 1u : l == LAYER_ENV ? 2u : l == LAYER_ARP ? 3u : l == LAYER_FX ? 4u : 5u; }   /* 5: SEQ, REC, GLO (own pages) */
 static const page_t *ly_page(uint32_t l)
 {
@@ -105,33 +100,32 @@ static const page_t *ly_page(uint32_t l)
 }
 /* the name a QUICK card shows where the generic one does not say which filter: QUICK MULTI with both filters on (ui_draw.c draw_columns), MULTI CUTOFF / MULTI RES / TWIN CUTOFF / TWIN RES in
  * two lines (L/RRY 1.1, owner; the group cells above say MULTI FILTER and TWIN FILTER; the page keeps its name); QUICK LFO's K2 and K4 (each LFO's cutoff depth) MULTI CUTOFF; 0: the card's own */
-/* L/RRY (phase 4.7, PAGE_ORDER_PROPOSAL 1a): the name a card of the new pages shows where the page names it by its source and the stored label is the shared one (PAN, BAL): FILTER BALANCE (GLO since phase 53:
- * OSC 1, OSC 2, NOISE, RING), STAGE PAN (MULTI FILTER, TWIN FILTER, DIRT A, DIRT B), DIRT B's K4 DIRT ROUTE, and DRIVE reading BITS on CRUSH; 0: the card's own name (GLO's MIXER pages: smix_name) */
+/* L/RRY (phase 4.7, PAGE_ORDER_PROPOSAL 1a; layout A 2026-11-24): the name a card shows where the page names it by its source and the stored label is the shared one: TUNING, SUB + NOISE, MIXER: FILTER + STEREO's
+ * two filter PANs, and DRIVE reading BITS on CRUSH; 0: the card's own name (GLO's MIXER pages: smix_name) */
 static const char *page_card_name(const page_t *pg, uint32_t s)
 {
-    static const char *const PN[4] = {"OSC 1", "OSC 2", "NOISE", "RING"}, *const SP[4] = {"MULTI\nFILTER", "TWIN\nFILTER", "DIRT A", "DIRT B"};
+    static const char *const SN[3] = {"SUB WAVE", "SUB OCTAVE", "NOISE TYPE"};   /* EDIT > SUB + NOISE (owner 2026-11-24, layout A): the page holds two sources, so a card says whose */
+    static const char *const FSP[2] = {"MULTI FILTER\nPAN", "TWIN FILTER\nPAN"};   /* GLO > MIXER: FILTER + STEREO's K1, K2 (its K3 WIDTH, K4 BASS MONO: their own names) */
     static const char *const TN[4] = {"OSC 1 COARSE", "OSC 1 FINE", "OSC 2 COARSE", "OSC 2 FINE"};   /* PHASE58: TUNING (PAGE_STRUCTURE_PROPOSAL 6: one line each, 86 px at most of the 91) */
     const char *t = pg->title;
     s &= 3u;
+    if (pg->scope == SC_GLOBAL && pg->fam == FAM_GLO && pg->id[0] == GP_TPAN && s < 2u)
+        return FSP[s];
     if (pg->scope != SC_TRACK)
         return 0;
-    if (pg->fam == FAM_GLO && str_eq(t, "FILTER BALANCE"))
-        return PN[s];
-    if (pg->fam == FAM_GLO && str_eq(t, "STAGE PAN"))   /* (PHASE58: GLO's, as the proposal) */
-        return SP[s];
     if (pg->fam != FAM_EDIT && pg->fam != FAM_FX)
         return 0;
     if (str_eq(t, "TUNING"))
         return TN[s];
+    if (str_eq(t, "SUB + NOISE") && s < 3u)
+        return SN[s];
     if (str_eq(t, "DIRT A") && s == 1u)
         return XV(TSEL, X_DATYPE) == LRRY_DIRT_CRUSH ? "BITS" : 0;
-    if (str_eq(t, "DIRT B 1/2") && s == 1u)
+    if (str_eq(t, "DIRT B") && s == 1u)
         return XV(TSEL, X_DBTYPE) == LRRY_DIRT_CRUSH ? "BITS" : 0;
-    if (str_eq(t, "DIRT B 1/2") && s == 3u)
-        return "DIRT\nROUTE";
     return 0;
 }
-static const char *smix_name(uint32_t id, uint32_t s);
+static const char *smix_name(const page_t *pg, uint32_t id, uint32_t s);
 static const char *quick_label(const page_t *pg, uint32_t s)
 {
     static const char *const OL[4] = {"OSC 1 LEVEL", "OSC 2 LEVEL", "SUB LEVEL", "NOISE LEVEL"};   /* PHASE58: QUICK OSC (one line each: lrry_labels_test checks the room) */
@@ -142,13 +136,13 @@ static const char *quick_label(const page_t *pg, uint32_t s)
         return OL[s & 3u];
     if (ly_qp.id[0] == P_FREEA)
         return s == 2u && XV(TSEL, X_DATYPE) == LRRY_DIRT_CRUSH ? "DIRT A BITS" : s == 3u && XV(TSEL, X_DBTYPE) == LRRY_DIRT_CRUSH ? "DIRT B BITS" : FL[s & 3u];
-    if (ly_qp.id[0] == XW_BASE + X_O1PAN)
-        return smix_name(ly_qp.id[s & 3u], s);          /* QUICK GLO: PAN OSC 1 .. PAN RING */
+    if (ly_qp.id[0] == P_CHOR)                          /* QUICK FX (layout A, 2026-11-24): the three effects' MIX */
+        return s == 0u ? "CHORUS MIX" : s == 1u ? "DELAY MIX" : s == 2u ? "REVERB MIX" : 0;
     if (ly_qp.id[1] == P_LD_FLT && ly_qp.id[3] == XW_BASE + X_LFO2 && (s == 1u || s == 3u))   /* QUICK LFO */
         return s == 1u ? "MULTI\nCUTOFF" : "TWIN\nCUTOFF";
     return 0;
 }
-/* the layer takes the keys (seq.c kb_mask). 0.2.11: not QUICK FILTER's either (EDIT's keys used to be INIT and the engine's quick actions: an F played
+/* the layer takes the keys (seq.c kb_mask). 0.2.11: not QUICK FILTER's either (EDIT's keys used to be INIT and quick actions: an F played
  * erased the sound); every quick layer's keys play */
 static int ly_keys(uint32_t l) { return l && LAYERS[l % LAYER_N].kind != LK_QUICK && l != LAYER_EDIT; }
 static int ly_lock(uint32_t l) { return l && LAYERS[l % LAYER_N].kind != LK_QUICK; }   /* a double tap locks it open (#83; EDIT's keeps its lock) */
@@ -156,9 +150,9 @@ static uint32_t ly_seen(uint32_t l) { return LAYERS[l % LAYER_N].kind == LK_QUIC
 #define LY_OPEN 2u                     /* ui.ly_t0: the map opened (no tap any more) */
 #define LY_COMBO 4u                    /* .. by a combo */
 #define LY_DEAD 8u                     /* .. pressed where there is no layer: does nothing */
-#define layer_seen (favorites.factory[15][31])   /* bit l: layer l opened once (a byte no engine uses); bit 0 (LAYER_NONE's, never set
+#define layer_seen (favorites.snd[15][31])   /* bit l: layer l opened once (a byte no engine uses); bit 0 (LAYER_NONE's, never set
                                                   * before): the QUICK EDIT layers LFO, ENV, ARP, one for the three (ly_seen) */
-/* (favorites.factory[15][14..23], 10 bytes: the FX layer's key map up to 0.2.1, retired in 0.2.2: not read or written any more, never reused) */
+/* (favorites.snd[15][14..23], 10 bytes: the FX layer's key map up to 0.2.1, retired in 0.2.2: not read or written any more, never reused) */
 
 static struct {
     uint8_t l, trk, loaded, oct;       /* SET: the layer and the track of the snapshot; EDIT: a sound loaded since
@@ -310,7 +304,7 @@ static void layer_opened(uint32_t l)
         lys.dt_hint = 0;
     }
     lys.l = (uint8_t)l;
-    lys.trk = song.sel;
+    lys.trk = 0u;
     lys.loaded = 0;
     lys.cook = 0;
     if (l == LAYER_SEQ || l == LAYER_REC) {             /* the track as it is now (OCT-) */
@@ -377,8 +371,7 @@ static void layer_show(void)
     }
 }
 
-/* a tap: the button's page; the hint until its layer has been opened once (unless the tap said something, or
- * opened NAME: EDIT on USER / PROJECT renames; never over a dialog or the menu) */
+/* a tap: the button's page (no hint: the page's header shows at once, owner 2026-11-24) */
 static void layer_tap(uint32_t l)
 {
     uint8_t m = ui.msg_t;
@@ -395,13 +388,8 @@ static void layer_tap(uint32_t l)
     } else {
         acted = page_tap(LAYERS[l].btn);
     }
-    lys.dt_hint = 0;
-    if (!(layer_seen & ly_seen(l)) && ui.msg_t == m && !name_on() && !ui.confirm && !ui.menu) {
-        ui_say("HOLD [", KC[LY_KC[l]].label);
-        str_cpy(ui.msg + str_len(ui.msg), "] QUICK", sizeof ui.msg - str_len(ui.msg));
-        ui.msg_t = 90;                                  /* ~1.5 s */
-        lys.dt_hint = 1;
-    }
+    lys.dt_hint = 0;                                    /* (owner 2026-11-24: no "HOLD [..] QUICK" hint after a tap any more: it hid the page's header) */
+    (void)m;
     if (!acted && !name_on() && !ui.confirm && !ui.menu && ly_lock(l)) {   /* a page opened: a second tap soon locks the layer (not a */
                                                     /* QUICK EDIT layer's: its second tap is the next page, as before) */
         lys.dt_l = (uint8_t)l;
@@ -542,21 +530,7 @@ static void layer_knob(uint32_t k, int32_t s)
     }
 }
 
-/* QUICK GLO's and the MIXER's knobs (0.2.24; item 117, TEMPLATE 4: the order follows the screen, part 1 left and part 2 right on both rows): KNOB 1 LEVEL 1, KNOB 2 LEVEL 2, KNOB 3 PAN 1, KNOB 4 PAN 2 (recorded as
- * on MIXER; MIDI LEARN picks all four). PAN in DUEL: its card is not drawn (part 1 is left, part 2 right: ui_draw.c card_hidden_vp) and the knob does nothing. The ONE place the order lives: glo_knob,
- * glo_cards (below) and ui_input.c reset_desc (the quick reset) read it the same way: part = k & 1, parameter = k >> 1 (0 LEVEL, 1 PAN) */
-static void glo_knob(uint32_t k, int32_t s)
-{
-    track_t *t = &trk[k & 1u];
-    uint32_t id = (k >> 1) & 1u ? P_PAN : P_LEVEL;
-    int16_t *vp = &t->p[id];
-    if (k & 1u)                                         /* (L/RRY: one part, K2 and K4 (part 2's LEVEL and PAN) have no card) */
-        return;
-    *vp = (int16_t)clamp(*vp + accel(EN_K1 + k, s, TP[id].max - TP[id].min), TP[id].min, TP[id].max);
-    motion_capture(t, id, *vp);
-    ml_knob(t, id);                                     /* (MIDI LEARN: Tk LEVEL / Tk PAN picked) */
-}
-/* OCT- / OCT+ pressed while GLO is held (0.2.24, owner: the mutes left the knobs for the keys): OCT- flips part 1's MUTE, OCT+ part 2's, at once (P_MUTE, latched; MIDI LEARN picks it);
+/*MIDI LEARN picks it);
  * the hold becomes a combo (GLO's release is no tap) and the key's release moves no octave (ui_input.c: oct_pend is not set). 1 = taken here. The quick reset (OCT- + a knob) never
  * was QUICK GLO's (layer_quick_reset: the four quick EDIT layers only), so nothing is lost */
 static int layer_glo_held(void) { return ui.ly == LAYER_GLO && ly_down(LAYER_GLO) && layer_allowed(); }
@@ -572,11 +546,11 @@ static int layer_glo_oct(uint32_t b)
     } else {
         ui.ly_t0 |= LY_COMBO;
     }
-    if (k)                                              /* (L/RRY: OCT+ was part 2's MUTE: no part 2; the key is taken, nothing happens) */
+    if (k)                                              /* (OCT+: the key is taken, nothing happens) */
         return 1;
-    m = (int16_t)!trk[k].p[P_MUTE];
-    ml_knob(&trk[k], P_MUTE);
-    trk[k].p[P_MUTE] = m;
+    m = (int16_t)!trk.p[P_MUTE];
+    ml_knob(&trk, P_MUTE);
+    trk.p[P_MUTE] = m;
     ui_say("", m ? "MUTE" : "UNMUTE");   /* (0.2.25: the action's word; no MUTED / LIVE state words) */
     ui.force = 1;
     return 1;
@@ -613,7 +587,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
             if (quick_put_back())
                 ui_message("VALUES PUT BACK");
         } else if (lys.l == LAYER_SEQ || lys.l == LAYER_REC) {
-            track_t *t = &trk[lys.trk % NTRK];
+            track_t *t = &trk;
             {
                 if (lys.loaded) {                       /* (SAVE held then: the tools / the clear again) */
                     tl_undo_take(t);
@@ -642,7 +616,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
 /* --------------------------------------------------------- the LEDs --- */
 /* lit = in effect now (held, the value, a track sounding), breathing = can be pressed (*br: dark .. ~60 % and
  * back, ~1.1 s, hal/fm1_input.h fm1_led_breath; was a hard 250 ms blink, #119), dark = nothing there */
-static int glo_sounding(uint32_t t) { return !trk[t].p[P_MUTE]; }
+static int glo_sounding(void) { return !trk.p[P_MUTE]; }
 static int rec_clearable(void) { return !seq_is_empty(TSEL) || motion_count(TSEL) != 0u; }
 /* QUICK REC, KNOB 4 CLEAR turned: the "CLEAR Tn SEQUENCE?" dialog (CF_CLEAR_SEQ, the TOOLS page's CLEAR: OCT+ YES clears the selected track's steps and automation and
  * ARP's latched chord, one undo, SAVE held; OCT- NO). Nothing recorded: the cell says NO SEQUENCE and the turn says so. lys.loaded: OCT- in the layer afterwards puts the
@@ -654,7 +628,7 @@ static void rec_clear_ask(void)
         return;
     }
     lys.loaded = 1;
-    confirm_open(CF_CLEAR_SEQ, song.sel);
+    confirm_open(CF_CLEAR_SEQ, 0u);
 }
 static uint32_t layer_leds(uint32_t *br)
 {
@@ -708,8 +682,7 @@ static uint16_t lc_box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t fill
     return fill;
 }
 #include "ui_boxes.c"                                   /* L/RRY 1.0 layout: the box grid of PERFORM and QUICK SEQ (box_grid; LAYOUT_IMPLEMENTATION_PLAN.md block D) */
-/* GLO (L/RRY 5b.3), two parts: a column each (88 px, x 6 and 146; part 1 is the left of KNOB 1 and 2, part 2 the right): one tall
- * cell with the part's badge and the word in M; between the columns (x 98 .. 142) the parts' level meters (glo_meters; a muted part's bar greyed
+/* cell with the part's badge and the word in M; between the columns (x 98 .. 142) the parts' level meters (glo_meters; a muted part's bar greyed
  * and empty). 0.2.25 layout round (owner): the word is always MUTE: muted, the cell is lit in the part's colour (the badge dark); sounding, the cell is
  * dark (RAISE, the word MID). No LIVE / MUTED / ON / OFF */
 #define GC_W 88
@@ -718,7 +691,7 @@ static uint16_t lc_box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t fill
 /* One bar per part between the columns: the part's own level before MASTER, peak, -48 .. 0 dBFS (0 dBFS = 32768 in the mix's Q15; what
  * the part adds to the mix with its LEVEL, DIST, INSERT, EQ and DUCK applied, before PAN and the sends: fx.c mix_part's t->peak, the
  * MIXER's too; in SPLIT the bus of the part's side as well, with its delay and reverb return: fx.c meter_bus, scanned only while this page
- * shows). The audio path keeps a running maximum (no work added in STEREO and LAYER); here each frame takes it and clears it. The bar
+ * shows). The audio path keeps a running maximum (no work added); here each frame takes it and clears it. The bar
  * follows the peak up at once and falls at 36 dB/s; a thin tick holds the highest peak 1.2 s and then falls the same way; the part's
  * colour up to -6 dBFS (the master's limiter starts at -5), the accent from -6 dBFS, red from -1 dBFS; a lamp over the bar stays red 1.5 s
  * after a peak past -1 dBFS (CLIP). Solid colours only (POLICE and every theme). Units: 16 per octave of amplitude (6 dB = 16 units / 2.67) */
@@ -735,8 +708,8 @@ static uint16_t lc_box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t fill
 #define GM_HOLD_MS 1200u
 #define GM_LAMP_MS 1500u
 static struct {
-    int32_t lvl[NSHOWN], hold[NSHOWN];                  /* units x 16 */
-    uint32_t hold_t[NSHOWN], clip_t[NSHOWN], t;
+    int32_t lvl, hold;                  /* units x 16 */
+    uint32_t hold_t, clip_t, t;
     uint32_t sig;
     uint8_t seen;
 } gm;
@@ -758,52 +731,52 @@ static int32_t gm_px(int32_t u16)                       /* units x 16 -> bar pix
 /* each frame while the page shows: the audio path's peaks into the bars */
 static void glo_meter_step(void)
 {
-    uint32_t k, now = fm1_ms, dt = now - gm.t;
+    uint32_t now = fm1_ms, dt = now - gm.t;
     gm.t = now;
     if (!gm.seen || dt > 200u)
         dt = 33u;                                       /* (first frame, or the page was not drawn: one frame's fall) */
-    for (k = 0; k < NSHOWN; k++) {
-        int32_t a = trk[k].peak, u;
-        trk[k].peak = 0;
-        if (!glo_sounding(k))
+    {
+        int32_t a = trk.peak, u;
+        trk.peak = 0;
+        if (!glo_sounding())
             a = 0;
         u = gm_units(a) * 16;
-        gm.lvl[k] = u > gm.lvl[k] ? u : gm.lvl[k] - (int32_t)(dt * 3u >> 1);   /* 96 units/s = 36 dB/s */
-        if (gm.lvl[k] < 0)
-            gm.lvl[k] = 0;
-        if (u >= gm.hold[k]) {
-            gm.hold[k] = u;
-            gm.hold_t[k] = now;
-        } else if (now - gm.hold_t[k] > GM_HOLD_MS) {
-            gm.hold[k] -= (int32_t)(dt * 3u >> 1);
-            if (gm.hold[k] < gm.lvl[k])
-                gm.hold[k] = gm.lvl[k];
+        gm.lvl = u > gm.lvl ? u : gm.lvl - (int32_t)(dt * 3u >> 1);   /* 96 units/s = 36 dB/s */
+        if (gm.lvl < 0)
+            gm.lvl = 0;
+        if (u >= gm.hold) {
+            gm.hold = u;
+            gm.hold_t = now;
+        } else if (now - gm.hold_t > GM_HOLD_MS) {
+            gm.hold -= (int32_t)(dt * 3u >> 1);
+            if (gm.hold < gm.lvl)
+                gm.hold = gm.lvl;
         }
         if (a >= GM_CLIP_A)
-            gm.clip_t[k] = now | 1u;
-        if (gm.clip_t[k] && now - gm.clip_t[k] > GM_LAMP_MS)
-            gm.clip_t[k] = 0;
+            gm.clip_t = now | 1u;
+        if (gm.clip_t && now - gm.clip_t > GM_LAMP_MS)
+            gm.clip_t = 0;
     }
     gm.seen = 1;
 }
-static uint16_t gm_zone(int32_t u16, uint32_t k)       /* the colour for a level (a zone colour too like the part's own, as POLICE's red part 1: the text colour) */
+static uint16_t gm_zone(int32_t u16)       /* the colour for a level */
 {
-    uint16_t c = u16 / 16 >= GM_UCLIP ? T_REC : u16 / 16 >= GM_UHOT ? T_ACCENT : T_PTHEME(k);
-    return c != T_PTHEME(k) && ux_cr(c, T_PTHEME(k)) < 160u ? T_TEXT : c;
+    uint16_t c = u16 / 16 >= GM_UCLIP ? T_REC : u16 / 16 >= GM_UHOT ? T_ACCENT : T_PTHEME;
+    return c != T_PTHEME && ux_cr(c, T_PTHEME) < 160u ? T_TEXT : c;
 }
 /* the strip: scale in the middle, a bar each side; redrawn only when a bar, a tick or a lamp changed (or the panel was) */
 static void glo_meters(void)
 {
     static const int8_t DB[5] = {0, -12, -24, -36, -48};
     static const char *const DBN[5] = {"0", "-12", "-24", "-36", "-48"};
-    uint32_t k, i;
+    uint32_t i;
     uint32_t sig = 0x6D5u;
-    int32_t px[NSHOWN], hp[NSHOWN];
-    for (k = 0; k < NSHOWN; k++) {
-        px[k] = gm_px(gm.lvl[k]);
-        hp[k] = gm_px(gm.hold[k]);
-        sig = (sig * 33u + (uint32_t)px[k]) * 33u + (uint32_t)hp[k];
-        sig = sig * 33u + (gm.clip_t[k] != 0u) + (uint32_t)gm_zone(gm.hold[k], k) * 7u + glo_sounding(k) * 3u;
+    int32_t px, hp;
+    {
+        px = gm_px(gm.lvl);
+        hp = gm_px(gm.hold);
+        sig = (sig * 33u + (uint32_t)px) * 33u + (uint32_t)hp;
+        sig = sig * 33u + (gm.clip_t != 0u) + (uint32_t)gm_zone(gm.hold) * 7u + glo_sounding() * 3u;
     }
     sig += ux.gen * 4099u + (uint32_t)T_BG * 131u;
     if (!ui.force && sig == gm.sig)
@@ -815,22 +788,22 @@ static void glo_meters(void)
         int32_t y = GM_BY + GM_BH - (DB[i] + 48) * GM_BH / 48;
         cv_text_in(12, y - AF_S_CAP_Y - AF_S_CAP_H / 2, 20, &AF_S, DBN[i], T_MID, T_BG);
     }
-    for (k = 0; k < NSHOWN; k++) {
-        int32_t x = k ? GM_W - 12 : 0, yb = GM_BY + GM_BH, z1 = GM_BH * (GM_UHOT - GM_U0) / 128, z2 = GM_BH * (GM_UCLIP - GM_U0) / 128, n;
+    {
+        int32_t x = 0, yb = GM_BY + GM_BH, z1 = GM_BH * (GM_UHOT - GM_U0) / 128, z2 = GM_BH * (GM_UCLIP - GM_U0) / 128, n;
         { CV_HL(x, GM_BY, 12, GM_BH); cv_rect(x, GM_BY, 12, GM_BH, T_RAISE);          /* the track */ }
-        n = px[k] < z1 ? px[k] : z1;                    /* the part's colour, then the accent, then red */
+        n = px < z1 ? px : z1;                    /* the part's colour, then the accent, then red */
         if (n > 0)
-            { CV_HL(x, yb - n, 12, n); cv_rect(x, yb - n, 12, n, glo_sounding(k) ? T_PTHEME(k) : T_DIM); }
-        if (px[k] > z1)
-            cv_rect(x, yb - (px[k] < z2 ? px[k] : z2), 12, (px[k] < z2 ? px[k] : z2) - z1, gm_zone(GM_UHOT * 16, k));
-        if (px[k] > z2)
-            cv_rect(x, yb - px[k], 12, px[k] - z2, gm_zone(GM_UCLIP * 16, k));
+            { CV_HL(x, yb - n, 12, n); cv_rect(x, yb - n, 12, n, glo_sounding() ? T_PTHEME : T_DIM); }
+        if (px > z1)
+            cv_rect(x, yb - (px < z2 ? px : z2), 12, (px < z2 ? px : z2) - z1, gm_zone(GM_UHOT * 16));
+        if (px > z2)
+            cv_rect(x, yb - px, 12, px - z2, gm_zone(GM_UCLIP * 16));
         cv_rect(x, yb - z1, 12, 1, T_BG);               /* the -6 dBFS and -1 dBFS lines, where the colour changes */
         cv_rect(x, yb - z2, 12, 1, T_BG);
-        if (hp[k] > 0)                                  /* the peak hold: a 2 px tick in the zone's colour */
-            cv_rect(x, yb - hp[k] - (hp[k] < GM_BH ? 1 : 0), 12, 2, gm_zone(gm.hold[k], k) == T_PTHEME(k) ? T_TEXT : gm_zone(gm.hold[k], k));
+        if (hp > 0)                                  /* the peak hold: a 2 px tick in the zone's colour */
+            cv_rect(x, yb - hp - (hp < GM_BH ? 1 : 0), 12, 2, gm_zone(gm.hold) == T_PTHEME ? T_TEXT : gm_zone(gm.hold));
         cv_rect(x, GM_BY - 1, 12, 1, T_BG);             /* the 0 dBFS line above the bar */
-        cv_rect(x, 0, 12, 6, gm.clip_t[k] ? gm_zone(GM_UCLIP * 16, k) : T_RAISE);   /* the CLIP lamp */
+        cv_rect(x, 0, 12, 6, gm.clip_t ? gm_zone(GM_UCLIP * 16) : T_RAISE);   /* the CLIP lamp */
     }
     cv_blit(GM_X, Y_GRAPH + GM_Y);
 }
@@ -838,11 +811,10 @@ static void glo_meters(void)
  * baselines, the part's small level meter at the right), the four cards under them (grid_on 7, ui_draw.c card_t4_paint). A muted part's card is filled in its colour (ink text) as before */
 static void glo_mute_cards(void)
 {
-    uint32_t e;
-    for (e = 0; e < NSHOWN; e++) {
-        uint32_t mu = trk[e].p[P_MUTE] != 0, kc = e ? KC_OCTUP : KC_OCTDN;
-        int32_t x = UT_T4_X0 + UT_T4_DX * (int32_t)e, y = UT_T4_MUTE_Y - Y_GRAPH, kx;
-        uint16_t fill = mu ? T_PTHEME(e) : T_BG, ink = mu ? T_INK : T_TEXT, grey = mu ? T_INK : ux_mix(T_BASE_P1, T_TEXT, UT_GREY_PCT);
+    {
+        uint32_t mu = trk.p[P_MUTE] != 0, kc = KC_OCTDN;
+        int32_t x = UT_T4_X0, y = UT_T4_MUTE_Y - Y_GRAPH, kx;
+        uint16_t fill = mu ? T_PTHEME : T_BG, ink = mu ? T_INK : T_TEXT, grey = mu ? T_INK : ux_mix(T_BASE_P1, T_TEXT, UT_GREY_PCT);
         char lb[8] = "MUTE";
         { CV_HL(x, y, UT_T4_W, UT_T4_MUTE_H); cv_rrect(x, y, UT_T4_W, UT_T4_MUTE_H, UT_T4_R, fill, T_BG); }
         cv_text_on(x + UT_T4_PAD, y + UT_TY(S, UT_T4_LBL_BASE), &AF_S, lb, grey, fill);
@@ -855,41 +827,39 @@ static void glo_mute_cards(void)
 /* the two level meters (own strips, each frame when a level moved): a 6 x 44 bar at the MUTE card's right, the 48 dB range over its height, the level in the part's colour from the bottom, the peak hold a 2 px tick */
 static void glo_meters7(void)
 {
-    uint32_t k;
     uint32_t sig = 0x7D5u;
-    int32_t px[NSHOWN], hp[NSHOWN];
-    for (k = 0; k < NSHOWN; k++) {
-        px[k] = gm_px(gm.lvl[k]) * UT_T4_METER_H / GM_BH;
-        hp[k] = gm_px(gm.hold[k]) * UT_T4_METER_H / GM_BH;
-        sig = (sig * 33u + (uint32_t)px[k]) * 33u + (uint32_t)hp[k] + glo_sounding(k) * 3u + (uint32_t)trk[k].p[P_MUTE] * 5u;
+    int32_t px, hp;
+    {
+        px = gm_px(gm.lvl) * UT_T4_METER_H / GM_BH;
+        hp = gm_px(gm.hold) * UT_T4_METER_H / GM_BH;
+        sig = (sig * 33u + (uint32_t)px) * 33u + (uint32_t)hp + glo_sounding() * 3u + (uint32_t)trk.p[P_MUTE] * 5u;
     }
     sig += ux.gen * 4099u;
     if (!ui.force && sig == gm.sig)
         return;
     gm.sig = sig;
-    for (k = 0; k < NSHOWN; k++) {
-        uint16_t under = trk[k].p[P_MUTE] ? T_PTHEME(k) : T_BG, track = trk[k].p[P_MUTE] ? T_RAISE : ux_mix(T_BASE_P1, T_TEXT, UT_T4_TRACK_PCT);
+    {
+        uint16_t under = trk.p[P_MUTE] ? T_PTHEME : T_BG, track = trk.p[P_MUTE] ? T_RAISE : ux_mix(T_BASE_P1, T_TEXT, UT_T4_TRACK_PCT);
         cv_begin(UT_T4_METER_W, UT_T4_METER_H, under);
         cv_rrect(0, 0, UT_T4_METER_W, UT_T4_METER_H, UT_T4_METER_R, track, under);
-        if (px[k] > 0)
-            cv_rrect(0, UT_T4_METER_H - px[k], UT_T4_METER_W, px[k], px[k] < 2 * UT_T4_METER_R ? px[k] / 2 : UT_T4_METER_R, glo_sounding(k) ? T_PTHEME(k) : T_DIM, track);
-        if (hp[k] > 0)
-            cv_rect(0, UT_T4_METER_H - 1 - hp[k], UT_T4_METER_W, 2, T_TEXT);
-        cv_blit((uint32_t)(UT_T4_X0 + UT_T4_DX * (int32_t)k + UT_T4_METER_X), (uint32_t)(UT_T4_MUTE_Y + UT_T4_METER_Y));
+        if (px > 0)
+            cv_rrect(0, UT_T4_METER_H - px, UT_T4_METER_W, px, px < 2 * UT_T4_METER_R ? px / 2 : UT_T4_METER_R, glo_sounding() ? T_PTHEME : T_DIM, track);
+        if (hp > 0)
+            cv_rect(0, UT_T4_METER_H - 1 - hp, UT_T4_METER_W, 2, T_TEXT);
+        cv_blit((uint32_t)(UT_T4_X0 + UT_T4_METER_X), (uint32_t)(UT_T4_MUTE_Y + UT_T4_METER_Y));
     }
 }
 static void layer_glo(void)
 {
-    uint32_t e;
-    for (e = 0; e < NSHOWN; e++) {
-        uint32_t mu = trk[e].p[P_MUTE] != 0, kc = e ? KC_OCTUP : KC_OCTDN;
-        int32_t x = GC_X(e), y = 4 + 112 - KC_H - 6;
-        uint16_t fill = mu ? T_PTHEME(e) : T_BG;
+    {
+        uint32_t mu = trk.p[P_MUTE] != 0, kc = KC_OCTDN;
+        int32_t x = GC_X(0), y = 4 + 112 - KC_H - 6;
+        uint16_t fill = mu ? T_PTHEME : T_BG;
         fill = lc_box(x, 4, GC_W, 112, fill);
-        cv_part(x + 8, 4 + HALF_UP(112 - 20), 20, e, !mu, fill);   /* the part's badge (20 px) and MUTE, M, on the cell's middle */
+        cv_part(x + 8, 4 + HALF_UP(112 - 20), 20, 0u, !mu, fill);   /* the part's badge (20 px) and MUTE, M, on the cell's middle */
         GFX_HOOK_ALIGN(0, 4, 0, 4 + 112, AL_V, "glo cell word centred up/down");
         cv_text_on(x + 32, 4 + CAP_IN(M, 112), &AF_M, "MUTE", mu ? T_INK : T_MID, fill);
-        /* the keys that flip it, at the cell's foot: hold GLO (the layer) and OCT- for part 1, OCT+ for part 2; on the MIXER page GLO's keycap says it is held */
+        /*on the MIXER page GLO's keycap says it is held */
         if (ui.layer == LAYER_GLO) {
             GFX_HOOK_ALIGN(x, 0, x + GC_W, 0, AL_H, "glo cell key centred across");
             cv_keycap(x + HALF_UP(GC_W - kc_w(kc)), y, kc, T_KEY, T_KINK, fill);
@@ -907,8 +877,8 @@ static void layer_glo(void)
  * L/RRY 0.2.9, the QUICK EDIT layers' panel (before item 120): a cell over each group of their cards, its name (M) on its middle, so the cards that share
  * a label (LFO 1's FLT and LFO 2's) are told apart: QUICK FILTER: FILTER (K1..K3), AMP (K4); QUICK LFO: LFO 1, LFO 2; QUICK ENV: AMP ENV,
  * ENV 2; QUICK ARP: ARP. The cells line up with the cards (CARD_X), 3 px in */
-static const char *const LQ_NAME[5][2] = {{"SOURCES", 0}, {"LFO 1", "LFO 2"}, {"AMP ENV", "FILTER ENV"}, {"ARP", 0}, {"FILTERS", "DIRT"}};   /* (PHASE58: QUICK OSC one group, QUICK FX two) */
-static const uint8_t LQ_SPLIT[5] = {4, 2, 2, 4, 2};       /* the first card of the second group */
+static const char *const LQ_NAME[5][2] = {{"FILTERS", "DIRT"}, {"LFO 1", "LFO 2"}, {"AMP ENV", "FILTER ENV"}, {"ARP", 0}, {"EFFECTS", 0}};   /* (layout A, 2026-11-24: QUICK EDIT the filters and DIRT, QUICK FX the effects) */
+static const uint8_t LQ_SPLIT[5] = {2, 2, 2, 4, 4};       /* the first card of the second group */
 static void layer_quick(uint32_t q, int32_t y, int32_t h)
 {
     uint32_t g, split = LQ_SPLIT[q];
@@ -959,48 +929,37 @@ static void layer_seq(void)
     box_grid(UT_BOX_QS_Y0, 2u, 4u, UT_BOX_QS_DY, UT_BOX_QS_H, b);
 }
 
-/* QUICK GLO's and the MIXER's four cards (item 117, TEMPLATE 4): KNOB 1 LEVEL 1, KNOB 2 LEVEL 2, KNOB 3 PAN 1, KNOB 4 PAN 2 (the part's colour; DIM when it is muted; PAN not drawn in DUEL; PAN shows its own signed
+/*DIM when it is muted; PAN shows its own signed
  * number, no % sign, and its bar fills from the middle) */
 static void smix_cards_of(const page_t *pg);
 static void glo_cards(void) { smix_cards_of(ly_page(LAYER_GLO)); }   /* PHASE58: QUICK GLO's four are PAN OSC 1, PAN OSC 2, PAN NOISE, PAN RING, drawn as the MIXER pages' cards */
-/* L/RRY phase 53: the PAN card's text on GLO's MIXER pages, ONE switch for the owner's choice (he is deciding):
- *   LRRY_PAN_WORDS 0  L/RRY's MIXER: the signed number of the bipolar percent rule, no % sign: -46, 0, +30 (L/RRY test13's PAN 1 / PAN 2 cards)
- *   LRRY_PAN_WORDS 1  the words: LEFT 46, CENTER, RIGHT 30 (the same number, its side in a word)
- * Either way the bar fills from the centre. Flip it here (one edit) */
-#ifndef LRRY_PAN_WORDS
-#define LRRY_PAN_WORDS 0
-#endif
-/* the PAN text of stored value v for format words (0 / 1) in val (PV_LEN): the number is the descriptor's own (param_format, F_BIPCT: below 0 v x 100 / 64, above 0 v x 100 / 63) */
-static void smix_pan_text(const param_desc_t *d, int32_t v, int words, char *val)
+/* the card names of GLO's MIXER pages (layout A, owner 2026-11-24): a page of one source (MIXER: OSC 1 .. MIXER: RING) names its cards LEVEL, PAN, BUS (the title names the source); MIXER: DIRT and the
+ * hold-GLO layer say whose: LEVEL DIRT A, PAN DIRT B, LEVEL OSC 1 .. (slot s of the page; 0: no card) */
+static int smix_is_pan(uint32_t id) { return id == XW_BASE + X_O1PAN || id == XW_BASE + X_O2PAN || id == XW_BASE + X_NZPAN || id == XW_BASE + X_RGPAN || id == XW_BASE + X_SUBPAN || id == XW_BASE + X_DAPAN || id == XW_BASE + X_DBPAN; }
+static int smix_is_bus(uint32_t id) { return id == XW_BASE + X_O1BAL || id == XW_BASE + X_O2BAL || id == XW_BASE + X_NZBAL || id == XW_BASE + X_RGBAL || id == XW_BASE + X_SUBBAL; }
+static const char *smix_name(const page_t *pg, uint32_t id, uint32_t s)
 {
-    const char *unit;
-    char n[PV_LEN];
-    param_format(d, (int16_t)v, n, &unit);
-    if (!words) {                                       /* L/RRY: the signed number alone (its % unit is not drawn) */
-        str_cpy(val, n, PV_LEN);
-        return;
-    }
-    if (!v || (n[0] == '0' && !n[1])) {
-        str_cpy(val, "CENTER", PV_LEN);
-        return;
-    }
-    str_cpy(val, v < 0 ? "LEFT " : "RIGHT ", PV_LEN);
-    str_cpy(val + str_len(val), n[0] == '-' || n[0] == '+' ? n + 1 : n, PV_LEN - 6u);
-}
-/* the card names of GLO's MIXER pages, L/RRY's LEVEL n / PAN n with the source's name in full: LEVEL OSC 1, PAN OSC 1, LEVEL SUB, PAN NOISE, LEVEL RING .. (slot s of a MIXER page; 0: no card) */
-static int smix_is_pan(uint32_t id) { return id == XW_BASE + X_O1PAN || id == XW_BASE + X_O2PAN || id == XW_BASE + X_NZPAN || id == XW_BASE + X_RGPAN || id == XW_BASE + X_SUBPAN; }
-static const char *smix_name(uint32_t id, uint32_t s)
-{
-    static const char *const LV[5] = {"LEVEL OSC 1", "LEVEL OSC 2", "LEVEL SUB", "LEVEL NOISE", "LEVEL RING"}, *const PN[5] = {"PAN OSC 1", "PAN OSC 2", "PAN SUB", "PAN NOISE", "PAN RING"};
+    static const char *const LV[7] = {"LEVEL OSC 1", "LEVEL OSC 2", "LEVEL SUB", "LEVEL NOISE", "LEVEL RING", "LEVEL DIRT A", "LEVEL DIRT B"},
+                      *const PN[7] = {"PAN OSC 1", "PAN OSC 2", "PAN SUB", "PAN NOISE", "PAN RING", "PAN DIRT A", "PAN DIRT B"};
     uint32_t k = id == XW_BASE + X_O1LVL || id == XW_BASE + X_O1PAN ? 0u : id == XW_BASE + X_O2LVL || id == XW_BASE + X_O2PAN ? 1u : id == XW_BASE + X_SUBLVL || id == XW_BASE + X_SUBPAN ? 2u
-               : id == XW_BASE + X_NZLVL || id == XW_BASE + X_NZPAN ? 3u : id == XW_BASE + X_RGLVL || id == XW_BASE + X_RGPAN ? 4u : 5u;
+               : id == XW_BASE + X_NZLVL || id == XW_BASE + X_NZPAN ? 3u : id == XW_BASE + X_RGLVL || id == XW_BASE + X_RGPAN ? 4u
+               : id == XW_BASE + X_DALVL || id == XW_BASE + X_DAPAN ? 5u : id == XW_BASE + X_DBLVL || id == XW_BASE + X_DBPAN ? 6u : 7u;
+    int one = pg->graph == GR_SMIX;                     /* a MIXER page of one source or one DIRT unit (owner 2026-11-25: MIXER: DIRT A, MIXER: DIRT B) */
     (void)s;
-    if (k > 4u)
+    if (id == P_DADRY || id == P_DBDRY)                 /* DIRT A / B DRY (owner 2026-11-25) */
+        return "DRY";
+    if (smix_is_bus(id))
+        return "BUS";
+    if (k > 6u)
         return 0;
+    if (one)
+        return smix_is_pan(id) ? "PAN" : "LEVEL";
     return smix_is_pan(id) ? PN[k] : LV[k];
 }
-/* GLO's MIXER 1/3 .. 3/3 (phase 53, TEMPLATE 4 as L/RRY's MIXER): K1 LEVEL a, K2 LEVEL b, K3 PAN a, K4 PAN b of the page's sources, the part's colour (DIM while the part is muted, as L/RRY's); LEVEL as its descriptor
- * shows it, PAN by LRRY_PAN_WORDS, its bar from the centre (true bipolar); the shown value is the sounding one (card_vv: the morph fader's blend). A slot with no source (MIXER 3/3's K2, K4): no card */
+/* GLO's MIXER pages (phase 53, TEMPLATE 4 as L/RRY's MIXER; layout A 2026-11-24): a source's LEVEL, PAN and BUS, or MIXER: DIRT's two LEVELs over their two PANs, the part's colour (DIM while the part is muted, as
+ * L/RRY's); LEVEL as its descriptor shows it, PAN as L23 / >C< / R52 and BUS as A100 / BOTH / B100, their bars from the centre (true bipolar); the shown value is the sounding one (card_vv: the morph fader's blend).
+ * A slot with no source, or a DIRT unit's card while its TYPE is OFF (ui_draw.c lrry_card_hidden): no card */
+static int lrry_card_hidden(const track_t *t, const int16_t *vp);
 static void smix_cards_of(const page_t *pg)
 {
     char val[PV_LEN];
@@ -1010,18 +969,15 @@ static void smix_cards_of(const page_t *pg)
         int16_t *vp;
         const param_desc_t *d = pg->id[c] != 0xFFu ? page_desc(pg, c, &vp) : 0;
         int32_t v;
-        if (!d || !vp || !smix_name(pg->id[c], c)) {
+        if (!d || !vp || !smix_name(pg, pg->id[c], c) || lrry_card_hidden(TSEL, vp)) {
             draw_column_hide(c);
             continue;
         }
         v = card_vv(vp);
         param_format(d, (int16_t)v, val, &unit);
-        if (smix_is_pan(pg->id[c])) {                   /* PAN */
-            smix_pan_text(d, v, LRRY_PAN_WORDS, val);
-            unit = "";
+        if (smix_is_pan(pg->id[c]) || (smix_is_bus(pg->id[c]) && d->min < 0))   /* PAN and BUS: their bar from the centre */
             card_ctr_next = 1;
-        }
-        draw_column(c, smix_name(pg->id[c], c), val, unit, glo_sounding(0) ? T_PTHEME(0) : T_DIM, RATIO(d, v), ICON_AUTO);
+        draw_column(c, smix_name(pg, pg->id[c], c), val, unit, glo_sounding() ? T_PTHEME : T_DIM, RATIO(d, v), ICON_AUTO);
     }
 }
 static void smix_cards(void) { smix_cards_of(cur_page()); }
@@ -1064,13 +1020,11 @@ static void draw_layer(void)
     layer_cards(l);
     sig += vals_hash(TSEL) * 2246822519u + ui.page * 40503u;   /* (L/RRY 1.1 general rule, ui_graph.c vals_hash: every value the panel could show; phase 53: the MIXER page) */
     if (l == LAYER_GLO)
-        sig += (uint32_t)(trk[0].p[P_MUTE] | (NTRK > 1 ? trk[1].p[P_MUTE] << 1 : 0)) * 131u;
+        sig += (uint32_t)trk.p[P_MUTE] * 131u;
     else if (l == LAYER_REC)
-        sig += (uint32_t)ui_rec_prefs * 31u + (uint32_t)rec_clearable() * 5u + song.sel * 977u;
-    else if (l == LAYER_SEQ)
-        sig += song.sel * 977u;
+        sig += (uint32_t)ui_rec_prefs * 31u + (uint32_t)rec_clearable() * 5u;
     else if (l == LAYER_EDIT)
-        sig += (TSEL->eng_req % NENGINES) * 31u + song.sel * 977u + (uint32_t)ly_page(l)->id[2] * 4099u + (uint32_t)ly_page(l)->id[3] * 65537u;   /* (cloud job H: its cards follow filter 2) */
+        sig += (uint32_t)ly_page(l)->id[2] * 4099u + (uint32_t)ly_page(l)->id[3] * 65537u;   /* (cloud job H: its cards follow filter 2) */
     if (l == LAYER_REC && grid_on == 14)                /* QUICK REC (template 8): the cells are the whole body, no panel of its own */
         return;
     if (ui.force || sig != ui.layer_sig) {
@@ -1127,3 +1081,5 @@ static int32_t text_wrap(int32_t x, int32_t y, int32_t w, const aafont_t *f, con
     }
     return y;
 }
+
+#include "ui_speak.c"                                   /* what the screen shows, to a listening screen reader (from DUELL 1.3.1) */

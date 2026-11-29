@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // L/RRY editor: the PATCHES tab, the patch LIBRARIAN. The 128 slots as a compact list that fits the global column and a wide grid (an overlay over the page, for dragging
-// between slots); patch files and DX7 sysex files dropped on the tab (or chosen with a button) open a preview with the target slots; a slot dragged onto another is copied
+// between slots); patch files dropped on the tab (or chosen with a button) open a preview with the target slots; a slot dragged onto another is copied
 // (the list) or swapped (the wide grid); a file or a slot dropped on a part loads there without saving (app.js). Every write is listed before it is made; the work is in
 // librarian.js. Rules of the owner's UI: no counts of free places (every slot is always writable), a control that does not apply is not drawn, one text style.
 import { h, clear, ask, askText } from "./ui_util.js";
-import { L, engineLabel, partWord } from "./layout.js";
+import { partWord } from "./layout.js";
 import { CATEGORY_NAMES as CATEGORIES } from "./labels.js";
 import { UP_SLOTS } from "./unit.js";
 import * as LIB from "./librarian.js";
-import { parseFile, sniff, fileName, itemFromRecord } from "./patchfile.js";
-import { parseDx7File, voiceToPatch, SOURCE_LABEL } from "./dx7import.js";
+import { parseFile, sniff, fileName } from "./patchfile.js";
 import { dropZone, hasFiles, hasSlot, slotOf, filesOf, readBytes, saveText, SLOT_TYPE } from "./dropzone.js";
 
 const label = (slot) => `#${slot + 1}`;
 const pad3 = (n) => String(n + 1).padStart(3, " ");
 const partSel = (app, name = "Part") => {
-  const s = h("select", { "aria-label": name }, h("option", { value: 0, text: partWord(app.unit?.nparts, 0) }), app.unit?.nparts === 1 ? null : h("option", { value: 1, text: "PART 2" }));   // (L/RRY: a unit of one part offers PART 1 only)
+  const s = h("select", { "aria-label": name }, h("option", { value: 0, text: partWord() }));   // (L/RRY has one part)
   s.value = app.target; s.addEventListener("change", () => { app.target = +s.value; });
   return s;
 };
@@ -43,7 +42,7 @@ function askSlot(app, { title, intro, value, okLabel, describe }) {
   });
 }
 
-// ---------------------------------------------------------------- the import preview: a list of patches (a file's, or a DX7 bank's voices) and where each goes
+// ---------------------------------------------------------------- the import preview: a list of patches (a file's) and where each goes
 // o: { title, source, items: [item | {damaged, name}], notes: [text], problems: [text], start (0-based slot or null), numbers (the items carry slot numbers) }
 export async function importDialog(app, o) {
   const u = app.unit;
@@ -72,7 +71,7 @@ export async function importDialog(app, o) {
       for (const n of o.notes || []) body.append(h("p", { class: "small", text: n }));
       for (const n of o.problems || []) body.append(h("p", { class: "warn small", text: n }));
       const approx = rows.filter((r) => r.on && r.it.kind === "approx").length;
-      if (approx) body.append(h("p", { class: "small", text: `${approx} of these ${approx > 1 ? "are" : "is"} a copy of a factory sound's values (its arp block and pattern are not part of it).` }));
+      if (approx) body.append(h("p", { class: "small", text: `${approx} of these ${approx > 1 ? "are" : "is"} a copy of the values of the unit's sounds (its arp block and pattern are not part of it).` }));
       // where they go
       const modeSel = h("select", { "aria-label": "Where the patches go", onchange: (e) => { st.mode = e.target.value; rows.forEach((r) => { r.manual = null; }); draw(); } },
         withNumbers ? h("option", { value: "same", text: "The same slot numbers as in the file" }) : null, h("option", { value: "from", text: "One after the other, from the slot ..." }));
@@ -83,17 +82,17 @@ export async function importDialog(app, o) {
       body.append(h("div", { class: "row" }, modeSel, start, skip));
       // the list
       const all = h("input", { type: "checkbox", "aria-label": "All patches", checked: rows.filter((r) => !r.it.damaged && !r.it.error).every((r) => r.on), onchange: (e) => { rows.forEach((r) => { if (!r.it.damaged && !r.it.error) r.on = e.target.checked; }); draw(); } });
-      const tbl = h("div", { class: "imptable", role: "table" }, h("div", { class: "imphead", role: "row" }, all, h("span", { text: "Patch" }), h("span", { text: "Engine" }), h("span", { text: "Category" }), h("span", { text: "Slot" }), h("span", { text: "Replaces" })));
+      const tbl = h("div", { class: "imptable", role: "table" }, h("div", { class: "imphead", role: "row" }, all, h("span", { text: "Patch" }), h("span", { text: "Category" }), h("span", { text: "Slot" }), h("span", { text: "Replaces" })));
       let k = 0;
       for (const r of rows) {
         const it = r.it, idx = r.on ? k++ : -1, slot = idx >= 0 ? t[idx] : null, now = slot != null ? LIB.describeSlot(u, slot) : null;
         const chk = h("input", { type: "checkbox", checked: r.on, disabled: !!(it.damaged || it.error), "aria-label": `Import ${it.name}`, onchange: (e) => { r.on = e.target.checked; draw(); } });
         const sl = h("input", { type: "number", min: 1, max: UP_SLOTS, value: slot != null ? String(slot + 1) : "", disabled: !r.on, "aria-label": `Slot for ${it.name}`,
           onchange: (e) => { const n = +e.target.value - 1; r.manual = n >= 0 && n < UP_SLOTS ? n : null; draw(); } });
-        const rep = !r.on ? "" : slot == null ? "no slot" : `${now.label} ${now.saved ? `"${now.name}" (saved)` : `"${now.name}" (factory)`}`;
+        const rep = !r.on ? "" : slot == null ? "no slot" : `${now.label} ${now.saved ? `"${now.name}" (saved)` : `"${now.name}" (the unit's sound)`}`;
         tbl.append(h("div", { class: "improw" + (r.on ? "" : " off"), role: "row" }, chk,
           h("span", { class: "n", text: it.damaged ? `${it.name || "?"} (damaged in the file)` : it.error ? `${it.name} (${it.error})` : it.name, title: it.number != null ? `from slot ${label(it.number - 1)}` : "" }),
-          h("span", { text: it.engineName || "" }), h("span", { text: it.catName ? it.catName + (it.catGuessed ? " (guess)" : "") : "" }), sl, h("span", { class: "rep" + (rep && now?.saved ? " lose" : ""), text: rep })));
+          h("span", { text: it.catName ? it.catName + (it.catGuessed ? " (guess)" : "") : "" }), sl, h("span", { class: "rep" + (rep && now?.saved ? " lose" : ""), text: rep })));
       }
       body.append(tbl);
       const lost = pl.savedLost;
@@ -114,7 +113,7 @@ export async function importDialog(app, o) {
         const el = rowsEl[i]; if (!el) return;
         const slot = r.on ? t[k++] : null, now = slot != null ? LIB.describeSlot(u, slot) : null;
         const inp = el.querySelector("input[type=number]"); if (inp) inp.value = slot != null ? String(slot + 1) : "";
-        const rep = el.querySelector(".rep"); rep.textContent = !r.on ? "" : slot == null ? "no slot" : `${now.label} ${now.saved ? `"${now.name}" (saved)` : `"${now.name}" (factory)`}`;
+        const rep = el.querySelector(".rep"); rep.textContent = !r.on ? "" : slot == null ? "no slot" : `${now.label} ${now.saved ? `"${now.name}" (saved)` : `"${now.name}" (the unit's sound)`}`;
         rep.classList.toggle("lose", !!(now && now.saved));
       });
       const { plan: pl } = plan(), lost = pl.savedLost, go = foot.querySelector("#impgo");
@@ -145,35 +144,21 @@ export async function importDialog(app, o) {
 }
 
 // ---------------------------------------------------------------- what a dropped / chosen file is, and what happens to it
-// opts.part (0 / 1): load into that part live, without saving. opts.start: the first slot for an import.
+// opts.part (0): load into that part live, without saving. opts.start: the first slot for an import.
 export async function handleFile(app, file, opts = {}) {
   const u = app.unit;
   if (!u) { app.say("Connect the FM-1 first.", "warn"); return; }
   let bytes; try { bytes = await readBytes(file); } catch { app.say(`Could not read ${file.name}.`, "warn"); return; }
   const kind = sniff(bytes, file.name);
-  if (kind === "wav" || kind === "wavetable") {
-    if (opts.part != null) { app.say("A wavetable is loaded on the WAVETABLES tab; drop it there.", "warn"); return; }
-    app.pendingTable = { file, bytes, kind }; app.setGlobalTab("tables", true); return;
-  }
   if (!LIB.hasRaw(u)) { app.say("This unit's firmware cannot take whole patches (it needs 0.2.19). Update it with the installer, then drop the file again.", "warn"); return; }
   let items = [], notes = [], problems = [], title, source, numbers = false;
   if (kind === "patches") {
     const r = parseFile(new TextDecoder().decode(bytes));
     if (!r.ok) { app.say(`${file.name}: ${r.error}`, "warn"); return; }
     items = r.items; problems = r.problems; numbers = true;
-    title = items.length === 1 ? "Import a patch" : `Import ${items.length} patches`; source = `From the file ${file.name}${r.firmware ? ` (made with ${r.firmware.replace(/^FELUCCA /, "")})` : ""}.`;
+    title = items.length === 1 ? "Import a patch" : `Import ${items.length} patches`; source = `From the file ${file.name}${r.firmware ? ` (made with ${r.firmware})` : ""}.`;
     if (!items.length) { app.say(`${file.name}: no patch in it could be read. ${problems[0] || ""}`, "warn"); return; }
-  } else if (kind === "dx7") {
-    const p = parseDx7File(bytes);
-    if (p.kind === "none") { app.say(`${file.name}: no DX7 voice found in it.`, "warn"); return; }
-    items = p.voices.map((v) => {
-      if (v.damaged) return { damaged: true, name: v.name };
-      const c = voiceToPatch(v.voice, v.index), it = itemFromRecord(c.record, { number: null, source: SOURCE_LABEL });
-      it.catGuessed = true; return it;
-    });
-    notes = [...p.notes, "Each voice becomes an FM6 patch that carries the voice. The effects and the MULTI FILTER start neutral (filter 6.8 kHz, reverb 7 %, EQ flat); the category is a guess from the name."];
-    title = p.kind === "single" ? "Import a DX7 voice" : `Import DX7 voices (${p.voices.length})`; source = `${SOURCE_LABEL}: ${file.name}.`;
-  } else { app.say(`${file.name}: not a L/RRY patch file, a DX7 sysex file or a WAV.`, "warn"); return; }
+  } else { app.say(`${file.name}: not a L/RRY patch file.`, "warn"); return; }
   if (opts.part != null) return loadInto(app, opts.part, items, title, source, notes, problems);
   await importDialog(app, { title, source, items, notes, problems, start: opts.start ?? app.patchStart ?? 0, numbers });
 }
@@ -185,7 +170,7 @@ async function loadInto(app, part, items, title, source, notes, problems) {
   if (ok.length > 1) {                                           // pick one of several
     const picked = await new Promise((resolve) => {
       const dlg = h("dialog", { class: "ask wide", "aria-label": `Load into PART ${part + 1}` });
-      const sel = h("select", { size: Math.min(12, ok.length), "aria-label": "Patch to load" }, ok.map((it, i) => h("option", { value: i, text: `${it.number != null ? label(it.number - 1) + "  " : ""}${it.name}  ·  ${it.engineName}` })));
+      const sel = h("select", { size: Math.min(12, ok.length), "aria-label": "Patch to load" }, ok.map((it, i) => h("option", { value: i, text: `${it.number != null ? label(it.number - 1) + "  " : ""}${it.name}` })));
       sel.value = "0";
       const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
       dlg.append(h("h2", { text: `Load into PART ${part + 1}` }), h("p", { class: "small", text: `${source} Pick one patch. It is loaded into the part to hear it; nothing is stored in any slot.` }), sel,
@@ -194,7 +179,7 @@ async function loadInto(app, part, items, title, source, notes, problems) {
       document.body.append(dlg); dlg.showModal();
     });
     if (!picked) return; item = picked;
-  } else if (!(await ask(`Load into PART ${part + 1}`, [`"${item.name}" (${item.engineName}) replaces PART ${part + 1}'s current sound. It is not saved in any slot.`], "Load"))) return;
+  } else if (!(await ask(`Load into PART ${part + 1}`, [`"${item.name}" replaces PART ${part + 1}'s current sound. It is not saved in any slot.`], "Load"))) return;
   try {
     app.say(`Loading ${item.name} into PART ${part + 1} ...`);
     const r = await LIB.loadItemIntoPart(u, part, item);
@@ -206,39 +191,36 @@ async function loadInto(app, part, items, title, source, notes, problems) {
 // ---------------------------------------------------------------- the tab
 export function buildPatches(app, wrap) {
   const u = app.unit, lib = LIB.hasRaw(u);
-  const st = { items: [], sel: new Set(), cur: null, anchor: null, q: "", eng: "all", cat: "all", loading: true, wide: null, wideMode: "swap" };
+  const st = { items: [], sel: new Set(), cur: null, anchor: null, q: "", cat: "all", loading: true, wide: null, wideMode: "swap" };
   const rowEls = new Map();
   const list = h("ul", { class: "plist", role: "listbox", "aria-multiselectable": "true", "aria-label": "Patch slots" });
   const detail = h("div", { class: "pdetail" });
   const search = h("input", { type: "search", placeholder: "Search by name", "aria-label": "Search patches", oninput: (e) => { st.q = e.target.value.toUpperCase(); drawList(); paintWide(); } });
-  const eng = h("select", { "aria-label": "Engine", onchange: (e) => { st.eng = e.target.value; drawList(); paintWide(); } }, h("option", { value: "all", text: "All engines" }),
-    L.ORDER.map((e) => h("option", { value: e, text: engineLabel(e) })));
   const catSel = h("select", { "aria-label": "Category", onchange: (e) => { st.cat = e.target.value; drawList(); paintWide(); } }, h("option", { value: "all", text: "All categories" }),
     CATEGORIES.map((c, i) => (i ? h("option", { value: i, text: c }) : null)));
-  const fileIn = h("input", { type: "file", accept: ".json,.syx,application/json", multiple: true, hidden: true, "aria-label": "Patch file", onchange: async (e) => { for (const f of e.target.files) await handleFile(app, f, { start: st.cur ?? 0 }); e.target.value = ""; } });
-  const bar1 = h("div", { class: "row" }, search, catSel, eng, h("button", { class: "ghost small", text: "Wide view", title: "All 128 slots on the full width of the page, for dragging a patch from one slot to another", onclick: openWide }));
+  const fileIn = h("input", { type: "file", accept: ".json,application/json", multiple: true, hidden: true, "aria-label": "Patch file", onchange: async (e) => { for (const f of e.target.files) await handleFile(app, f, { start: st.cur ?? 0 }); e.target.value = ""; } });
+  const bar1 = h("div", { class: "row" }, search, catSel, h("button", { class: "ghost small", text: "Wide view", title: "All 128 slots on the full width of the page, for dragging a patch from one slot to another", onclick: openWide }));
   const bar2 = h("div", { class: "row" },
     lib ? [h("button", { class: "ghost small", text: "Import file...", title: "A L/RRY patch file from this computer (you can also drop it here)", onclick: () => fileIn.click() }), fileIn,
-      h("button", { class: "ghost small", text: "Import .syx...", title: "A DX7 sysex file (one voice or a bank of 32): each voice becomes an FM6 patch (the six-operator engine); you choose the slots before anything is written", onclick: () => fileIn.click() }),
       h("button", { class: "ghost small", id: "expsel", hidden: true, text: "Download selection", onclick: () => exportSlots([...st.sel].sort((a, b) => a - b), "selection") }),
       h("button", { class: "ghost small", text: "Download all...", title: "Every patch you saved on the unit, in one file on this computer", onclick: exportBank })] : null,
     h("button", { class: "ghost small", text: "Load from unit", title: "Reads the list of slots from the unit again", onclick: load }),
-    h("button", { class: "ghost small danger", id: "restoreall", text: "Restore all...", title: "Every slot gets its factory sound back", onclick: doRestoreAll }));
+    h("button", { class: "ghost small danger", id: "restoreall", text: "Revert all...", title: "Every slot goes back to the patch it held before", onclick: doRestoreAll }));
   const zone = h("div", { class: "patches" },
     h("div", { class: "pleft" }, bar1, bar2, lib ? null : h("p", { class: "warn small", text: "Downloading and importing whole patches need firmware 0.2.19 (this unit has an older one; update it with the installer)." }), list),
     h("div", { class: "pright" }, detail));
   wrap.append(zone);
-  list.title = "Drop a patch file or a DX7 .syx file anywhere here. Drag a patch onto another slot to copy it (Shift: swap). Drop it on a part to hear it there (nothing is saved).";
+  list.title = "Drop a patch file anywhere here. Drag a patch onto another slot to copy it (Shift: swap). Drop it on a part to hear it there (nothing is saved).";
 
   async function load() {
     st.loading = true; drawList();
     try {
-      st.items = (await u.listSlots()).map((s) => ({ slot: s.slot, eng: s.eng, name: s.name, cat: s.cat, saved: s.saved }));
+      st.items = (await u.listSlots()).map((s) => ({ slot: s.slot, name: s.name, cat: s.cat, saved: s.saved }));
       st.loading = false; drawList(); paintWide(); drawDetail();
     } catch (e) { st.loading = false; app.fail(e); drawList(); }
   }
-  app.patchesChanged = () => { st.items = (u.slots || []).map((s) => ({ slot: s.slot, eng: s.eng, name: s.name, cat: s.cat, saved: s.saved })); drawList(); paintWide(); drawDetail(); };
-  const matches = (it) => (st.eng === "all" || +st.eng === it.eng) && (st.cat === "all" || +st.cat === it.cat) && (!st.q || it.name.toUpperCase().includes(st.q));
+  app.patchesChanged = () => { st.items = (u.slots || []).map((s) => ({ slot: s.slot, name: s.name, cat: s.cat, saved: s.saved })); drawList(); paintWide(); drawDetail(); };
+  const matches = (it) => (st.cat === "all" || +st.cat === it.cat) && (!st.q || it.name.toUpperCase().includes(st.q));
 
   // ---- selection
   function select(slot, e = {}) {
@@ -262,15 +244,15 @@ export function buildPatches(app, wrap) {
   function drawList() {
     const keep = list.scrollTop;
     clear(list); rowEls.clear();
-    const ra = bar2.querySelector("#restoreall"); if (ra) { ra.disabled = st.loading || !st.items.some((it) => it.saved); ra.title = ra.disabled ? "Every slot holds its factory sound already" : "Every slot gets its factory sound back"; }
+    const ra = bar2.querySelector("#restoreall"); if (ra) { ra.disabled = st.loading || !st.items.some((it) => it.saved); ra.title = ra.disabled ? "Nothing to revert: no slot holds a saved patch" : "Every slot goes back to the patch it held before"; }
     if (st.loading) { list.append(h("li", { class: "note", text: "Reading the patches from the unit ..." })); return; }
     const rows = st.items.filter(matches);
     for (const it of rows) {
       const on = st.sel.has(it.slot);
       const li = h("li", { role: "option", tabindex: it.slot === (st.cur ?? rows[0]?.slot) ? 0 : -1, "aria-selected": String(on), class: (on ? "sel" : "") + (it.saved ? " saved" : ""), draggable: "true", dataset: { slot: it.slot },
-        title: `${label(it.slot)} ${it.name}, ${engineLabel(it.eng)}${CATEGORIES[it.cat] ? ", " + CATEGORIES[it.cat] : ""}` },
+        title: `${label(it.slot)} ${it.name}${CATEGORIES[it.cat] ? ", " + CATEGORIES[it.cat] : ""}` },
         h("input", { type: "checkbox", tabindex: -1, checked: on, "aria-label": `Select ${label(it.slot)} ${it.name}` }),
-        h("span", { class: "k", text: label(it.slot) }), h("span", { class: "n", text: it.name }), h("span", { class: "e", text: engineLabel(it.eng) }), h("span", { class: "c", text: CATEGORIES[it.cat] || "" }));
+        h("span", { class: "k", text: label(it.slot) }), h("span", { class: "n", text: it.name }), h("span", { class: "c", text: CATEGORIES[it.cat] || "" }));
       rowEls.set(it.slot, li); list.append(li);
     }
     if (!rows.length) list.append(h("li", { class: "note", text: "No slot matches." }));
@@ -323,14 +305,14 @@ export function buildPatches(app, wrap) {
     const a = LIB.describeSlot(u, src), b = LIB.describeSlot(u, dst);
     try {
       if (mode === "swap") {
-        if (!a.saved && !b.saved) { app.say(`${a.label} and ${b.label} both hold factory sounds; there is nothing to swap.`); return; }
+        if (!a.saved && !b.saved) { app.say(`${a.label} and ${b.label} both hold the unit's sounds; there is nothing to swap.`); return; }
         const lines = LIB.swapLines(u, src, dst);
         if (!(await ask(a.saved && b.saved ? "Swap two patches" : "Move a patch", lines, a.saved && b.saved ? "Swap" : "Move", !(a.saved && b.saved) && (a.saved ? b.saved : a.saved)))) return;
         app.say("Swapping ..."); await LIB.swapSlots(u, src, dst); st.sel = new Set([dst]); st.cur = dst; load(); app.say(`${a.label} and ${b.label} are done.`, "good");
       } else {
         const plan = await LIB.planCopy(u, src, dst);
         if (plan.problems.length) { app.say(plan.problems[0], "warn"); return; }
-        const lines = LIB.confirmLines(plan); if (!a.saved) lines.push("It is a factory sound: only its values are copied (its arp block and pattern are not).");
+        const lines = LIB.confirmLines(plan); if (!a.saved) lines.push("It holds the unit's sound: only its values are copied (its arp block and pattern are not).");
         if (!(await ask(`Copy ${a.label} to ${b.label}`, [`"${a.name}" is copied to ${b.label}; ${a.label} stays as it is.`, ...lines], b.saved ? "Overwrite" : "Copy", b.saved))) return;
         app.say("Copying ..."); const r = await LIB.runPlan(u, plan, {});
         if (r.failed) throw r.failed.error;
@@ -347,7 +329,7 @@ export function buildPatches(app, wrap) {
       const items = await LIB.readItems(u, slots, (i, n) => app.say(`Reading ${i} of ${n} ...`));
       const name = fileName(items, kind); saveText(app, name, LIB.fileText(u, items, "L/RRY editor"));
       const approx = items.filter((i) => i.kind === "approx").length;
-      app.say(`Saved ${name} (${items.length} patch${items.length === 1 ? "" : "es"}).${approx ? ` ${approx} factory sound${approx === 1 ? " is" : "s are"} in it as a copy of the values.` : ""}`, "good");
+      app.say(`Saved ${name} (${items.length} patch${items.length === 1 ? "" : "es"}).${approx ? ` ${approx === 1 ? "One of them is" : approx + " of them are"} the unit's own sound, saved as a copy of the values.` : ""}`, "good");
     } catch (e) { app.fail(e); }
   }
   async function exportBank() {
@@ -358,14 +340,14 @@ export function buildPatches(app, wrap) {
     const go = await new Promise((resolve) => {
       const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
       dlg.append(h("h2", { text: "Download all saved patches" }), h("p", { text: "One file on this computer with every patch you saved on the unit, each with its slot number. Drop it on a unit's PATCHES tab to put them back in the same slots." }),
-        h("label", { class: "chk" }, inc, " Also include the factory sounds (a copy of their values, 128 patches in all)"),
+        h("label", { class: "chk" }, inc, " Also include the unit's sounds (a copy of their values, 128 patches in all)"),
         h("div", { class: "row end" }, h("button", { class: "ghost", text: "Cancel", onclick: () => done(false) }), h("button", { text: "Download", onclick: () => done(true) })));
       dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
       document.body.append(dlg); dlg.showModal();
     });
     if (!go) return;
     const slots = inc.checked ? [...Array(UP_SLOTS).keys()] : saved;
-    if (!slots.length) { app.say("No patch is saved on the unit; the bank holds only factory sounds. Tick the box to export those too."); return; }
+    if (!slots.length) { app.say("No patch is saved on the unit; the bank holds only the unit's sounds. Tick the box to export those too."); return; }
     await exportSlots(slots, "bank");
   }
   async function copyTo(slots) {
@@ -374,7 +356,7 @@ export function buildPatches(app, wrap) {
       intro: slots.length === 1 ? `"${LIB.describeSlot(u, first).name}" is copied; the original stays.` : `The ${slots.length} patches are copied one after the other from the slot you pick; the originals stay.`,
       describe: (n) => {
         if (n + slots.length > UP_SLOTS) return { lines: [`Not enough slots after #${n + 1}.`], bad: true };
-        const lines = slots.slice(0, 8).map((s, i) => `${label(s)} "${LIB.describeSlot(u, s).name}" -> ${label(n + i)}, replacing "${LIB.describeSlot(u, n + i).name}" (${LIB.describeSlot(u, n + i).saved ? "saved" : "factory sound"})`);
+        const lines = slots.slice(0, 8).map((s, i) => `${label(s)} "${LIB.describeSlot(u, s).name}" -> ${label(n + i)}, replacing "${LIB.describeSlot(u, n + i).name}" (${LIB.describeSlot(u, n + i).saved ? "saved" : "the unit's sound"})`);
         if (slots.length > 8) lines.push(`... and ${slots.length - 8} more.`);
         return { lines, danger: slots.some((s, i) => LIB.describeSlot(u, n + i).saved) };
       } });
@@ -389,15 +371,15 @@ export function buildPatches(app, wrap) {
   }
   async function moveTo(slot) {
     const a = LIB.describeSlot(u, slot);
-    const to = await askSlot(app, { title: `Move ${a.label} to ...`, value: Math.min(UP_SLOTS - 1, slot + 1), okLabel: "Move", intro: `"${a.name}" moves to the slot you pick. ${a.label} shows its own factory sound again.`,
-      describe: (n) => { const b = LIB.describeSlot(u, n); return n === slot ? { lines: ["That is the slot it is in."], bad: true } : { lines: [`${b.label} "${b.name}" (${b.saved ? "saved" : "factory sound"}) is replaced.`], danger: b.saved }; } });
+    const to = await askSlot(app, { title: `Move ${a.label} to ...`, value: Math.min(UP_SLOTS - 1, slot + 1), okLabel: "Move", intro: `"${a.name}" moves to the slot you pick. ${a.label} shows its own sound again.`,
+      describe: (n) => { const b = LIB.describeSlot(u, n); return n === slot ? { lines: ["That is the slot it is in."], bad: true } : { lines: [`${b.label} "${b.name}" (${b.saved ? "saved" : "the unit's sound"}) is replaced.`], danger: b.saved }; } });
     if (to == null) return;
     const b = LIB.describeSlot(u, to);
     try {
       let doSwap = false;
       if (b.saved) {
         doSwap = await ask("Swap instead?", [`${b.label} holds "${b.name}". Swap puts it in ${a.label}; Replace loses it.`], "Swap");
-        if (!doSwap && !(await ask(`Replace ${b.label}?`, [`"${b.name}" is lost (it is not a factory sound).`], "Replace", true))) return;
+        if (!doSwap && !(await ask(`Replace ${b.label}?`, [`"${b.name}" is lost (it is not one of the unit's sounds).`], "Replace", true))) return;
       }
       app.say("Moving ...");
       if (doSwap) await LIB.swapSlots(u, slot, to); else await LIB.moveSlot(u, slot, to);
@@ -419,10 +401,9 @@ export function buildPatches(app, wrap) {
     const part = partSel(app, "Target part");
     if (!it) return;
     detail.append(h("h3", { text: `${label(it.slot)} ${it.name}` }));
-    detail.append(h("p", { class: "small", text: `${engineLabel(it.eng)}${CATEGORIES[it.cat] ? " · " + CATEGORIES[it.cat] : ""}` }));
     detail.append(h("div", { class: "row" }, h("span", { text: "RECALL INTO" }), part, h("button", { text: "Recall", title: "The slot's sound replaces the part's sound on the unit (nothing is stored)", onclick: () => doLoad(it, +part.value) })));
     // CATEGORY (0.2.25): a stored patch's category is a byte of its record: read whole (PATCH_RAW), the byte changed, written whole
-    const catPick = h("select", { "aria-label": "Category of this patch", disabled: !it.saved || !lib, title: !it.saved ? "A factory sound's category is fixed. Save a sound to this slot to choose its category." : !lib ? "Needs firmware 0.2.19 or newer" : "",
+    const catPick = h("select", { "aria-label": "Category of this patch", disabled: !it.saved || !lib, title: !it.saved ? "The category of the unit's sound is fixed. Save a sound to this slot to choose its category." : !lib ? "Needs firmware 0.2.19 or newer" : "",
       onchange: (e) => setCategory(it, +e.target.value, e.target) }, CATEGORIES.map((c, i) => h("option", { value: i, text: c })));
     catPick.value = it.cat;
     detail.append(h("div", { class: "row" }, h("span", { text: "CATEGORY" }), catPick));
@@ -444,8 +425,8 @@ export function buildPatches(app, wrap) {
     target.addEventListener("change", upd); nm.addEventListener("input", upd); upd();
     detail.append(h("div", { class: "row" }, h("span", { text: "SAVE AS" }), nm, sc), h("div", { class: "row" }, h("span", { text: "INTO" }), target, go));
     detail.append(h("div", { class: "row" }, h("button", { class: "ghost", text: "Rename...", onclick: () => doRename(it, +part.value) }),
-      it.saved ? h("button", { class: "ghost danger", text: "Restore factory sound...", title: "Take the stored sound out of this slot: the factory sound comes back", onclick: () => doRestore(it) }) : null));
-    if (lib) detail.append(h("div", { class: "row" }, h("button", { class: "ghost", text: "Download file", title: it.saved ? "A file on this computer with the patch whole" : "A file on this computer with a copy of this factory sound's values", onclick: () => exportSlots([it.slot], "patch") }),
+      it.saved ? h("button", { class: "ghost danger", text: "Revert patch...", title: "Take the saved patch out of this slot: the slot goes back to the patch it held before", onclick: () => doRestore(it) }) : null));
+    if (lib) detail.append(h("div", { class: "row" }, h("button", { class: "ghost", text: "Download file", title: it.saved ? "A file on this computer with the patch whole" : "A file on this computer with a copy of this slot's sound's values", onclick: () => exportSlots([it.slot], "patch") }),
       h("button", { class: "ghost", text: "Copy to...", onclick: () => copyTo([it.slot]) }), it.saved ? h("button", { class: "ghost", text: "Move to...", onclick: () => moveTo(it.slot) }) : null));
   }
   async function doLoad(it, p) {
@@ -468,18 +449,18 @@ export function buildPatches(app, wrap) {
     } catch (e) { app.fail(e); }
   }
   async function doRename(it, p) {
-    // RENAME (owner, 0b): every patch, a factory one too: it is loaded into the part and saved to the unit under the new name (one short question)
-    const nn = await askText("Rename patch", [it.saved ? `"${it.name}" is loaded into PART ${p + 1} and saved again under the new name (PART ${p + 1}'s unsaved edits are lost).` : `"${it.name}" is a factory sound: it is loaded into PART ${p + 1} and saved to the unit under the new name (PART ${p + 1}'s unsaved edits are lost).`], it.name, "Rename");
+    // RENAME (owner, 0b): every patch, an unsaved one too: it is loaded into the part and saved to the unit under the new name (one short question)
+    const nn = await askText("Rename patch", [it.saved ? `"${it.name}" is loaded into PART ${p + 1} and saved again under the new name (PART ${p + 1}'s unsaved edits are lost).` : `"${it.name}" holds the unit's sound: it is loaded into PART ${p + 1} and saved to the unit under the new name (PART ${p + 1}'s unsaved edits are lost).`], it.name, "Rename");
     if (!nn) return;
     try { app.say("Renaming ..."); await u.loadSlot(p, it.slot); await u.saveSlot(p, it.slot, nn); u.parts[p].name = nn; await load(); app.say(`Renamed to "${nn}".`, "good"); } catch (e) { app.fail(e); }
   }
   async function doRestore(it) {
-    if (!(await ask("Restore patch", [`The saved sound "${it.name}" in ${label(it.slot)} is removed from the unit and the slot's factory sound comes back. Playback is stopped to write.`], "Restore", true))) return;
-    try { app.say("Restoring ..."); await u.restoreSlot(it.slot); await load(); app.say(`Restored ${label(it.slot)}.`, "good"); } catch (e) { app.fail(e); }
+    if (!(await ask("Revert patch", [`The saved patch "${it.name}" in ${label(it.slot)} is removed from the unit and the slot goes back to the patch it held before. Playback is stopped to write.`], "Revert", true))) return;
+    try { app.say("Reverting ..."); await u.restoreSlot(it.slot); await load(); app.say(`Reverted ${label(it.slot)}.`, "good"); } catch (e) { app.fail(e); }
   }
   async function doRestoreAll() {
-    if (!(await ask("Restore all patches", ["Every slot gets its factory sound back. Every saved sound on the unit is lost (export the bank first if you want to keep them). Playback is stopped to write."], "Restore all", true))) return;
-    try { app.say("Restoring ..."); await u.restoreAll((i, n) => app.say(`Restoring ... ${i} of ${n}`)); await load(); app.say("Every slot holds its factory sound.", "good"); } catch (e) { app.fail(e); await load(); }
+    if (!(await ask("Revert all patches", ["Every slot goes back to the patch it held before. Every saved patch on the unit is lost (export the bank first if you want to keep them). Playback is stopped to write."], "Revert all", true))) return;
+    try { app.say("Reverting ..."); await u.restoreAll((i, n) => app.say(`Reverting ... ${i} of ${n}`)); await load(); app.say("Every slot holds the patch it held before.", "good"); } catch (e) { app.fail(e); await load(); }
   }
 
   // ---- the wide view: all 128 slots on the full width, an overlay under the header. Drag: swap (Alt: copy)
@@ -488,7 +469,7 @@ export function buildPatches(app, wrap) {
     const top = Math.round(document.getElementById("top")?.getBoundingClientRect().bottom ?? 0);
     const grid = h("div", { class: "pgrid", role: "listbox", "aria-multiselectable": "true", "aria-label": "Patch slots, wide view" });
     for (let s = 0; s < UP_SLOTS; s++) grid.append(h("div", { class: "tile", role: "option", tabindex: s === (st.cur ?? 0) ? 0 : -1, draggable: "true", dataset: { slot: s }, "aria-selected": "false" },
-      h("span", { class: "k", text: label(s) }), h("span", { class: "n" }), h("span", { class: "e" })));
+      h("span", { class: "k", text: label(s) }), h("span", { class: "n" })));
     const mode = h("span", { class: "segs", role: "group", "aria-label": "What dragging does" },
       ["swap", "copy"].map((m) => h("button", { class: "seg ghost" + (st.wideMode === m ? " on" : ""), type: "button", dataset: { mode: m }, text: m === "swap" ? "Drag swaps" : "Drag copies", "aria-pressed": String(st.wideMode === m),
         onclick: () => { st.wideMode = m; paintWide(); } })));
@@ -521,8 +502,8 @@ export function buildPatches(app, wrap) {
     for (const t of grid.children) {
       const it = by.get(+t.dataset.slot); if (!it) continue;
       t.classList.toggle("saved", it.saved); t.classList.toggle("sel", st.sel.has(it.slot)); t.classList.toggle("miss", !matches(it)); t.setAttribute("aria-selected", String(st.sel.has(it.slot)));
-      t.children[1].textContent = it.name; t.children[2].textContent = engineLabel(it.eng);
-      t.title = `${label(it.slot)} ${it.name}, ${engineLabel(it.eng)}${CATEGORIES[it.cat] ? ", " + CATEGORIES[it.cat] : ""}`;
+      t.children[1].textContent = it.name;
+      t.title = `${label(it.slot)} ${it.name}${CATEGORIES[it.cat] ? ", " + CATEGORIES[it.cat] : ""}`;
     }
     for (const b of st.wide.querySelectorAll(".segs button")) { b.classList.toggle("on", b.dataset.mode === st.wideMode); b.setAttribute("aria-pressed", String(b.dataset.mode === st.wideMode)); }
     st.wide.querySelector(".pgrid").title = st.wideMode === "swap" ? "Drag a patch onto another slot to swap them (hold Alt to copy). Drop a file here to import." : "Drag a patch onto another slot to copy it. Drop a file here to import.";

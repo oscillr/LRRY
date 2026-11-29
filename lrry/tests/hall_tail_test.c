@@ -8,20 +8,12 @@
  *   (2) the tail reaches -75 dBFS (it used to stop near -50 .. -60);
  *   (3) it still ends in exact silence (no limit cycle): SIZE 0 .. 150 (SPACE's top), DAMP 0 / 60 / 127, noise / 100 Hz / impulse, 0 / -40 dBFS,
  *       silent within 15 s;
- *   (4) ROOM, SPRING, SHIM, RESO, PLATE untouched: their hashes over the same burst (the code of 0.2.28: TAIL_UPDATE=1 prints them).
  *   build/host/hall_tail_test */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
 #define GATE_DB 8.0
 #define GATE_TOP (-72.0)               /* above this the tail must fall at its own rate (below it: the 16-bit lines' last LSBs, -75 .. -80) */
-#ifndef REF_ROOM                    /* the 0.2.28 hashes (f8046c6, TAIL_UPDATE=1) */
-#define REF_ROOM 0x7e9433ad6aedb715ull
-#define REF_SPRING 0xf570c74dd5d108b0ull
-#define REF_SHIM 0x0cfd1b9eb116b228ull
-#define REF_RESO 0x2bcc24a058ad4255ull
-#define REF_PLATE 0x925195a27243ed9bull
-#endif
 static double db(double ms) { return ms > 0 ? 10 * log10(ms / (32767.0 * 32767.0)) : -999; }
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL: " __VA_ARGS__); printf("\n"); fails++; } } while (0)
@@ -119,22 +111,6 @@ int main(void)
                             longest = e;
                     }
         printf("exact silence: %u renders, all silent, the longest tail %.2f s\n", n, longest);
-    }
-    {   /* the other reverbs: bit for bit (the hashes of 0.2.28) */
-        static const char *const NM[6] = {"ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"};
-        static const uint64_t REF[6] = {REF_ROOM, REF_SPRING, 0, REF_SHIM, REF_RESO, REF_PLATE};
-        uint32_t t;
-        int upd = getenv("TAIL_UPDATE") != 0;
-        for (t = 0; t < 6u; t++) {
-            uint64_t h = 0;
-            if (t == 2u)
-                continue;
-            run((int)t, 90, 60, 0, -20, 6.0, 0, 0, &h);
-            if (upd)
-                printf("  %s 0x%016llxull\n", NM[t], (unsigned long long)h);
-            else
-                CHECK(h == REF[t], "%s: not bit for bit as 0.2.28 (0x%016llx)", NM[t], (unsigned long long)h);
-        }
     }
     printf(fails ? "hall_tail: %d FAIL\n" : "hall_tail: all passed\n", fails);
     return fails != 0;

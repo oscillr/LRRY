@@ -32,7 +32,7 @@ static void clean(void)
     memset(&morph, 0, sizeof morph);
     memset(ins, 0, sizeof ins);
     memset(eqs, 0, sizeof eqs);
-    trk[0].eqlv = trk[1].eqlv = 0;
+    trk[0].eqlv = 0;
     memset(pan_x, 0, sizeof pan_x);
     memset(pan_gv, 0, sizeof pan_gv);
     vage = 0;
@@ -111,7 +111,6 @@ int main(void)
                e1 < NPAGES && e2 < NPAGES && PAGES[e1].id[0] == P_EQLF && PAGES[e1].id[1] == P_EQLG && PAGES[e1].id[2] == P_EQMF && PAGES[e1].id[3] == P_EQMG &&
                PAGES[e2].id[0] == P_EQMQ && PAGES[e2].id[1] == P_EQHF && PAGES[e2].id[2] == P_EQHG && PAGES[e2].id[3] == 0xFFu && PAGES[e1].graph == GR_EQ && PAGES[e2].graph == GR_EQ);
         ui_power_on();
-        lrry_mode_req = DM_STEREO;
         init_engine_of(TSEL, 0u);
         go_title("EQ 1/2");
         frames(48);

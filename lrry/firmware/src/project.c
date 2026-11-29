@@ -1,62 +1,53 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Projects: the music as one record. L/RRY: the four PROJECT slots are gone; SAVE > MULTI's sixteen multis (multi.c, its own
- * compact record, two per storage object) took their flash. The project format below is kept for the autosave (OBJ_AUTOSAVE)
- * and the editor's backup / restore of the music (editor_backup.c id 0); project_capture and project_restore_runtime
- * are shared with the multis.
- *
- * Format 11 ("FUNB", FUN11), revision 6 (memory trim 1's two parts + cloud job A's extension slots and hand-set B lists): 3840 bytes (a whole storage object, storage.c ST_PAYLOAD_MAX), little endian, parts A and B
- * only (NPART = 2: the hidden parts 3 and 4 and the song chain block of the older revisions are gone). From byte 0: the magic, the size, the 27 globals (int16), the selected part (62), NPART (63),
+/* Projects: the music as one record, for the autosave (OBJ_AUTOSAVE) and the editor's backup / restore of the music
+ * (editor_backup.c id 0). *
+ * Format 11 ("FUNB", FUN11), revision 6: 3840 bytes (a whole storage object, storage.c ST_PAYLOAD_MAX), little endian, parts A and B
+ * only. From byte 0: the magic, the size, the 27 globals (int16), the selected part (62), the part count (63),
  * PROJ_PHYS (64), BASS MONO (65: 0 OFF, 1..11 the corner; 0.2.19, was reserved), P_COUNT (66), the revision PROJ_REV (67); from byte 68 per part its P_COUNT values (+64, a byte
- * each), then nx and nx extension slots (+64) and ne and ne hand-set B edits (wide id, value + 64; revision 6), engine, preset and 64 steps of 9 bytes (notes with the NUDGE in bit 7, time / count / flags, velocity with RATCH bit 0, two
- * reserved bytes written 0 and ignored, chance with RATCH bit 1); then the motion (388 bytes: 128 records), the parts' FM6 patches
- * (PROJ_FM6_OFF, NPART x 128 just before the name), the 12-byte name and the FNV-1a hash. 68 + 2 x (127 + 2 + 576) + 388 = 1866 of the 3568
- * bytes before the patches (the _Static_assert at proj_pack keeps it inside).
+ * each), then nx and nx extension slots (+64), End B (PROJ_REV 8: AMOUNT + 1, 0 = none; the 24-byte bitmap; a byte a value, up_xb.h), a reserved byte (0), the sound and 64 steps of 9 bytes (notes with the NUDGE in bit 7, time / count / flags, velocity with RATCH bit 0, two
+ * reserved bytes written 0 and ignored, chance with RATCH bit 1); then the motion (388 bytes: 128 records), the 12-byte name and the FNV-1a hash
+ * (the _Static_assert at proj_pack keeps it inside).
  *
  * L/RRY 0.2.14: a project loads only if it is exactly this format: the magic, the hash, P_COUNT (127) at byte 66 and PROJ_REV 3 at
- * byte 67 (CRUSH's BITS in INS A on the curve of ins_bits.h; the delay MODE of 0.2.16; 0.2.19's MIXER LEVEL and PATCH TRIM) must all match, NPART and PROJ_PHYS at bytes 63 / 64. Anything else, in
- * particular a project of firmware before 0.2.14 (FUN1 .. FUN10 of Felucca, a FUN11 of L/RRY up to 0.2.13: revision 0, fewer
+ * byte 67 (CRUSH's BITS in INS A on the curve of ins_bits.h; the delay MODE of 0.2.16; 0.2.19's MIXER LEVEL and PATCH TRIM) must all match, the part count and PROJ_PHYS at bytes 63 / 64. Anything else, in
+ * particular a project of firmware before 0.2.14 (FUN1 .. FUN10 of the original firmware, a FUN11 of L/RRY up to 0.2.13: revision 0, fewer
  * parameters), is no project: proj_import returns 0, the autosave is ignored at power-on, a backup restore is refused (rc 2) and
  * nothing is changed. Their readers (the formats' conversions, the mapping by parameter count, the CRUSH BITS and multimode filter
  * migrations) are gone.
  *
  * Built on the Mac too (tests/project_test.c, -DPROJ_HOST): the part above the #ifndef
- * PROJ_HOST needs core.h, params.c (TP) and engines.c. */
+ * PROJ_HOST needs core.h, and params.c (TP). */
 #define PROJ_MAGIC 0x46554E42u                 /* "FUNB" (FUN11, L/RRY): parts A and B only */
 #define PROJ_PHYS 2u                           /* project_t.phys, byte 64: always written 2, a project that says otherwise is not one */
-#define PROJ_REV 7u                            /* byte 67: 7 = editable B (cloud job G): per part, after the hand-set edit list, End B's 7-byte block (morph.c MB_N: seed, AMOUNT, roll bits, check byte; all 0 = none); 6 = memory trim 1 (two parts, byte 63 = 2, no song chain block) AND the cloud plan's job A (per part, after its P_COUNT values, the NX extension slots, dense: a count byte nx, nx bytes value + 64, and the hand-set B edit list: a count byte ne <= 32, ne x (wide id, value + 64); the bytes after them move); revisions 0..6 are refused (5 was either of the two formats alone); 4 = L/RRY 0.2.22's DUCK SRC (2 is MIDI; the old 2..17 CH1..16 and the NOTE are gone, the sidechain's channel and note are the device's settings); 3 = L/RRY 0.2.19's level split (P_LEVEL is the MIXER level, default 112 = unity; P_TRIM, the patch's loudness, is on the id of the legacy DUCK HOLD: a project of revision 2 would read its 0 as a silent trim); 2 = L/RRY 0.2.16's delay MODE (G_DMODE 0 DIGITAL, 1 PING-PONG, 2 RANDOM, 3 OCT UP; no ping-pong switch); 1 = 0.2.14's layout and CRUSH curve, 0 = before 0.2.14: both refused */
-#define PROJ_MB_N 7u                           /* End B's block: morph.c MB_N (the _Static_assert at project_capture) */
+#define PROJ_REV 8u                            /* byte 67: 8 = End B as its values (2026-11-18: per part, after the extension slots, AMOUNT + 1, the 24-byte bitmap, a byte a value; up_xb.h); every older revision is refused (no project before the alpha needs to load) */
 #define PROJ_NAME_LEN 12u                      /* the name: the reserved tail's end */
 typedef struct {                               /* one track */
     int16_t p[P_COUNT];
     int16_t x[NX];                             /* the extension slots (ext.h XV), -64 .. +127 */
-    uint8_t engine, preset;
+    uint8_t preset;                            /* the sound the part came from (sounds.c) */
     step_t step[NSTEP];
 } proj_trk_t;
+#define PROJ_NTRK 1u                            /* the tracks the record stores (byte 63: always 1) */
 typedef struct {
     uint32_t magic, size;
     int16_t g[G_COUNT];
-    uint8_t sel;                               /* the selected track */
-    uint8_t parts;                             /* NPART (always; a stored project that says another number is refused) */
+    uint8_t res;                               /* byte 62 (was the selected track): reserved, written 0, ignored on read */
+    uint8_t parts;                             /* PROJ_NTRK (always 1; a stored project that says another number is refused) */
     uint8_t phys;                              /* PROJ_PHYS (always) */
-    uint8_t bm;                                /* byte 65 (was reserved, written 0): BASS MONO, 0 OFF .. BM_N (0.2.19; core.h G_BM); a larger byte reads OFF */
-    proj_trk_t t[NTRK];
-    uint8_t xe_n[NSHOWN];                      /* each shown part's hand-set B edits (up_xb.h): their number .. */
-    xb_edit_t xe[NSHOWN][XB_MAX];              /* .. and the edits (project_capture fills them from the morph; project_restore_runtime hands them back) */
-    uint8_t mb[NSHOWN][PROJ_MB_N];             /* each shown part's End B block (PROJ_REV 7; all 0: none) */
+    uint8_t bm;                                /* byte 65: bit 0 = the chorus's HISS OFF (2026-11-23, core.h G_CHS; 0 in every older store: ON). Was BASS MONO (0.2.19 .. 0.2.23), then written 0 */
+    proj_trk_t t[PROJ_NTRK];
+    xb_endb_t endb[PROJ_NTRK];                    /* each shown part's End B (up_xb.h; amt 0: none) */
     motion_store_t motion;
-    uint8_t fm6[NTRK][FM6_PACKED];             /* each track's FM6 patch, packed (eng_fm6.c) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
     uint32_t sum;
 } project_t;
-/* Format 11 from PROJ_REV 7, per part: P_COUNT values, nx (= NX when written), nx extension values (+64; a reader takes min(nx, NX) and gives the rest their defaults, and
- * skips the extra bytes of a newer firmware's longer list), ne (<= XB_MAX, else the project is refused), ne x (wide id, value + 64), End B's block (PROJ_MB_N bytes), then engine, preset and the steps. */
+/* Format 11 from PROJ_REV 8, per part: P_COUNT values, nx (= NX when written), nx extension values (+64; a reader takes min(nx, NX) and gives the rest their defaults, and
+ * skips the extra bytes of a newer firmware's longer list), End B (AMOUNT + 1, 24-byte bitmap, a byte a value: up_xb.h), then a reserved byte (0), the sound and the steps. */
 /* Serialized: params are biased bytes, steps pack n/time/flags. The reserved tail is zero and covered by the hash. The tail's last
  * 12 bytes (PROJ_NAME_OFF, just before the hash) are the project's name: ASCII 32..126 (upper case), 0-padded, all 0 = no name. */
 #define PROJ_STORE_SIZE 3840u                  /* a whole storage object (storage.c ST_PAYLOAD_MAX) */
 #define PROJ_NAME_OFF (PROJ_STORE_SIZE - 4u - PROJ_NAME_LEN)
-#define PROJ_NTRK NTRK                         /* the tracks it stores (parts A and B) */
-#define PROJ_FM6_OFF (PROJ_NAME_OFF - PROJ_NTRK * FM6_PACKED)   /* the patches */
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 _Static_assert(G_COUNT == 27u, "FUN11 globals: 27");
 _Static_assert(sizeof(project_store_t) == 3840u, "FUN11 size");
@@ -73,21 +64,11 @@ static uint32_t proj_sum(const project_t *p) { return proj_hash(p, sizeof *p - 4
 static int proj_ok(const project_t *q) { return q->magic == PROJ_MAGIC && q->size == sizeof *q &&
     q->sum == proj_sum(q) && motion_valid(&q->motion); }
 
-/* every track's engine a number this firmware has (a retired one is: it plays silent): a project of another number
- * is not one (it never was: no engine number past the last was ever stored) */
-static int proj_engines_ok(const project_t *q)
-{
-    uint32_t t;
-    for (t = 0; t < NTRK; t++)
-        if (q->t[t].engine >= NENGINES)
-            return 0;
-    return 1;
-}
 static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st);
 /* n bytes of a stored project -> q; 0 = not a project (any other format, size, hash or revision: nothing is changed) */
 static int proj_import(project_t *q, const void *b, int n)
 {
-    return n == (int)PROJ_STORE_SIZE && proj_unpack(q, b, PROJ_STORE_SIZE) && proj_engines_ok(q);
+    return n == (int)PROJ_STORE_SIZE && proj_unpack(q, b, PROJ_STORE_SIZE);
 }
 
 /* 12 stored name bytes -> d (PROJ_NAME_LEN + 1): up to the first 0, upper case; a byte outside 32..126 makes it
@@ -104,16 +85,13 @@ static uint32_t proj_name_get(char *d, const uint8_t *s)   /* its length */
 }
 
 /* A stable serialized schema (see the top). Parts A and B only */
-_Static_assert(68u + PROJ_NTRK * (P_COUNT + 2u + NSTEP * 9u + 1u + 255u + 1u + 2u * XB_MAX + PROJ_MB_N) + sizeof(motion_store_t) <= PROJ_FM6_OFF &&
-               NX <= 255u && PROJ_NTRK == NSHOWN && P_COUNT <= 127u && PROJ_FM6_OFF + PROJ_NTRK * FM6_PACKED + PROJ_NAME_LEN + 4u == PROJ_STORE_SIZE,
-               "FUN11: the parts' values, extension slots, edit lists, steps and motion fit before the FM6 patches (else a save fails)");
+_Static_assert(68u + PROJ_NTRK * (P_COUNT + 2u + NSTEP * 9u + 1u + 255u + 1u + XB_BM + XB_BV_MAX) + sizeof(motion_store_t) <= PROJ_NAME_OFF &&
+               NX <= 255u && P_COUNT <= 127u,
+               "FUN11: the parts' values, extension slots, End B, steps and motion fit before the name (else a save fails)");
 static int proj_pack(project_store_t *out, const project_t *q)
 {
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
     motion_store_t mo;
-    for (t = 0; t < PROJ_NTRK; t++)
-        for (i = 0; i < FM6_PACKED; i++)
-            if (q->fm6[t][i] > 127u) return 0;
     if (!motion_valid(&q->motion) || P_COUNT > 127u) return 0;
     memset(&mo, 0, sizeof mo);                          /* the motion of parts A and B  */
     mo.on = (uint8_t)(q->motion.on & ((1u << PROJ_NTRK) - 1u));
@@ -121,7 +99,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
         if (MOTION_TRK(&q->motion.event[i]) < PROJ_NTRK)
             mo.event[mo.count++] = q->motion.event[i];
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
-    memcpy(b + 8, q->g, sizeof q->g); b[62] = (uint8_t)(q->sel < PROJ_NTRK ? q->sel : 0u); b[63] = q->parts; b[64] = q->phys; b[65] = q->bm <= BM_N ? q->bm : 0u;
+    memcpy(b + 8, q->g, sizeof q->g); b[62] = 0u; b[63] = q->parts; b[64] = q->phys; b[65] = q->bm & 1u;
     b[66] = P_COUNT;
     b[67] = PROJ_REV;
     for (t = 0; t < PROJ_NTRK; t++) {
@@ -129,18 +107,31 @@ static int proj_pack(project_store_t *out, const project_t *q)
             if (q->t[t].p[i] < -64 || q->t[t].p[i] > 127) return 0;
             b[pos++] = (uint8_t)(q->t[t].p[i] + 64);
         }
-        b[pos++] = NX;                                  /* PROJ_REV 6: the extension slots, dense, then the hand-set B edits */
+        b[pos++] = NX;                                  /* the extension slots, dense, then End B */
         for (i = 0; i < NX; i++) {
             if (q->t[t].x[i] < -64 || q->t[t].x[i] > 127) return 0;
             b[pos++] = (uint8_t)(q->t[t].x[i] + 64);
         }
-        if (q->xe_n[t] > XB_MAX) return 0;
-        b[pos++] = q->xe_n[t];
-        if (xb_pack(q->xe[t], q->xe_n[t], b + pos) != 2u * q->xe_n[t]) return 0;   /* (a wide id 127, or a value out of range, is no edit) */
-        pos += 2u * q->xe_n[t];
-        memcpy(b + pos, q->mb[t], PROJ_MB_N);            /* PROJ_REV 7: End B's block */
-        pos += PROJ_MB_N;
-        b[pos++] = q->t[t].engine; b[pos++] = q->t[t].preset;
+        {   /* PROJ_REV 8: End B (amt 0: none, nothing follows) */
+            const xb_endb_t *e = &q->endb[t];
+            if (e->amt > 101u || e->n > XB_BV_MAX) return 0;
+            b[pos++] = e->amt;
+            if (e->amt) {
+                {   /* (bits and values agree, no bit 127, values in range: checked on the section as stored, AMOUNT + 1, the bitmap, the values;
+                     * the struct holds the count n between AMOUNT and the bitmap, so &e->amt is not that section) */
+                    uint8_t d[1u + XB_BM + XB_BV_MAX];
+                    d[0] = e->amt;
+                    memcpy(d + 1u, e->bm, XB_BM);
+                    memcpy(d + 1u + XB_BM, e->v, e->n);
+                    if (!xb_endb_ok(d, 1u + XB_BM + e->n)) return 0;
+                }
+                memcpy(b + pos, e->bm, XB_BM);
+                pos += XB_BM;
+                memcpy(b + pos, e->v, e->n);
+                pos += e->n;
+            }
+        }
+        b[pos++] = 0; b[pos++] = q->t[t].preset;           /* (a reserved byte, then the sound) */
         for (i = 0; i < NSTEP; i++) {
             const step_t *s = &q->t[t].step[i];
             uint32_t r = step_ratchet(s) - 1u;          /* RATCH: bit 7 of the velocity and chance bytes (see the top) */
@@ -156,9 +147,8 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof mo > PROJ_FM6_OFF) return 0;
+    if (pos + sizeof mo > PROJ_NAME_OFF) return 0;
     memcpy(b + pos, &mo, sizeof mo);
-    memcpy(b + PROJ_FM6_OFF, q->fm6, PROJ_NTRK * sizeof q->fm6[0]);
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -166,35 +156,41 @@ static int proj_pack(project_store_t *out, const project_t *q)
     sum = proj_hash(b, PROJ_STORE_SIZE - 4u); memcpy(b + PROJ_STORE_SIZE - 4u, &sum, 4);
     return 1;
 }
-/* a stored FUN11 (st = PROJ_STORE_SIZE; PROJ_NTRK parts) -> q. 0: not exactly this firmware's format (see the top) or damaged.
+/* a stored FUN11 -> q. 0: not exactly this firmware's format (see the top) or damaged.
  */
 static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
 {
     uint32_t pos = 68u, t, i, magic, size, sum;
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + st - 4u, 4);
     if (st != PROJ_STORE_SIZE || magic != PROJ_MAGIC || size != st || sum != proj_hash(b, st - 4u) ||
-        b[66] != P_COUNT || b[67] != PROJ_REV || b[63] != NPART || b[64] != PROJ_PHYS)
+        b[66] != P_COUNT || b[67] != PROJ_REV || b[63] != PROJ_NTRK || b[64] != PROJ_PHYS)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
-    memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64]; q->bm = b[65] <= BM_N ? b[65] : 0u;
-    if (q->sel >= PROJ_NTRK)
-        q->sel = 0;
+    memcpy(q->g, b + 8, sizeof q->g); q->res = 0u; q->parts = b[63]; q->phys = b[64]; q->bm = b[65] & 1u;
     for (t = 0; t < PROJ_NTRK; t++) {
         for (i = 0; i < P_COUNT; i++) { if (b[pos] > 191u) return 0; q->t[t].p[i] = (int16_t)b[pos++] - 64; }
         {   /* the extension slots: min(nx, NX) of them, the rest their defaults; a longer list's extra bytes are skipped (they cannot run past the buffer: the _Static_assert at proj_pack) */
-            uint32_t nx = b[pos++], ne;
+            uint32_t nx = b[pos++];
             for (i = 0; i < nx; i++) if (b[pos + i] > 191u) return 0;
             for (i = 0; i < NX; i++) q->t[t].x[i] = (int16_t)(i < nx ? b[pos + i] : xb_def(i)) - 64;
             pos += nx;
-            ne = b[pos++];
-            if (ne > XB_MAX || xb_unpack(b + pos, 2u * ne, q->xe[t]) == XB_ERR) return 0;
-            q->xe_n[t] = (uint8_t)ne;
-            pos += 2u * ne;
-            memcpy(q->mb[t], b + pos, PROJ_MB_N);        /* PROJ_REV 7: End B's block (checked by the morph when it is used) */
-            pos += PROJ_MB_N;
         }
-        q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
-        if (q->t[t].engine >= NENGINES) return 0;
+        {   /* PROJ_REV 8: End B */
+            xb_endb_t *e = &q->endb[t];
+            uint32_t c = 0;
+            e->amt = b[pos++];
+            if (e->amt) {
+                for (i = 0; i < XB_BM; i++)
+                    c += (uint32_t)__builtin_popcount(b[pos + i]);
+                if (c > XB_BV_MAX || !xb_endb_ok(b + pos - 1u, 1u + XB_BM + c)) return 0;
+                memcpy(e->bm, b + pos, XB_BM);
+                pos += XB_BM;
+                e->n = (uint8_t)c;
+                memcpy(e->v, b + pos, c);
+                pos += c;
+            }
+        }
+        pos++; q->t[t].preset = b[pos++];                  /* (the reserved byte) */
         for (i = 0; i < NSTEP; i++) {
             step_t *s = &q->t[t].step[i]; uint32_t meta, nd = 0;
             for (uint32_t j = 0; j < 4u; j++) {         /* (bit 7 of note j is bit j of the NUDGE) */
@@ -217,9 +213,6 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (!motion_valid(&q->motion) || (q->motion.on >> PROJ_NTRK)) return 0;
     for (i = 0; i < q->motion.count; i++)
         if (MOTION_TRK(&q->motion.event[i]) >= PROJ_NTRK) return 0;
-    for (t = 0; t < PROJ_NTRK; t++)
-        for (i = 0; i < FM6_PACKED; i++)
-            q->fm6[t][i] = b[PROJ_FM6_OFF + t * FM6_PACKED + i] & 0x7Fu;
     {
         char n[PROJ_NAME_LEN + 1u];
         memcpy(q->name, n, proj_name_get(n, b + PROJ_NAME_OFF));
@@ -233,17 +226,12 @@ static project_t proj_scratch               /* decoded main-loop work, never aud
     SCRATCH_BSS;                             /* (ordinary RAM since memory trim 1, item 5) */
 static char proj_name[PROJ_NAME_LEN + 1u]    /* the name of the music as it is now (loaded, saved, the editor's */
     __attribute__((section(".pool")));       /* runtime restore); "" = none. A save takes it unless one is given */
-#define PROJ_NO_SLOT 0xFFu
-static uint8_t proj_cur = PROJ_NO_SLOT;      /* L/RRY: the MULTI (0..15) the music was loaded from or last saved to (a rename
-                                              * of it renames the music too); PROJ_NO_SLOT none (the editor's restore) */
 static union {                               /* serialized main-loop work; no retained expansion */
     project_store_t s;
     uint8_t raw[3840];                         /* (the staging of a backup object, up to a storage object: editor_backup.c) */
 } proj_wire_u __attribute__((section(".pool")));
 #define proj_wire (proj_wire_u.s)
 static uint8_t proj_wire_gen;                /* +1 whenever proj_wire is rewritten (a backup's runtime copy lives there) */
-static uint8_t proj_keep_play;               /* project_restore_runtime: 1 = the transport keeps running (a MULTI load) */
-static uint8_t proj_morph_skip;              /* project_restore_runtime: 1 = the caller sets End B itself (a MULTI load: multi.c project_load) */
 
 static void proj_steps(step_t *s)            /* a loaded sequence stays inside its fixed fields */
 {
@@ -258,21 +246,21 @@ static void proj_steps(step_t *s)            /* a loaded sequence stays inside i
 /* an import may hold values the runtime cannot take: keep them inside the fields and ranges */
 static void proj_bound(project_t *q)
 {
-    uint32_t t, i;
-    for (t = 0; t < NTRK; t++) {
-        proj_steps(q->t[t].step);
+    uint32_t i;
+    {
+        proj_steps(q->t[0].step);
         for (i = 0; i < NSTEP; i++) {
-            step_t *s = &q->t[t].step[i];
+            step_t *s = &q->t[0].step[i];
             s->flags &= 3u | SF_RATCH | SF_NUDGE;
             s->vel &= 127u;
             if (s->probability > 101u) s->probability = 0;
         }
         for (i = 0; i < P_COUNT; i++) {
-            const param_desc_t *d = param_desc_of(q->t[t].engine % NENGINES, i);
-            q->t[t].p[i] = (int16_t)param_fit(d, q->t[t].p[i]);   /* (a retired KIT: the kit it plays) */
+            const param_desc_t *d = param_desc_of(i);
+            q->t[0].p[i] = (int16_t)param_fit(d, q->t[0].p[i]);
         }
         for (i = 0; i < NX; i++)                        /* (the extension slots: the byte range only, until the descriptors of job B fit them) */
-            q->t[t].x[i] = (int16_t)(q->t[t].x[i] < -64 ? -64 : q->t[t].x[i] > 127 ? 127 : q->t[t].x[i]);
+            q->t[0].x[i] = (int16_t)(q->t[0].x[i] < -64 ? -64 : q->t[0].x[i] > 127 ? 127 : q->t[0].x[i]);
     }
     q->sum = proj_sum(q);
 }
@@ -286,22 +274,17 @@ static void project_capture(project_t *p)
     p->size = sizeof *p;
     for (i = 0; i < G_COUNT; i++)
         p->g[i] = song.g[i];
-    p->sel = song.sel;
-    p->parts = NPART;
+    p->res = 0u;
+    p->parts = PROJ_NTRK;
     p->phys = PROJ_PHYS;
-    p->bm = 0;                                          /* (byte 65: BASS MONO up to 0.2.23; a unit setting since 0.2.24 (ui.c ms_sync): written 0, not read) */
-    for (i = 0; i < NTRK; i++) {
-        for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
-        for (uint32_t j = 0; j < NX; j++) p->t[i].x[j] = (int16_t)(XV(&trk[i], j) < -64 ? -64 : XV(&trk[i], j) > 127 ? 127 : XV(&trk[i], j));   /* (the hand-set B edits, p->xe: none live yet, job G) */
-        p->t[i].engine = trk[i].eng_req;
-        p->t[i].preset = trk[i].preset;
-        memcpy(p->t[i].step, trk[i].step, sizeof trk[i].step);
-        fm6_pack(fm6_patch[i], p->fm6[i]);
-        if (i < NSHOWN) {                               /* PROJ_REV 7: the part's End B (its roll's block, as it is: no re-roll) and the values set by hand */
-            if (!morph_blk_peek(i, p->mb[i]))
-                memset(p->mb[i], 0, PROJ_MB_N);
-            p->xe_n[i] = (uint8_t)morph_edits(i, p->xe[i]);
-        }
+    p->bm = song.chs ? 0u : 1u;                         /* (byte 65: BASS MONO up to 0.2.23, written 0 from 0.2.24; 2026-11-23: 1 = the chorus's HISS OFF, core.h G_CHS) */
+    {
+        for (uint32_t j = 0; j < P_COUNT; j++) p->t[0].p[j] = motion_base_value(&trk, j);
+        for (uint32_t j = 0; j < NX; j++) p->t[0].x[j] = (int16_t)(XV(&trk, j) < -64 ? -64 : XV(&trk, j) > 127 ? 127 : XV(&trk, j));
+        p->t[0].preset = trk.preset;
+        memcpy(p->t[0].step, trk.step, sizeof trk.step);
+        if (mph.n[0])                            /* PROJ_REV 8: the part's End B as it sounds (a part whose morph was never used: none, the next use rolls one) */
+            morph_b_get(&p->endb[0]);
     }
     p->motion = motion;
     motion_unguard(f);
@@ -309,88 +292,65 @@ static void project_capture(project_t *p)
     p->sum = proj_sum(p);
 }
 
-#include "multi.c"                              /* L/RRY: SAVE > MULTI, the sixteen multis M01..M16 */
-
 static int project_restore_runtime(const project_t *input)
 {
     project_t *p = &proj_scratch;
-    uint32_t i, k;
-    int16_t fit[NTRK][P_COUNT];                         /* (the main loop's stack: ~1.6 KB) */
-    uint8_t fv[NTRK][FP_SIZE + 1u];
-    int32_t fslot[NTRK];
-    if (!proj_ok(input) || !proj_engines_ok(input)) return 1;
+    uint32_t i;
+    int16_t fit[P_COUNT];                         /* (the main loop's stack: ~0.5 KB) */
+    if (!proj_ok(input)) return 1;
     if (p != input) memcpy(p, input, sizeof *p);
-    if (!proj_keep_play)
-        transport_req = 2;
-    panic_req = (1u << NTRK) - 1u;                      /* (every note off) */
-    panic_keep = 0;                                     /* (a project or multi load follows the old rules: nothing of the arp is kept) */
-    /* the slow part first, interrupts on (a window of ~74 k instructions here once, a quarter of the audio interrupt's time: a load
-     * with the audio running missed blocks): every value fitted to its range, each FM6 patch unpacked and the SLOT it shows found
-     * (fm6_adopt_slot compares with up to 32 factory patches). The window then only copies */
-    for (k = 0; k < NTRK; k++) {
-        const proj_trk_t *s = &p->t[k];
-        uint32_t e = s->engine;                         /* (< NENGINES: proj_engines_ok) */
+    transport_req = 2;
+    panic_req = 1u;                      /* (every note off) */
+    panic_keep = 0;                                     /* (a project load follows the old rules: nothing of the arp is kept) */
+    /* the slow part first, interrupts on (a load with the audio running missed blocks): every value fitted to its range. The window then only copies */
+    {
+        const proj_trk_t *s = &p->t[0];
         for (i = 0; i < P_COUNT; i++) {                 /* every value back inside its range (param_fit) */
-            const param_desc_t *d = param_desc_of(e, i);
-            fit[k][i] = (int16_t)param_fit(d, s->p[i]);
+            const param_desc_t *d = param_desc_of(i);
+            fit[i] = (int16_t)param_fit(d, s->p[i]);
         }
-        proj_steps(p->t[k].step);                       /* (the steps inside their fields: p is the scratch copy) */
-        fm6_unpack(p->fm6[k], fv[k]);
-        fslot[k] = e == ENGI_FM6 ? fm6_adopt_slot(fv[k], fit[k][P_E7]) : fit[k][P_E7];
+        proj_steps(p->t[0].step);                       /* (the steps inside their fields: p is the scratch copy) */
     }
     fm1_irq_off();                                      /* the audio ISR must not see half a project */
-    if (!proj_keep_play) {                              /* (a MULTI load keeps the transport: multi_load) */
-        seq_stop();
-        transport_req = 0;
-    }
+    seq_stop();
+    transport_req = 0;
     motion = p->motion;
     memset(motion_active, 0, sizeof motion_active);
     motion_base_valid = 0;
     for (i = 0; i < G_COUNT; i++)
-        if (i != G_SLOT && i != G_LOAD && i != G_SAVE)
-            song.g[i] = (int16_t)(i == G_TUNE && (p->g[i] < TUNE_MIN || p->g[i] > TUNE_MAX) ? TUNE_DEF :
-                                  i == G_SHPITCH && p->g[i] != SHP_DOWN ? SHP_UP :   /* (0.2.25: SHIM's PITCH BOTH is gone: a stored BOTH, or any value but DOWN, reads UP) */   /* (0.2.22: MASTER TUNE is A4 in 0.1 Hz: an older project's cents, or any value out of range, read 440.0, not the nearest end) */
-                                  clamp(p->g[i], GP[i].min, GP[i].max));
-    /* (0.2.24: BASS MONO is a device setting, ui.c ms_sync: a project's byte 65 is written but not read) */
-    for (k = 0; k < NTRK; k++) {
-        track_t *t = &trk[k];
-        const proj_trk_t *s = &p->t[k];
-        uint32_t e = s->engine;
-        t->eng_req = (uint8_t)e;
+        song.g[i] = (int16_t)(i == G_TUNE && (p->g[i] < TUNE_MIN || p->g[i] > TUNE_MAX) ? TUNE_DEF :
+                              i == G_SHPITCH && p->g[i] != SHP_DOWN ? SHP_UP :   /* (0.2.25: SHIM's PITCH BOTH is gone: a stored BOTH, or any value but DOWN, reads UP) */   /* (0.2.22: MASTER TUNE is A4 in 0.1 Hz: an older project's cents, or any value out of range, read 440.0, not the nearest end) */
+                              clamp(p->g[i], GP[i].min, GP[i].max));
+    song.chs = p->bm & 1u ? 0 : 1;                      /* (byte 65: the chorus's HISS, 1 = OFF; 0.2.24: BASS MONO is a device setting, ui.c ms_sync) */
+    {
+        track_t *t = &trk;
+        const proj_trk_t *s = &p->t[0];
         t->user = 0;                                    /* (no user preset slot is saved) */
-        memcpy(t->p, fit[k], sizeof fit[k]);
+        memcpy(t->p, fit, sizeof fit);
         for (i = 0; i < NX; i++)                        /* the extension slots (already inside -64 .. 127: proj_bound) */
             XV(t, i) = s->x[i];
-        t->preset = (uint8_t)(ds_count(e) ? s->preset % ds_count(e) : 0u);   /* (sounds.c) */
+        t->preset = (uint8_t)(s->preset % ds_count());   /* (sounds.c) */
         memcpy(t->step, s->step, sizeof t->step);
-        fm6_set_patch(k, fv[k]);                        /* the project's own FM6 patch, never reloaded from SLOT: F n if it is that */
-        fm6_env_look(k, FM6_LOOK_KEEP);                 /* (L/RRY 1.1: its own AMP ENV knobs stay; the numbers its patch gives are noted) */
-        fm6_own_ok &= (uint8_t)~(1u << k);              /* factory patch, else OWN (fm6_adopt, done above) */
-        if (e == ENGI_FM6)
-            t->p[P_E7] = (int16_t)fslot[k];
-        fm6_slot[k] = (uint8_t)fslot[k];
         (void)mod_legacy_move(t);                       /* L/RRY 1.1: the retired DEST cards' routes into free matrix slots (same sound), then the preselected pairs at amount 0 (mod.c) */
         mod_preselect(t);
         mod_compact(t);
     }
-    song.sel = (uint8_t)(p->sel < NTRK ? p->sel : 0u);
     fm1_irq_on();
     proj_name_get(proj_name, (const uint8_t *)p->name);
-    proj_cur = PROJ_NO_SLOT;                            /* (project_load: its slot) */
-    pat_from_set(0);                                    /* (project_load: its slot; the header's letter) */
-    undo.trk = 0;                                       /* (ui.c) the undo copy belongs to the old project */
+    undo.has = 0;                                       /* (ui.c) the undo copy belongs to the old project */
     undo_depth++;                                       /* and these loads take none */
-    for (k = 0; k < NTRK; k++)
-        pat_sig[k] = ~steps_sig(&trk[k]);               /* a project's steps are the user's */
+    {
+pat_sig = ~steps_sig(&trk);
+}               /* a project's steps are the user's */
     undo_depth--;
-    if (!proj_morph_skip)                               /* PROJ_REV 7: each part's End B as saved (the autosave, a backup): its block and the values set by hand; a project with neither leaves the morph as it was (the next action re-bases it) */
-        for (k = 0; k < NSHOWN; k++)
-            if (morph_blk_ok(p->mb[k]) || p->xe_n[k])
-                morph_load_part(k, p->mb[k], morph_blk_ok(p->mb[k]) && p->mb[k][5] ? (uint32_t)p->mb[k][5] - 1u : morph_amount_of(k), p->xe[k], p->xe_n[k]);
+    {
+/* PROJ_REV 8: the part's End B as saved (the autosave, a backup); a project with none leaves the morph as it was (the next action re-bases it) */
+        if (p->endb[0].amt)
+            morph_load_part(&p->endb[0], morph_amount_of());
+    }
     sync_reload = 1;
     ui.force = 1;
     ui_message("LOADED");
-    memset(snd_said, 0, sizeof snd_said);               /* a part on a retired engine is said again (NO ENGINE), after LOADED */
     return 0;
 }
 /* settings + learned panel table: one flash object. The flash copy wins at
@@ -476,7 +436,7 @@ static void persist_boot(void)                    /* before settings_init / pane
             || flash_jedec == 0xB36014u;             /* UC25HQ80, newer FM-1s (2026): same size and commands */
     irq_restore(f);
     if (!flash_ok) {
-        settings_defaults(favorites.factory[15]);  /* (L/RRY 0.2.14: RAM only, as a new unit: the new defaults) */
+        settings_defaults(favorites.snd[15]);  /* (L/RRY 0.2.14: RAM only, as a new unit: the new defaults) */
         return;
     }
     fl_plain_window_init();                        /* flash above 0x93000 reads as plaintext through XIP (the stores' read-back) */
@@ -490,13 +450,12 @@ static void persist_boot(void)                    /* before settings_init / pane
             panel.magic = 0;                           /* theme) and `panel` (the button / knob map, panel.c) are .noinit RAM, and the erase's restart is a chip reset
                                                         * (fm1_reboot) that keeps RAM, so the old ones came back and the first start saved them again. No record =
                                                         * a new unit: the first theme and the built-in map (settings_init, panel_init; a BUTTON MAP calibration redoes it) */
-            settings_defaults(favorites.factory[15]);  /* L/RRY 0.2.14: KNOB ACCEL ON, CLICK REC, USB SERIAL OFF (before usb_serial_apply) */
+            settings_defaults(favorites.snd[15]);  /* L/RRY 0.2.14: KNOB ACCEL ON, CLICK REC, USB SERIAL OFF (before usb_serial_apply) */
         }
     }
-    multi_boot();                                  /* L/RRY: the multis' names, so SAVE > MULTI's list is right */
     up_boot();                                     /* user presets */
 #else
-    settings_defaults(favorites.factory[15]);      /* (L/RRY 0.2.14: no flash, as a new unit: the new defaults) */
+    settings_defaults(favorites.snd[15]);      /* (L/RRY 0.2.14: no flash, as a new unit: the new defaults) */
 #endif
 }
 
@@ -511,7 +470,7 @@ static void settings_poll(void)
     ps_poll();                                     /* L/RRY: pattern slots saved / erased (patslot.c) */
     /* L/RRY 0.2.11: a flash erase stops the audio ~40 ms, so the write waits until nothing sounds (autosave_quiet: transport
      * stopped, no key or button down, no voice, release tails included), not only for the transport: the one-time "layer seen"
-     * bit, set on the first open of a layer while a multi is played by hand, clicked and spiked the CPU bar (0.2.10) */
+     * bit, set on the first open of a layer while a patch is played by hand, clicked and spiked the CPU bar (0.2.10) */
     if (!persist_pending || !flash_ok || !autosave_quiet() ||
         (persist_pending == 2u && (uint32_t)(fm1_ms - persist_retry_ms) < 1000u))
         return;
@@ -540,7 +499,7 @@ static void settings_save(void)
 }
 
 /* The autosave (1.2, Discussion #130): the music as it is (what a project holds: every track's sound, steps, LEN DIV
- * SWING GATE, mix, the song, the automation and locks, the FM6 patches, the name) kept in its own storage object
+ * SWING GATE, mix, the automation and locks, End B, the name) kept in its own storage object
  * (OBJ_AUTOSAVE, A/B at 0xE5000 / 0xE6000, never one of the four project slots), and put back at power-on
  * (autosave_boot) with MENU > SYSTEM > RESTORE LAST ON (the default). Flash wear: a 4 KiB erase per write, the two
  * sectors taking turns, so a write only when
@@ -579,22 +538,20 @@ static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, conti
 static uint32_t autosave_sig(void)
 {
     uint32_t h = 2166136261u, i, j;
-    for (i = 0; i < NTRK; i++) {
-        const track_t *t = &trk[i];
+    {
+        const track_t *t = &trk;
         for (j = 0; j < P_COUNT; j++) {
             int16_t v = motion_base_value(t, j);
             h = as_mix(h, &v, sizeof v);
         }
         for (j = 0; j < NX; j++)                    /* (cloud plan, job A: the extension slots are part of the music) */
             h = as_mix(h, &XV(t, j), 2u);
-        h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
         h = as_mix(h, t->step, sizeof t->step);
-        h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
     }
     for (i = 0; i < G_COUNT; i++)
-        if (i != G_SLOT && i != G_LOAD && i != G_SAVE)       /* (0.2.19: G_NAME is SHIM's MOD now) */
-            h = as_mix(h, &song.g[i], sizeof song.g[i]);
+        h = as_mix(h, &song.g[i], sizeof song.g[i]);
+    h = as_mix(h, &song.chs, sizeof song.chs);          /* (the chorus's HISS, project byte 65: a change of it alone is saved too) */
     h = as_mix(h, &motion, sizeof motion);
     h = as_mix(h, &(uint32_t){morph_sig()}, 4u);        /* (cloud job G: End B's roll and the values set by hand are part of the music) */
     return as_mix(h, proj_name, sizeof proj_name);
@@ -603,13 +560,14 @@ static uint32_t autosave_sig(void)
 /* nothing going on that an erase (the audio stopped ~40 ms) would be heard in, or would race */
 static int autosave_quiet(void)
 {
-    uint32_t k, i;
+    uint32_t i;
     if (transport_busy() || fm1_in.notes || fm1_in.buttons)
         return 0;
-    for (k = 0; k < NTRK; k++)
-        for (i = 0; i < NVOICE; i++)
-            if (trk[k].v[i].active)
+    {
+for (i = 0; i < NVOICE; i++)
+            if (trk.v[i].active)
                 return 0;
+}
     return 1;
 }
 
@@ -646,14 +604,14 @@ static void autosave_poll(void)
 
 /* power-on, after the defaults (main.c): the autosave becomes the music when `allowed` (no crash, hang or failed boot
  * before) and RESTORE LAST is ON; an autosave that does not load (none, torn, damaged, another format) is ignored.
- * L/RRY 0.2.2: a part never starts muted (MUTE is a part's setting, kept in multis and the autosave while editing, but
- * power-on is audible, see boot_unmute); a restored autosave is cleared of it, a later multi LOAD keeps its stored mute.
+ * L/RRY 0.2.2: a part never starts muted (MUTE is a part's setting, kept in the autosave while editing, but
+ * power-on is audible, see boot_unmute); a restored autosave is cleared of it.
  * The music now (restored or not) is what is saved: nothing is written until it changes. 1 = restored */
 static void boot_unmute(void)                     /* power-on is audible: no part starts muted (L/RRY 0.2.2) */
 {
-    uint32_t k;
-    for (k = 0; k < NTRK; k++)
-        trk[k].p[P_MUTE] = 0;
+    {
+trk.p[P_MUTE] = 0;
+}
 }
 
 static int autosave_boot(int allowed)

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * L/RRY phase 52 host check: filter A's MODE is L/RRY's smooth blend again (0 LP .. 64 BP .. 127 HP, the kill zones at the dial's ends), on L/RRY's stereo SVF (lrry_voice.c lrry_fa_weights, lrry_fa_tick).
- * Build (from lrry, the flags of LRRY/fw/onepart.sh):  ../onepart.sh 1 1 lrry_mode
+ * Build (from lrry, the flags of LRRY/fw/onepart.sh):  ../onepart.sh lrry_mode
  * Sections:  1 the weights: equal to L/RRY's (voice.c uf_run, copied here in its own form) for every MODE at many cutoffs; the pure points; continuity; the kill zones
  *            2 the kernel at the pure points: LP, BP, HP equal the plain outputs (LP and HP bit for bit the old filter's, BP the normalised band-pass k v1)
  *            3 the response at MODE 64 is a band-pass (and 0 a low-pass, 127 a high-pass), at 12 and 24 dB
@@ -23,17 +23,15 @@ static void ck(const char *what, int ok)
 static void fresh(void)
 {
     uint32_t i;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     host_tracks_init();
-    memset(eng_mem_owner, 0, sizeof eng_mem_owner);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(lrry_vs, 0, sizeof lrry_vs);
-    memset(lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
-    memset(lrry_key_ok, 0, sizeof lrry_key_ok);
+    memset(&lrry_pp, 0, sizeof lrry_pp);                 /* (2026-11-12: the pan slew's memory: a fresh part starts at its own pans) */
+    memset(&lrry_key_ok, 0, sizeof lrry_key_ok);
     memset(&pscr, 0, sizeof pscr);
-    for (i = 0; i < NLIVE; i++)
-        pan_gv[i] = mx_ok[i] = 0;
+    pan_gv = mx_ok = 0;
     mix_l[0] = 0;
     dc_l = dc_r = dce_l = dce_r = 0;
 }
@@ -43,7 +41,7 @@ static void patch_plain(track_t *t)       /* as lrry_pan_test.c: instant attack,
     t->p[P_LEVEL] = 112; t->p[P_TRIM] = 112; t->p[P_KTRK] = 0; t->p[P_PAN] = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_FREEA] = UF_STEPS;
-    XV(t, X_ROUTE) = 1;
+    XV(t, X_ROUTE) = 3;                           /* LAYOUT LANES (was ROUTE PARALLEL) */
     XV(t, X_LINK) = 0;
 }
 static void xset(track_t *t, uint32_t k, int v) { XV(t, k) = (int16_t)v; }
@@ -194,7 +192,7 @@ static void run(blk_fn fn, int note)    /* one note held, NBLK blocks, fn(b) bef
 {
     int32_t o[2 * CTL];
     int b;
-    trk_note_on(&trk[0], (uint8_t)note, 100);
+    trk_note_on(&trk, (uint8_t)note, 100);
     for (b = 0; b < NBLK; b++) {
         if (fn)
             fn(b);
@@ -205,8 +203,8 @@ static void run(blk_fn fn, int note)    /* one note held, NBLK blocks, fn(b) bef
 }
 static void sine_patch(void)
 {
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1MODEL, 2); xset(&trk[0], X_O1LVL, 100);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1MODEL, 2); xset(&trk, X_O1LVL, 100);
 }
 static int32_t maxstep(const int32_t *x, int a, int b) { int32_t m = 0; int i; for (i = a + 1; i < b; i++) { int32_t d = abs(x[i] - x[i - 1]); m = d > m ? d : m; } return m; }
 
@@ -214,9 +212,9 @@ static int sweep_dir, sweep_start, jump_at, jump_to;
 static void fn_sweep(int b)
 {
     if (b >= sweep_start && b < sweep_start + 128)
-        trk[0].p[P_FREEC] = (int16_t)(sweep_dir ? 127 - (b - sweep_start) : b - sweep_start);
+        trk.p[P_FREEC] = (int16_t)(sweep_dir ? 127 - (b - sweep_start) : b - sweep_start);
 }
-static void fn_jump(int b) { if (b == jump_at) trk[0].p[P_FREEC] = (int16_t)jump_to; }
+static void fn_jump(int b) { if (b == jump_at) trk.p[P_FREEC] = (int16_t)jump_to; }
 static void sec_voice(void)
 {
     int32_t steady[3], st_max = 0, sw, sw2, jm;
@@ -224,18 +222,18 @@ static void sec_voice(void)
     static const int M3[3] = {0, 64, 127};
     for (k = 0; k < 3; k++) {       /* the filter set where the note is in the passband of each pure MODE: the steps of a sine through it */
         sine_patch();
-        trk[0].p[P_FREEA] = 40; trk[0].p[P_FREEB] = 30; trk[0].p[P_FREED] = 1; trk[0].p[P_FREEC] = (int16_t)M3[k];
+        trk.p[P_FREEA] = 40; trk.p[P_FREEB] = 30; trk.p[P_FREED] = 1; trk.p[P_FREEC] = (int16_t)M3[k];
         run(0, 72);
         steady[k] = maxstep(out_l, 60 * CTL, NBLK * CTL);
         st_max = steady[k] > st_max ? steady[k] : st_max;
     }
     sine_patch();
-    trk[0].p[P_FREEA] = 40; trk[0].p[P_FREEB] = 30; trk[0].p[P_FREED] = 1; trk[0].p[P_FREEC] = 0;
+    trk.p[P_FREEA] = 40; trk.p[P_FREEB] = 30; trk.p[P_FREED] = 1; trk.p[P_FREEC] = 0;
     sweep_dir = 0; sweep_start = 20;
     run(fn_sweep, 72);
     sw = maxstep(out_l, 22 * CTL, NBLK * CTL);
     sine_patch();
-    trk[0].p[P_FREEA] = 40; trk[0].p[P_FREEB] = 30; trk[0].p[P_FREED] = 1; trk[0].p[P_FREEC] = 127;
+    trk.p[P_FREEA] = 40; trk.p[P_FREEB] = 30; trk.p[P_FREED] = 1; trk.p[P_FREEC] = 127;
     sweep_dir = 1; sweep_start = 20;
     run(fn_sweep, 72);
     sw2 = maxstep(out_l, 22 * CTL, NBLK * CTL);
@@ -249,7 +247,7 @@ static void sec_voice(void)
             if (md == to)
                 continue;
             sine_patch();
-            trk[0].p[P_FREEA] = 40; trk[0].p[P_FREEB] = 30; trk[0].p[P_FREED] = 1; trk[0].p[P_FREEC] = (int16_t)M3[md];
+            trk.p[P_FREEA] = 40; trk.p[P_FREEB] = 30; trk.p[P_FREED] = 1; trk.p[P_FREEC] = (int16_t)M3[md];
             jump_at = 70; jump_to = M3[to];
             run(fn_jump, 72);
             m = maxstep(out_l, 60 * CTL, NBLK * CTL);
@@ -263,7 +261,7 @@ static void sec_voice(void)
 /* ---------------------------------------------------------------------------------------------------- 5 the slope switch */
 static double pk(const int32_t *x, int a, int b) { int32_t m = 0; int i; for (i = a; i < b; i++) m = abs(x[i]) > m ? abs(x[i]) : m; return (double)m; }
 static int sl_at, sl_to;
-static void fn_slope(int b) { if (b == sl_at) trk[0].p[P_FREED] = (int16_t)sl_to; }
+static void fn_slope(int b) { if (b == sl_at) trk.p[P_FREED] = (int16_t)sl_to; }
 static int pass_dial(int mode)     /* the dial where the note (72) is in the pass band of the MODE: LP well above it, HP well below, BP at the peak of the 12 dB response */
 {
     int d, best = 0;
@@ -273,7 +271,7 @@ static int pass_dial(int mode)     /* the dial where the note (72) is in the pas
     for (d = 15; d < 60; d++) {
         double r;
         sine_patch();
-        trk[0].p[P_FREEA] = (int16_t)d; trk[0].p[P_FREEB] = 0; trk[0].p[P_FREED] = 1; trk[0].p[P_FREEC] = (int16_t)mode;
+        trk.p[P_FREEA] = (int16_t)d; trk.p[P_FREEB] = 0; trk.p[P_FREED] = 1; trk.p[P_FREEC] = (int16_t)mode;
         run(0, 72);
         r = rms(out_l, 100 * CTL, NBLK * CTL);
         if (r > bv) { bv = r; best = d; }
@@ -293,7 +291,7 @@ static void sec_slope(void)
             int b;
             int32_t st_steady, st_sw;
             sine_patch();
-            trk[0].p[P_FREEA] = (int16_t)dial; trk[0].p[P_FREEB] = 0; trk[0].p[P_FREEC] = (int16_t)M3[k]; trk[0].p[P_FREED] = (int16_t)(dir ? 2 : 1);
+            trk.p[P_FREEA] = (int16_t)dial; trk.p[P_FREEB] = 0; trk.p[P_FREEC] = (int16_t)M3[k]; trk.p[P_FREED] = (int16_t)(dir ? 2 : 1);
             sl_at = 80; sl_to = dir ? 1 : 2;
             run(fn_slope, 72);
             before = pk(out_l, 70 * CTL, 80 * CTL);                  /* the sine's peak (a block alone is shorter than the sine's period: its RMS ripples with the phase) */
@@ -316,10 +314,10 @@ static void sec_slope(void)
 static int32_t sl_ref[2][NBLK * CTL];
 static void st_patch(int a, int b, int md, int s24)
 {
-    fresh(); patch_plain(&trk[0]);
-    xset(&trk[0], X_O1MODEL, 2); xset(&trk[0], X_O1LVL, a ? 100 : 0); xset(&trk[0], X_O1PAN, -63);
-    xset(&trk[0], X_O2MODEL, 2); xset(&trk[0], X_O2LVL, b ? 100 : 0); xset(&trk[0], X_O2PAN, 63); xset(&trk[0], X_O2COARSE, 7);
-    trk[0].p[P_FREEA] = 36; trk[0].p[P_FREEB] = 50; trk[0].p[P_FREEC] = (int16_t)md; trk[0].p[P_FREED] = (int16_t)(s24 ? 2 : 1);
+    fresh(); patch_plain(&trk);
+    xset(&trk, X_O1MODEL, 2); xset(&trk, X_O1LVL, a ? 100 : 0); xset(&trk, X_O1PAN, -63);
+    xset(&trk, X_O2MODEL, 2); xset(&trk, X_O2LVL, b ? 100 : 0); xset(&trk, X_O2PAN, 63); xset(&trk, X_O2COARSE, 7);
+    trk.p[P_FREEA] = 36; trk.p[P_FREEB] = 50; trk.p[P_FREEC] = (int16_t)md; trk.p[P_FREED] = (int16_t)(s24 ? 2 : 1);
 }
 static void sec_stereo(void)
 {
@@ -349,14 +347,14 @@ static void sec_matrix(void)
     int32_t v, prev = -1, maxs = 0, lo, hi, amt;
     int ok_back = 1, mono = 1;
     track_t *t;
-    fresh(); patch_plain(&trk[0]);
-    t = &trk[0];
+    fresh(); patch_plain(&trk);
+    t = &trk;
     lo = 1000; hi = -1;
     for (amt = 0; amt <= 63; amt++) {
         t->p[P_FREEC] = 0;
         t->mw = 127;
         t->p[P_M1SRC] = MS_MODW; t->p[P_M1DST] = MD_FMODE; t->p[P_M1AMT] = (int16_t)amt;
-        for (v = 0; v < (int32_t)NLIVE; v++) mx_sl[v].ok = 0;
+        mx_sl.ok = 0;
         (void)mod_begin(t);
         v = t->p[P_FREEC];
         mod_end(t);

@@ -13,11 +13,11 @@
  * and note, only while an active matrix slot reads it (t->cy, mod.c mod_begin), by track_render, outside mod_voice (hot RAM, closed); cycle_value gives the value the tick made, the same on
  * every call in a block (mod_cycle_voice and mod_f2_voice both read it).
  * State per voice (the part's own: one core writes a part's row, no lock): the progress (Q24, 0 .. 1 along the segment as the rise sees it, the fall counts it down), the value, the stage: 7 B */
-static int32_t cy_lin[NLIVE][NVOICE];                   /* the progress, Q24 */
-static uint16_t cy_y[NLIVE][NVOICE];                    /* the value the last tick made, Q15 */
-static uint8_t cy_st[NLIVE][NVOICE];                    /* 0 at rest (ONCE, ended: the value is 0), 1 rising, 2 falling */
+static int32_t cy_lin[NVOICE];                   /* the progress, Q24 */
+static uint16_t cy_y[NVOICE];                    /* the value the last tick made, Q15 */
+static uint8_t cy_st[NVOICE];                    /* 0 at rest (ONCE, ended: the value is 0), 1 rising, 2 falling */
 typedef struct { uint32_t q, kr, kf; uint8_t rv, fv; } cy_memo_t;
-static cy_memo_t cy_memo[NLIVE];   /* SYNC on: the two steps for this tempo and these values (their divides run when one changes) */
+static cy_memo_t cy_memo;   /* SYNC on: the two steps for this tempo and these values (their divides run when one changes) */
 
 /* y = x + c (x^2 - x), x Q15 (0..32768), c Q15 (the curve / 64) */
 static int32_t cy_curve(int32_t x, int32_t c)
@@ -31,7 +31,7 @@ static int32_t cy_inv(int32_t y, int32_t c)
     uint32_t s, num, den;
     if (!c)
         return y;
-    s = (uint32_t)wv_isqrt((uint64_t)(a * a + 4 * (int64_t)c * y));   /* Q15 */
+    s = (uint32_t)isqrt64((uint64_t)(a * a + 4 * (int64_t)c * y));   /* Q15 */
     num = s > (uint32_t)a ? s - (uint32_t)a : (uint32_t)a - s;
     den = (uint32_t)(c < 0 ? -2 * c : 2 * c);
     return clamp((int32_t)((num << 15) / den), 0, 32768);
@@ -42,7 +42,7 @@ static void cy_steps(const track_t *t, uint32_t *kr, uint32_t *kf)
     uint32_t r = (uint32_t)XV(t, X_CYRISE) & 127u, f = (uint32_t)XV(t, X_CYFALL) & 127u;
     if (XV(t, X_CYSYNC)) {
         uint32_t q = beat_samples();
-        cy_memo_t *m = &cy_memo[t - trk];
+        cy_memo_t *m = &cy_memo;
         if (m->q != q || m->rv != (uint8_t)r || m->fv != (uint8_t)f || !m->kr) {
             m->q = q;
             m->rv = (uint8_t)r;
@@ -61,10 +61,10 @@ static void cy_steps(const track_t *t, uint32_t *kr, uint32_t *kf)
 /* one tick (a block) of voice v's cycle, then its value */
 static __attribute__((noinline)) void cycle_tick(track_t *t, voice_t *v)
 {
-    uint32_t ti = (uint32_t)(t - trk), vi = (uint32_t)(v - t->v), st = cy_st[ti][vi], kr, kf;
-    int32_t lin = cy_lin[ti][vi], x, y, c = (int32_t)XV(t, X_CYCURVE) * 512;
+    uint32_t vi = (uint32_t)(v - t->v), st = cy_st[vi], kr, kf;
+    int32_t lin = cy_lin[vi], x, y, c = (int32_t)XV(t, X_CYCURVE) * 512;
     if (!st) {                                          /* at rest (ONCE, ended) */
-        cy_y[ti][vi] = 0;
+        cy_y[vi] = 0;
         return;
     }
     cy_steps(t, &kr, &kf);
@@ -85,22 +85,22 @@ static __attribute__((noinline)) void cycle_tick(track_t *t, voice_t *v)
     y = st == 2u ? 32768 - cy_curve(32768 - x, c) : cy_curve(x, c);
     if (st == 0u)
         y = 0;
-    cy_lin[ti][vi] = lin;
-    cy_st[ti][vi] = (uint8_t)st;
-    cy_y[ti][vi] = (uint16_t)clamp(y, 0, 32767);
+    cy_lin[vi] = lin;
+    cy_st[vi] = (uint8_t)st;
+    cy_y[vi] = (uint16_t)clamp(y, 0, 32767);
 }
 /* the CYCLE source of voice v (Q15, 0..32767): what the tick made, the same on every call of a block */
 __attribute__((noinline)) int32_t cycle_value(track_t *t, voice_t *v)
 {
-    uint32_t ti = (uint32_t)(t - trk), vi = (uint32_t)(v - t->v);
-    return ti < NLIVE && vi < NVOICE && !BYP(t, BY_CYC) ? cy_y[ti][vi] : 0;   /* (L/RRY 1.1 BYPASS: sends 0, the generator runs on) */          /* (a track of a test's own is none of the parts') */
+    uint32_t vi = (uint32_t)(v - t->v);
+    return vi < NVOICE && !BYP(t, BY_CYC) ? cy_y[vi] : 0;   /* (L/RRY 1.1 BYPASS: sends 0, the generator runs on) */
 }
 /* a note starts on voice v (voice_start; sounding: the voice already played, a retrigger or a steal): the rise from where the generator stands (no jump), from 0 on a fresh voice */
 static __attribute__((noinline)) void cycle_start(track_t *t, voice_t *v, int sounding)
 {
-    uint32_t ti = (uint32_t)(t - trk), vi = (uint32_t)(v - t->v);
-    if (ti >= NLIVE || vi >= NVOICE)
+    uint32_t vi = (uint32_t)(v - t->v);
+    if (vi >= NVOICE)
         return;
-    cy_lin[ti][vi] = sounding && cy_st[ti][vi] ? cy_inv((int32_t)cy_y[ti][vi], (int32_t)XV(t, X_CYCURVE) * 512) << 9 : 0;
-    cy_st[ti][vi] = 1;
+    cy_lin[vi] = sounding && cy_st[vi] ? cy_inv((int32_t)cy_y[vi], (int32_t)XV(t, X_CYCURVE) * 512) << 9 : 0;
+    cy_st[vi] = 1;
 }

@@ -8,7 +8,7 @@
  * SysEx F0 22 24 35 7D F7 (the stock soft key, tools/fm1_softkey.py) asks
  * the main loop to enter UBOOT. VID 0x1209 / PID 0x0001 is the pid.codes
  * TEST id: fine for the bench, must be replaced before any release
- * (L/RRY 0.2.14: product string "LRRY", maker "OSCILL/R"; VID / PID kept).
+ * (L/RRY 0.2.14: product string "LRRY", maker "OSCILL/R"; VID / PID kept; "FM-1 LRRY" since 2026-11-25).
  * LRRY_CDC=1 adds a CDC-ACM serial function (IAD composite: EP2 notify,
  * EP3 bulk data) for the console in console.c; LRRY_USB_LAYOUT picks how
  * the composite presents itself, usb_cdc_switch / LRRY_CDC_DEFAULT=0 leave
@@ -34,7 +34,7 @@
 #define LRRY_UAC_48K 1
 #endif
 #ifndef LRRY_UAC_AS_FIRST
-#define LRRY_UAC_AS_FIRST 1         /* from Felucca 1.5.1 (#67): the audio streaming interface first in the AC collection */
+#define LRRY_UAC_AS_FIRST 1         /* (#67) the audio streaming interface first in the AC collection */
 #endif
 #if !LRRY_UAC
 #undef LRRY_UAC_48K
@@ -165,7 +165,9 @@ static uint8_t sx_frame[640];
 static uint32_t sx_pos;
 static volatile uint32_t sx_frame_len;
 static volatile uint8_t sx_ready, sx_collect, sx_busy;
+#ifndef SXQ                                          /* the app sets 128 (lrry.c: a whole screen reader SAY); the update loader keeps 64 */
 #define SXQ 64u
+#endif
 static uint32_t sx_out_q[SXQ];
 static volatile uint32_t so_w, so_r;
 #endif
@@ -210,7 +212,7 @@ static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
  * and, with LRRY_CDC, the CDC-ACM console (communication + data). The endpoints never move:
  * EP1 MIDI, EP2 CDC notify, EP3 CDC data, EP4 audio.
  * bcdDevice: 3.00 MIDI, +0.10 the audio input (+0.20 since 1.1: 44.1 and 48 kHz, LRRY_UAC_48K), +0.08 the
- * audio streaming interface first in the AC collection (L/RRY 0.2.14, from Felucca 1.5.1, LRRY_UAC_AS_FIRST, #67), +0.01 CDC
+ * audio streaming interface first in the AC collection (L/RRY 0.2.14, LRRY_UAC_AS_FIRST, #67), +0.01 CDC
  * (+0.02 per LRRY_USB_LAYOUT step, so a host never reuses what it learnt about another layout).
  * LRRY_USB_LAYOUT, how the CDC build presents itself (#67: macOS 13-15 attach Apple's CDC composite
  * driver to a misc / IAD device that has a CDC function, and their kernel audio driver then never
@@ -247,7 +249,7 @@ static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
 #define FMT_LEN 0
 #endif
 #if LRRY_UAC
-/* L/RRY 0.2.14, from Felucca 1.5.1 (#67): the AC header's collection lists the audio streaming interface first, then
+/* L/RRY 0.2.14, (#67) the AC header's collection lists the audio streaming interface first, then
  * the MIDI one. The interface NUMBERS do not move (0 AC, 1 MIDI, 2 AS, endpoints as before); only the order of the
  * two baInterfaceNr bytes changes. The kernel AppleUSBAudio of macOS up to 15 (AppleUSBAudio-273.4.1,
  * AUAConfigurationDictionary::parseConfigurationDescriptor) removes a MIDI streaming interface from the collection
@@ -353,12 +355,12 @@ static uint8_t usb_cdc_on = LRRY_CDC_DEFAULT != 0;      /* the console is presen
 #endif
 #define UAC_AS_IF (AUD_IF + 2u)
 static const uint8_t STR0[4] = {4, 3, 0x09, 0x04};
-#ifdef LRRY_LOADER                                   /* the update loader: maker "OSCILL/R", product "LRRY Update" (the installer and the editor find it by "RRY"; owner 2026-11-07: no fork name on the unit) */
+#ifdef LRRY_LOADER                                   /* the update loader: maker "OSCILL/R", product "FM-1 LRRY Update" (owner 2026-11-25: "FM-1" in the name, so the Firmware Hub and M-VAVE's tools find it; our installer and editor find it by "RRY"; owner 2026-11-07: no fork name on the unit) */
 static const uint8_t STR1[] = {18, 3, 'O', 0, 'S', 0, 'C', 0, 'I', 0, 'L', 0, 'L', 0, '/', 0, 'R', 0};
-static const uint8_t STR2[] = {24, 3, 'L', 0, 'R', 0, 'R', 0, 'Y', 0, ' ', 0, 'U', 0, 'p', 0, 'd', 0, 'a', 0, 't', 0, 'e', 0};
-#else                                                   /* L/RRY 0.2.14: maker "OSCILL/R", product "LRRY" (macOS turns a "/" in the product name into "_" in Audio MIDI Setup, so the USB name is LRRY; VID / PID as ever; the host's port name is the product) */
+static const uint8_t STR2[] = {34, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'L', 0, 'R', 0, 'R', 0, 'Y', 0, ' ', 0, 'U', 0, 'p', 0, 'd', 0, 'a', 0, 't', 0, 'e', 0};
+#else                                                   /* L/RRY 0.2.14: maker "OSCILL/R", product "FM-1 LRRY" (owner 2026-11-25, GitHub issues #1 / #2: other installers find an FM-1 only by "FM-1" in the port name; macOS turns a "/" in the product name into "_" in Audio MIDI Setup, so the USB name says LRRY; VID / PID as ever; the host's port name is the product) */
 static const uint8_t STR1[] = {18, 3, 'O', 0, 'S', 0, 'C', 0, 'I', 0, 'L', 0, 'L', 0, '/', 0, 'R', 0};
-static const uint8_t STR2[] = {10, 3, 'L', 0, 'R', 0, 'R', 0, 'Y', 0};
+static const uint8_t STR2[] = {20, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'L', 0, 'R', 0, 'R', 0, 'Y', 0};
 #endif
 
 static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)

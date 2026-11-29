@@ -11,7 +11,7 @@ The csv (docs/MIDI_MAP_DEFAULTS.csv, the map of docs/design/MIDI_MAP_DESIGN_2.md
   cc         0..127
   target     a name from the fixed list below: the P_ and G_ names of core.h (read from core.h), the ext.h aliases (P_TWTYPE ..)
              and the X_ slot names, the actions, LOCKED (the 23 locked numbers) or REMOVED
-  part_rule  P (= CHANNEL, the part the CC's channel plays), PART1, PART2, G (= GLOBAL, any channel)
+  part_rule  P (= CHANNEL, the part the CC's channel plays), PART1, G (= GLOBAL, any channel)
   tag        SHIPPED or LOCKED
 
 Lines starting with # and blank lines are comments. REMOVED: the target that today sits on this number (the old numbers of the
@@ -37,11 +37,11 @@ SRC = HERE.parent / "firmware" / "src"
 DOCS_CSV = HERE.parents[1] / "docs" / "MIDI_MAP_DEFAULTS.csv"
 
 # the actions (firmware/src/midi_map.h MAP_T_*), the fixed part of the list of targets
-ACTIONS = ["MORPH", "ROLL_A", "ROLL_B", "UNDO", "ROLL", "AMOUNT", "TARGET", "SMART", "ARP", "PITCH", "MODE", "SPARE_BAL", "XFADE", "SPLIT",
-           "CUTOFF_SMART", "RES_SMART"]   # (item 157: SPARE_BAL is BALANCE's retired code, kept so no later code moves; no csv line may name it)
+ACTIONS = ["MORPH", "ROLL_A", "ROLL_B", "UNDO", "ROLL", "AMOUNT", "SPARE262", "SMART", "ARP", "PITCH", "SPARE266", "SPARE267", "SPARE268", "SPARE269",
+           "CUTOFF_SMART", "RES_SMART"]   # (SPARE: unused codes, kept so no later code moves; no csv line may name them)
 SPECIAL = ["LOCKED", "REMOVED"]
-GLOBAL_ONLY = {"MODE", "XFADE", "SPLIT"}            # act on any channel, before the MIDI IN routing
-EITHER = {"TARGET", "SMART", "ARP", "PITCH"}                   # global in effect, but heard only on a channel the routing hears (as today)
+GLOBAL_ONLY = set()                                # (none: no action acts before the MIDI IN routing)
+EITHER = {"SMART", "ARP", "PITCH"}                             # global in effect, but heard only on a channel the routing hears (as today)
 LOCKED_CC = [0, 1, 2, 4, 6, 11, 32, 38, 64] + list(range(96, 102)) + list(range(120, 128))   # MIDI_MAP_FINAL: 18 standard + the 5 inputs 1 2 4 11 64
 assert len(LOCKED_CC) == 23
 
@@ -52,7 +52,7 @@ TODAY = {5: "P_GLIDE", 7: "P_LEVEL", 10: "P_PAN", 71: "RES_SMART", 72: "P_REL", 
          112: "MODE", 116: "BALANCE", 117: "XFADE", 118: "SPLIT"}   # (history: BALANCE is no target since item 157; its old CC 116 must be REMOVED)
 assert len(TODAY) == 24
 
-RULES = {"P": 0, "CHANNEL": 0, "PART1": 1, "PART2": 2, "G": 3, "GLOBAL": 3}
+RULES = {"P": 0, "CHANNEL": 0, "PART1": 1, "G": 3, "GLOBAL": 3}
 
 
 class MapError(Exception):
@@ -151,7 +151,7 @@ def build(path):
         if tag not in ("SHIPPED", "LOCKED"):
             raise MapError(f"{where}: unknown tag {tag!r} (SHIPPED or LOCKED)")
         if rule not in RULES:
-            raise MapError(f"{where}: unknown part rule {rule!r} (P, PART1, PART2, G)")
+            raise MapError(f"{where}: unknown part rule {rule!r} (P, PART1, G)")
         if target not in names and target not in SPECIAL:
             raise MapError(f"{where}: unknown target {target!r}")
         if cc in LOCKED_CC:
@@ -168,10 +168,10 @@ def build(path):
         elif target in EITHER:
             ok = r in (0, 3)
         else:
-            ok = r in (0, 1, 2)
+            ok = r in (0, 1)
         if not ok:
             raise MapError(f"{where}: {target} cannot have the part rule {rule}")
-        key = (target, r if r in (1, 2) else 0)
+        key = (target, r if r == 1 else 0)
         if key in used:
             raise MapError(f"{where}: {target} is on CC {used[key]} already (one parameter has one CC)")
         used[key] = cc

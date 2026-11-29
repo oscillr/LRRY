@@ -11,8 +11,7 @@ every relocation from core 1's entry .c1_text = fm1_c1_main with tc_c1_step and 
 flash (its one caller is lrry_voice, in range Z) and calls nothing: it is X's. L/RRY 5.5 (test2): lrry_dirt_shape moved to range Z, the
 DIRT page's curve (ui_graph.c draw_graph, flash) calls it now. lrry_voice (core 0's lrry_render_set
 calls it from the flash) and tc_ctx_hash (core 0's part_voice) must be reachable from the flash: range Z (tools/ram_fns_z.py).
-L/RRY's engine clusters (PHYS, ANALOG, TRIO, PHASE, LOFI, VOICE, NOISE) and its two-core additions are gone with the engines or are no
-longer reached by core 1. tools/ram_place.py checks the object at every RAMPLACE build, tools/elfcheck.py the linked result.
+The functions of the old engines and the two-core additions that core 1 no longer reaches are gone from the list. tools/ram_place.py checks the object at every RAMPLACE build, tools/elfcheck.py the linked result.
 """
 import os
 

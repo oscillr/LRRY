@@ -3,26 +3,24 @@
 /* RATCH, a step's ratchet (core.h SF_RATCH, seq.c seq_step / seq_ratchet), on the real sequencer, project, user
  * preset and UI sources (with the stubs of tests/ui_test.c):
  *   PLAY       x1..x4: that many note-ons in one pass of the step, in equal parts of it, each retriggered after its
- *              gate; chords and the DRUM grid's hits repeat whole; x1 slides and ties out as before, x2..x4 never;
+ *              gate; chords repeat whole; x1 slides and ties out as before, x2..x4 never;
  *              the chance is rolled once per pass for all its parts; swing; STOP and an edit to fewer end them.
- *   PROJECTS   FUN8 round trip of x1..x4 (bit 7 of the velocity and chance bytes), an x1 project packs those bytes
- *              as before, FUN7 / FUN6 images load x1.
- *   PRESETS    a user preset's note pattern keeps it (flags 8 | 16, UP_PUT too); a drum grid record has no room: x1.
+ *   PROJECTS   the project round trip of x1..x4, and a pattern slot's step packing (bit 7 of the velocity and chance bytes).
+ *   PRESETS    a user preset's note pattern keeps it (flags 8 | 16, UP_PUT too).
  *   UI         SEQ > AUTOMATION RATCH rows, KNOB 4 (x1..x4, clamped, the row's step; dimmed on a REST, a TIE, an empty
- *              step); the piano roll and the DRUM grid draw a ratcheted step in its parts, the roll no slide line
+ *              step); the piano roll draws a ratcheted step in its parts, the roll no slide line
  *              out of one.
  * The editor protocol (STEP_SET / TRACK_STEP, INFO 52 01 04) is in tests/editor_test.c. Built and run by
  * tests/run_tests.sh. */
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
-#include "old_pack.h"                         /* (FUN7 as firmware before wrote it: now only to show it is refused) */
 
 /* track 1 alone, a one-step loop: step 0 NOTE 60 (flags), RATCH hits, GATE 64, no swing; the transport started */
 static track_t *one_step(uint32_t hits, uint32_t flags)
 {
     track_t *t;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     track_defaults_steps(t);
     t->p[P_SLEN] = 1;
     t->p[P_SGATE] = 64;
@@ -119,7 +117,7 @@ static int play(void)
 
     t = one_step(2, 0);                               /* swing: a step's parts stay inside its swung length */
     t->p[P_SLEN] = 2;
-    t->p[P_SSWING] = SWING_MAX;
+    song.g[G_SWING] = SWING_MAX;   /* (2026-11-24: one swing, TEMPO's) */
     t->step[1] = t->step[0];
     seq_start();
     n = run(t, (step_len(t, 0) + step_len(t, 1)) / CTL - 1u, at, 8, 0);
@@ -145,56 +143,31 @@ static int projects(void)
     int bad = 0, ok = 1;
     project_t before, after;
     project_store_t packed;
-    uint32_t i, k, pos;
+    uint8_t b9[9];
+    step_t u;
+    uint32_t i;
     track_t *t;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     for (i = 0; i < 8u; i++) {
         t->step[i] = (step_t){{(uint8_t)(60 + i)}, 1, ST_NOTE, i & 1u ? SF_ACCENT : 0u, i & 2u ? 127u : 90u};
         step_set_ratchet(&t->step[i], 1u + i % 4u);
         step_set_chance(&t->step[i], i < 4u ? 100u : i == 4u ? 0u : 30u);
     }
-    trk[1].step[5] = (step_t){{64}, 1, ST_NOTE, 0, 100};   /* (L/RRY: part B) */
-    step_set_ratchet(&trk[1].step[5], 4);
     project_capture(&before);
     ok = proj_pack(&packed, &before) && proj_import(&after, &packed, sizeof packed) &&
-         !memcmp(&before.t, &after.t, NSHOWN * sizeof before.t[0]);
+         !memcmp(&before.t, &after.t, sizeof before.t);
     for (i = 0; ok && i < 8u; i++)
         ok &= step_ratchet(&after.t[0].step[i]) == 1u + i % 4u && step_chance(&after.t[0].step[i]) == step_chance(&before.t[0].step[i]) &&
               after.t[0].step[i].vel == before.t[0].step[i].vel;
-    bad += check("FUN8: x1..x4 round trip with their velocity, accent and chance (0 and 30 %)", ok &&
-                 step_ratchet(&after.t[1].step[5]) == 4u);
-    pos = 68u + P_COUNT + 2u + 3u * 9u;              /* step 3 of track 1: x4 -> bit 7 of its velocity and chance */
-    bad += check("  x4 is bit 7 of the velocity and the chance bytes", (packed.raw[pos + 5] & 128u) && (packed.raw[pos + 8] & 128u) &&
-                 (packed.raw[pos + 5] & 127u) == before.t[0].step[3].vel);
-    for (k = 0; k < NTRK; k++)
-        for (i = 0; i < NSTEP; i++)
-            trk[k].step[i].flags &= (uint8_t)~SF_RATCH;
-    project_capture(&before);
-    proj_pack(&packed, &before);
-    ok = 1;
-    for (k = 0, pos = 68u; k < PROJ_NTRK; k++, pos += P_COUNT + 2u + NSTEP * 9u)
-        for (i = 0; i < NSTEP; i++)
-            ok &= packed.raw[pos + P_COUNT + 2u + i * 9u + 5u] < 128u && packed.raw[pos + P_COUNT + 2u + i * 9u + 8u] < 128u;
-    bad += check("  a project without ratchets: every velocity and chance byte below 128, as firmware before wrote", ok);
-    {   /* a FUN7 image (its tracks without patches) as firmware before RATCH wrote it, and a FUN6 (10-byte steps): L/RRY 0.2.14 reads
-         * neither any more (they used to load with every step x1); both are refused */
-        project_store_t old;
-        project_t fun7;
-        uint8_t v6[3388];
-        ok = old_pack(old.raw, &before, OLD_FUN7, P_COUNT) == 3388u && !proj_import(&fun7, &old, 3388u);
-        bad += check("  FUN7 of before: refused (no longer read)", ok);
-        memcpy(v6, old.raw, sizeof v6);
-        v6[0] = '6';                                      /* the magic "FUN6" */
-        bad += check("  FUN6: refused (no longer read)", !proj_import(&after, v6, sizeof v6));
-    }
-    ui_power_on();                                   /* a real save and load */
-    step_set_ratchet(&trk[1].step[7], 3);
-    trk[1].step[7].time = ST_NOTE; trk[1].step[7].n = 1; trk[1].step[7].note[0] = 50;
-    project_save(2);
-    step_set_ratchet(&trk[1].step[7], 1);
-    project_load(2);
-    bad += check("  project save and load keep the ratchet", step_ratchet(&trk[1].step[7]) == 3u);
+    bad += check("FUN8: x1..x4 round trip with their velocity, accent and chance (0 and 30 %)", ok);
+    ps_pack_step(&t->step[3], b9);                   /* a pattern slot's step: x4 -> bit 7 of its velocity and chance bytes */
+    bad += check("  x4 is bit 7 of the velocity and the chance bytes", (b9[5] & 128u) && (b9[8] & 128u) &&
+                 (b9[5] & 127u) == t->step[3].vel);
+    memset(&u, 0, sizeof u);
+    bad += check("  and unpacks to x4 again", ps_unpack_step(b9, &u) && step_ratchet(&u) == 4u);
+    ps_pack_step(&t->step[0], b9);                   /* x1: both bytes below 128 */
+    bad += check("  an x1 step: every velocity and chance byte below 128", b9[5] < 128u && b9[8] < 128u);
     return bad;
 }
 
@@ -206,7 +179,7 @@ static int presets(void)
     uint32_t slot, i, k, n;
     track_t *t;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     track_defaults_steps(t);
     for (i = 0; i < 16u; i++)
         t->step[i] = (step_t){{(uint8_t)(48 + i)}, 1, ST_NOTE, 0, 100};
@@ -220,8 +193,8 @@ static int presets(void)
     bad += check("user preset note pattern: x3 and an accented x4 stored in its flags and loaded back",
                  step_ratchet(&t->step[2]) == 3u && step_ratchet(&t->step[5]) == 4u && t->step[5].flags & SF_ACCENT &&
                  step_ratchet(&t->step[0]) == 1u && r.flags[2] == 2u << SF_RATCH_SH);
-    k = 0;                                           /* UP_PUT: slot, engine, name, values, 16 x (note, flags) */
-    a[k++] = 3; a[k++] = (uint8_t)t->eng_req;
+    k = 0;                                           /* UP_PUT: slot, a spare byte, name, values, 16 x (note, flags) */
+    a[k++] = 3; a[k++] = 0;
     memcpy(a + k, "RAT", 4); k += 4;
     for (i = 0; i < P_COUNT; i++) { a[k++] = (uint8_t)((t->p[i] + 8192) & 127); a[k++] = (uint8_t)((t->p[i] + 8192) >> 7); }
     for (i = 0; i < 16u; i++) { a[k++] = r.note[i]; a[k++] = r.flags[i]; }

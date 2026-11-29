@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-// Felucca in an AudioWorklet: felucca.wasm is the whole FM-1 firmware against a simulated FM-1
+// L/RRY in an AudioWorklet: lrry.wasm is the whole FM-1 firmware against a simulated FM-1
 // (web/emu/lrry_web.c). Each render quantum asks it for 128 frames, which runs the device's clock forward;
 // between quanta the page's input goes in and, about 30 times a second (4 when the page is hidden), the screen,
 // the lights and any changed flash go out. After X0X's web/emu/worklet.js (charlesvestal/fm1-x0x, GPL-3.0).
 
-// The flash the page keeps: storage.c's areas (projects, user presets and their FM6 patches, the user sample
-// slots 0x97000..0xDFFFF, L/RRY's multis (0x97000..0x9EFFF, 0xCE000..0xD5FFF) and pattern slots (0xD6000..0xDBFFF) among them; the autosave 0xE5000..0xE6FFF (1.2)
-// and FM6's voice bank 0xE7000 (1.4.1); the settings and the second FM6 copy 0xFC000..0xFFFFF), only the sectors that
+// The flash the page keeps: storage.c's areas (the patches and the pattern slots (0xD6000..0xDBFFF) in 0x97000..0xDFFFF,
+// the autosave 0xE5000..0xE6FFF, the settings 0xFC000..0xFFFFF), only the sectors that
 // hold something (an erased sector is all 0xFF). {offset: bytes}
 export const STORE_AREAS = [[0x97000, 0xE0000], [0xE5000, 0xE8000], [0xFC000, 0x100000]];
 export function storeSectors(nor) {
@@ -70,7 +69,7 @@ export const HOLD_MS = 24;
 
 if (typeof registerProcessor === "function") {
   const clock = globalThis.performance ? () => globalThis.performance.now() : () => Date.now();
-  class Felucca extends AudioWorkletProcessor {
+  class Lrry extends AudioWorkletProcessor {
     constructor() {
       super();
       this.ex = null;
@@ -111,6 +110,11 @@ if (typeof registerProcessor === "function") {
       else if (m.type === "master") ex.web_master(m.value | 0);
       else if (m.type === "midi") ex.web_midi(m.data[0] | 0, m.data[1] | 0, m.data[2] | 0);
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
+      else if (m.type === "sysex" && ex.web_sysex) {   // a screen reader's SysEx, the bytes between F0 and F7 (after X0X's worklet)
+        const b = m.bytes.slice(0, 64);
+        new Uint8Array(ex.memory.buffer, ex.web_sysex_in(), b.length).set(b);
+        ex.web_sysex(b.length);
+      }
     }
 
     publish() {
@@ -150,7 +154,13 @@ if (typeof registerProcessor === "function") {
         msg.reboot = true;
         msg.sectors = storeSectors(new Uint8Array(mem, ex.web_nor(), ex.web_nor_size()));
       }
-      if (msg.leds || msg.fb || msg.sectors || msg.reboot || msg.load !== undefined) this.port.postMessage(msg, transfer);
+      const said = ex.web_said_len ? ex.web_said_len() : 0;
+      if (said) {                                     // what the device said for a screen reader, whole F0..F7 frames
+        msg.said = new Uint8Array(mem, ex.web_said_buf(), said).slice();
+        ex.web_said_clear();
+        transfer.push(msg.said.buffer);
+      }
+      if (msg.leds || msg.fb || msg.sectors || msg.reboot || msg.said || msg.load !== undefined) this.port.postMessage(msg, transfer);
     }
 
     // A click's down and up can arrive within one render quantum, but the FM-1's contacts never close for less than
@@ -184,5 +194,5 @@ if (typeof registerProcessor === "function") {
       return true;
     }
   }
-  registerProcessor("felucca", Felucca);
+  registerProcessor("lrry", Lrry);
 }

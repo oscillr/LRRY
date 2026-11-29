@@ -1,31 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // L/RRY editor: BYPASS toggles (0.2.25, owner: "bypass for everything"). Editor-only actions on EXISTING parameters: a toggle sets a section's
 // switch (or its level) to the value that takes the section out of the sound and REMEMBERS the values it had; the second press puts them back.
-// DRY sets every section of both parts and the master stages at once and remembers all of it. Nothing new is sent: SET / TRACK_PARAM / MENU_SET only.
+// DRY sets every section of the part and the master stages at once and remembers all of it. Nothing new is sent: SET / TRACK_PARAM / MENU_SET only.
 // A section counts as bypassed while every one of its values is at its "off" value; turning a bypassed control by hand ends the bypass
-// (its memory is dropped: the hand-set value wins). No DOM, no I/O: get(where, id) / set(where, id, v) are handed in (where: 0 / 1 a part, "m" a MENU setting).
+// (its memory is dropped: the hand-set value wins). No DOM, no I/O: get(where, id) / set(where, id, v) are handed in (where: 0 the part, "m" a MENU setting).
 // What has no existing switch (so no toggle here): the chorus and reverb buses themselves (only the sends feed them, so the toggles of the
-// CHORUS / DELAY / REVERB cards zero both parts' sends to that bus), the multimode filter (its bypass is CUT fully open with MODE LOW-PASS: a sound setting,
-// not an effect), the arpeggiator / chord (not effects). The unit's own MODULES switches (SENDS, PART FX) bypass more at once but are device settings.
+// CHORUS / DELAY / REVERB cards zero the part's send to that bus), the multimode filter (its bypass is CUT fully open with MODE LOW-PASS: a sound setting,
+// not an effect), the arpeggiator / chord (not effects). The unit's own MODULES switches (SENDS) bypass more at once but are device settings.
 export const PART_SECTIONS = {
-  sat: { label: "SATURATOR", items: [[33, 0]] },
-  insert: { label: "INSERT", items: [[96, 0]] },
-  eq: { label: "EQUALIZER", items: [[8, 0], [88, 0], [103, 0]] },   // (0.2.25 layout round: no EQ switch; the three gains LOW MID HIGH to 0 dB: a flat EQ is not run)
-  duck: { label: "DUCKING", items: [[111, 3]] },          // (DUCK SOURCE 3 = OFF)
   sends: { label: "SENDS", items: [[34, 0], [35, 0], [36, 0]] },
 };
 export const BUS_SECTIONS = {
   chorus: { label: "CHORUS", send: 34 }, delay: { label: "DELAY", send: 35 }, reverb: { label: "REVERB", send: 36 },
 };
-export const MASTER_SECTIONS = {                          // MENU setting ids (editor_menu.c): BASS MONO OFF, WIDTH 100 % = as it is; RATIO OFF (the stored 1:1)
-  stereo: { label: "STEREO MASTER", items: [[33, 0], [42, 100]] }, comp: { label: "COMPRESSOR", items: [[35, 0]] },   // (0.2.25 layout round: one card each, in the order of the sound)
+export const MASTER_SECTIONS = {                          // MENU setting ids (editor_menu.c): BASS MONO OFF, WIDTH 100 % = as it is
+  stereo: { label: "STEREO MASTER", items: [[33, 0], [42, 100]] },
 };
-// the (where, id, off) list of a key: "p0:sat", "bus:delay", "m:comp", "dry"
+// the (where, id, off) list of a key: "p0:sends", "bus:delay", "m:stereo", "dry"
 export function itemsOf(key) {
-  if (key === "dry") return [...[0, 1].flatMap((p) => Object.keys(PART_SECTIONS).flatMap((k) => itemsOf(`p${p}:${k}`))), ...Object.keys(MASTER_SECTIONS).flatMap((k) => itemsOf(`m:${k}`))];
+  if (key === "dry") return [...[0].flatMap((p) => Object.keys(PART_SECTIONS).flatMap((k) => itemsOf(`p${p}:${k}`))), ...Object.keys(MASTER_SECTIONS).flatMap((k) => itemsOf(`m:${k}`))];
   const [a, b] = key.split(":");
-  if (a === "p0" || a === "p1") return (PART_SECTIONS[b]?.items ?? []).map(([id, off]) => ({ where: +a[1], id, off }));
-  if (a === "bus") return BUS_SECTIONS[b] ? [0, 1].map((p) => ({ where: p, id: BUS_SECTIONS[b].send, off: 0 })) : [];
+  if (a === "p0") return (PART_SECTIONS[b]?.items ?? []).map(([id, off]) => ({ where: +a[1], id, off }));
+  if (a === "bus") return BUS_SECTIONS[b] ? [0].map((p) => ({ where: p, id: BUS_SECTIONS[b].send, off: 0 })) : [];
   if (a === "m") return (MASTER_SECTIONS[b]?.items ?? []).map(([id, off]) => ({ where: "m", id, off }));
   return [];
 }

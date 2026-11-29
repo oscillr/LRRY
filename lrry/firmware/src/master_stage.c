@@ -86,8 +86,7 @@ static inline void master_out(int32_t *l, int32_t *r)
     *r = softclip(*r);
 }
 
-/* SPLIT (L/RRY step 5): master_out with each channel its own limiter (a linked one would duck part 2 on part 1's peaks: part 1's
- * envelope on the right). The DC blocker and the soft clip are per channel already */
+/* envelope on the right). The DC blocker and the soft clip are per channel already */
 static int32_t lim_env_r = LIM_T;
 static inline int32_t lim_one(int32_t x, int32_t *env)
 {

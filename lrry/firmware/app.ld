@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* FELUCCA memory map.
+/* L/RRY memory map.
  * Code + constants execute in place from XIP (app.bin offset 0 = 0x02000120).
  * 0x01C00000..0x01C06000 holds .ram_text (code that must run while the flash
  * is busy: the flash driver); 0x01C06000..0x01C08000 stays for RAM-run debug.
@@ -11,7 +11,7 @@
  * STACKS with 256-byte guard bands; NOINIT survives resets and UBOOT entry.
  * 0x01C7FD4C.. is reserved: boot_info (52 B, the SDK's linker.ld: 0x1c7fe00 - 128 - 52), boot-state mailbox (0x01C7FD80), vector table
  * (L/RRY bench branch, 2026-10-14: NOINIT ended at 0x01C7FD50, 4 bytes into boot_info on paper; nothing lay there: .noinit is 0xCC
- * bytes at 0x01C7C000 (felucca.elf, 0.2.12). Now it ends where boot_info starts; the image is the same) */
+ * bytes at 0x01C7C000 (lrry.elf, 0.2.12). Now it ends where boot_info starts; the image is the same) */
 MEMORY
 {
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC

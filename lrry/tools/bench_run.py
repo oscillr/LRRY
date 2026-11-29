@@ -5,7 +5,7 @@
 
 The tools run with LRRY/.venv/bin/python (mido and python-rtmidi are installed there; kept for later runs, never delete it). fm1_install.py needs it. bench_run.py is standard library only; with --record it (and bench_record.py) also needs numpy, which the venv does not hold: use the system python3 for --record.
 
-  python3 tools/bench_run.py                          the suite OWNER-1 on the unit (about 30 minutes with both soaks)
+  python3 tools/bench_run.py                          the suite LRRY-CHECK on the unit
   python3 tools/bench_run.py --only M07-CHORDS,SILENCE  some tests
   python3 tools/bench_run.py --list / --dry-run       what the suite holds / the console words it would send, no unit
   python3 tools/bench_run.py --soak 60                every soak this long (seconds)       --no-soak  leave the soaks out
@@ -13,10 +13,9 @@ The tools run with LRRY/.venv/bin/python (mido and python-rtmidi are installed t
   python3 tools/bench_run.py --record [--two-core] [--suite NAME]   (stage 2) also record the unit's USB audio during every test and analyze it
                                                                      (clicks, gaps, level, DC, centroid, tail: tools/bench_analyze.py); --keep N runs keep their audio
   python3 tools/bench_run.py --record --repeat 3 --only STRESS-DEF   (BENCHR2) the test three times back to back; the summary has an aggregate line per test
-  python3 tools/bench_run.py --record --suite RECORD-2              (BENCHR2) the recorder suite with repeats, about 22 minutes: release_drafts/BENCH_RECORD2.md
-  python3 tools/bench_run.py --onset --suite POLY-MAX-BUDGET-A   (L/RRY 1.1 item 142) also the run-wide counters: the unit's `status` before `bench run` and after the result line, so
+  python3 tools/bench_run.py --onset --suite LRRY-POLY           (L/RRY 1.1 item 142) also the run-wide counters: the unit's `status` before `bench run` and after the result line, so
                                                      missed halves, shed voices and LIGHT FX from 0.0 s (the note-on burst) count, not only those inside the CPU window
-                                                     (`measure`, 1.0 .. 6.0 s in the POLY-MAX suites). Columns run_late, run_shed, run_lfx; any missed half or shed voice
+                                                     (`measure`). Columns run_late, run_shed, run_lfx; any missed half or shed voice
                                                      over the run is a FAIL, a LIGHT FX outside the window a WARN. (The core-1 counters tc* / tm* and vlate_events.csv
                                                      always cover the whole run: they are taken at `bench run` and at the result; the ring of very late jobs keeps the newest 16)
   python3 tools/bench_run.py --prove-chain [--minutes N]   (stage 2, a LRRY_UAC_TONE build such as BENCHA1) record the unit's test triangle for 10 minutes and check
@@ -29,25 +28,24 @@ words `bench ...` (firmware/src/bench.c), the unit plays the test itself on its 
 A suite is a plain text file (tools/bench_suites/*.txt), one test after another, times in seconds from the test's start:
 
   test    NAME   text                       a test (NAME has no spaces)           cycle NAME period S  .. end     a block, never run alone
-  load    multi 7 "FINAL REEL"              a multi (the name is checked on the unit; a wrong name: the test is SKIPPED)
-  load    patch 1 #61 "EVOLVING PAD"        patch slot #NN to part 1 or 2
-  mode    DUEL|STEREO|LAYER                 scene "HVY DUEL 8+8"   a row of the bench list (the NOTES budget held open)
+  load    patch 1 #61 "EVOLVING PAD"        patch slot #NN to the part (1)
+  scene   NAME                              a row of the bench list (the NOTES budget held open)
   set     1 CUT 60   /  set g BPM 120       any part or global value (the unit's label or id; enum names too)
   matrix  1 slot 8 LFO2 S&H CUT +63 [rate 100]   source [LFO 2's wave] destination amount
   at 0.0  chord C4 E4 G4 vel 90 [ch 1]      note C4 vel 90 len 0.5 | release | morph 0 127 over 3 [curve smooth]
-  at 2.0  aftertouch 0 127 over 2 | wheel 0 127 over 2 | run C2 C6 step 0.03 legato | save-test | settle S
+  at 2.0  aftertouch 0 127 over 2 | wheel 0 127 over 2 | cc 74 0 127 over 2 | run C2 C6 step 0.03 legato | save-test | settle S
   tail 5       measure 1.0 12.0      the test ends 5 s after its last event; the CPU window (default: all)
   expect  exact|close|report         how a later comparison judges it (stage 3; recorded only)
   soak    600 repeat M07-CYCLE       the block repeated for 600 s            check 60     the RAM check and counters every 60 s
   sound 1 ANALOG DEAR|N / mods SENDS OFF / bypass g REV ON / master COMP 4 / morph 1 OFF|ON|ROLL S A|FADER N / keysense OFF|VEL|AT|BOTH   (item 105, the COST-CAL words: bench.c bench_con_cal)
-  tune    slack 10443 | calm 2500 | pause off | lrun 4 | vrun 1 | vwin 8 2000 | floor 0 | core1 off|on     (BENCHT2 and later; vwin and floor BENCHT3; core1 BENCHV3: core 1 treated as down, core 0 plays part 2, the budget has the one-core numbers, tc column 1, no power-cycle) the runner's margin settings for this test (`bench slack ...`); the unit puts them back at the next `bench reset`
+  tune    slack 10443 | calm 2500 | pause off | lrun 4 | vrun 1 | vwin 8 2000 | floor 0 | core1 off|on     (BENCHT2 and later; vwin and floor BENCHT3; core1 BENCHV3: core 1 treated as down, core 0 renders core 1's voices, the budget has the one-core numbers, tc column 1, no power-cycle) the runner's margin settings for this test (`bench slack ...`); the unit puts them back at the next `bench reset`
   ref     41.8 62.2                  (BENCHT3) the CPU average and peak the same test gave in an earlier build; the summary prints them beside this run's
   onecore-of NAME                    (inside a test, with --record) this test is the ONE-CORE REFERENCE of the test NAME: it must play the same scene with core 1 given no jobs
                                      (`tune core1 off` since BENCHV3; `tune slack 400000` no longer does it since L/RRY 1.1 item 90, HANDOFF_V2 item 110; no power-cycle). The summary compares the
                                      recorded clicks and gaps of NAME with this one's: only those above the reference count against NAME (BENCH_JOIN1.md)
   repeat N                           (inside a test) run this test N times back to back (--repeat N on the command line overrides it); each repeat does its own bench reset
   diag                               (a line of its own, before the first test) a diagnosis suite: very late blocks and pauses are WARN, not FAIL; inside a test: that test only (BENCHT4)
-Notes: C4 = 60. Channel 1 is part 1, channel 2 part 2 (GLO > MIDI). `curve` is accepted; the ramps are linear.
+Notes: C4 = 60. Channel 1 is the part's. `curve` is accepted; the ramps are linear.
 """
 import argparse
 import csv
@@ -64,7 +62,7 @@ import termios
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_SUITE = os.path.join(HERE, "bench_suites", "OWNER-1.txt")
+DEFAULT_SUITE = os.path.join(HERE, "bench_suites", "LRRY-CHECK.txt")
 RUNS_DEFAULT = "bench_runs"
 
 
@@ -160,6 +158,14 @@ def parse_at(test, tok):
                 continue
             test.add(t, f"off {c} {n}")
             test.sounding.pop((c, n))
+    elif kw == "cc":
+        # cc N A B over S: any controller N moved from A to B over S seconds (the unit's `ramp`; owner 2026-11-26, the octopus test: knobs turning while chords play)
+        if len(rest) < 5 or rest[3] != "over":
+            raise SuiteError("usage: cc N A B over S")
+        cc, a, b, s = int(rest[0]), int(rest[1]), int(rest[2]), float(rest[4])
+        if not (0 <= cc <= 127 and 0 <= a <= 127 and 0 <= b <= 127):
+            raise SuiteError("cc: N, A and B are 0..127")
+        test.add(t, f"ramp {ch} {cc} {a} {b} {int(round(s * 1000))}", s)
     elif kw in ("morph", "aftertouch", "wheel"):
         if "curve" in rest:
             i = rest.index("curve")
@@ -214,19 +220,15 @@ def parse_suite(text):
             elif cur is None:
                 raise SuiteError("outside a test")
             elif k == "load":
-                if tok[1] == "multi":
-                    cur.setup.append(("multi", int(tok[2]), tok[3] if len(tok) > 3 else ""))
-                elif tok[1] == "patch":
+                if tok[1] == "patch":
                     cur.setup.append(("patch", int(tok[2]), int(tok[3].lstrip("#")), tok[4] if len(tok) > 4 else ""))
                 else:
-                    raise SuiteError("load multi N \"NAME\" | load patch PART #NN \"NAME\"")
-            elif k == "mode":
-                cur.setup.append(("mode", tok[1].upper()))
+                    raise SuiteError("load patch PART #NN \"NAME\"")
             elif k == "scene":
                 cur.setup.append(("scene", " ".join(tok[1:])))
             elif k == "budget":
                 cur.setup.append(("budget", tok[1].upper()))
-            elif k in ("sound", "mods", "bypass", "master", "morph", "keysense"):   # L/RRY 1.1 item 105 (COST-CAL, tools/gen_cost_suite.py): console words passed on as they are
+            elif k in ("sound", "mods", "bypass", "master", "morph", "keysense", "vage", "fprobe"):   # L/RRY 1.1 item 105 (COST-CAL, tools/gen_cost_suite.py): console words passed on as they are
                 cur.setup.append(("raw", " ".join(tok)))
             elif k == "set":
                 cur.setup.append(("set", tok[1:]))
@@ -335,12 +337,8 @@ def setup_words(test):
     """the console words that set the scene, in order: (word, expected name or None)"""
     out = []
     for s in test.setup:
-        if s[0] == "multi":
-            out.append((f"load multi {s[1]}", s[2]))
-        elif s[0] == "patch":
+        if s[0] == "patch":
             out.append((f"load patch {s[1]} {s[2]}", s[3]))
-        elif s[0] == "mode":
-            out.append((f"mode {s[1]}", None))
         elif s[0] == "scene":
             out.append((f"scene {s[1]}", None))
         elif s[0] == "budget":
@@ -582,7 +580,7 @@ HIST_EDGES = {"hsd": ["<2", "<5", "<10", "<25", "<50", "<100", "<250", ">=250"],
               "hmg": ["<-500", "<-100", "<0", "<100", "<250", "<500", "<1000", ">=1000"]}
 TC_COLS = ["tc", "tcwhy", "tcblocks", "tcintime", "tclate", "tcvlate", "tcsilent", "tcwait", "tcown", "tcrefused", "tcnoans", "tcpauses",
            "tcresumes", "tctrims", "tcparks", "tcvlok", "tcpfault", "tcprun", "tcpwin", "tcplate", "c1stack"]
-TC_WHY = {"OK": "core 1 plays part 2",
+TC_WHY = {"OK": "core 1 renders voices",
           "NOANSWER": "core 1 did not answer at the start (the unit plays on one core)",
           "NOTARMED": "the start was not armed",
           "SKIPBOOT": "the boot guard skipped the start (the last start died within 30 s)",
@@ -608,7 +606,7 @@ def parse_cores(info_line):
 def cores_line(mode, why):
     """the line at the top of the summary and printed at the start of a run"""
     if mode == "2":
-        return "CORES: two cores active (core 1 plays part 2)"
+        return "CORES: two cores active (core 1 renders voices)"
     if mode == "1":
         return f"CORES: one core, reason {why} ({why_text(why)})"
     if mode == "-":
@@ -624,14 +622,14 @@ def tc_int(r, k):
 
 
 def tc_info(r):
-    """the info text of a result (not a verdict): the blocks core 0 played part 2 itself ('own'), the pauses, the flash parks, the stack peak"""
+    """the info text of a result (not a verdict): the blocks core 0 rendered core 1's voices itself ('own'), the pauses, the flash parks, the stack peak"""
     if r.get("tc") not in ("1", "2"):
         return ""
     bits = []
     if r.get("tcwhy") == "CORE1OFF":
-        bits.append("core 1 switched off by the test (tune core1 off): core 0 plays part 2, one-core budget")
+        bits.append("core 1 switched off by the test (tune core1 off): core 0 renders all voices, one-core budget")
     if tc_int(r, "tcown"):
-        bits.append(f"own {r['tcown']} (core 0 played part 2 itself)")
+        bits.append(f"own {r['tcown']} (core 0 rendered core 1's voices itself)")
         if r.get("tmjobs", "") != "":
             bits[-1] += f" = {tc_int(r, 'tmowndown')} core 1 down + {tc_int(r, 'tmownpark')} flash park + {tc_int(r, 'tmownpause')} paused + {tc_int(r, 'tmowndl')} deadline already past"
             if r.get("tmownfl", "") != "":
@@ -687,14 +685,14 @@ def verdict(r, base, test):
                 if vok:
                     bump(1, f"{vok} very late blocks (the job finished inside its wait limit; nothing paused)")
                 if ps:
-                    bump(1 if diag else 2, f"{ps} pauses (fault {tc_int(r, 'tcpfault')}, run of very late {tc_int(r, 'tcprun')}, window {tc_int(r, 'tcpwin')}, run of late {tc_int(r, 'tcplate')}): core 0 played part 2 itself for the calm period" + (" (diagnosis run: counted)" if diag else ""))
+                    bump(1 if diag else 2, f"{ps} pauses (fault {tc_int(r, 'tcpfault')}, run of very late {tc_int(r, 'tcprun')}, window {tc_int(r, 'tcpwin')}, run of late {tc_int(r, 'tcplate')}): core 0 rendered core 1's voices itself for the calm period" + (" (diagnosis run: counted)" if diag else ""))
             elif vl:
                 if diag:
                     bump(1, f"{vl} very late blocks (diagnosis run: counted, not a fault here)")
                 else:
                     bump(2, f"{vl} very late blocks (core 1 missed the deadline)")
             if sl:
-                bump(2, f"{sl} silent blocks (part 2 was silent)")
+                bump(2, f"{sl} silent blocks (core 1's voices were silent)")
             if tc_int(r, "tcrefused"):
                 bump(2, f"{r['tcrefused']} refused jobs")
             if tc_int(r, "tcnoans"):
@@ -1070,10 +1068,10 @@ def aggregate(results, tests):
         else:
             verdict_ = LEVELS[max(lv)]
         reasons = []
-        multi = len(rows) > 1
+        several = len(rows) > 1
         for r in rows:
             if r.get("verdict") in ("WARN", "FAIL") or r.get("verdict") == "SKIP":
-                reasons.append((f"repeat {r.get('rep', 1)}: " if multi else "") + (r.get("why") or r.get("verdict")))
+                reasons.append((f"repeat {r.get('rep', 1)}: " if several else "") + (r.get("why") or r.get("verdict")))
         ev = _ints(rows, "note_events")
         out.append(dict(test=t.name, reps=len(rows), rows=rows, verdict=verdict_, passes=sum(1 for r in rows if r.get("verdict") == "PASS"),
                         clicks=_ints(rows, "clicks"), gaps=_ints(rows, "gaps"), setup_clicks=_ints(rows, "setup_clicks"), setup_gaps=_ints(rows, "setup_gaps"),
@@ -1168,7 +1166,7 @@ def fmt_summary(name, build, tests, results, cores=None):
         if r.get("info"):
             why += (" " if why else "") + f"[info: {r['info']}]"
         rf = refs.get(r["test"])
-        lines.append(f"{lab(r):<20}{cpu:<24}" + (f"{(rf[0] + ' / ' + rf[1]) if rf else '':<18}" if refs else "") + f"{r['vox']:>7}{r['notes1'] + '+' + r['notes2']:>8}  {tc_cell(r):<16}" + (f"{audio_cell(r):<18}" if aud else "")
+        lines.append(f"{lab(r):<20}{cpu:<24}" + (f"{(rf[0] + ' / ' + rf[1]) if rf else '':<18}" if refs else "") + f"{r['vox']:>7}{r.get('notes', ''):>8}  {tc_cell(r):<16}" + (f"{audio_cell(r):<18}" if aud else "")
                      + (f"{(str(r.get('setup_clicks', '')) + '/' + str(r.get('setup_gaps', ''))) if r.get('mark_s') not in (None, '') else '-':<10}" if marked else "") + f"{r['verdict']:<8} {why}")
     n = {v: sum(1 for r in results if r.get("verdict") == v) for v in ("PASS", "WARN", "FAIL", "SKIP")}
     lines.append(f"{n['PASS']} PASS  {n['WARN']} WARN  {n['FAIL']} FAIL  {n['SKIP']} SKIP")
@@ -1178,7 +1176,7 @@ def fmt_summary(name, build, tests, results, cores=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--suite", default=DEFAULT_SUITE, help="the suite file, or a name in tools/bench_suites (default OWNER-1)")
+    ap.add_argument("--suite", default=DEFAULT_SUITE, help="the suite file, or a name in tools/bench_suites (default LRRY-CHECK)")
     ap.add_argument("--port", help="the unit's serial port (default: the only /dev/cu.usbmodem*)")
     ap.add_argument("--out", help="the folder for this run (default: bench_runs/<date>-<build>/ )")
     ap.add_argument("--runs", default=os.environ.get("LRRY_BENCH_RUNS", RUNS_DEFAULT), help="the bench_runs folder (default as the owner's decision 10)")
@@ -1433,7 +1431,7 @@ def run_all(a, link, log, sname, sel, text, out):
         unit.cmd("bench end")
     except (LinkDown, OSError):
         pass
-    cols = ["test", "rep", "reps", "text", "verdict", "why", "status", "dur_s", "avg", "peak", "miss", "shed", "lfx", "vox", "halves", "notes1", "notes2", "why1", "why2",
+    cols = ["test", "rep", "reps", "text", "verdict", "why", "status", "dur_s", "avg", "peak", "miss", "shed", "lfx", "vox", "halves", "notes",
             "budget", "ramcode", "boots", "lost", "flashes", "uac_hz", "uac_under", "uac_over", "uac_missed", "uac_stalls", "erase_max_us", "c1", "c1pk", "c1late", "c1over", "c1holds", *TC_COLS, *TM_COLS, "info", "late_events", "expect"]
     if a.rc.onset:
         cols += [c for c, _ in RUN_KEYS]                     # (item 142, --onset)

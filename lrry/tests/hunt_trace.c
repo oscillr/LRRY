@@ -1,27 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Click hunt probe (not part of the test list; tools/hunt_probe.py builds it): the bench twin (tests/bench_sim.c) with a log of what changes from block to block,
- * for the sample-exact trace of an engine click (release_drafts/CLICK_HUNT1.md). The hooks are inserted into a scratch copy of fx.c / eng_fm6.c / eng_formant.c /
+ * for the sample-exact trace of a click (release_drafts/CLICK_HUNT1.md). The hooks are inserted into a scratch copy of fx.c /
  * bench_sim.c by the tool; the firmware sources are not changed, and the audio is the twin's, bit for bit. HUNT_LOG=path: one line per block of a recorded test:
- *   B<frame> p<part> P<id>: old -> new      a track parameter t->p[id] after morph_begin and mod_begin (what the block's engines read)
- *   B<frame> p<part> F<byte>: old -> new    FM6: a byte of fm6_eff (the patch as the engines read it after the macros and the morph)
+ *   B<frame> p<part> P<id>: old -> new      a track parameter t->p[id] after morph_begin and mod_begin (what the block's voices read)
  *   B<frame> p0 SAT followed Q8 x (was y), integer z    SAT as the followed value the block mixes at (dist_x), and the integer track_dist gets
  *   B<frame> p0 DIST in/out first/last      the plain mix's SAT stage: the block's first and last sample before and after
  *   B<frame> S1..S4 maxd2 m at i seam s     (HUNT_WIN) the largest 2nd difference inside the stage's block, at which sample, and at the seam to the block before
- *   B<frame> FMT note ...                   (HUNT_WIN) the VOICE engine's block: formants, pitch, amplitude ramp, SHAPE, aftertouch, the morph fader
  *   B<frame> out <peak> <first> <last>      the stereo output block (left)
- * B<frame> is the recording's frame count at the block's start (the same number as the WAV's frame index). HUNT_FREEZE / HUNT_SET / HUNT_FMFREEZE: tools/hunt_probe.py */
+ * B<frame> is the recording's frame count at the block's start (the same number as the WAV's frame index). HUNT_FREEZE / HUNT_SET: tools/hunt_probe.py */
 #include "bench_sim.c"
 #include <stdio.h>
 static FILE *hunt_f;
 static int16_t hunt_prev[2][P_COUNT];
-static uint8_t hunt_fprev[2][FP_SIZE];
 static int hunt_init;
 static int16_t hunt_frz[2][P_COUNT];
-static uint8_t hunt_frzv[2][P_COUNT], hunt_fm_have;
-static uint8_t hunt_fm[2][FP_SIZE];
+static uint8_t hunt_frzv[2][P_COUNT];
 static uint32_t hunt_fat;
 static int hunt_setid = -1, hunt_setv;                  /* HUNT_SET="id=value": this id of the parts is forced every block */
-static int hunt_fmfreeze;                              /* HUNT_FMFREEZE=1: the FM6 patch bytes stay as at the first note-on (the morph's moves of them off) */
 static void hunt_open(void)
 {
     const char *p = getenv("HUNT_LOG"), *z = getenv("HUNT_FREEZE");   /* HUNT_FREEZE="33,39": these ids of the parts stay as at the first block */
@@ -37,7 +32,6 @@ static void hunt_open(void)
         else
             break;
     }
-    hunt_fmfreeze = getenv("HUNT_FMFREEZE") != 0;
     if (getenv("HUNT_SET"))
         sscanf(getenv("HUNT_SET"), "%d=%d", &hunt_setid, &hunt_setv);
     hunt_fat = getenv("HUNT_FAT") ? (uint32_t)strtoul(getenv("HUNT_FAT"), 0, 10) : 0u;
@@ -70,24 +64,6 @@ static void hunt_blk(track_t *t)
             hunt_prev[pi][i] = t->p[i];
         }
 }
-static void hunt_fm6(uint32_t tr, const uint8_t *p, fm6_note_t *n, voice_t *v)
-{
-    uint32_t i;
-    if (hunt_frame == 0xFFFFFFFFu || tr > 1u)
-        return;
-    if (hunt_fmfreeze && hunt_frame >= hunt_fat) {
-        if (!(hunt_fm_have & (1u << tr)))
-            memcpy(hunt_fm[tr], p, FP_SIZE), hunt_fm_have |= 1u << tr;
-        memcpy((uint8_t *)p, hunt_fm[tr], FP_SIZE);
-    }
-    if (!hunt_f)
-        return;
-    for (i = 0; i < FP_SIZE; i++)
-        if (p[i] != hunt_fprev[tr][i]) {
-            fprintf(hunt_f, "B%u p%u F%u: %d -> %d\n", hunt_frame, tr, i, hunt_fprev[tr][i], p[i]);
-            hunt_fprev[tr][i] = p[i];
-        }
-}
 static void hunt_after(const int32_t *o, uint32_t n)
 {
     uint32_t i;
@@ -109,7 +85,7 @@ static void hunt_io(uint32_t pp, const int32_t *a, const int32_t *b, uint32_t n)
     if (hunt_f && pp == 0 && hunt_frame != 0xFFFFFFFFu)
         fprintf(hunt_f, "B%u p0 DIST in first %d last %d  out first %d last %d\n", hunt_frame, a[0], a[n - 1], b[0], b[n - 1]);
 }
-/* stage taps: S1 the engine's block (after track_render), S2 after SAT, S3 after the INSERT, S4 after the EQ. Per block the largest |second difference|
+/* stage taps: S1 the voices' block (after track_render), S2 after SAT, S3 after the INSERT, S4 after the EQ. Per block the largest |second difference|
  * inside (and its index) and at the seam to the block before; printed when the frame is in HUNT_WIN="lo,hi" */
 static int32_t hunt_sl[4][5][2];
 static void hunt_stg(uint32_t pp, uint32_t id, const int32_t *b, uint32_t n)
@@ -138,16 +114,4 @@ static void hunt_stg(uint32_t pp, uint32_t id, const int32_t *b, uint32_t n)
     }
     hunt_sl[pp][id][0] = b[n - 2];
     hunt_sl[pp][id][1] = b[n - 1];
-}
-static void hunt_fmt(track_t *t, voice_t *v, int32_t *fa, int32_t *ba, int32_t k, uint32_t ratio, uint32_t bws, uint32_t f0, const vmod_t *m)
-{
-    static uint32_t lo = 1, hi = 0, got;
-    if (!got) {
-        const char *w = getenv("HUNT_WIN");
-        got = 1;
-        if (w)
-            lo = (uint32_t)strtoul(w, (char **)&w, 10), hi = (uint32_t)strtoul(w + 1, 0, 10);
-    }
-    if (hunt_f && t == &trk[0] && hunt_frame >= lo && hunt_frame <= hi)
-        fprintf(hunt_f, "B%u FMT note %u F %d %d %d  k %d f0 %u inc %u pitch16 %d amp %d -> %d cut %d shape %d envout %d stage %d at %d mf %d\n", hunt_frame, v->note, fa[0], fa[1], fa[2], k, f0, m->inc, m->pitch16, m->amp0, m->amp1, m->cutoff, m->shape, v->env_out, v->stage, t->at, t->mf);
 }

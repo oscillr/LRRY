@@ -54,9 +54,10 @@ static uint32_t audio_cpu_rem;                         /* keep the fractional II
 static uint32_t meter_est_us(void)
 {
     uint32_t p, i, n = 0;
-    for (p = 0; p < NLIVE; p++)
-        for (i = 0; i < NVOICE; i++)
-            n += trk[p].v[i].active != 0;
+    {
+for (i = 0; i < NVOICE; i++)
+            n += trk.v[i].active != 0;
+}
     return CPU_BUDGET_US * (16u + 10u * n) / 100u;
 }
 #endif
@@ -129,6 +130,17 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
         }
     click_render(out, n, OUT_SHIFT);                    /* the metronome (click.c): the DAC only, not USB */
     STG(20);                                            /* (bench: scope and the click) */
+#if LRRY_PIPELINE
+    {   /* MEASURED COST (voice.c): core 0's work in this block outside the voices' audio and the wait for core 1, while voices sound; a running mean over about 8 blocks */
+        uint32_t tot = TC_TICKS() - lrry_m_t0, k = 0, i;
+        for (i = 0; i < NVOICE; i++)
+            k += trk.v[i].active;
+        if (LRRY_MCOST && k && tot > lrry_m_col + lrry_m_own) {
+            LRRY_EMA(lrry_m_fix, tot - lrry_m_col - lrry_m_own, 3);
+            lrry_m_fixk = k;
+        }
+    }
+#endif
 }
 
 /* L/RRY 0.2.11, the flash duck (SPEC 6.3): a flash erase keeps the interrupts off for its whole time (~40 ms; the device's own
@@ -158,7 +170,7 @@ static __attribute__((noinline)) void duck_half(int32_t *o)   /* the half just r
         duck_zero++;
 }
 #if LRRY_UAC
-/* PHASE62 (owner: loud static clicks at an install, before it, and now and then later, whatever MASTER says; DUELL had none): the flash duck above fades the DAC only. The USB stream is tapped before
+/* PHASE62 (owner: loud static clicks at an install, before it, and now and then later, whatever MASTER says; the earlier firmware had none): the flash duck above fades the DAC only. The USB stream is tapped before
  * MASTER and was not ducked: a flash erase keeps the interrupts off for 17 to 40 ms, the stream's ring (about 3 ms) runs dry, the USB engine repeats the last frame and then the sound resumes or the
  * device is gone: a step of up to full scale in what the Mac records or plays (measured: one recorded click at the save, 1.65 s after the first note, no missed half, no shed voice). The tap
  * now gets the same fade as the DAC (the same slope, frame by frame; its own gain uduck_g, carried on from block to block and never re-set from the DAC's gain: duck_on flips in the middle of a half, the DAC then ramps over the
@@ -215,7 +227,7 @@ static __attribute__((unused)) void audio_duck_slow(void)
 #endif
 static void audio_unduck(void) { duck_on = 0; }       /* the next half fades back in */
 
-/* Overload: two halves in a row above 85 % (the render plus TIMER5 nested in it), fade one voice over the
+/* Overload: two halves in a row above SHED_PCT (92 %; 85 % before 2026-11-26) (the render plus TIMER5 nested in it), fade one voice over the
  * next block, and one more each half while it lasts. Keep each part's
  * lowest POLY note and MONO / LEGATO / UNISON lead, as the shared budget does.
  * L/RRY 0.2.11 (SPEC 6.3): a single half over 100 % (it missed) sheds at once, without waiting for a second one: the
@@ -225,7 +237,12 @@ static void audio_unduck(void) { duck_on = 0; }       /* the next half fades bac
 #define SHED_FAST_N 2u
 static volatile uint8_t shed_req;
 static uint8_t shed_over;                              /* bit k: the half k halves ago was over 85 % */
-#define SHED_TICKS ((HALF_FRAMES * 1000000u / FS) * 85u / 100u * FM1_TICKS_PER_US)   /* 85 % of a half */
+#ifndef SHED_PCT
+#define SHED_PCT 92u                                    /* (2026-11-26, owner "go after them", the dropped notes: was 85. With the two-core pipeline no half missed below 100 % on the bench, and every note
+                                                         * the 85 % line dropped in LRRY-CRACKLE / LRRY-SHED (bench 1126-n: 15 drops, all held notes, 3 voices) came after two halves of which the second
+                                                         * was at 86 to 88 %: the note would have played. 92 % keeps 8 points before a half is lost; the line above 100 % (SHED_FAST) is unchanged) */
+#endif
+#define SHED_TICKS ((HALF_FRAMES * 1000000u / FS) * SHED_PCT / 100u * FM1_TICKS_PER_US)   /* SHED_PCT % of a half */
 #define SHED_FULL_TICKS ((HALF_FRAMES * 1000000u / FS) * FM1_TICKS_PER_US)                 /* the whole half */
 static uint32_t shed_count;
 #if LRRY_NOLIMIT
@@ -234,8 +251,21 @@ static uint32_t shed_would;                            /* halves in which the ov
 
 /* end of a half: all = its ticks, TIMER5 nested in it included -> the render alone in us. The deadline sees
  * both; shed after 2 overloaded halves in a row (out of line: keeps the ISR's render loops as they were) */
+#if LRRY_BENCH
+/* (bench probe 2026-11-26, the dropped notes; console `bench vage` prints them): each shed of the run (the first 8): the half since the run's start, 1 = a held note (0 a released
+ * tail), the voices active, the two halves' loads that triggered it (us of a 2,902 us half) */
+static uint32_t shp_h0, shp_n, shp_ev[8][5], shp_us[2];
+#define SHP_NOTE(held) do { if (shp_n < 8u) { uint32_t a_ = 0, j_; for (j_ = 0; j_ < NVOICE; j_++) a_ += trk.v[j_].active; \
+        shp_ev[shp_n][0] = audio_halves - shp_h0; shp_ev[shp_n][1] = (held); shp_ev[shp_n][2] = a_; shp_ev[shp_n][3] = shp_us[1]; shp_ev[shp_n][4] = shp_us[0]; } shp_n++; } while (0)
+#else
+#define SHP_NOTE(held) ((void)0)
+#endif
 static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
 {
+#if LRRY_BENCH
+    shp_us[1] = shp_us[0];
+    shp_us[0] = all / FM1_TICKS_PER_US;
+#endif
     shed_over = (uint8_t)(shed_over << 1 | (all > SHED_TICKS));
 #if LRRY_NOLIMIT                                        /* bench1: the overload rule only counts what it would have cut; no voice is ever shed */
     if ((shed_over & 3u) == 3u || all > SHED_FULL_TICKS)
@@ -252,15 +282,14 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
 
 static uint32_t shed_released(uint32_t n)             /* the n oldest released voices fade out; returns how many */
 {
-    uint32_t p, i, k;
+    uint32_t i, k;
     for (k = 0; k < n; k++) {
         voice_t *best = 0;
-        for (p = 0; p < NPART; p++)
-            for (i = 0; i < NVOICE; i++) {
-                voice_t *v = &trk[p].v[i];
-                if (v->active && !v->gate && v->stage != 4u && (!best || v->age < best->age))
-                    best = v;
-            }
+        for (i = 0; i < NVOICE; i++) {
+            voice_t *v = &trk.v[i];
+            if (v->active && !v->gate && v->stage != 4u && (!best || v->age < best->age))
+                best = v;
+        }
         if (!best)
             break;
         voice_kill(best);
@@ -271,24 +300,24 @@ static uint32_t shed_released(uint32_t n)             /* the n oldest released v
 
 static void shed_voice(void)
 {
-    uint32_t p, i;
+    uint32_t i;
     voice_t *best = 0;
-    for (p = 0; p < NPART; p++)
-        for (i = 0; i < NVOICE; i++) {
-            voice_t *v = &trk[p].v[i];
-            if (v->active && !v->gate && v->stage != 4u && (!best || v->env < best->env))
-                best = v;
-        }
+    for (i = 0; i < NVOICE; i++) {
+        voice_t *v = &trk.v[i];
+        if (v->active && !v->gate && v->stage != 4u && (!best || v->env < best->env))
+            best = v;
+    }
     if (best) {
+        SHP_NOTE(0u);
         voice_kill(best);
         shed_count++;
         return;
     }
-    for (p = 0; p < NPART; p++) {
-        const track_t *t = &trk[p];
+    {
+        const track_t *t = &trk;
         uint32_t mode = trk_vmode(t), low = mode == V_POLY ? lowest_held(t) : 0u;
         for (i = 0; i < NVOICE; i++) {
-            voice_t *v = &trk[p].v[i];
+            voice_t *v = &trk.v[i];
             if (v->active && v->gate && v->stage != 4u &&
                 ((mode == V_POLY && i != low) || (mode != V_POLY && i > 0u))) {
                 if (!best || v->age < best->age)
@@ -297,6 +326,7 @@ static void shed_voice(void)
         }
     }
     if (best) {
+        SHP_NOTE(1u);
         voice_kill(best);
         shed_count++;
     }

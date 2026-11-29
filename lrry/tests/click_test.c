@@ -49,14 +49,12 @@ static uint32_t nb;                                    /* blocks rendered */
 static void fresh(void)
 {
     uint32_t p;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     memset(&song, 0, sizeof song);
-    memset(&chain, 0, sizeof chain);
     memset(&midi_clock, 0, sizeof midi_clock);
     host_tracks_init();
-    for (p = 0; p < NPART; p++) host_preset(&trk[p], 0, 0);
-    for (p = 0; p < NPART; p++)
-        trk[p].p[P_DIST] = trk[p].p[P_CHOR] = trk[p].p[P_DLY] = trk[p].p[P_REV] = 0;
+    host_ds_load(&trk, 0);
+    trk.p[P_CHOR] = trk.p[P_DLY] = trk.p[P_REV] = 0;
     transport_req = panic_req = 0;
     seq_stop();
     clk_pos = CLK_START; clk_step = 0;
@@ -66,7 +64,7 @@ static void fresh(void)
     mi_r = mi_w = 0; midi_in_overflow = 0; midi_beat_samples = 0;
     fm1_in.notes = kb_prev = 0;
     fm1_ms = 0;
-    song.sel = 0;
+    
     nb = 0;
 }
 static void run(uint32_t n)                            /* n blocks through audio_block */
@@ -81,7 +79,7 @@ static void run(uint32_t n)                            /* n blocks through audio
         }
         blk_play[nb] = song.playing;
         blk_cnt[nb] = seq_counting();
-        blk_idx[nb] = trk[0].seq_idx;
+        blk_idx[nb] = trk.seq_idx;
         blk_beat[nb] = (int8_t)click_beat_now();
         nb++;
         fm1_ms = (uint32_t)((uint64_t)nb * CTL * 1000u / FS);
@@ -123,8 +121,8 @@ static uint32_t ceil_div(uint64_t a, uint32_t b) { return (uint32_t)((a + b - 1u
 static void grid_track(void)
 {
     uint32_t i;
-    trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2;
-    for (i = 0; i < NSTEP; i++) trk[0].step[i].time = ST_REST;
+    trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2;
+    for (i = 0; i < NSTEP; i++) trk.step[i].time = ST_REST;
 }
 /* the block in which track 1 entered step s (from block `from`), else MAXB */
 static uint32_t step_block(uint32_t from, uint32_t s)
@@ -190,7 +188,7 @@ static void timing(void)
 
     /* DIV 1/8 and SWING on the track: the click stays on the tempo's quarters */
     fresh(); grid_track();
-    trk[0].p[P_SDIV] = 1; trk[0].p[P_SSWING] = 60; song.g[G_SWING] = 30;
+    trk.p[P_SDIV] = 1; song.g[G_SWING] = 60;   /* (2026-11-24: one swing, TEMPO's) */
     song.g[G_BPM] = 120; click_mode = CLICK_ON; transport_req = 1;
     run(ceil_div(QB * 9u, CTL));
     clicks(0);
@@ -255,9 +253,9 @@ static void usb_clean(void)
     FILE *f;
     for (pass = 0; pass < 2u; pass++) {
         fresh();
-        trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2;
+        trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2;
         for (i = 0; i < 16u; i++)
-            trk[0].step[i] = (step_t){{(uint8_t)(48 + (i * 7u) % 12u)}, 1, i % 3u ? ST_NOTE : ST_REST, 0, 100};
+            trk.step[i] = (step_t){{(uint8_t)(48 + (i * 7u) % 12u)}, 1, i % 3u ? ST_NOTE : ST_REST, 0, 100};
         song.g[G_BPM] = 120;
         click_mode = pass ? CLICK_ON : CLICK_OFF;
         transport_req = 1;
@@ -295,9 +293,9 @@ static int16_t scope_run(uint32_t mix, int32_t master, uint32_t click)
     uint32_t i;
     int16_t pk = 0;
     fresh();
-    trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2; trk[0].p[P_SGATE] = 127;
+    trk.p[P_SLEN] = 16; trk.p[P_SDIV] = 2; trk.p[P_SGATE] = 127;
     for (i = 0; i < 16u; i++)
-        trk[0].step[i] = (step_t){{(uint8_t)(48 + (i * 5u) % 12u)}, 1, ST_NOTE, 0, 100};
+        trk.step[i] = (step_t){{(uint8_t)(48 + (i * 5u) % 12u)}, 1, ST_NOTE, 0, 100};
     song.g[G_BPM] = 120; song.master_q12 = (uint16_t)master;
     click_mode = click ? CLICK_ON : CLICK_OFF;
     scope_mix = (uint8_t)mix;
@@ -396,13 +394,13 @@ static uint32_t key_of(uint32_t note)                  /* the key that plays `no
 {
     uint32_t k;
     for (k = 0; k < 27u; k++)
-        if (kb_map(&trk[0], k) == note) return k;
+        if (kb_map(&trk, k) == note) return k;
     return 0;
 }
 static int voice_on(uint32_t note)
 {
     uint32_t i;
-    for (i = 0; i < NVOICE; i++) if (trk[0].v[i].active && trk[0].v[i].gate && trk[0].v[i].note == note) return 1;
+    for (i = 0; i < NVOICE; i++) if (trk.v[i].active && trk.v[i].gate && trk.v[i].note == note) return 1;
     return 0;
 }
 static void count_in_notes(void)
@@ -419,8 +417,8 @@ static void count_in_notes(void)
     run(start - nb + 300u);                            /* held ~2 steps past the start */
     fm1_in.notes = 0;
     run(400);
-    ok &= trk[0].step[0].time == ST_NOTE && trk[0].step[0].n == 1u && trk[0].step[0].note[0] == 60u &&
-          trk[0].step[1].time == ST_TIE && trk[0].step[2].time == ST_REST;
+    ok &= trk.step[0].time == ST_NOTE && trk.step[0].n == 1u && trk.step[0].note[0] == 60u &&
+          trk.step[1].time == ST_TIE && trk.step[2].time == ST_REST;
     check("a note held from the count-in's last eighth: on step 1, then tied while held (it sounded at once)", ok);
     /* let go before the start: one step */
     fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
@@ -429,7 +427,7 @@ static void count_in_notes(void)
     run(60);
     fm1_in.notes = 0;
     run(start - nb + 400u);
-    ok = trk[0].step[0].time == ST_NOTE && trk[0].step[0].note[0] == 64u && trk[0].step[1].time == ST_REST;
+    ok = trk.step[0].time == ST_NOTE && trk.step[0].note[0] == 64u && trk.step[1].time == ST_REST;
     check("a note let go before step 1 (in the last eighth): step 1 alone", ok);
     /* earlier in the last beat (its first half) or before: not recorded */
     fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
@@ -438,7 +436,7 @@ static void count_in_notes(void)
     run(60);
     fm1_in.notes = 0;
     run(start - nb + 400u);
-    ok = trk[0].step[0].time == ST_REST && trk[0].step[0].n == 0u;
+    ok = trk.step[0].time == ST_REST && trk.step[0].n == 0u;
     check("a note before the last eighth: played, not recorded", ok);
     /* a track not armed: nothing */
     fresh(); grid_track(); cin_bars = 1; song.rec = 2u; transport_req = 1;
@@ -447,7 +445,7 @@ static void count_in_notes(void)
     run(30);
     fm1_in.notes = 0;
     run(start - nb + 100u);
-    check("a note into a track not armed: not recorded", trk[0].step[0].time == ST_REST && trk[1].step[0].time == ST_REST);
+    check("a note into a track not armed: not recorded", trk.step[0].time == ST_REST);
 }
 
 /* the external clock (USB, 24 pulses a quarter at 120 BPM): Start starts at once (no count-in), a click on every 24th
@@ -471,7 +469,7 @@ static void ext_clock(void)
             p++;
         }
         run(1);
-        if (b == 10u) ok = song.playing && !seq_counting() && trk[0].seq_idx == 0u;
+        if (b == 10u) ok = song.playing && !seq_counting() && trk.seq_idx == 0u;
     }
     {
         int startok = ok;

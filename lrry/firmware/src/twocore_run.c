@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 OSCILL/R (L/RRY). Part of L/RRY, a modified version of Felucca. */
-/* L/RRY TWO-CORE, split BY VOICE (L/RRY phase 4.3b; LRRY_TWOCORE=1 only). Was: core 1 plays part 2 (L/RRY's split by part). Now there is ONE part and the voices are split:
+/* L/RRY TWO-CORE, split BY VOICE (L/RRY phase 4.3b; LRRY_TWOCORE=1 only). Now there is ONE part and the voices are split:
  * core 0 plays voices 0..3 and everything else (control of all eight voices, the part's mix, gather, sends, master); core 1 plays core 1's voices, one job a block. The proven model is
  * host/lrry_split.h; this file keeps L/RRY's protocol (twocore.h: the words, the sequence numbers, the check value, core 1 answers every job exactly once) and its runner (deadline, the three
  * cases when core 1 is not done, the wait limit, pausing, the fallback to one core) and changes WHAT a job is.
@@ -8,7 +8,7 @@
  * THE JOB (tc_job_run, core 1, called by tc_c1_step after its claim): lrry_voice for each of core 1's voices whose bit is set in tc_ctx.mask, into core 1's OWN stereo accumulator (tc_acc, int32 L / R).
  * Everything core 1 reads is the block copy in tc_ctx (the decoded patch lrry_pp_t, the four voices' lrry_vc_t and vmod_t), written by core 0 before tc_post; a 16-bit hash of the whole
  * copy is in arg with n; a copy that does not fit its hash (read wrong) runs nothing and is refused like a wrong check value. Everything core 1 writes is tc_acc, the audio state of its own
- * voices (lrry_vs[0][4..7]) and their COMB lines (engine memory slices of core 1's voices). It reads and writes no track_t, no matrix or LFO state and no per-voice control state: the control work of
+ * voices (lrry_vs[4..7]) and their COMB lines (memory slices of core 1's voices). It reads and writes no track_t, no matrix or LFO state and no per-voice control state: the control work of
  * all eight voices is done by core 0 in track_render before the job is posted (it writes track_t, so it cannot be split).
  *
  * THE RUNNER (core 0): tcr_begin (block start: settle the old job, pause / resume, trim, decide whether a job may be posted), then inside track_render's lrry_render_stage: tcr_voices_post
@@ -61,7 +61,7 @@ static tcm_cfg_t tcm_cfg = { TCR_SLACK_TICKS, TCR_CALM_TICKS, TCR_LATE_RUN, TCR_
 #define TCR_VWINK_NOW tcm_cfg.vwin_k
 #define TCR_VWINT_NOW tcm_cfg.vwin_ticks
 #define TCR_FLOOR_NOW tcm_cfg.floor
-#define TCR_NOCORE1_NOW tcm_cfg.nocore1                 /* HANDOFF_V2 item 112 (bench word `core1 off`): 1 = core 1 is treated as down, with no power-cycle: core 0 plays part 2, the budget has the one-core numbers */
+#define TCR_NOCORE1_NOW tcm_cfg.nocore1
 #define TCR_OR_NOCORE1 || tcm_cfg.nocore1               /* (the extra term of the conditions, written as tokens so that outside the bench the source text is exactly the old one) */
 #define TCR_AND_NOT_NOCORE1 && !tcm_cfg.nocore1
 #else
@@ -78,21 +78,21 @@ static tcm_cfg_t tcm_cfg = { TCR_SLACK_TICKS, TCR_CALM_TICKS, TCR_LATE_RUN, TCR_
 _Static_assert(TCR_VWIN_K <= TCR_VWIN_MAX && (TCR_VWIN_MAX & (TCR_VWIN_MAX - 1u)) == 0, "twocore_run.c: the window's ring");
 
 _Static_assert(HALF_FRAMES % CTL == 0 && TCR_BLOCKS >= 1, "twocore_run.c: a half is whole blocks");
-_Static_assert(NLIVE == 1 && (NVOICE == 8 || NVOICE == 12 || NVOICE == 16) && LRRY_C1_MAX <= 8u && LRRY_C1_MAX <= NVOICE, "twocore_run.c: one part, 8 voices (12 in the bench build), a job carries at most LRRY_C1_MAX of them");
+_Static_assert((NVOICE == 8 || NVOICE == 12 || NVOICE == 16) && LRRY_C1_MAX <= 8u && LRRY_C1_MAX <= NVOICE, "twocore_run.c: one part, 8 voices (12 in the bench build), a job carries at most LRRY_C1_MAX of them");
 
-/* the budget's cost table (budget.c, included after fx.c; budget.h declares the functions): the deadline reads part 2's cost at its current settings */
+/* the budget's cost table (budget.c, included after fx.c; */
 #include "budget.h"
 
 /* ---------------------------------------------------------------- the counters (the developer page shows these) --- */
 typedef struct {
     uint32_t blocks;            /* blocks through the runner */
     uint32_t in_time;           /* core 1 was done by the deadline */
-    uint32_t late;              /* core 1 yielded (had not started): core 0 played part 2, no click */
+    uint32_t late;
     uint32_t vlate;             /* core 1 had claimed and was not done by the deadline (done within the half, or not: silent) */
-    uint32_t silent;            /* blocks whose part 2 was silent: the very late ones that did not finish, no answer, and the blocks waiting for an open job */
+    uint32_t silent;
     uint32_t wait;              /* of those: no new job, core 1 still held the old one */
-    uint32_t own;               /* core 0 played part 2 with no job (core 1 down, paused, parked, the half too far gone) */
-    uint32_t refused;           /* a refused job or snapshot, or a word ahead: a strike, core 0 played part 2 */
+    uint32_t own;
+    uint32_t refused;
     uint32_t noanswer;          /* no answer to the take within TCR_ANSWER_US */
     uint32_t pause_g21;         /* (G21, 2026-11-11) late blocks that rested core 1 for 10 s before and now do not (counted only) */
     uint32_t pauses, resumes;   /* the jobs paused (any reason below), and resumed after the calm period */
@@ -108,7 +108,7 @@ typedef struct {
     uint32_t dl;                /* this block's deadline */
     uint32_t lim;               /* BENCHT4: the wait limit of this block's job: the latest moment core 1's done word still leaves core 0 its own half (see tcr_deadline); core 0 never waits past it */
     uint32_t job;               /* the job posted this block (0: none) */
-    uint32_t open;              /* the last job posted that is not known to be closed (core 1 may still write part 2) */
+    uint32_t open;              /* the last job posted that is not known to be closed */
     uint32_t pause_t;           /* when the jobs paused */
     uint32_t c1f, c1v, g;       /* the cost table's items (1/100 %): the part's fixed and a voice, the globals; read at a half's first block */
     uint32_t t1f, t1v, tg;      /* L/RRY 1.1 item 142: the same items at their true cost (ceil(x * 100 / BUDGET_DL_MARGIN), as tcr_deadline_true), for the wait limit */
@@ -126,11 +126,11 @@ typedef struct {
     uint16_t late_run, vlate_run;   /* late / very late blocks in a row (the runtime settings go up to 1000) */
     uint8_t vw_i, vw_n;         /* BENCHT3: the ring of the times of the last very late blocks (the window rule): the next slot, and how many are valid */
     uint32_t vw_t[TCR_VWIN_MAX];
-    uint8_t fade2;              /* part 2 may be half written (core 1 stopped in a claimed job): fade its voices out before core 0 plays it */
+    uint8_t fade2;
     uint8_t trim;               /* bit 0: notes above the part's number to fade at once (tc_trim_poll asks, the next block does it) */
     uint8_t trim_on;            /* the poll saw the condition (so it asks once) */
     uint8_t two;                /* L/RRY 1.1 item 90: the two-core NOTES rule is in force (read at a half's first block with the costs): the later blocks count core 0's own share only */
-    uint8_t nott;               /* item 90: this block's job may not be taken back (the take-over no longer fits the half): core 1 finishes it, or part 2 is silent */
+    uint8_t nott;
 #if LRRY_PIPELINE
     uint8_t pbuf;               /* PIPELINE: the block copy (tc_ctxs index) of the job posted last block, the one not closed yet */
     uint32_t pj;                /* PIPELINE: the job posted last block (0: none), closed by this block's tcr_pipe_collect */
@@ -149,7 +149,7 @@ typedef struct {
 #if TC_MEAS
     uint8_t own_why;            /* why this block has no job: TCM_OWN_* (the own counter's split) */
     uint16_t fl_n;              /* BENCHT3, the deadline's floor: blocks in the current bucket */
-    uint32_t cap;               /* the latest moment core 0 can still play part 2 itself (this block; the floor's ceiling) */
+    uint32_t cap;               /*the floor's ceiling) */
     uint32_t fl_cur, fl_prev;   /* the largest run time (ticks) core 1 showed in the current and in the last bucket of TCR_FLOOR_BLOCKS blocks */
 #endif
 } tcr_t;
@@ -330,7 +330,7 @@ static void tc_job_run(uint32_t arg)                    /* arg: n | copy index <
             tc_probe[2] = i;
 #endif
             TC_PROBE(4);
-            lrry_voice(&c->pp, &c->vc[i], &lrry_vs[0][c->id[i]], &c->m[i], tc_acc[0], tc_acc[1], CTL);
+            LRRY_VCALL(1, &lrry_vs[c->id[i]], lrry_voice(&c->pp, &c->vc[i], &lrry_vs[c->id[i]], &c->m[i], tc_acc[0], tc_acc[1], CTL));
             TC_PROBE(5);
         }
     TC_PROBE(6);
@@ -347,7 +347,7 @@ static void tc_job_run(uint32_t arg)
         tc_acc[0][i] = tc_acc[1][i] = 0;
     for (i = 0; i < tc_ctx.n && i < LRRY_C1_MAX; i++)
         if (tc_ctx.id[i] < NVOICE)
-            lrry_voice(&tc_ctx.pp, &tc_ctx.vc[i], &lrry_vs[0][tc_ctx.id[i]], &tc_ctx.m[i], tc_acc[0], tc_acc[1], CTL);
+            LRRY_VCALL(1, &lrry_vs[tc_ctx.id[i]], lrry_voice(&tc_ctx.pp, &tc_ctx.vc[i], &lrry_vs[tc_ctx.id[i]], &tc_ctx.m[i], tc_acc[0], tc_acc[1], CTL));
 }
 #endif
 
@@ -355,11 +355,10 @@ static void tc_job_run(uint32_t arg)
 /* The latest tick at which core 0 can still play core 1's voices itself and finish the half in time: the half's end, less
  *   their cost at the current settings (the voices rendering there, a voice each),
  *   the rest of this block (gather, sends, master: the globals),
- *   the blocks still to come, each at the whole one-core cost (both parts and the globals: the worst case, core 1 late again),
+ *   the blocks still to come, each at the whole one-core cost,
  *   and TCR_SLACK_TICKS.
  * The costs are the NOTES table of budget.c (1/100 % of a half's time for a block's worth), with a 15 % margin in them (BUDGET_DL_MARGIN: part_dl, global_cost_dl). The table's
- * items are read at a half's first block; the sounding voices at every block (a count over 8 voices each). Core 1 is idle (the last job is closed)
- * when this runs, so reading part 2's settings is safe. It reads neither BUDGET_LIMIT, BUDGET_MARGIN nor BUDGET_HO (L/RRY 1.1 item 132 changed the limit and the hand-over,
+ * items are read at a half's first block; the sounding voices at every block (a count over 8 voices each). Core 1 is idle (the last job is closed) It reads neither BUDGET_LIMIT, BUDGET_MARGIN nor BUDGET_HO (L/RRY 1.1 item 132 changed the limit and the hand-over,
  * item 137 the caps' margin 1.15 -> 1.00 and the limit 88 -> 81: the NOTES caps rose, this deadline stayed bit for bit: tests/deadline_test.c). Item 142: the wait limit is
  * the later of the 1.15 one and the true-cost one less TCR_SLACK (below); the deadline and the items are unchanged */
 #define TCR_TRUE(x) (((x) * 100u + BUDGET_DL_MARGIN - 1u) / BUDGET_DL_MARGIN)   /* a 1.15 item back at its true cost, rounded up (>= the exact 1.00 item: item 137) */
@@ -367,7 +366,7 @@ static uint32_t tcr_deadline(uint32_t now, int *nofit)
 {
     uint32_t k = tcr.blk, c1, c2, need, dl, cap, a1 = tcr.a_lo, a2 = tcr.a_hi;
     if (k == 0 || !tcr.cost_ok) {
-        part_dl(&trk[0], &tcr.c1f, &tcr.c1v);           /* (item 142: one bd_part a part) */
+        part_dl(&trk, &tcr.c1f, &tcr.c1v);           /* (item 142: one bd_part a part) */
         tcr.g = global_cost_dl();
         tcr.two = (uint8_t)bd_two_now();
         tcr.t1f = TCR_TRUE(tcr.c1f), tcr.t1v = TCR_TRUE(tcr.c1v), tcr.tg = TCR_TRUE(tcr.g);
@@ -378,15 +377,13 @@ static uint32_t tcr_deadline(uint32_t now, int *nofit)
 #endif
     c1 = tcr.c1f + a1 * tcr.c1v;                        /* core 0's side: the part's fixed work and its voices 0..3 */
     c2 = a2 * tcr.c1v;                                  /* core 1's voices */
-    /* L/RRY 1.1 item 90: under the two-core rule the parts may hold more notes than one core can play, so the later blocks are counted at core 0's own share (part 1 and the
-     * globals: core 1 plays part 2 there again); under the one-core rule at the whole one-core cost as before */
+    /*under the one-core rule at the whole one-core cost as before */
     need = c2 + tcr.g + (TCR_BLOCKS - 1u - k) * (tcr.two ? c1 + tcr.g : c1 + c2 + tcr.g);
     if (need > TCR_NEED_MAX)
         need = TCR_NEED_MAX;
-    cap = tcr.t0 + TCR_HALF_TICKS - need * TCR_BLOCK_TICKS / 10000u;   /* the latest moment core 0 can still play part 2 itself and finish the half (no slack) */
+    cap = tcr.t0 + TCR_HALF_TICKS - need * TCR_BLOCK_TICKS / 10000u;
     dl = cap - TCR_SLACK_NOW;                           /* the table's deadline */
-    {   /* the wait limit: with part 2 done by core 1 core 0 still has to do the globals of this block and every later block at the whole one-core cost, so core 1's done word
-         * is useful until the half's end less exactly that (= cap + part 2's own cost). Never later than the half's end (the globals are >= 0).
+    {   /*         * is useful until the half's end less exactly that. Never later than the half's end (the globals are >= 0).
          * L/RRY 1.1 item 142 (HANDOFF_V2 item 139): the later of that (the 1.15 table) and the same rest at TRUE cost (the items brought back as tcr_deadline_true does, rounded up) less
          * TCR_SLACK: the cushion is a flat 0.2 block instead of 15 % of the rest. Measured on the unit (item 139, 312 clean setups) the true rest covered core 0's real post-wait need
          * at the half's peak in every case; core 1's block-0 job then fits the caps of BUDGET_LIMIT 84 (tests/deadline_test.c CORE 1). Never after the half's end */
@@ -403,9 +400,7 @@ static uint32_t tcr_deadline(uint32_t now, int *nofit)
     *nofit = 0;
 #if TC_MEAS
     tcr.cap = cap;
-    /* BENCHT3, the floor: the deadline is not earlier than core 1's own measurement says it needs (now + its recent maximum run time + the slack), but never later than
-     * cap, so core 0 can still play part 2 itself without a miss. If now + the recent maximum is already past cap, the job would be very late whatever the deadline:
-     * no job (nofit), core 0 plays part 2 now; only when the table's deadline itself was still ahead (else it is the plain "deadline past") */
+    /* BENCHT3, the floor: the deadline is not earlier than core 1's own measurement says it needs (now + its recent maximum run time + the slack), but never later than If now + the recent maximum is already past cap, the job would be very late whatever the deadline: only when the table's deadline itself was still ahead (else it is the plain "deadline past") */
     if (TCR_FLOOR_NOW) {
         uint32_t rm = tcr.fl_cur > tcr.fl_prev ? tcr.fl_cur : tcr.fl_prev;
         if (rm && (int32_t)(dl - now) > 0) {
@@ -423,7 +418,7 @@ static uint32_t tcr_deadline(uint32_t now, int *nofit)
 }
 
 /* L/RRY 1.1 item 137: the block-0 take-over at the caps of margin 1.00. Called only under the two-core rule when tcr_deadline's deadline (the 1.15 table) is already past at
- * the post, i.e. when the old code had no take-over at all (tcr_begin's "nott" path: a core 1 that has not started by the wait limit = part 2 silent + a pause). The same
+ * the post, i.e. when the old code had no take-over at all. The same
  * sum as tcr_deadline with each item at the true cost (1.00), taken from the 1.15 items and rounded UP (ceil(x * 100 / 115) >= the exact 1.00 item, never under it), less the same
  * slack. If that moment is still ahead of now and before the wait limit, it is the take-over deadline: a job core 1 has not started by then is played by core 0 (no click);
  * a job core 1 is running is waited for up to the wait limit, exactly as before. Otherwise dl comes back unchanged (the old "nott" path). The wait limit is not touched. */
@@ -537,7 +532,7 @@ static void tcr_vlate_done(uint32_t now)
         tcs.vlate_ok++;
 }
 
-/* an old job: core 1 stopped (its words are final: a claimed job may have left part 2 half written, else part 2 is untouched), or it is closed now */
+/* an old job: core 1 stopped, or it is closed now */
 static void tcr_settle(void)
 {
     if (!tcr.open)
@@ -600,8 +595,8 @@ static void tcr_begin(uint32_t n)
     if (tcr.fade2) {                                    /* core 1 stopped in a claimed job: core 1's voices's audio state may be half written, they fade out (voice_kill: the one-block fade) before they are played */
         tcr.fade2 = 0;
         for (i = 0; i < NVOICE; i++)
-            if (((tcr.fade_mask >> i) & 1u) && trk[0].v[i].active && trk[0].v[i].stage != 4u)
-                voice_kill(&trk[0].v[i]);
+            if (((tcr.fade_mask >> i) & 1u) && trk.v[i].active && trk.v[i].stage != 4u)
+                voice_kill(&trk.v[i]);
     }
     {   /* L/RRY 1.1 item 90: everything on core 0 from this block (core 1 down, paused, or a flash park): the one-core numbers hold at once (trk_nvoice reads bnotes1), and the
          * notes above them fade now (voice_trim_now: the one-block fade), not at the main loop's next pass */
@@ -612,7 +607,7 @@ static void tcr_begin(uint32_t n)
     }
     if (tcr.trim & 1u) {
         tcr.trim &= (uint8_t)~1u;
-        tcs.trims += voice_trim_now(&trk[0]);
+        tcs.trims += voice_trim_now(&trk);
     }
     if (tcr.paused && (int32_t)(now - tcr.pause_t - TCR_CALM_NOW) >= 0) {
         tcr.paused = 0;
@@ -669,7 +664,7 @@ static uint32_t tcr_voices_post(uint32_t ti, uint32_t n, uint32_t c1set)
         tcr.a_lo = (uint8_t)__builtin_popcount(lrj.mask);
         return 0;                                       /* the half is too far gone to wait for core 1 (or core 1's measured run time does not fit before the latest deadline: not a fault) */
     }
-    tc_ctx.pp = lrry_pp[ti];                            /* the block copy of the patch (the model's blockP): core 1 reads only this */
+    tc_ctx.pp = lrry_pp;                            /* the block copy of the patch (the model's blockP): core 1 reads only this */
     tc_ctx.mask = c1set;
     tc_ctx.n = tcr.a_hi;
     for (k = 0, i = 0; i < NVOICE; i++)
@@ -771,15 +766,15 @@ static void tcr_voices_collect(uint32_t ti, int32_t *out, int32_t *outR, uint32_
             tcr.open_set = 0;
             tcr.skip2 = 1;
             tcr.sil = tcr.c1set;
-            tcs.pause_g21++;                            /* (owner rule G21, ported from DUELL 1.2 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
+            tcs.pause_g21++;                            /* (owner rule G21, ported 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
             return;
         }
-        if (a == TCA_YIELD) {                           /* it had not started: core 0 plays part 2, no click */
+        if (a == TCA_YIELD) {
             tcs.late++;
             tcr.open = 0;
             tcr.open_set = 0;
             tcr.vlate_run = 0;
-            if (++tcr.late_run >= TCR_LATE_NOW)         /* (owner rule G21, ported from DUELL 1.2 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
+            if (++tcr.late_run >= TCR_LATE_NOW)         /* (owner rule G21, ported 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
                 tcs.pause_g21++, tcr.late_run = 0;
             tcr_play_hi(ti, out, outR, n);
             return;
@@ -804,7 +799,7 @@ static void tcr_voices_collect(uint32_t ti, int32_t *out, int32_t *outR, uint32_
                 return;
             }
             if (a == TCA_CLAIMED || a == TCA_NONE) {    /* not done by the wait limit: core 1's voices silent for this block, core 0 touches nothing of them */
-                if (a == TCA_NONE)                      /* (owner rule G21, ported from DUELL 1.2 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause): a job core 1 is WORKING on and only late rests nothing; no answer at all is stuck, a fault */
+                if (a == TCA_NONE)                      /* (owner rule G21, ported 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause): a job core 1 is WORKING on and only late rests nothing; no answer at all is stuck, a fault */
                     tcr_pause(TC_TICKS(), TCR_PW_FAULT); /* [silent] */
                 else
                     tcs.pause_g21++;
@@ -931,9 +926,9 @@ static uint32_t tcr_pipe_fill(uint32_t ti, uint32_t c1set)
             return 0;
         }
     }
-    if (!tcr.pp_ok[j & 1u] || tcr.pp_ver[j & 1u] != lrry_pp_ver[ti]) {   /* the block copy of the patch (the model's blockP): core 1 reads only this; redone only when the patch changed */
-        c->pp = lrry_pp[ti];
-        tcr.pp_ver[j & 1u] = lrry_pp_ver[ti];
+    if (!tcr.pp_ok[j & 1u] || tcr.pp_ver[j & 1u] != lrry_pp_ver) {   /* the block copy of the patch (the model's blockP): core 1 reads only this; redone only when the patch changed */
+        c->pp = lrry_pp;
+        tcr.pp_ver[j & 1u] = lrry_pp_ver;
         tcr.pp_hash[j & 1u] = tcr_hash_pp(c);
         tcr.pp_ok[j & 1u] = 1;
         tcr.pp_copies++;
@@ -979,7 +974,7 @@ static void tcr_play_ctx(uint32_t buf, int32_t *out, int32_t *outR, uint32_t n)
     uint32_t i;
     for (i = 0; i < c->n && i < LRRY_C1_MAX; i++)
         if (c->id[i] < NVOICE)
-            lrry_voice(&c->pp, &c->vc[i], &lrry_vs[0][c->id[i]], &c->m[i], out, outR, n);
+            LRRY_VCALL(0, &lrry_vs[c->id[i]], lrry_voice(&c->pp, &c->vc[i], &lrry_vs[c->id[i]], &c->m[i], out, outR, n));
 }
 static void tcr_fault_p(uint32_t why, uint32_t buf, int32_t *out, int32_t *outR, uint32_t n)
 {
@@ -1052,7 +1047,7 @@ static void tcr_pipe_collect(uint32_t ti, int32_t *out, int32_t *outR, uint32_t 
             tcr.open = 0;
             tcr.open_set = 0;
             tcr.psil = tcr.pset;
-            tcs.pause_g21++;                            /* (owner rule G21, ported from DUELL 1.2 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
+            tcs.pause_g21++;                            /* (owner rule G21, ported 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
             goto leave;
         }
         if (a == TCA_YIELD) {                           /* it had not started: core 0 plays them, no click */
@@ -1060,7 +1055,7 @@ static void tcr_pipe_collect(uint32_t ti, int32_t *out, int32_t *outR, uint32_t 
             tcr.open = 0;
             tcr.open_set = 0;
             tcr.vlate_run = 0;
-            if (++tcr.late_run >= TCR_LATE_NOW)         /* (owner rule G21, ported from DUELL 1.2 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
+            if (++tcr.late_run >= TCR_LATE_NOW)         /* (owner rule G21, ported 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause) */
                 tcs.pause_g21++, tcr.late_run = 0;
             tcr_play_ctx(buf, out, outR, n);
             goto leave;
@@ -1088,7 +1083,7 @@ static void tcr_pipe_collect(uint32_t ti, int32_t *out, int32_t *outR, uint32_t 
                 goto leave;
             }
             if (a == TCA_CLAIMED || a == TCA_NONE) {    /* not done by the wait limit: core 1's voices silent for the block, core 0 touches nothing of them */
-                if (a == TCA_NONE)                      /* (owner rule G21, ported from DUELL 1.2 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause): a job core 1 is WORKING on and only late rests nothing; no answer at all is stuck, a fault */
+                if (a == TCA_NONE)                      /* (owner rule G21, ported 2026-11-11: NO REST AFTER A LATE BLOCK; a late block is a defect to find at its cause): a job core 1 is WORKING on and only late rests nothing; no answer at all is stuck, a fault */
                     tcr_pause(TC_TICKS(), TCR_PW_FAULT); /* [silent] */
                 else
                     tcs.pause_g21++;

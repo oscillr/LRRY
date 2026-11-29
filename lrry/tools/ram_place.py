@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""LRRY_RAMPLACE=1 (two-core stage 1a, developer builds only): part 2's voice code moved into two unused RAM ranges, link-time only.
+"""LRRY_RAMPLACE=1 (two-core stage 1a, developer builds only): core 1's voice code moved into two unused RAM ranges, link-time only.
 
   ram_place.py IN.o OUT.o          (build.py calls place() and check_object(); by hand: rename and print the checks)
 

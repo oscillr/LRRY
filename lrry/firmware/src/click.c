@@ -7,7 +7,7 @@
  * decay constant, silent after ~35 ms. It is added after the master (audio.c audio_block, after uac_tap and master_dac):
  * never through the FX, the reverb or the limiter, never into a recording (the sequence or USB audio), only into the
  * DAC (headphones / line out, the speaker), scaled by MASTER as the rest of what the DAC gets.
- * The MENU's three settings are bits of a byte no engine uses (ui.c ui_rec_prefs), copied here every UI frame
+ * The MENU's three settings are bits of an unused byte (ui.c ui_rec_prefs), copied here every UI frame
  * (ui_input.c); 0 in every older setting = OFF / MID / OFF, today's behaviour. */
 enum { CLICK_OFF, CLICK_REC, CLICK_ON };
 static volatile uint8_t click_mode;         /* CLICK_*: when the beats click while the transport runs */

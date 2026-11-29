@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca UI: NAME, naming a user preset or a project on the device (included by ui_input.c).
+/* L/RRY UI: NAME, naming a patch or a pattern on the device (included by ui_input.c).
  *
- * Where: SAVE > MULTI (Felucca's PROJECT) and SAVE > PATTERNS: after the OVERWRITE? dialog when the slot is
- * used, the NAME screen opens before anything is written; OCT+ writes, OCT- cancels (back to the page, nothing
- * written). Any page button or HOME cancels it too (NOT SAVED, nothing written; ui_input.c). The name is prefilled:
- * PROJECT the current multi's (as loaded or last saved; none: "MULTI M01"), so SAVE, OCT+, OCT+ saves with the default name.
+ * Where: SAVE > PATTERNS: after the OVERWRITE? dialog when the slot is used, the NAME screen opens before anything is written;
+ * OCT+ writes, OCT- cancels (back to the page, nothing written). Any page button or HOME cancels it too (NOT SAVED, nothing
+ * written; ui_input.c).
  * (L/RRY 0.2.21: NK_SAVE_NAME, the SAVE dialog's RENAME (K2): the NAME screen for the sound's name; OCT+ keeps the name and goes back to the dialog (it writes nothing),
  * OCT- goes back with the old one; the dialog's OCT+ then saves the record under it: ui.c save_nm, upreset.c up_patch_save_part.)
  * (L/RRY 0.2.17: a PATCH SLOT has no NAME screen on the device: hold SAVE overwrites a slot under the sound's own name; NK_USER_SAVE /
@@ -20,19 +19,18 @@
  *   black keys   by name, in both octaves: F# cursor left, G# SPACE, A# cursor right, C# DELETE (the character
  *                before the cursor; held: repeats, as the arrows do), D# ABC / 123.
  *   KNOB 1       the cursor; KNOB 2 the character at the cursor (SPACE A..Z 0..9 - . _ / # +; at the end: a new one).
- *   KNOB 3       (1.2, Discussion #90) USER: the sound's category (BASS LEAD PAD PLUCK KEYS DRUM FX OTHER, category.c),
+ *   KNOB 3       (1.2, Discussion #90) USER: the sound's category (BASS LEAD PAD PLUCK KEYS PERC FX OTHER, category.c),
  *                shown in the field's title row and written with the name (PRESETS > LIST filters by it); it starts at
- *                the slot's own (a rename) or the sound's (a save: its user preset's, its factory preset's).
- *                PROJECT: a random name too (as KNOB 4).
- *   KNOB 4       every NAME screen (SAVE > USER, MULTI, the overwrite dialogs, SAVE held 'SAVE AS NEW SOUND?'): a new random
+ *                the slot's own (a rename) or the sound's (a save: its user preset's, its preset's).
+ *   KNOB 4       every NAME screen (the overwrite dialogs, SAVE held 'SAVE AS NEW SOUND?'): a new random
  *                name per detent, either direction (an adjective and a noun, NM_RA / NM_RB, at most 12; the field takes it
  *                whole, then the keys edit it as any other). Footer hint '[K4] RANDOM'. A NAME opens with the name it
- *                keeps (a rename; overwriting a named sound; a multi with a name) or, if there is none, a random one.
+ *                keeps (a rename; overwriting a named sound or pattern) or, if there is none, a random one.
  *   LEDs         only the five black function keys are lit (both octaves); the white keys stay dark.
- * Spaces at either end are dropped when it is written; an empty name: USER the automatic one, PROJECT none. */
-enum { NK_NONE, NK_USER_SAVE, NK_USER_RENAME, NK_PROJ_SAVE, NK_PROJ_RENAME, NK_PATTERN, NK_SAVE_NAME };   /* NK_PATTERN: SAVE > PATTERNS (0.2.17: no NAME screen for patches: SAVE overwrites a slot, the sound keeps its name) */
+ * Spaces at either end are dropped when it is written; an empty name: the automatic one. */
+enum { NK_NONE, NK_USER_SAVE, NK_USER_RENAME, NK_PATTERN, NK_SAVE_NAME };   /* NK_PATTERN: SAVE > PATTERNS (0.2.17: no NAME screen for patches: SAVE overwrites a slot, the sound keeps its name) */
 #define NM_LEN 12u
-#define NM_TAP_MS 800u                                 /* multi-tap: the next letter within this */
+#define NM_TAP_MS 800u
 #define NM_REP_MS 450u                                 /* a held arrow / DELETE repeats after this, */
 #define NM_RATE_MS 90u                                 /* .. every this */
 enum { NB_LEFT, NB_SPACE, NB_RIGHT, NB_DEL, NB_MODE, NB_NONE };
@@ -49,11 +47,11 @@ static struct {
     uint8_t tap;                                       /* .. that letter's index in its group */
     uint8_t rep;                                       /* the key (+ 1) of a held arrow / DELETE, 0 none */
     uint32_t t, rep_t;                                 /* fm1_ms of the last tap; of the next repeat */
-    uint8_t cat;                                       /* USER: the category (CAT_BASS..CAT_OTHER) KNOB 3 sets */
-    uint32_t rnd;                                      /* PROJECT: KNOB 3's random names (xorshift; 0 = not seeded) */
+    uint8_t cat;                                       /* USER: the category (CAT_BASS..CAT_N - 1, ARP the last) KNOB 3 sets */
+    uint32_t rnd;                                      /* KNOB 4's random names (xorshift; 0 = not seeded) */
     uint32_t sig;                                      /* drawn-state cache */
     char s[NM_LEN + 1u];
-    char ph[NM_LEN + 1u];                              /* what an empty name saves as / shows ("PROJECT A") */
+    char ph[NM_LEN + 1u];                              /* what an empty name saves as / shows ("PATCH 7") */
 } nm __attribute__((section(".pool")));                /* (zero-initialised; main loop only: off the audio code's .bss) */
 
 #define NM_USER() (nm.kind == NK_USER_SAVE || nm.kind == NK_USER_RENAME)   /* (these carry a category) */
@@ -97,8 +95,7 @@ static void name_open(uint32_t kind, uint32_t slot)
     nm.num = nm.key = nm.rep = 0;
     b[0] = 0;
     if (kind == NK_USER_SAVE || kind == NK_USER_RENAME) {
-        uint32_t e = kind == NK_USER_RENAME ? up_engine(slot) : TSEL->eng_req;
-        up_auto_name(nm.ph, e, slot);
+        up_auto_name(nm.ph, slot);
         if (kind == NK_USER_RENAME)
             up_name(slot, b);
         else if (slot_of(TSEL) < UP_SLOTS)             /* the sound's own name */
@@ -109,24 +106,17 @@ static void name_open(uint32_t kind, uint32_t slot)
         if (save_nm[0])
             str_cpy(b, save_nm, sizeof b);
         else
-            sound_name(&trk[slot % NTRK], b);
+            sound_name(&trk, b);
         if (str_eq(b, "INIT"))
             b[0] = 0;                                  /* (no name of its own: a random one to start from) */
-    } else if (kind == NK_PATTERN) {                   /* SAVE > PATTERNS: the slot's own name to start from */
+    } else {                                           /* SAVE > PATTERNS: the slot's own name to start from */
         char tag[4];
         str_cpy(nm.ph, "PATTERN", sizeof nm.ph);
         pat_label(slot % PS_SLOTS, tag, b);
-    } else {
-        str_cpy(nm.ph, "MULTI ", sizeof nm.ph);       /* L/RRY: "MULTI M05" (SAVE > MULTI) */
-        mu_label(nm.ph + 6, slot % MU_SLOTS);
-        if (kind == NK_PROJ_RENAME)
-            project_name(slot, b);
-        else
-            project_cur_name(b);
     }
     str_cpy(nm.s, b, sizeof nm.s);
     nm.len = nm.cur = (uint8_t)str_len(nm.s);
-    if (!nm.len)                                       /* nothing to keep (a new sound, an unnamed multi): a random name */
+    if (!nm.len)                                       /* nothing to keep (a new sound): a random name */
         nm_random();
     ui.force = 1;
 }
@@ -203,25 +193,25 @@ static void nm_do(uint32_t f)                          /* a black key's function
         break;
     }
 }
-/* every NAME screen, KNOB 4 (PROJECT: KNOB 3 too): random names, adjective + noun (64 x 64), at most 5 + 1 + 6 characters (no trademarks, no names) */
+/* every NAME screen, KNOB 4: random names, adjective + noun (64 x 64), at most 5 + 1 + 6 characters (no trademarks, no names) */
 static const char *const NM_RA[64] = {
-        "NEON", "GLASS", "AMBER", "SOLAR", "LUNAR", "SILK", "IRON", "PALE",
-        "DEEP", "WILD", "QUIET", "SLOW", "GOLD", "BLUE", "DUSTY", "HAZY",
-        "NASTY", "DARK", "MAD", "SCARY", "SWEET", "ACID", "TOXIC", "NITRO",
-        "XENON", "ARGON", "ETHYL", "OZONE", "KINKY", "LUSTY", "NAKED", "HORNY",
-        "SAUCY", "WET", "GORY", "EERIE", "DEAD", "FOUL", "GRIM", "EVIL",
-        "ASYNC", "NULL", "LOGIC", "CACHE", "ROOT", "FERAL", "ROGUE", "RUDE",
-        "DIRTY", "FUNKY", "TIGHT", "LOOPY", "SWUNG", "MUDDY", "RUSTY", "BAKED",
-        "HIGH", "WIRED", "DOPE", "BASED", "EDGY", "BROKE", "REBEL", "RED"};
+        "ASHEN", "BLIND", "BURNT", "CRUEL", "FALSE", "GILT", "HEXED", "LAST",
+        "LEFT", "VOID", "BOUND", "NINTH", "OILED", "OPAL", "PAGAN", "OWNED",
+        "SWORN", "TIDAL", "TWIN", "WAXEN", "WRONG", "ARID", "CHALK", "CORAL",
+        "ELDER", "GAUNT", "LIVID", "OCHRE", "PRIME", "RABID", "ROYAL", "SHORN",
+        "SLAIN", "SUNK", "THIRD", "TORN", "UMBER", "VEXED", "INNER", "LOST",
+        "BONE", "BLOOD", "SALT", "CLAY", "ASH", "GRAVE", "EXILE", "VENOM",
+        "CROWN", "NOON", "DUSK", "ROT", "FEVER", "CURSE", "LEPER", "BRINE",
+        "SKULL", "STALE", "FLESH", "DREAD", "EBON", "DEBT", "SEVEN", "TITHE"};
 static const char *const NM_RB[64] = {
-        "DRIFT", "PULSE", "ORBIT", "RIVER", "HARBOR", "TIDE", "ECHO", "GARDEN",
-        "SIGNAL", "MIRROR", "GROOVE", "RHYTHM", "STOMP", "SWING", "DIRT", "CLOUD",
-        "BLOOM", "PUNKS", "SLIME", "SNAIL", "AI", "HUNTER", "ETHER", "ALKALI",
-        "ENZYME", "RESIN", "OXIDE", "PLASMA", "ORGY", "LUST", "NYMPH", "STRIP",
-        "GHOUL", "CRYPT", "ZOMBIE", "COFFIN", "SKULL", "BLOOD", "MAGGOT", "BUFFER",
-        "KERNEL", "SOCKET", "OPCODE", "STACK", "TENSOR", "DAEMON", "GOBLIN", "FUNGUS",
-        "SPLIFF", "STASH", "SHROOM", "DEALER", "BANKER", "TAXMAN", "UNION", "STRIKE",
-        "PROFIT", "DEBT", "RENT", "CRINGE", "IRONY", "BOSS", "CULT", "JOINT"};
+        "ORACLE", "ATLAS", "DOOR", "HALO", "PYRE", "KING", "FROG", "EYE",
+        "NAILS", "SEASON", "SAINT", "EFFIGY", "MARTYR", "VIGIL", "REGENT", "IDOL",
+        "TOMB", "ALTAR", "RELIC", "WIDOW", "MOTH", "OMEN", "CREED", "TYRANT",
+        "HERON", "RAVEN", "ADDER", "SCARAB", "JACKAL", "LOCUST", "LEECH", "HUSK",
+        "GOSPEL", "HERESY", "RITUAL", "OATH", "VOW", "SECT", "MASQUE", "MASK",
+        "MAW", "VAULT", "ABBEY", "NUN", "WITCH", "LICH", "GOLEM", "HYDRA",
+        "WYRM", "TALON", "FANG", "JAW", "MOLAR", "SPINE", "MARROW", "WOMB",
+        "VEIN", "CORPSE", "NOOSE", "DAGGER", "THRONE", "MITRE", "EMPIRE", "ABYSS"};
 static void nm_random(void)                            /* a new name, never the one in the field */
 {
     char b[NM_LEN + 1u];
@@ -249,7 +239,7 @@ static void nm_knob(uint32_t k, int32_t s)             /* KNOB 1 the cursor, KNO
     }
     if (k == 2u) {                                     /* USER: the category (no wrap); else a random name as well */
         if (NM_USER())
-            nm.cat = (uint8_t)clamp((int32_t)nm.cat + s, CAT_BASS, CAT_OTHER);
+            nm.cat = (uint8_t)clamp((int32_t)nm.cat + s, CAT_BASS, CAT_N - 1);
         else
             nm_random();
         return;
@@ -299,11 +289,7 @@ static void name_ok(void)
     case NK_PATTERN:
         pslot_save_ui(nm.slot, b[0] ? b : "SAVED");
         break;
-    case NK_PROJ_SAVE:
-        project_save_as(nm.slot, b);
-        break;
     default:
-        project_rename(nm.slot, b);
         break;
     }
     name_close();
@@ -365,7 +351,7 @@ static uint32_t name_leds(void)
 }
 
 /* ----------------------------------------------------------- drawing --- */
-/* The header stays. The card band is the name field: a SURF card, "SAVE U07" / "NAME PROJECT A" and the length,
+/* The header stays. The card band is the name field: a SURF card, "SAVE #7" / "NAME PATTERN" and the length,
  * then 12 cells (M): the cursor an ACCENT box, the letter being cycled a THEME cell (INK), a space a DIM dot, an
  * empty name its placeholder in DIM. The panel: the cycling key's letters (the one typed THEME, the next ACCENT)
  * or a hint, and ABC / 123; the white keys as two rows of 8 pills (the left octave, then the right one; the
@@ -374,15 +360,13 @@ static uint32_t name_leds(void)
 #define NM_CX(i) (12 + 18 * (int32_t)(i))              /* cell i: 18 x 22 at y 18 of the card */
 static void nm_title(char *b)
 {
-    str_cpy(b, nm.kind == NK_USER_SAVE || nm.kind == NK_PROJ_SAVE ? "SAVE " : "NAME ", 8);
+    str_cpy(b, nm.kind == NK_USER_SAVE ? "SAVE " : "NAME ", 8);
     if (nm.kind == NK_PATTERN)
         str_cpy(b + 5, "PATTERN", 12);
     else if (nm.kind == NK_SAVE_NAME)
         up_slot_label(b + 5, ui.svs % UP_SLOTS);       /* "NAME #17": the slot it will be saved to */
-    else if (nm.kind <= NK_USER_RENAME)
-        up_slot_label(b + 5, nm.slot);
     else
-        str_cpy(b + 5, nm.ph, 12);                     /* "MULTI M05" */
+        up_slot_label(b + 5, nm.slot);
 }
 static void nm_draw_field(void)
 {
@@ -459,12 +443,12 @@ static void nm_draw_panel(void)
             GFX_HOOK_ALIGN(3, 0, 237, 0, AL_H | AL_CELLS | AL_N(5), "name keys' row in the panel");
         GFX_HOOK_ALIGN(0, y, 0, y + 36, AL_V | AL_N(2), "name black key name + use centred up/down");
         GFX_HOOK_ALIGN(x, 0, x + 42, 0, AL_H | AL_PASS, "name black key name / use centred across");
-        cv_text_in(x, y + 2, 42, &AF_S, FN[i], T_TEXT, T_BG);
+        cv_text_in(x, y + 1, 42, &AF_S, FN[i], T_TEXT, T_BG);   /* owner 2026-11-28: name + use 1 px up, centred in their 36 rows (was 1.5 px low) */
         GFX_HOOK_ALIGN(x, 0, x + 42, 0, AL_H | AL_PASS, "name black key name / use centred across");
         if (i == NB_LEFT || i == NB_RIGHT)
-            cv_text_in(x, y + 18, 42, &AF_S, i == NB_LEFT ? "<" : ">", T_TEXT, T_BG);
+            cv_text_in(x, y + 17, 42, &AF_S, i == NB_LEFT ? "<" : ">", T_TEXT, T_BG);
         else
-            cv_text_in(x, y + 18, 42, &AF_S, i == NB_SPACE ? "SPACE" : i == NB_DEL ? "DEL" : nm.num ? "ABC" : "123",
+            cv_text_in(x, y + 17, 42, &AF_S, i == NB_SPACE ? "SPACE" : i == NB_DEL ? "DEL" : nm.num ? "ABC" : "123",
                       T_TEXT, T_BG);
     }
     cv_blit(0, Y_GRAPH);
@@ -473,7 +457,7 @@ static void nm_draw_foot(void)
 {
     khint_t a[3], b[4];
     int ok = nm.kind == NK_PATTERN || nm.kind == NK_SAVE_NAME || !transport_busy();
-    a[0] = (khint_t){KC_OCTUP, nm.kind == NK_SAVE_NAME ? "OK" : nm.kind == NK_USER_SAVE || nm.kind == NK_PROJ_SAVE || nm.kind == NK_PATTERN ? "SAVE" : "RENAME"};
+    a[0] = (khint_t){KC_OCTUP, nm.kind == NK_SAVE_NAME ? "OK" : nm.kind == NK_USER_SAVE || nm.kind == NK_PATTERN ? "SAVE" : "RENAME"};
     a[1] = (khint_t){KC_OCTDN, "CANCEL"};
     a[2] = (khint_t){KC_K4, "RANDOM"};                 /* (every NAME screen: a new random name) */
     b[0] = (khint_t){KC_K1, "MOVE"};

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-"""Install a Felucca package (.fwsc) on an FM-1 over USB-MIDI.
+"""Install an L/RRY package (.fwsc) on an FM-1 over USB-MIDI.
 
 The same update as the web installer (web/fm1ota.js): step 1, the
 running firmware reads parts of the package and starts the update loader;
@@ -10,7 +10,7 @@ device asks (SysEx read requests on the logical image) and we answer. Then
 the FM-1 restarts and the installed identity is checked.
 
   fm1_install.py PACKAGE.fwsc [--port NAME] [--yes] [--force]
-  fm1_install.py FM-1.fwsc            (the official V15 file: back to the stock firmware)
+  fm1_install.py FM-1.fwsc            (the official V15 or V16 file: back to the stock firmware)
   fm1_install.py --info [--port NAME]
 
 If the FM-1 is still in update mode (an earlier install was cut off), the
@@ -32,11 +32,14 @@ UPGRADE = bytes([0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7])
 FINISH_CHECK, FINISH_WRITE = 0xE0000000, 0xF0000000
 MAXDATA = 512
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
-LOADER_MARKS = (b"L/RRY LOADER 1.0", b"FELUCCA-LOADER-1")   # our loader's marker in a package; the second is the marker of builds before 2026-11-07, still accepted
+LOADER_MARKS = (b"L/RRY LOADER 1.0",)   # our loader's marker in a package
 # the unmodified official FM-1 V15 (FM-1.fwsc from M-VAVE): returning to it is allowed without --force,
 # as the web installer's "Return to official V15" (web/fm1pkg.js validateStockPackage)
 STOCK_V15_SHA256 = "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a"
-PORT_RE = re.compile(r"fm-1|lrry|l/rry|duell|felucca|ota|composite|sinco|usb-midi", re.I)   # never probe other gear ("LRRY Update" is the loader since 2026-11-07)
+# (2026-11-29, GitHub #1 / #3) and V16, M-VAVE's download since 2026-10-21 (web/fm1pkg.js STOCKS). The unit takes only the one whose start-up area
+# it already has (owner: "Same area only"; ota.c ota_isd_find): the other one stops with Failed -5 on its screen and writes nothing.
+STOCK_SHA256 = {STOCK_V15_SHA256, "d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5"}
+PORT_RE = re.compile(r"fm-1|lrry|l/rry|duell|ota|felucca update|composite|sinco|usb-midi", re.I)   # never probe other gear (2026-11-26: macOS may keep an older name for the loader port, "Felucca Update", as web/fm1ota.js knows; "FM-1 LRRY Update" is the loader since 2026-11-25, "LRRY Update" before; duell: "DUELL" and "DUELL Update", the installer's DUELL card, 2026-11-29)
 
 # seconds; the tests shorten them
 DELAY = {"open": 0.3, "start": 2.0, "reply": 0.01, "loader": 3.0, "reboot": 3.0, "retry": 1.0,
@@ -119,7 +122,7 @@ def parse_identity(pkt):
     d = unpack7(pkt[1:-1])
     if len(d) != 34 or d[:3] != b"\x00\x59\x11":
         return None
-    txt = printable(d[6:33].split(b"\0")[0])   # (2026-11-10, as DUELL 1.2 and Felucca's installers: the name up to its first 0; firmwares put the flash chip's ID after it)
+    txt = printable(d[6:33].split(b"\0")[0])   # (2026-11-10: the name up to its first 0; firmwares put the flash chip's ID after it)
     m = re.fullmatch(r"([^_]+)_(\d+)", txt)
     return Identity(txt, m[1], int(m[2])) if m else None
 
@@ -323,7 +326,9 @@ class Updater:
         if not finished:
             raise InstallError("lost" if lost else "stopped",
                                f"the FM-1 {'was disconnected' if lost else 'stopped answering'} after "
-                               f"{served} requests; nothing was written")
+                               f"{served} requests; nothing was written"
+                               + ("" if lost else " (if its screen shows Failed -5 for an official file: the FM-1 takes back only the version"
+                                  " whose start-up area it already has, so try the other one, V15 or V16)"))
         step("loader")
         time.sleep(DELAY["loader"])
         ota = self.wait_for(lambda i: i.loader, DELAY["wait_loader"])
@@ -379,10 +384,10 @@ def load_package(path, force):
     product = product_of(raw)
     if not re.fullmatch(r"[^_]+_\d+", product):
         raise InstallError("badpkg", f"{path}: not an FM-1 package (identity {product!r})")
-    official = hashlib.sha256(raw).hexdigest() == STOCK_V15_SHA256
+    official = hashlib.sha256(raw).hexdigest() in STOCK_SHA256
     if not any(m in raw for m in LOADER_MARKS) and not official and not force:
-        raise InstallError("badpkg", f"{path}: no Felucca update loader in this package; only Felucca's own "
-                                     "packages and the unmodified official V15 (FM-1.fwsc) are installed "
+        raise InstallError("badpkg", f"{path}: no L/RRY update loader in this package; only L/RRY's own "
+                                     "packages and the unmodified official V15 or V16 (FM-1.fwsc) are installed "
                                      "(--force overrides)")
     return product, logical_image(raw)
 
@@ -457,11 +462,11 @@ def ask_tty(prompt):
 
 def main(argv=None, backend=None, out=sys.stdout, ask=ask_tty):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("package", nargs="?", help="Felucca package (.fwsc)")
+    ap.add_argument("package", nargs="?", help="L/RRY package (.fwsc)")
     ap.add_argument("--info", action="store_true", help="print the identity of the connected FM-1")
     ap.add_argument("--port", metavar="NAME", help="MIDI port to use (part of its name)")
     ap.add_argument("--yes", action="store_true", help="do not ask for confirmation")
-    ap.add_argument("--force", action="store_true", help="install a package without the Felucca loader marker")
+    ap.add_argument("--force", action="store_true", help="install a package without the L/RRY loader marker")
     a = ap.parse_args(argv)
     if bool(a.info) == bool(a.package):
         ap.error("give a PACKAGE.fwsc or --info")

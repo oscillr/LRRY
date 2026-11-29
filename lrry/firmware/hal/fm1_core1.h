@@ -9,18 +9,18 @@
  *
  * Written for L/RRY (no file copied). The register facts and the method come from these GPL-3.0-only firmwares and documents, credited
  * in NOTICE.md:
- *   - Felucca 1.6.1 (github.com/hugelton/Felucca, Leo Kuroshita / Huegelton Instruments: hal/fm1_cpu1.{h,S}), itself from X0X 1.0.5
+ *   - Hügelton Instruments' firmware 1.6.1 (Leo Kuroshita / Huegelton Instruments: hal/fm1_cpu1.{h,S}), itself from X0X 1.0.5
  *     (github.com/charlesvestal/fm1-x0x), Melodee (github.com/keremimo/melodee, Kerem Kilic) and Jangada (github.com/zednaked/jangada):
  *     the start (the AC79 SDK's EnableOtherCpu: core 1's interrupt bank 0x1EEF300.. all off, its entry address in the word at 0x01C7FFF8,
  *     bit 3 of 0x10008 held while it starts, C1_CON 0x1EEE004 bit 3 set and bit 1 cleared, 20 ms for an "alive" word; the PC limits open
  *     meanwhile because core 1 boots through the chip ROM), the hold (hal/fm1_sys.h fm1_cpu1_halt), the mailbox with one writer per cache
  *     line, the check word of every job (a misreading core 1 runs nothing it read wrong), core 1's own stack limit (its EMU bank at 0x1EEF2D0).
- *   - L/RRY's own earlier probe (wip/core1probe, 2026-10-14: read from M-VAVE's fm1_open runtime with objdump) and docs/CPU_PLAN.md.
+ *   - L/RRY's own earlier probe (wip/core1probe, 2026-10-14: read from M-VAVE's fm1_open runtime with objdump).
  *
  * PLACEMENT (local stage 1 work, docs/TWOCORE_STAGE1.md "what the local build needs"; NOT in this repo's linker scripts yet, so a
  * LRRY_TWOCORE=1 link is not ready): core 1's loop and entry go to the section .c1_text, which must be KEEP'd inside the PC limit's RAM window
  * (the bench put it at the end of app_hot.ld's .ram_text, after the hot functions); the words tc_mb in .pool.ztwocore (the pool's tail:
- * a 64-byte alignment in .bss would move it); the record tc_nv in .noinit.ztwocore (tools/elfcheck.py knows it); part 2's
+ * a 64-byte alignment in .bss would move it); the record tc_nv in .noinit.ztwocore (tools/elfcheck.py knows it); core 1's
  * job code in the RAM ranges X and Z (docs/TWOCORE_STAGE1.md section 6).
  *
  * Core 1 runs with its interrupts off. Idle it waits in fm1_c1_main (RAM, no flash fetch), beating now and then. */
@@ -37,7 +37,7 @@
 #define FM1_C1_EMU(off) (*(volatile uint32_t *)(0x1EEF2D0u + (off)))   /* core 1's EMU bank: CON +0, SSP H/L +8/+C, USP H/L +10/+14 */
 /* (2026-11-11, owner yes "fix the stack": 3,328 -> 4,096 B, and the whole stack moved from .bss into the pool (.pool.zc1stack, NOLOAD, zeroed at start-up, painted by
  * fm1_cpu1_start before core 1 runs). Measured on bench 1110 / 1111A: core 1 peaked at 3,300 B of the 3,584 B array in every test, 28 B above the limit, because
- * lrry_voice's frame alone is about 2,768 B (2,716 B of local buffers). Now about 800 B above the limit (DUELL: about 750 B). The tight RAM block (.data + .bss, 72 KB)
+ * lrry_voice's frame alone is about 2,768 B (2,716 B of local buffers). Now about 800 B above the limit . The tight RAM block (.data + .bss, 72 KB)
  * gains 3,584 B; the pool has about 165 KB free) */
 #define FM1_C1_USER_BYTES 4096                                         /* core 1's user stack: 3 KB (memory trim 1; was 4 KB). Its lowest 256 B are the limit's margin (fm1_c1_main), so 2,816 B are usable;
                                                                         * the deepest use measured is 1,744 B in the bench runs BENCHM1 / BENCHT1 (tc_stack_peak counts the 256 B supervisor stack above it, so 1,488 B of user stack)
@@ -81,7 +81,7 @@ void __attribute__((section(".c1_text"), noreturn, used, noinline)) fm1_c1_main(
 {
     uint32_t lo = (uint32_t)(uintptr_t)fm1_c1_stack + 256u, hi = (uint32_t)(uintptr_t)(fm1_c1_stack + FM1_C1_STACK_WORDS + 64u) - 1u;
     tc_c1_t c;
-    FM1_C1_EMU(0x08) = hi;                      /* its own stack limit over both its stacks less the lowest 256 bytes (Melodee's, via Felucca) */
+    FM1_C1_EMU(0x08) = hi;                      /* its own stack limit over both its stacks less the lowest 256 bytes (Melodee's) */
     FM1_C1_EMU(0x0C) = lo;
     FM1_C1_EMU(0x10) = hi;
     FM1_C1_EMU(0x14) = lo;
@@ -92,7 +92,7 @@ void __attribute__((section(".c1_text"), noreturn, used, noinline)) fm1_c1_main(
     for (;;)
         tc_c1_step(&c);
 }
-/* core 1's entry (as the SDK's startup and Felucca's fm1_cpu1.S): interrupts off, no interrupt configuration, its stacks, then rti into its loop */
+/* core 1's entry (as the SDK's startup and the original firmware's fm1_cpu1.S): interrupts off, no interrupt configuration, its stacks, then rti into its loop */
 __asm__(".section .c1_text,\"ax\",@progbits\n"
         "\t.p2align 2\n"
         "\t.globl fm1_c1_entry\n"
@@ -107,7 +107,7 @@ __asm__(".section .c1_text,\"ax\",@progbits\n"
         "\t.previous\n");
 extern char fm1_c1_entry[];
 
-/* core 0: start core 1 (power-on, interrupts off, before audio_init: started later it does not reach its entry, X0X / Felucca).
+/* core 0: start core 1 (power-on, interrupts off, before audio_init: started later it does not reach its entry, X0X / the original firmware).
  * 0: it answered within 20 ms; -1: no answer, held again. The PC limit is opened for its ROM boot and armed again before the return.
  * Every word of tc_mb is set here while core 1 is held (the one-writer rule holds from the start on) */
 static int fm1_cpu1_start(void)
@@ -140,7 +140,7 @@ static int fm1_cpu1_start(void)
     else
         fm1_c1_live = 1;
     FM1_C1_ENTRY = (uint32_t)(uintptr_t)(fm1_fatal_stubs + 6u * 126u);   /* (vector 126 back to its fatal stub) */
-    fm1_guard_enable(FM1_GUARD_PC);             /* armed again (core 1 runs .c1_text and part 2's code: inside the RAM window, local stage 1) */
+    fm1_guard_enable(FM1_GUARD_PC);             /* armed again (core 1 runs .c1_text and core 1's voice code: inside the RAM window, local stage 1) */
     return TC_LD(&tc_mb.alive) ? 0 : -1;
 }
 #endif

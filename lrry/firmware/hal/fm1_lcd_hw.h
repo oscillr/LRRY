@@ -17,7 +17,7 @@
 
 /* FM1_LCD_BL_LATE (L/RRY 1.1 item 163, owner: no screen before the splash): 1 = fm1_lcd_hw_init drives PA2 HIGH
  * (backlight off) and src/lcd.c lcd_init turns it on after DISPON, when the panel shows its first black frame. Only the
- * main firmware sets it (src/felucca.c, before this header). Default 0 = PA2 low (on) at once, exactly as before: the
+ * main firmware sets it (src/lrry.c, before this header). Default 0 = PA2 low (on) at once, exactly as before: the
  * update loader (loader/loader.c, ldr_screen.c) and every other user keep today's order. PA2 is also the key matrix
  * 595's /OE: with 1 the matrix outputs are enabled only at the end of lcd_init (nothing reads keys before that:
  * fm1_input_init and the TIMER5 scan come later in main.c). tests/lcd_boot_test.c */

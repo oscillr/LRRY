@@ -7,7 +7,7 @@
  *
  * A line is 16 bits, indexed by the CC number:
  *   bits 0..9    the target code (below)
- *   bits 10..11  the part rule: MAP_R_CHANNEL (the part the CC's channel plays), MAP_R_PART1, MAP_R_PART2, MAP_R_GLOBAL.
+ *   bits 10..11  the part rule: MAP_R_CHANNEL (the part the CC's channel plays), MAP_R_PART1 (the part), 2 (unused: read as MAP_R_PART1), MAP_R_GLOBAL.
  *                A LEARNED line (who 2) is pinned to a track instead: the two bits are the track 0..3 (a learned CC has always
  *                been one track's, the two hidden tracks included: LEARN_GET / LEARN_SET carry the track), never a rule.
  *   bits 12..13  who made the line: MAP_W_SHIPPED, MAP_W_TYPED (the editor or the unit's page), MAP_W_LEARNED, MAP_W_LOCKED
@@ -23,7 +23,7 @@
 #define MAP_LEARN_MAX 16u               /* learned lines (the learn page's old size); typed lines have no cap */
 
 /* --- target codes (10 bits) ----------------------------------------------------------------------------------------- */
-/* 0..126   the part values by id (P_*, the eight engine slots P_E0..P_E7 included); 127 is the motion escape, never a target
+/* 0..126   the part values by id (P_*, the eight slots P_E0..P_E7 included); 127 is the motion escape, never a target
  * 128..255 the extension slots (128 + slot: ext.h XWID)
  * 256..    the actions                                                                                                   */
 enum {
@@ -32,13 +32,10 @@ enum {
     MAP_T_UNDO,                         /* UNDO: 1..63 End A, 64..127 End B, 0 re-arms */
     MAP_T_ROLL,                         /* ROLL, one CC centred like the knob (MIDI_MAP_FINAL): 0..42 rolls End A, 43..84 nothing, 85..127 rolls End B; a roll fires when the value ENTERS its zone */
     MAP_T_AMOUNT,                       /* the morph AMOUNT 0..127 -> 0..100 % */
-    MAP_T_TARGET,                       /* the morph TARGET 0-42 PART 1, 43-85 PART 2, 86-127 BOTH */
+    MAP_T_FREE262,                      /* (unused code, kept so no later code moves; no target: map_code_ok refuses it) */
     MAP_T_SMART, MAP_T_ARP, MAP_T_PITCH,    /* the morph's three switches: 64 and up on */
-    MAP_T_MODE,                         /* the output MODE 0-42 SPLIT, 43-85 STEREO, 86-127 LAYER (global) */
-    MAP_T_SPARE_BAL,                    /* item 157: BALANCE's code until it left the MODE page, kept so no later code moves (stored maps, EDITOR_PROTOCOL); no target: map_code_ok refuses it */
-    MAP_T_XFADE,                        /* 0..100 % (global) */
-    MAP_T_SPLIT,                        /* 0 OFF, 1..127 the note (global) */
-    MAP_T_CUTOFF_SMART,                 /* CC74: the engine's own cutoff, or the multimode filter's (MIDI_CC_ENG) */
+    MAP_T_FREE266, MAP_T_FREE267, MAP_T_FREE268, MAP_T_FREE269,   /* (unused codes, kept so no later code moves: stored maps, EDITOR_PROTOCOL; no target: map_code_ok refuses them) */
+    MAP_T_CUTOFF_SMART,                 /* CC74: filter A's cutoff */
     MAP_T_RES_SMART,                    /* CC71: the same for the resonance */
     MAP_T_ACT_END,
     MAP_T_G0 = 320,                     /* 320 + G_* id: a global value (the effects block); up to 351 */
@@ -50,7 +47,7 @@ enum {
 };
 
 /* --- the 16-bit line --------------------------------------------------------------------------------------------------- */
-enum { MAP_R_CHANNEL, MAP_R_PART1, MAP_R_PART2, MAP_R_GLOBAL };
+enum { MAP_R_CHANNEL, MAP_R_PART1, MAP_R_FREE2, MAP_R_GLOBAL };
 enum { MAP_W_SHIPPED, MAP_W_TYPED, MAP_W_LEARNED, MAP_W_LOCKED };
 #define MAP_OUT 0x4000u
 #define MAP_CLEARED 0x8000u

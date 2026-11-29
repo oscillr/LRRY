@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca UI drawing: the header, the four knob cards, the footer (steps + engine / preset / page)
+/* L/RRY UI drawing: the header, the four knob cards, the footer (steps + preset / page)
  * and the frame; the panel between the cards and the footer is ui_graph.c. The layout:
  * flat SURF cards and panels on BG,
  * rounded corners, no rules (FLAT is the only look since L/RRY 0.2.2), colours from the theme tokens only (gfx.c T_*).
@@ -12,11 +12,10 @@
 #include "ui_tokens.h"                                /* L/RRY 1.1 item 111: the shared header / footer / battery numbers, one set */
 static void draw_menu(void);
 static int name_on(void);                              /* NAME (ui_name.c) */
-static int32_t morph_pending(uint32_t g);              /* the twists building up: MORPH's ROLL, UNDO, GLO's MUTE 1, MUTE 2 (ui_input.c, 4b) */
+static int32_t morph_pending(uint32_t g);
 static void name_draw(void);
 static int32_t text_wrap(int32_t x, int32_t y, int32_t w, const aafont_t *f, const char *s, uint16_t fg, int32_t p);
 #if LRRY_TEST_MODE
-static uint32_t test_slot(void);                       /* MENU > SYSTEM > TEST: the multi K3 shows (ui_menu.c) */
 #endif
 
 /* --------------------------------------------------------- drawing --- */
@@ -57,7 +56,7 @@ static void foot_rec_mark(int32_t right16)
     GFX_HOOK_ALIGN(0, dy, 0, dy + UT_REC_DOT, AL_V, "footer REC mark on the names' line");
     cv_text_x16(rx16, UT_FOOT_BASE - Y_FOOT - AF_S_CAP_Y - AF_S_CAP_H + 1, &AF_S, "REC", T_REC, T_BG);
     cv_rrect(dx, dy, UT_REC_DOT, UT_REC_DOT, UT_REC_DOT / 2, T_REC, T_BG);
-    if (!((song.rec >> song.sel) & 1u))                /* (another part only: a ring) */
+    if (!(song.rec & 1u))                /* (another part only: a ring) */
         cv_rrect(dx + 2, dy + 2, UT_REC_DOT - 4, UT_REC_DOT - 4, UT_REC_DOT / 2 - 2, T_BG, T_REC);
 }
 
@@ -132,7 +131,7 @@ static void cpu_bar_poll(void)
  * A change during a roll retargets it: it restarts from the value it was going to. Shown at once (no roll):
  * a change within ROLL_SNAP frames of the last one (a fast turn reads better as plain numbers), another
  * shape (length, sign, a non-digit, a name or an enum, a value set in S), another label or unit, a track /
- * engine / palette change (ui.roll[].sig), ui.force (a page change), a card's first draw; MENU > ANIM OFF (#46). */
+ * palette change (ui.roll[].sig), ui.force (a page change), a card's first draw; MENU > ANIM OFF (#46). */
 #define ROLL_FRAMES 9u
 #define ROLL_SNAP 3u                                    /* frames (~45 ms) */
 #define ROLL_BPM 4u                                     /* ui.roll[]: the four cards, then the header BPM */
@@ -223,8 +222,7 @@ static int oct_show_on(void)
     return oct_show_t0 && (uint32_t)(fm1_ms - oct_show_t0) < 1500u && !ui.menu && !ui.uboot && !ui.confirm && !name_on() && !seq_counting();
 }
 /* the header (y 0..24), three calm slots (0.2.1):
- *   left    the part badges (the selected track's cushion, ink 4..20); nothing after them: no multi number, no REC mark (L/RRY 0.2.10, owner)
- *   centre  the PAGE NAME (head_page_title; a layer's label, a message, a dialog's or NAME's title in its place), M, centred on x 120 within
+ *   left    the part badges (the selected track's cushion, ink 4..20); centre  the PAGE NAME (head_page_title; a layer's label, a message, a dialog's or NAME's title in its place), M, centred on x 120 within
  *           the room between the badges and the battery (S when M does not fit; then the octave gives way). No
  *           transport here: the tempo lives on the TEMPO page, the running state on PLAY's LED (ui_input.c: green while it runs)
  *   right   the octave (ending at 208) and the battery (ink 216..236; its bolt says USB power: no separate USB icon)
@@ -318,14 +316,21 @@ static void head_msg(int32_t x, int32_t maxw)
         l1[cut] = 0;
         str_cpy(l2, m + cut + (m[cut] == ' ' ? 1u : 0u), sizeof l2);
         {
-            int32_t cx = 120 - HALF_UP(text_w(&AF_S, l1)), c2 = 120 - HALF_UP(text_w(&AF_S, l2));
+            int32_t cx = x >= 0 ? x : 120 - HALF_UP(text_w(&AF_S, l1)), c2 = x >= 0 ? x : 120 - HALF_UP(text_w(&AF_S, l2));   /* (left aligned at x, as the one-line message) */
             GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V | AL_N(2), "header message in two lines");
             cv_text(cx, -4, &AF_S, l1, ink);               /* (item 119: S 15 has capitals of 11 rows: line 1 on rows 0 .. 10, line 2 on 12 .. 22 of the 24 px header) */
             cv_free_text(c2, 8, &AF_S, l2, ink, T_BG, maxw);
         }
         return;
     }
-    if (big) {
+    if ((quick || big) && !icon) {                      /* owner 2026-11-28: a QUICK layer's label and a one-line message as every page title (head_title_ink): Bold 15 (T) on the title's baseline, S when T does not fit */
+        const aafont_t *qf = text_w(&AF_T, m) <= maxw - lw ? &AF_T : &AF_S;
+        GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
+        if (qf == &AF_T)
+            x = cv_text(x, UT_TITLE_BASE - AF_T_CAP_Y - AF_T_CAP_H + 1 - Y_HEAD, &AF_T, m, ink);
+        else
+            x = cv_free_text(x, HEAD_SY, &AF_S, m, ink, T_BG, maxw - lw);
+    } else if (big) {
         GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
         x = cv_text(x, HEAD_MY, &AF_M, m + icon, ink);
     } else if (quick) {                                 /* (too wide for M: S, still the accent) */
@@ -360,11 +365,10 @@ static void head_page_title(char *tb, uint32_t *pi)
         *pi = page_icon(cur_page());
     }
 }
-/* EDITABLE B (cloud job G, docs/design/EDITABLE_B_DESIGN.md 2.2): the letter A or B in a filled cushion in the part's A or B colour, right of the 1 2 badges (x 33, 14 px like them; where the multi number was
- * before 0.2.10), on the sound pages while the selected part has a live morph (an End B that differs from A; shown always, so B is seen before the first turn). B when the part's fader is at 127: the end
+/* EDITABLE B (cloud job G, docs/design/EDITABLE_B_DESIGN.md 2.2): the letter A or B in a filled cushion in the part's A or B colour, right of the 1 2 badges (x 33, 14 px like them; before 0.2.10), on the sound pages while the selected part has a live morph (an End B that differs from A; shown always, so B is seen before the first turn). B when the part's fader is at 127: the end
  * a knob edits. Not on MORPH, MORPH SET, PERFORM, MODE, the global pages (GLO, SCALE) or the SAVE / MENU / dialog screens. The cushion is drawn by cv_trk_r as the badges are (its digit is the letter's
  * glyph, '1' + 16 = 'A'); it takes 15 px of the page title's room (head_page_title drops to the small font when the name no longer fits, as it does for the octave) */
-#define HEAD_AB_X (HEAD_TRK_X + (int32_t)NSHOWN * 15)
+#define HEAD_AB_X (HEAD_TRK_X + 1 * 15)
 #define HEAD_AB_W 15                                   /* its cell with the gap */
 static int head_ab_on(void)
 {
@@ -375,79 +379,61 @@ static int head_ab_on(void)
     if (ui.menu || ui.confirm || ui.uboot || name_on() || seq_counting())
         return 0;
     if (ui.layer)
-        return ui.layer == LAYER_EDIT || ui.layer == LAYER_LFO || ui.layer == LAYER_ENV || ui.layer == LAYER_ARP || ui.layer == LAYER_FX ? morph_view_on(song.sel) : 0;
-    if (page_global(pg) || (pg->scope != SC_TRACK && pg->scope != SC_ENGINE) || pg->fam == FAM_SAVE || pg->fam == FAM_HOME)
+        return ui.layer == LAYER_EDIT || ui.layer == LAYER_LFO || ui.layer == LAYER_ENV || ui.layer == LAYER_ARP || ui.layer == LAYER_FX ? morph_view_on() : 0;
+    if (page_global(pg) || pg->scope != SC_TRACK || pg->fam == FAM_SAVE || pg->fam == FAM_HOME)
         return 0;
-    if (pg->graph == GR_BROWSE || pg->graph == GR_PATS || pg->graph == GR_TOOLS || pg->graph == GR_EVENTS || pg->graph == GR_SLOTS)
+    if (pg->graph == GR_BROWSE || pg->graph == GR_PATS || pg->graph == GR_TOOLS || pg->graph == GR_EVENTS)
         return 0;
-    return morph_view_on(song.sel);
+    return morph_view_on();
 }
-static uint32_t head_ab_b(void) { return morph_fader_of(song.sel) >= 127u; }    /* 1: B (the knobs edit End B), 0: A */
+static uint32_t head_ab_b(void) { return morph_fader_of() >= 127u; }    /* 1: B (the knobs edit End B), 0: A */
 static void head_ab(int32_t x)
 {
     uint32_t b = head_ab_b();
-    cv_trk_r(x, H_HEAD / 2 - 7, 14, b ? 'B' - '1' : 'A' - '1', T_PEND(song.sel, b), T_BG, ux.bw && song.sel == 1u);
+    cv_trk_r(x, H_HEAD / 2 - 7, 14, b ? 'B' - '1' : 'A' - '1', T_PEND(b), T_BG, 0u);
 }
-/* the parts the badge lights: the selected one; with ALGORITHM at BOTH both, only where both are the target (0.2.9, owner 2026-10-14:
- * the MORPH page, PERFORM, the TEST page's MORPH; was every MORPH page with TARGET BOTH): every other page edits one part and shows
- * its badge alone; on a GLOBAL page (params.c page_global: the SCALE page, GLO's) both, equally lit: the page does not edit the selected part */
-static uint32_t badge_lit(void)
-{
-    uint32_t lit = 1u << song.sel;
-    const page_t *pg = cur_page();
-    if (ui.layer)                                       /* a quick layer (0.2.11, owner): the selected part alone, as it edits one part (also over a BOTH page); */
-        return ui.layer == LAYER_GLO ? (1u << NSHOWN) - 1u : lit;   /* GLO's cards are per part: both (QUICK SCALE, whose three were global, is removed: change list A.7) */
-    if (page_global(pg))   /* (a GLOBAL page: the SCALE page's, GLO's; as in screen_global and ui_input.c algo_input, item 138: one rule. A global screen draws no capsules, so nothing on the screen changes) */
-        return (1u << NSHOWN) - 1u;
-    if ((pg->graph == GR_MORPH || pg->scope == SC_TEST))
-        lit |= morph_mask(song.sel);                    /* (ALGORITHM's PART 1 / BOTH / PART 2 there: the morph's target) */
-    return lit;
-}
-
 /* L/RRY 1.1 NOTES LEFT (MENU > DISPLAY > NOTES LEFT, ON by default): the notes each part can still play, digits only, in the header's left corner right after the part
- * badges (and the A / B letter where it shows), AF_S. A part's number is the voices the audio engine will give it (voice.c trk_nvoice: the stricter of the engine's own limit,
- * the VOICE CAP and the budget's NOTES, budget.c part_notes via bnotes[], which budget_poll refreshes every frame, so any change of patch, engine, filter, twin filter, effects or
- * mode shows at once) minus its keys held now (voices that are active with the gate on; fading ones count as free), never below 0. DUEL (DM_SPLIT): two numbers, part 1 then
- * part 2, 6 px apart. STEREO and LAYER (item 117, owner): one number, the SELECTED part's own (not the smaller of the two: every key plays on both parts, but the number says what
- * the part you are editing can still play). A muted part gives 0. A number is drawn in the accent
- * colour when it is 0, or when the budget (CPU) is what holds it under the engine's own limit and part_notes_reason names a cause; else in the theme colour. Hidden while the header
+ * badges (and the A / B letter where it shows), AF_S. A part's number is the voices the audio engine will give it (voice.c trk_nvoice: the stricter of the
+ * VOICE CAP and the budget's NOTES, budget.c part_notes via bnotes, which budget_poll refreshes every frame, so any change of patch, filter, twin filter, effects or
+ * mode shows at once) minus its keys held now (voices that are active with the gate on; fading ones count as free), never below 0. the part you are editing can still play). A muted part gives 0. A number is drawn in the accent
+ * colour when it is 0, or when the budget (CPU) is what holds it under the voice cap and part_notes_reason names a cause; else in the theme colour. Hidden while the header
  * shows a message, a layer, the menu or a dialog (head_msg's room starts at x 45). The page name gives way (head_page_title's room starts after the numbers) */
 #define HEAD_NOTES_GAP 6
 static uint32_t head_notes(uint8_t *n)                  /* the numbers to show: how many (0, 1 or 2), in n[] */
 {
-    uint32_t p, k, v[2] = {0, 0};                     /* (L/RRY: part 2 does not exist: its number stays 0) */
+    uint32_t k, v[2] = {0, 0};
     if (!notes_show_on())
         return 0;
-    for (p = 0; p < NSHOWN; p++) {
-        uint32_t held = 0, lim = trk[p].p[P_MUTE] ? 0u : trk_nvoice_shown(&trk[p]);   /* (2026-11-11: the real number on a bench build too) */
+    {
+        uint32_t held = 0, lim = trk.p[P_MUTE] ? 0u : trk_nvoice_shown(&trk);   /* (2026-11-11: the real number on a bench build too) */
         for (k = 0; k < NVOICE; k++)
-            held += trk[p].v[k].active && trk[p].v[k].gate && trk[p].v[k].stage != 4u;
-        v[p] = lim > held ? lim - held : 0u;
+            held += trk.v[k].active && trk.v[k].gate && trk.v[k].stage != 4u;
+        v[0] = lim > held ? lim - held : 0u;
     }
     n[0] = (uint8_t)v[0];                               /* (L/RRY: the one part's own number) */
     return 1;
 }
 /* item 153 (owner): the third cell's number is the free voices in POLY only. MONO shows M, LEGATO L, UNISON U in its place (those modes play one note at a time; the
  * count there said nothing useful). The letter follows the part whose number would have stood there (the selected part's own for the one shared number). 0: POLY, a number */
-static char head_mode_ch(uint32_t p)
+static char head_mode_ch(void)
 {
-    switch (trk[p & 1u].p[P_VOICE]) {
+    switch (trk.p[P_VOICE]) {
     case V_MONO: return 'M';
     case V_LEGATO: return 'L';
     case V_UNISON: return 'U';
     default: return 0;
     }
 }
-static uint32_t head_notes_cpu(uint32_t p)              /* 1: the budget (CPU) is what holds part p under its engine's own limit, and part_notes_reason names a cause */
+static uint32_t head_notes_cpu(void)                    /* 1: the budget (CPU) is what holds the part under all the voices, and part_notes_reason names a cause */
 {
-    return !trk[p].p[P_MUTE] && bnotes[p] && bnotes[p] < trk_nvoice_eng(&trk[p]) && part_notes_reason((int)p) != NR_NONE;
+    return !trk.p[P_MUTE] && bnotes && bnotes < NVOICE && part_notes_reason() != NR_NONE;
 }
 static uint32_t head_notes_sig(void)                    /* what the drawing depends on (the numbers and, cheap, whether the budget is the limit) */
 {
     uint8_t n[2];
     uint32_t c = head_notes(n), s = c * 977u;
     if (c)
-        s += n[0] * 31u + (c == 2u ? n[1] * 1009u : 0u) + (bnotes[0] < trk_nvoice_eng(&trk[0]) ? 5u : 0u) + (NTRK > 1 && bnotes[1] < trk_nvoice_eng(&trk[1]) ? 7u : 0u);
+        s += n[0] * 31u + (c == 2u ? n[1] * 1009u : 0u) + (bnotes < NVOICE ? 5u : 0u);
     return s;
 }
 static int32_t head_notes_w(void)                       /* the room the numbers take from x HEAD_LEFT_R (+ the A / B cell), 0: none; the gap before the page name included */
@@ -469,7 +455,7 @@ static void head_notes_draw(int32_t x)
     uint32_t c = head_notes(n), i;
     for (i = 0; i < c; i++) {
         char b[8];
-        uint32_t hot = n[i] == 0u || (c == 2u ? head_notes_cpu(i) : head_notes_cpu(song.sel & 1u));   /* (one number: the selected part's budget) */
+        uint32_t hot = n[i] == 0u || head_notes_cpu();   /* (the part's budget) */
         b[0] = 0;
         fmt_int(b, n[i]);
         GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
@@ -477,10 +463,9 @@ static void head_notes_draw(int32_t x)
     }
 }
 
-/* L/RRY 1.1 HEADER (owner, HANDOFF_V2 items 82, 83 and the one after 86; HEADER_MORPH_MARKER_V1.png, the CAPSULE): on a PART page part 1's capsule [number | letter | voices] stands top left, part 2's top right,
- * 4 px from the screen's side and top, full capsules (all four corners round); the number cell is filled in the part's colour (the other part's grey), the letter (A or B: the morph end the part's knobs
+/* L/RRY 1.1 HEADER (owner, HANDOFF_V2 items 82, 83 and the one after 86; 4 px from the screen's side and top, full capsules (all four corners round); the number cell is filled in the part's colour, the letter (A or B: the morph end the part's knobs
  * edit) and the AVAILABLE VOICES number are plain text on the dim part. The cells have fixed widths, so only the letter and the number ever change. The page title stands centred between them, on
- * their baseline; no line, no bar. DUEL shows both capsules, STEREO and LAYER one number in both capsules: the selected part's own (item 117; UT_CAP_VOICES_OWN 1: each its own). A GLOBAL page (screen_global: GLO, SCALE, MODE, SAVE, MENU, the
+ * their baseline; no line, no bar. UT_CAP_VOICES_OWN 1: each its own). A GLOBAL page (screen_global: GLO, SCALE, MODE, SAVE, MENU, the
  * guide, UPDATE MODE) shows NO capsule: its title centred in the gradient of the two part colours with the gradient rule under it. The battery is in the footer (draw_foot). */
 #define CAP_X UT_CAP_X                                 /* (the numbers are ui_tokens.h's: item 111, measured on FINAL_V1_01_morph.png: 37 x 16, radius 5, cells 12 / 12 / 13) */
 #define CAP_Y UT_CAP_Y
@@ -502,31 +487,55 @@ static int screen_global(void)
         return 0;
     return 0;                                           /* PHASE58 (owner): the capsule (the A / B letter) is drawn on every page, GLO's too: no screen draws without it but MENU and the update screen (above) */
 }
-/* a text of the capsule centred by its advance in the 12 px cell at x (item 111: the pictures centre by the advance, on a fraction of a pixel), face F, capitals ending on UT_CAP_BASE */
-static void head_cell_text(int32_t x, const char *s, uint16_t fg, uint16_t bg)
+/* a capsule text centred in its cell (DUELL's head_cell_text): x16 the cell's left in 1/16 px, cw its width; two digits sit closer (UT_CAP_TIGHT16), the pair centred by its ink */
+static void head_cell_text16(int32_t x16, int32_t cw, const char *s, uint16_t fg, uint16_t bg)
 {
+    int32_t y = UT_CAP_BASE - AF_S_CAP_Y - AF_S_CAP_H + 1 - Y_HEAD;
     GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
-    cv_text_x16(x * 16 + (UT_CAP_CELL * 16 - text_w16(&AF_S, s)) / 2, UT_CAP_BASE - AF_S_CAP_Y - AF_S_CAP_H + 1 - Y_HEAD, &AF_S, s, fg, bg);
+    if (s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9' && !s[2]) {
+        char d[2] = {0, 0};
+        const aag_t *g0 = &AF_S.g[glyph(&AF_S, (uint32_t)(uint8_t)s[0])], *g1 = &AF_S.g[glyph(&AF_S, (uint32_t)(uint8_t)s[1])];
+        int32_t a0, l16, r16, p16;
+        d[0] = s[0];
+        a0 = text_w16(&AF_S, d);
+        l16 = g0->bx * 16;
+        r16 = a0 - UT_CAP_TIGHT16 + (g1->bx + g1->bw) * 16;
+        p16 = x16 + (cw * 16 - (r16 - l16)) / 2 - l16;
+        cv_text_x16(p16, y, &AF_S, d, fg, bg);
+        d[0] = s[1];
+        cv_text_x16(p16 + a0 - UT_CAP_TIGHT16, y, &AF_S, d, fg, bg);
+        return;
+    }
+    if (s[0] && !s[1]) {                                /* one character: centred by its ink, not its advance (owner 2026-11-23: "1 is not centered, neither is 9") */
+        const aag_t *g = &AF_S.g[glyph(&AF_S, (uint32_t)(uint8_t)s[0])];
+        cv_text_x16(x16 + (cw * 16 - g->bw * 16) / 2 - g->bx * 16, y, &AF_S, s, fg, bg);
+        return;
+    }
+    cv_text_x16(x16 + (cw * 16 - text_w16(&AF_S, s)) / 2, y, &AF_S, s, fg, bg);
 }
 static void head_capsule(int32_t x, uint32_t k, uint32_t lit, uint32_t b, int32_t voices, uint32_t hot)
 {
-    uint16_t pc = lit ? T_PTHEME(k) : T_DIM, cell = lit ? ux_mix(T_BG, pc, UT_CAP_DIM_PCT) : ux_mix(T_BG, T_TEXT, UT_CAP_OFF_PCT);
+    uint16_t pc = lit ? T_PTHEME : T_DIM, cell = lit ? ux_mix(T_BG, pc, UT_CAP_DIM_PCT) : ux_mix(T_BG, T_TEXT, UT_CAP_OFF_PCT);
     char n[8];
     (void)hot;
-    /* L/RRY (one part): no number cell. x is still where L/RRY's capsule starts (part 2: 199); the outline and the dim part start one cell on (x + CELL - 1), the letter and the voices sit where L/RRY's did */
+    /* L/RRY (one part): no number cell. x is still where L/RRY's capsule starts; the outline and the dim part start one cell on (x + CELL - 1), the letter and the voices sit where L/RRY's did */
     (void)k;
-    cv_rrect(x + UT_CAP_CELL - 1, UT_CAP_Y, UT_CAP_W - UT_CAP_CELL + 1, UT_CAP_H, UT_CAP_R, pc, T_BG);                          /* the outline in the part colour */
-    cv_rrect(x + UT_CAP_CELL, UT_CAP_Y + 1, UT_CAP_W - UT_CAP_CELL - 1, UT_CAP_H - 2, UT_CAP_R - 1, cell, pc);   /* the dim part: the letter and the voices number */
-    n[0] = b ? 'B' : 'A';
-    n[1] = 0;
-    head_cell_text(x + UT_CAP_CELL, n, ux_mix(T_BG, T_TEXT, UT_CAP_LETTER_PCT), cell);
-    if (voices < -1) {                                  /* item 153: a mode letter (the code is -voices: 'M', 'L', 'U') instead of the number */
-        n[0] = (char)(-voices);
+    {
+        int32_t ox = x + UT_CAP_CELL - 1 - UT_CAP_GROW;   /* the outline's left: L/RRY's capsule is DUELL's without the number cell (x 206 .. 235) */
+        cv_rrect(ox, UT_CAP_Y, UT_CAP_LET + UT_CAP_DIV + UT_CAP_VOI + 1, UT_CAP_H, UT_CAP_R, pc, T_BG);                  /* the outline in the part colour */
+        cv_rrect(ox + 1, UT_CAP_Y + 1, UT_CAP_LET + UT_CAP_DIV + UT_CAP_VOI - 1, UT_CAP_H - 2, UT_CAP_R - 1, cell, pc);   /* the dim inside */
+        cv_rect(ox + UT_CAP_LET, UT_CAP_Y + 1, UT_CAP_DIV, UT_CAP_H - 2, pc);                     /* the split, as DUELL's (owner 2026-11-23) */
+        n[0] = b ? 'B' : 'A';
         n[1] = 0;
-        head_cell_text(x + 2 * UT_CAP_CELL - 1, n, T_TEXT, cell);   /* (owner, item 157: everything in the third cell one pixel to the left) */
-    } else if (voices >= 0) {
-        fmt_int(n, voices);
-        head_cell_text(x + 2 * UT_CAP_CELL - 1, n, T_TEXT, cell);   /* (owner V13: the voices number is T_TEXT always, also when the budget is short: no colour change; two digits are 16 px wide: 4 px over their cell) */
+        head_cell_text16((ox + 1) * 16, UT_CAP_LET - 1, n, ux_mix(T_BG, T_TEXT, UT_CAP_LETTER_PCT), cell);   /* the letter centred in its side */
+        if (voices < -1) {                              /* item 153: a mode letter (the code is -voices: 'M', 'L', 'U') instead of the number */
+            n[0] = (char)(-voices);
+            n[1] = 0;
+            head_cell_text16((ox + UT_CAP_LET + UT_CAP_DIV) * 16, UT_CAP_VOI, n, T_TEXT, cell);
+        } else if (voices >= 0) {
+            fmt_int(n, voices);
+            head_cell_text16((ox + UT_CAP_LET + UT_CAP_DIV) * 16, UT_CAP_VOI, n, T_TEXT, cell);   /* (owner V13: T_TEXT always; centred by its ink in its side) */
+        }
     }
 }
 /* the page title, on the header canvas (item 111: face T Bold 15, T_TEXT white, centred on the screen's middle, no colour, no line; S when T does not fit; `glob`: no capsules, the whole width).
@@ -548,7 +557,7 @@ static int32_t head_title_ink(const char *tb, int glob, uint16_t ink, int32_t *p
         rb = UT_TITLE_GR;
     } else {                                       /* L/RRY: title room from x 4 to 6 px before the right capsule (x 210) */
         lb = UT_CAP_X;
-        rb = 240 - UT_CAP_X - (UT_CAP_W - UT_CAP_CELL + 1) - UT_TITLE_GAP;
+        rb = 240 - UT_CAP_X - (UT_CAP_W - UT_CAP_CELL + 1 + UT_CAP_GROW) - UT_TITLE_GAP;
     }                                              /* (L/RRY 1.1: a title never has an icon) */
     tw = text_w16(fo, tb);
     if ((tw + 8) >> 4 > rb - lb) {                 /* T does not fit: S */
@@ -580,8 +589,8 @@ static void draw_head(void)
     head_page_title(tb, &pi);
     if (!glob)
         nv = head_notes(vn);
-    sig = song.sel * 13131u + (uint32_t)glob * 7u + (ui.msg_t ? str_hash(7u, ui.msg) : ui.layer * 7919u + (uint32_t)layer_locked() * 3u) +
-          head_notes_sig() * 6007u + (uint32_t)head_mode_ch(0) * 53u + (uint32_t)(song.sel & 1u) * 61u + badge_lit() * 4093u +
+    sig = (uint32_t)glob * 7u + (ui.msg_t ? str_hash(7u, ui.msg) : ui.layer * 7919u + (uint32_t)layer_locked() * 3u) +
+          head_notes_sig() * 6007u + (uint32_t)head_mode_ch() * 53u + 4093u +
           (msg ? 0u : str_hash(13u, tb) + pi * 31u) + (head_ab_b() ? 811u : 0u) + (uint32_t)(notes_show_on() ? 17u : 0u) + (uint32_t)nv * 41u;
     (void)mut;
     if (!ui.force && sig == ui.head_sig)
@@ -589,19 +598,18 @@ static void draw_head(void)
     ui.head_sig = sig;
     cv_begin(240, H_HEAD, T_BG);
     if (!glob) {                                       /* a part page: the capsules */
-        uint32_t lit = badge_lit();
         int32_t v0 = -1;
         if (nv == 1u)
             v0 = vn[0];
         if (nv) {                                      /* item 153: MONO / LEGATO / UNISON show their letter in place of the number */
-            char m0 = head_mode_ch(0u);
+            char m0 = head_mode_ch();
             if (m0)
                 v0 = -(int32_t)m0;
         }
-        head_capsule(240 - CAP_X - CAP_W, 0, lit & 1u, morph_fader_of(0) >= 127u, v0, v0 == 0 || (nv == 1u && head_notes_cpu(0)));
+        head_capsule(240 - CAP_X - CAP_W, 0, 1u, morph_fader_of() >= 127u, v0, v0 == 0 || (nv == 1u && head_notes_cpu()));
     }
-    if (msg) {                                  /* a message / a layer's label: centred, over the page name */
-        head_msg(-1, HEAD_TITLE_R - HEAD_TITLE_L);
+    if (msg) {                                  /* a message / a layer's label: over the page name, left aligned where the title starts, in the title's room (owner 2026-11-21) */
+        head_msg(UT_CAP_X, (glob ? UT_TITLE_GR : 240 - UT_CAP_X - (UT_CAP_W - UT_CAP_CELL + 1 + UT_CAP_GROW) - UT_TITLE_GAP) - UT_CAP_X);
     } else {
         head_title_draw(tb, glob);
     }
@@ -657,13 +665,14 @@ static uint8_t card_hide_next;
 static const char *quick_label(const page_t *pg, uint32_t s);   /* (ui_layer.c: QUICK MULTI's CUT 1 RES 1 CUT 2 RES 2) */
 static uint8_t card_ctr_next;                           /* the next draw_column's gauge fills from the CENTRE (a true bipolar value: OFFSET, TUNE, FDBK, BLEND; ratio 0..1000 with 500 = zero); cloud job H */
 /* MORPH on the cards: the value a track parameter's card shows is what the fader sounds like (morph.c morph_view), and the card
- * the morph is moving (shown != stored Original) carries a mark. card_mk_next (ui_fm6op.c): set by card_vv, taken by the next draw_column */
+ * the morph is moving (shown != stored Original) carries a mark. card_mk_next: set by card_vv, taken by the next draw_column */
+static uint8_t card_mk_next;
 static int32_t card_vv(const int16_t *vp)
 {
     uintptr_t id = ((uintptr_t)vp - (uintptr_t)TSEL->p) / sizeof *vp;
     int32_t v = *vp;
-    if ((id < P_COUNT || (id >= XW_BASE && id < EXT_P_LEN)) && morph_view_on(song.sel)) {   /* item 154: the extension slots too (TWIN ENV 2 / LFO 1 / LFO 2, SUB, CYCLE: the roll moves them, morph_view has them; the card showed the Original at B) */
-        v = morph_view(song.sel, (uint32_t)id);
+    if ((id < P_COUNT || (id >= XW_BASE && id < EXT_P_LEN)) && morph_view_on()) {   /* item 154: the extension slots too (TWIN ENV 2 / LFO 1 / LFO 2, SUB, CYCLE: the roll moves them, morph_view has them; the card showed the Original at B) */
+        v = morph_view((uint32_t)id);
         card_mk_next = (uint8_t)(v != *vp);
     }
     return v;
@@ -675,7 +684,7 @@ static void card_mot_of(const int16_t *vp)
 }
 
 /* one card = one knob: [icon] LABEL / value unit / gauge on a SURF card, redrawn only when it changed.
- * The value is M, or S when M is too wide (engine names, long ENUMs); the unit S after it. The gauge is
+ * The value is M, or S when M is too wide (long ENUMs); the unit S after it. The gauge is
  * a 3 px rounded bar: BG track, THEME fill. The knob just turned (hot): icon, label, value and gauge in
  * the accent. ratio: 0..1000 for the gauge, -1 = no gauge. icon: ICON_* (icons.c), ICON_AUTO = by label;
  * a label too long to share the card with its icon goes without it. A parameter MOTION drives (card_mot_next):
@@ -763,7 +772,7 @@ static void card_label_line(uint32_t c, int32_t lx, int32_t ly, const char *txt,
 {
     const aafont_t *lf = &AF_S;
     int32_t cy = ly + AF_S_CAP_Y;
-    if (text_w(lf, txt) > COL_W - 2 - lx)               /* (item 120: cut by the card's edge, never ellipsised; listed) */
+    if (text_w(lf, txt) > COL_W - 2 - lx && !lbl_fits(lx, lf, txt, -LBL_TRK_MAX))   /* (item 120: cut by the card's edge, never ellipsised; listed only when tightening cannot fit it, owner 2026-11-28) */
         CARD_LABEL_HOOK(c, txt, text_w(lf, txt), COL_W - 2 - lx);
     text_trk = lbl_trk(c, lx, lf, txt, COL_W - 2 - lx);   /* (item 158: tightened only when it would reach the card's edge) */
     if (hot && T_ACCENT == T_MID) {                     /* MONO: no colour tells the hot knob: its label inverted, */
@@ -789,12 +798,11 @@ static uint8_t grid_mot;                               /* the next grid card's p
  * Set by cells_plan (ui_draw_page, before the frame is drawn); a change of either draws the page whole (its cells move). cell_seg_n / cell_seg_i: the CHOICE the next card shows (its option count and
  * the option's place in the knob's order), set by draw_columns for that card only; 0: not a choice */
 static uint8_t cell_n, cell_at[4] = {0xFFu, 0xFFu, 0xFFu, 0xFFu}, cell_seg_n, cell_seg_i;
-#define CELLS_ON (grid_on == 14 || grid_on == 15)       /* item 165: the cells of template 8, also on the ENGINE page of LOFI / NOISE (grid_on 15: K1 is the engine row, the cards K2 .. K4 are cells) */
-#define ENG_LIST_ON (grid_on == 15 && ui.hot_t && ui.hot_col == 0u)   /* item 165: K1 turning on that page: the engine list in the top cell's place (ui_graph.c draw_graph) */
+#define CELLS_ON (grid_on == 14)                        /* the cells of template 8 */
 /* TEMPLATE 9, the AREA page (grid_on 16, ui_tokens.h UT_A_*; LAYOUT_IMPLEMENTATION_PLAN.md block A): knob 1 is a LINE (no card) on rows 27 .. 47, the page's picture is drawn into the big area (area_rect),
  * knobs 2 .. 4 are cards in ONE card row. area_cols: 3 (columns of 76) or 2 (columns of 118); area_two: a card label of this page needs two lines, so every card of the page starts one label line higher
  * (FIRMWARE_CHANGE_LIST section C). Both are set by area_plan (ui_draw_page, before the frame is drawn) and, for the QUICK SEQ layer, by ui_draw_page's layer choice; a change of either draws the page whole.
- * The ENGINE page (grid_on 5) keeps its K1 row and its picture but uses the same card row, always three columns. */
+ * The OSC page (grid_on 5) keeps its K1 row and its picture but uses the same card row, always three columns. */
 #define AREA_ON (grid_on == 16)
 #define AREA_ROW_ON (grid_on == 16 || grid_on == 5)   /* the pages whose knobs 2 .. 4 are cards of the area card row */
 static uint8_t area_cols = 3u, area_two;
@@ -839,11 +847,11 @@ static void grid_geo(uint32_t c, int32_t *x, int32_t *y, int32_t *w, int32_t *h)
     }
     if (CELLS_ON) {                                  /* TEMPLATE 8 (item 156): the cell of column c by the number of cards that show; a column with no cell: no rectangle (w = h = 0) */
         uint32_t k = cell_at[c & 3u];
-        int32_t y0 = grid_on == 15 ? UT_T8E_Y0 : UT_T8_Y0, dy = grid_on == 15 ? UT_T8E_DY : UT_T8_DY;   /* (item 165: the ENGINE page's cells under its K1 row) */
+        int32_t y0 = UT_T8_Y0, dy = UT_T8_DY;
         *x = UT_T8_X0;
         *y = y0;
         *w = UT_T8_WIDE;
-        *h = grid_on == 15 ? UT_T8E_H : UT_T8_H;
+        *h = UT_T8_H;
         if (k >= cell_n) {
             *w = *h = 0;
         } else if (cell_n >= 4u) {                     /* 2 x 2 */
@@ -866,7 +874,7 @@ static void grid_geo(uint32_t c, int32_t *x, int32_t *y, int32_t *w, int32_t *h)
         *h = 52;
         return;
     }
-    if (grid_on == 7) {                                /* TEMPLATE 4 (MIXER, item 117): K1 LEVEL 1, K2 LEVEL 2 over K3 PAN 1, K4 PAN 2 */
+    if (grid_on == 7) {
         *x = UT_T4_X0 + UT_T4_DX * (int32_t)(c & 1u);
         *w = UT_T4_W;
         *y = (c >> 1) ? UT_T4_PAN_Y : UT_T4_LEV_Y;
@@ -918,7 +926,7 @@ static void dot_label(uint32_t c, int32_t dx, int32_t lx, int32_t base, const ch
     int32_t dy = base - AF_S_CAP_H + 1;               /* the dot's top = the label's cap top; its diameter = the label's cap height */
     cv_rrect(dx, dy, AF_S_CAP_H, AF_S_CAP_H, AF_S_CAP_H / 2, dc, under);
     cv_text_in(dx, dy + HALF_UP(AF_S_CAP_H - AF_D_CAP_H) - AF_D_CAP_Y, AF_S_CAP_H, &AF_DOT, dg, under, dc);
-    if (text_w(&AF_S, label) > room)
+    if (text_w(&AF_S, label) > room && !lbl_fits(lx, &AF_S, label, -LBL_TRK_MAX))   /* (listed only when tightening cannot fit it, owner 2026-11-28) */
         CARD_LABEL_HOOK(c, label, text_w(&AF_S, label), room);
     text_trk = lbl_trk(c, lx, &AF_S, label, room);     /* (item 158: tightened only when it would reach the card's edge) */
     cv_text_on(lx, UT_TY(S, base), &AF_S, label, lc, under);
@@ -1061,9 +1069,7 @@ static void card_label_c2(const card_geo_t *g, uint32_t c, int32_t pad, const ch
     char one[24], l1[24], l2[24];
     int32_t lx = pad + g->lbl_dx;
     int ok;
-    lbl_join(raw, one);
-    if (text_w(&AF_S, one) > lroom)
-        CARD_LABEL_HOOK(c, one, text_w(&AF_S, one), lroom);
+    lbl_join(raw, one);                                 /* (a label still cut after (2) and (3) is listed by dot_label; owner 2026-11-28: no longer every label wider than its room at natural spacing) */
     {
         int brk = 0;
         uint32_t i;
@@ -1282,12 +1288,17 @@ static void k1_line(const char *label, const char *value, const char *unit, cons
     if (ux.glob && !ux.bw && vc == T_THEME)           /* a GLOBAL page: the value in the gradient's colour at its place */
         vc = grad_col(x);
     if (value[0])
-        x = cv_text_on(x, ty, &AF_S, value, vt(vc, T_BG), T_BG);
+        x = cv_text_on(x, UT_TY(T, base), &AF_T, value, vt(vc, T_BG), T_BG);   /* (owner 2026-11-28, rule C2: the value in Bold 15, as every value; same size, place and colour) */
     if (unit[0])
         x = cv_text_on(x + (unit[0] == '/' ? 0 : text_w(&AF_S, " ")), ty, &AF_S, unit, T_TEXT, T_BG);
     if (after && after[0]) {
-        if (!after_r)
-            cv_text_on(x + UT_A_K1_AFTER_GAP, ty, &AF_S, after, ac, T_BG);
+        if (!after_r) {                                /* (owner: never past the right margin: pulled left to end at UT_A_K1_R + 1, at least 4 px after the value) */
+            int32_t xs = x + UT_A_K1_AFTER_GAP, w = text_w(&AF_S, after);
+            if (xs + w > UT_A_K1_R + 1)
+                xs = UT_A_K1_R + 1 - w;
+            if (xs >= x + 4)
+                cv_text_on(xs, ty, &AF_S, after, ac, T_BG);
+        }
         else if (x + UT_A_K1_AFTER_GAP <= UT_A_K1_R - text_w(&AF_S, after))
             cv_text_r(UT_A_K1_R, ty, &AF_S, after, ac, T_BG);
     }
@@ -1311,10 +1322,9 @@ static const char *k1_after_of(char *b, uint16_t *ac, int *right)
         uint8_t nn[CHORD_MAX];
         int32_t r;
         uint16_t mask;
-        uint32_t k = trk_index(t);
-        if (chord_last[k].n) {
-            r = chord_last[k].root;
-            mask = chord_last[k].mask;
+        if (chord_last.n) {
+            r = chord_last.root;
+            mask = chord_last.mask;
         } else
             (void)chord_make(t, (uint32_t)(60 + root_of(t)), nn, &r, &mask);
         chord_name(b, (uint32_t)r, mask);
@@ -1350,8 +1360,6 @@ static void draw_card_grid(uint32_t c, const char *label, const char *val, const
     k1_after_next = 0;
     grid_geo(c, &gx, &gy, &gw, &gh);
     if (!gw)                                            /* (item 156: a column with no cell on a CELL page draws nothing; the page was drawn whole when its cells last moved; TEMPLATE 9: a column with no card) */
-        return;
-    if (ENG_LIST_ON && cell_at[c & 3u] == 0u)           /* (item 165: the engine list covers the top cell while K1 turns; the cell is drawn again when it ends) */
         return;
     for (i = 0; label[i] && i + 1u < sizeof lb; i++)
         lb[i] = label[i] == '\n' ? ' ' : label[i];
@@ -1399,7 +1407,7 @@ static void draw_card_grid(uint32_t c, const char *label, const char *val, const
         cv_blit((uint32_t)gx, (uint32_t)gy);
         return;
     }
-    if (CELLS_ON) {                                     /* TEMPLATE 8: a cell of the CELL pages (item 156; item 165: the ENGINE page of LOFI / NOISE) */
+    if (CELLS_ON) {                                     /* TEMPLATE 8: a cell of the CELL pages (item 156) */
         card_paint(&CG8, c, gx, gw, gh, label[0] ? label : "", vb, val, unit, vc, ratio, hot, ctr, 0);
         cv_blit((uint32_t)gx, (uint32_t)gy);
         return;
@@ -1491,6 +1499,8 @@ static void draw_card_grid(uint32_t c, const char *label, const char *val, const
     }
     cv_blit((uint32_t)gx, (uint32_t)gy);
 }
+static void sp_card_set(uint32_t c, const char *label, const char *val, const char *unit);   /* ui_speak.c (the screen reader) */
+static void sp_cards_clear(void);
 static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc,
                         int32_t ratio, uint32_t icon)
 {
@@ -1499,6 +1509,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         card_mk_next = card_mot_next = card_ctr_next = 0;
         return;
     }
+    sp_card_set(c, card_hide_next ? "" : label, card_hide_next ? "" : val, unit);   /* (what the card says, for the screen reader) */
     char key[64], l1[16];
     const char *l2 = label_split(label, l1);            /* (0.2.25: a label of two lines) */
     char v1[PV_LEN];
@@ -1626,8 +1637,8 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         if (!l2)
             CARD_HOOK(val, unit);                       /* (host: the values set in S) */
     }
-    sig = (uint8_t)str_hash(str_hash(song.sel + TSEL->eng_req * 4u + ux.gen * 64u, label), unit);
-    snap = ui.force || sig != ui.roll[c].sig;           /* what the value is of: label, unit, track, engine, palette */
+    sig = (uint8_t)str_hash(str_hash(0u + ux.gen * 64u, label), unit);
+    snap = ui.force || sig != ui.roll[c].sig;           /* what the value is of: label, unit, track, palette */
     strip = !snap && str_eq(key, ui.col[c]);
     if (strip && !ui.roll[c].from[0])
         return;
@@ -1670,7 +1681,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         } else if (!strip && label[0]) {
             const aafont_t *lf = &AF_S;                 /* the label in S */
             int32_t lw = text_w(lf, label), ix = lx, ly = v2 ? 2 : 3;   /* (item 120: a two-line value takes the card's rows 15 and 28, the label one row up) */
-            if (lw > COL_W - 2 - lx)                    /* (cut by the card's edge, never ellipsised; listed) */
+            if (lw > COL_W - 2 - lx && !lbl_fits(lx, lf, label, -LBL_TRK_MAX))   /* (cut by the card's edge, never ellipsised; listed only when tightening cannot fit it, owner 2026-11-28) */
                 CARD_LABEL_HOOK(c, label, lw, COL_W - 2 - lx);
             int32_t cy = ly + AF_S_CAP_Y, chh = AF_S_CAP_H;
             uint32_t ic = ICON_NONE;                       /* (L/RRY 1.1: no icon before a label, not even MOTION's: the label shows in the theme colour) */
@@ -1721,7 +1732,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         }
         if (!strip && why) {                            /* the reason where the gauge would be (its capitals rows 31 .. 39) */
             GFX_HOOK_ALIGN(0, 28, 0, 28 + AF_S.asc, AL_B, "card reason under its value");
-            cv_text_fit(5, 28, &AF_S, why, T_MID, T_BG, room + 1);   /* (0.2.17: 50 px, so that FACTORY, 50 wide, fits whole) */
+            cv_text_fit(5, 28, &AF_S, why, T_MID, T_BG, room + 1);   /* (0.2.17: 50 px, so that a 50 px reason fits whole) */
         }
         if (!strip && ratio >= 0 && !why) {
             int32_t gw = COL_W - 10, fx = ratio * gw / 1000;
@@ -1760,16 +1771,16 @@ static void draw_column_hide(uint32_t c)
  * four amounts have nothing to act on); COMB: LINK (the comb follows the key by itself) and KEY TRACK hide. A value of 0 never hides; filter 1's cards never hide */
 static int twin_card_hidden(const track_t *t, const int16_t *vp)
 {
-    if (vp == &t->p[P_CUT2] || vp == &t->p[P_RES2] || vp == &t->p[P_BLEND])   /* (L/RRY: P_DRV2 is DIRT A's DRIVE, no longer filter 2's: it hides with DIRT A's own TYPE OFF, lrry_card_hidden) */
+    if (vp == &t->p[P_CUT2] || vp == &t->p[P_RES2])   /* (BLEND acts with TWIN OFF too since LAYOUT: it splits the sources between the lanes) */   /* (L/RRY: P_DRV2 is DIRT A's DRIVE, no longer filter 2's: it hides with DIRT A's own TYPE OFF, lrry_card_hidden) */
         return !twin_on(t);
-    if (vp == &XV(t, X_E2BLD) || vp == &XV(t, X_CYCUT2) || vp == &XV(t, X_L2RES2) || vp == &XV(t, X_L2BLD))   /* L/RRY 1.1: the DEST pages' TWIN cards act only with the TWIN FILTER on (L/RRY: ENV 2 DEST's DRIVE is DIRT A's, lrry_card_hidden) */
+    if (vp == &XV(t, X_CYCUT2) || vp == &XV(t, X_L2RES2) || vp == &XV(t, X_L2BLD))   /* L/RRY 1.1: the DEST pages' TWIN cards act only with the TWIN FILTER on (L/RRY: ENV 2 DEST's DRIVE is DIRT A's, lrry_card_hidden) */
         return !twin_on(t);
-    if (vp >= &XV(t, X_ROUTE) && vp <= &XV(t, X_LFO2))
+    if (vp > &XV(t, X_ROUTE) && vp <= &XV(t, X_LFO2))   /* (LAYOUT, X_ROUTE, never hides: it wires the DIRT units too) */
         return !twin_on(t) || (t->p[P_TWTYPE] == TT_COMB && (vp == &XV(t, X_LINK) || vp == &XV(t, X_KTRK2)));
     return 0;
 }
 /* L/RRY (phase 4.7, PAGE_ORDER_PROPOSAL 1a, 1c): the hide rules of the new EDIT pages. OSC P1 P2 P3: only the controls the MODEL has (SAW, TRIANGLE, SINE none; PULSE, SYNC, FOLD P1; FM P1 P2; SUPERSAW P1 P2 P3);
- * FILTER BALANCE: every card while TWIN FILTER TYPE is OFF; DIRT A / DIRT B: DRIVE and LEVEL with their own TYPE OFF; DIRT ROUTE while both TYPEs are OFF; STAGE PAN: filter B's card with TWIN OFF, a dirt unit's with its TYPE OFF.
+ * DIRT A / DIRT B (and GLO > MIXER: DIRT): DRIVE, LEVEL and PAN with their own TYPE OFF; the TWIN FILTER PAN (MULTI FILTER 2/2 has the MULTI's) with TWIN OFF.
  * A value of 0 never hides */
 #define LRRY_DIRT_CRUSH 5                               /* N_DTYPE: OFF SOFT HARD FOLD FUZZ CRUSH */
 static int lrry_card_hidden(const track_t *t, const int16_t *vp)
@@ -1777,6 +1788,10 @@ static int lrry_card_hidden(const track_t *t, const int16_t *vp)
     static const uint8_t NP[8] = {0, 0, 0, 1, 1, 3, 2, 1};   /* the model's own controls (params.c LPD) */
     uint32_t k;
     if (vp < &XV(t, 0) || vp > &XV(t, NX - 1)) {
+        if (vp == &t->p[P_DADRY])                       /* DIRT A / B DRY (owner 2026-11-25): with its unit's TYPE OFF */
+            return !XV(t, X_DATYPE);
+        if (vp == &t->p[P_DBDRY])
+            return !XV(t, X_DBTYPE);
         return vp == &t->p[P_DRV2] && !XV(t, X_DATYPE);      /* DIRT A's DRIVE (L/RRY's old rule hid it with TWIN TYPE OFF) */
     }
     k = (uint32_t)(vp - &XV(t, 0));
@@ -1784,14 +1799,12 @@ static int lrry_card_hidden(const track_t *t, const int16_t *vp)
         return k - X_O1P1 >= NP[clamp(XV(t, X_O1MODEL), 0, 7)];
     if (k >= X_O2P1 && k <= X_O2P3)
         return k - X_O2P1 >= NP[clamp(XV(t, X_O2MODEL), 0, 7)];
-    if (k == X_O1BAL || k == X_O2BAL || k == X_NZBAL || k == X_RGBAL || k == X_FBPAN)
+    if (k == X_FBPAN)                                   /* (the BALANCE cards show with TWIN OFF since LAYOUT: bus A and bus B are separate lanes) */
         return !twin_on(t);
-    if (k == X_DALVL || k == X_DAPAN || k == X_E2DADRV)  /* (phase 51: and ENV 2 DEST's DIRT A DRIVE, AMP DEST's DIRT B DRIVE) */
+    if (k == X_DALVL || k == X_DAPAN)  /* (phase 51; 2026-11-23: FILTER ENV DEST has no DIRT A DRIVE card any more) */
         return !XV(t, X_DATYPE);
     if (k == X_DBDRV || k == X_DBLVL || k == X_DBPAN || k == X_EDBDRV)
         return !XV(t, X_DBTYPE);
-    if (k == X_DSER)
-        return !XV(t, X_DATYPE) && !XV(t, X_DBTYPE);
     return 0;
 }
 /* The TWIN FILTER's cards where the generic one is not enough (cloud job H): DRIVE says OFF at 0 (really not run), BLEND names its ends and its middle (MULTI at -64, BOTH at 0, TWIN at +63, the name and a percent
@@ -1851,9 +1864,7 @@ static int32_t twin_card(const track_t *t, const int16_t *vp, const param_desc_t
     return -2;
 }
 /* the card of the parameter at vp does not apply for the current selection (ui_draw.c draws nothing, ui_input.c: the knob does nothing). Only what a
- * selection makes impossible; a value of 0 is not a reason. MODULES OFF (the module's cards), DUEL (PAN, SPREAD of the voice and the delay's
- * SPREAD), the delay mode (params.c dly_mode_why: DIGI hides SPREAD, RAND and OCT+ hide MRATE; PING-PONG hides nothing), an external MIDI clock
- * (TEMPO), a synced LFO's RATE, INSERT A B C MIX with the INSERT OFF, the ADSR of an engine with its own envelopes (FM6) */
+ * selection makes impossible; a value of 0 is not a reason. SPREAD), the delay mode (params.c dly_mode_why: DIGI hides SPREAD, RAND and OCT+ hide MRATE; PING-PONG hides nothing), an external MIDI clock */
 static int card_hidden_vp(const int16_t *vp)
 {
     const track_t *t = TSEL;
@@ -1863,21 +1874,15 @@ static int card_hidden_vp(const int16_t *vp)
         return 1;
     if (twin_card_hidden(t, vp) || lrry_card_hidden(t, vp))
         return 1;
-    if (LRRY_ENGINE && vp == &t->p[P_DIST])               /* (L/RRY: the part's SAT never runs, fx.c part_fx; the FX page shows the three send levels, closed up to the left) */
-        return 1;
     if (vp == &song.g[G_BPM] && clock_src())
         return 1;
-    if (vp >= song.cp && vp < song.cp + 4 && (vp != &song.cp[1] && !song.cp[1]))   /* COMP (0.2.21): at RATIO 1:1 (off) THRESH, ATTACK and RELEASE have nothing to act on */
+    if ((vp == &song.g[G_SHPITCH] || vp == &song.g[G_SHMOD]) && song.g[G_RTYPE] != 3)   /* (2026-11-23: REVERB 2/2 is always there, its MIX on K4; SHIMMER's PITCH and MOD only with TYPE SHIMMER) */
         return 1;
     if (vp >= song.g && vp < song.g + G_COUNT && dly_mode_why((uint32_t)(vp - song.g)))
         return 1;
-    if (vp >= &t->p[P_IA] && vp <= &t->p[P_IMIX] && vp != &t->p[P_ITYPE] && !t->p[P_ITYPE])   /* INSERT OFF: A, B, C and MIX have nothing to act on */
-        return 1;
-    if (duck_forced(t) && vp == &t->p[P_DKSRC])         /* the other part has DUCK SRC PART: this part has no ducker at all (params.c), its SRC card is not drawn either */
-        return 1;
-    if (duck_off(t) && (vp == &t->p[P_DKRATE] || vp == &t->p[P_DKTHR] || vp == &t->p[P_DKDEP] || vp == &t->p[P_DKATK] || vp == &t->p[P_DKRLS] || vp == &t->p[P_DKCRV]))   /* DUCK SRC OFF (0.2.24): nothing ducks, the other DUCK cards have nothing to act on */
-        return 1;
     if (vp == &XV(t, X_STRUM) && !strum_acts(t))        /* L/RRY 1.1 item 144: STRUM acts only on a chord the keys play: CHRD on, POLY, the arp not playing (chord.c strum_acts) */
+        return 1;
+    if (vp == &t->p[P_SDIR] && t->p[P_AMODE] != AM_SEQ_ID)   /* (owner 2026-11-22) DIRECTION orders the SEQUENCE's steps: it acts only with ARP MODE SEQUENCE (seq.c arp_seq_pos) */
         return 1;
     if (vp == &t->p[P_PRIO] && t->p[P_VOICE] == V_POLY)   /* T0227 (owner: the controls that apply): NOTE PRIORITY picks the one note of MONO, LEGATO, UNISON (voice.c mono_pick); POLY sounds every key */
         return 1;
@@ -1885,11 +1890,8 @@ static int card_hidden_vp(const int16_t *vp)
         return 1;
     if (vp == &t->p[P_SPRD] && (t->p[P_VOICE] == V_MONO || t->p[P_VOICE] == V_LEGATO))   /* .. SPREAD only with more than one voice: POLY and UNISON (fx.c spread_on; docs/VOICE_CONTROLS.md) */
         return 1;
-    /* (L/RRY 1.1, owner 2026-10-25: FM6's AMP ENV knobs show; they carry the carrier operators' envelopes, eng_fm6.c fm6_env_derive) */
     if ((vp == &t->p[P_ED_SHP] || vp == &t->p[P_LD_SHP] || vp == &t->p[P_E2SHP] || vp == &t->p[P_L2SHP]) && mod_shp_inert(t))   /* 0.2.25 (owner: the hide rule for modulation): the TIMBRE depths
                                                          * of AMP DEST and LFO 1 DEST (L/RRY phase 51: mod.c mod_shp_inert, neither OSC MODEL has a P1: SAW, TRIANGLE, SINE) */
-        return 1;
-    if (ENGINES[t->eng_req % NENGINES] == &ENG_LOFI && vp == &t->p[P_E2] && t->p[P_E1] != RW_PLS)   /* L/RRY 1.1: LOFI's PULSE WIDTH (K4) is the pulse's only; every other WAVE hides it */
         return 1;
     return (vp == &t->p[P_LRATE] && t->p[P_LSYNC]) || (vp == &t->p[P_L2RATE] && t->p[P_L2SYNC]);
 }
@@ -1904,19 +1906,19 @@ static int byp_card(const page_t *pg, const int16_t *vp)
         {"LFO 1", BY_LFO1, 0}, {"LFO 1 TRIG", BY_LFO1, 0}, {"LFO 1 DEST", BY_LFO1, 0},
         {"LFO 2", BY_LFO2, 0}, {"LFO 2 TRIG", BY_LFO2, 0}, {"LFO 2 DEST", BY_LFO2, 0},
         {"ENV 2", BY_ENV2, 0}, {"ENV 2 DEST", BY_ENV2, 0}, {"CYCLE ENV 1/2", BY_CYC, 0}, {"CYCLE ENV 2/2", BY_CYC, 0},
-        {"INSERT 1/2", BY_INS, 0}, {"INSERT 2/2", BY_INS, 0}, {"EQ 1/2", BY_EQ, 0}, {"EQ 2/2", BY_EQ, 0},
-        {"DUCK 1/2", BY_DUCK, 0}, {"DUCK 2/2", BY_DUCK, 0}, {"SEND FX", BY_SEND, 0},
-        {"CHORUS", 0, BYS_CHO}, {"DELAY 1/2", 0, BYS_DLY}, {"DELAY 2/2", 0, BYS_DLY}, {"REVERB", 0, BYS_REV}, {"SHIMMER", 0, BYS_REV},
-        {MASTER_PAGE_TITLE, 0, BYS_MST}, {"COMPRESSOR", 0, BYS_CMP}};
+        {"SEND FX", BY_SEND, 0},
+        {"CHORUS", 0, BYS_CHO}, {"DELAY 1/2", 0, BYS_DLY}, {"DELAY 2/2", 0, BYS_DLY}, {"REVERB 1/2", 0, BYS_REV}, {"REVERB 2/2", 0, BYS_REV},
+        };
     uint32_t i;
-    const track_t *t = TSEL;
-    if (!(byp_m[0] | byp_m[1] | byp_sh))
+    if (!(byp_m | byp_sh))
         return 0;
+    if (pg->scope == SC_GLOBAL && pg->id[0] == GP_TPAN)   /* GLO > MIXER: FILTER + STEREO (layout A, 2026-11-24): each card by its module, the MULTI and TWIN FILTER PAN by their filter, WIDTH and BASS MONO by the master stage */
+        return vp == &XV(TSEL, X_FAPAN) ? (byp_m & BY_MULTI) != 0u : vp == &XV(TSEL, X_FBPAN) ? (byp_m & BY_TWIN) != 0u : (byp_sh & BYS_MST) != 0u;
     if (str_eq(pg->title, "FX"))
-        return vp == &t->p[P_DIST] ? (byp_m[song.sel & 1u] & BY_SAT) != 0u : (byp_m[song.sel & 1u] & BY_SEND) != 0u;
+        return (byp_m & BY_SEND) != 0u;
     for (i = 0; i < sizeof B / sizeof B[0]; i++)
         if (str_eq(pg->title, B[i].title))
-            return (byp_m[song.sel & 1u] & B[i].part) != 0u || (byp_sh & B[i].sh) != 0u;
+            return (byp_m & B[i].part) != 0u || (byp_sh & B[i].sh) != 0u;
     return 0;
 }
 
@@ -1927,14 +1929,14 @@ static void draw_act_column(uint32_t c, const char *label, uint16_t vc, uint32_t
     draw_column(c, label, picked || AREA_ON ? "[OCT+]" : "--", "", picked ? (act_ready() ? T_ACCENT : T_DIM) : vc, -1, icon);   /* (TEMPLATE 9, as the pictures: the OCT+ pill always, plain until the knob picks it; DIM: it cannot act) */
 }
 
-/* the sound's name on the track: its slot's (a saved record's or a factory sound's), else the factory sound it plays (b holds 16) */
+/* the sound's name on the track: its slot's (a saved record's or a unit sound's), else the unit's sound it plays (b holds 16) */
 static void sound_name(const track_t *t, char *b)
 {
     b[0] = 0;
     if (t->user)
         sl_name((uint32_t)t->user - 1u, b);
     else
-        str_cpy(b, ds_name(t->eng_req % NENGINES, t->preset), 16);   /* (L/RRY: sounds.c; INIT for none) */
+        str_cpy(b, ds_name(t->preset), 16);   /* (sounds.c; INIT for none) */
 }
 
 /* the same for the footer: "#12 FOLD BASS" (b holds 20): the number of the slot the sound is in, then its name; a sound in no slot: the name alone */
@@ -1948,10 +1950,25 @@ static void sound_label(const track_t *t, char *b)
     }
     sound_name(t, b + str_len(b));
 }
+/* the footer's patch label (owner 2026-11-23: the category in the footer too, clearly apart from the name): pf "#12 PAD" (pf holds 12;
+ * a sound in no slot: "PAD"), full "#12 PAD  ASHFALL" (holds 32: pf, two spaces, the name; its width is what scrolls) */
+static void foot_label(const track_t *t, char *pf, char *full)
+{
+    uint32_t sl = slot_of(t);
+    pf[0] = 0;
+    if (sl < UP_SLOTS) {
+        up_slot_label(pf, sl);
+        str_cpy(pf + str_len(pf), " ", 2);
+    }
+    str_cpy(pf + str_len(pf), CAT_NAME[track_cat(t)], 12 - str_len(pf));
+    str_cpy(full, pf, 32);
+    str_cpy(full + str_len(full), "  ", 32 - str_len(full));
+    sound_name(t, full + str_len(full));
+}
 
 /* THE footer (every page, every layer, 202..240 = H_FOOT; the lint's rows: 2 and 19):
  *   row 1  y 2    the sequence's 16 step bars (the cursor's bank); the GRID's page and ACCENT; MIDI LEARN's line;
- *                 PATTERNS / MULTIS: what a held SAVE does there. A page never puts a keycap strip here (SPEC 1.1a: SELECT selects,
+ *                 PATTERNS: what a held SAVE does there. A page never puts a keycap strip here (SPEC 1.1a: SELECT selects,
  *                 the knobs adjust; the footer says which page it is, not which button goes where)
  *   row 2  y 19   the engine's icon and name at x 8, the PATCH NAME after it, in full (the page's name is in the header since 0.2.1, the
  *                 room is the patch name's); at the right, ending at x 232: the page's number "6/7". A page with no number (alone in
@@ -1962,7 +1979,7 @@ static void sound_label(const track_t *t, char *b)
 /* the footer's step strip (row 1: the 16 step bars, the playhead, the cursor) shows on the sequencer's pages only (0.2.9, the owner: "hide the
  * step strip except on sequencer pages"): SEQ's STEP and PARAMETER LOCKS pages and its TOOLS layer, and the ARP pages while the selected part's arp
  * MODE is SEQ (the arp plays those steps); elsewhere row 1 is empty unless it has its own
- * line (MIDI LEARN, PERFORM's SELECT / ALGO, PATTERNS / MULTIS' SAVE hint, the GRID's page) */
+ * line (MIDI LEARN, PERFORM's SELECT / ALGO, PATTERNS' SAVE hint, the GRID's page) */
 static int foot_arp_page(void)
 {
     return !ui.layer && !page_over && cur_page()->fam == FAM_ARP;
@@ -1987,7 +2004,7 @@ static int foot_steps(void)
     return cur_page()->fam == FAM_SEQ || (cur_page()->fam == FAM_ARP && arp_mode(TSEL) == AM_SEQ);   /* (0.2.14: as it plays now: MODULES) */
 }
 /* the step the strip marks as sounding (0xFF: none in the shown bank). SEQ's pages: the sequencer's step while it plays. ARP pages (arp in
- * SEQ mode): the arp's own step, arp_idx % LEN (seq.c arp_seq_notes), while keys are held or latched; the arp runs without PLAY */
+ * SEQ mode): the arp's own step, seq.c arp_seq_pos (arp_idx in the DIRECTION's order), while keys are held or latched; the arp runs without PLAY */
 static uint32_t foot_playhead(const track_t *t)
 {
     uint32_t k;
@@ -1995,7 +2012,7 @@ static uint32_t foot_playhead(const track_t *t)
         uint32_t len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u;
         if (!t->nheld || t->arp_idx == 0xFFFFFFFFu)
             return 0xFFu;
-        k = t->arp_idx % len;
+        k = arp_seq_pos(t, len, 0);                     /* (in the DIRECTION's order) */
     } else {
         if (!song.playing)
             return 0xFFu;
@@ -2010,8 +2027,9 @@ static uint32_t foot_playhead(const track_t *t)
 static uint32_t foot_names(void)
 {
     const page_t *pg = cur_page();
-    (void)pg;
-    return 2u;                                          /* L/RRY: no engines, the patch label only */
+    if (pg->scope == SC_GLOBAL && !ui.layer && !name_on())
+        return 0u;                                      /* (a GLOBAL page edits the instrument, not the patch: no patch name) */
+    return 2u;                                          /* the patch label only */
 }
 /* how far a patch name wider than its room w is scrolled now (px; 0 when it fits): it stands still 1.2 s, runs at 25 px a second to its end, stands 1.2 s, and starts over (L/RRY 1.1, owner item 83) */
 static int32_t foot_scroll(const char *s, int32_t w)
@@ -2030,34 +2048,31 @@ static int foot_patch_hi(void)
 }
 static void draw_foot(void)
 {
-    char s[48], pn[20], ti[28], ct[8], ln[56], pfl[24], pfr[24];
+    char s[48], pn[32], pf[12], ti[28], ct[8], ln[56], pfl[24], pfr[24];
     const track_t *t = TSEL;
     uint32_t sig;
-    const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
-    const char *ename = e->name, *save_hint;
+    const char *save_hint;
     int32_t ctp, rdot;
     uint32_t fnm;
     int foot_short;
     pfl[0] = pfr[0] = 0;
 
-    sound_label(t, pn);                                /* "#12 FOLD BASS": the slot's number, when the sound is in a slot */
+    foot_label(t, pf, pn);                             /* "#12 PAD", then "#12 PAD  ASHFALL" (pf dim, the name white; owner 2026-11-23) */
     if (ui.layer) {                                    /* a layer's map: its button and kind in the page's place */
         layer_foot_title(ti, ct);
     } else {
         page_parts(ti, ct);                            /* the name (header) and "6/7" (OVERVIEW 5/5 on HOME) */
     }
-    str_cpy(s, eng_shown(ename), sizeof s);
-    s[str_len(s) + 1u] = 0;
-    s[str_len(s)] = (char)('1' + song.sel);
-    str_cpy(s + str_len(s), pn, 20);
+    s[0] = 0;
+    str_cpy(s + str_len(s), pn, 32);
     str_cpy(s + str_len(s), ct, sizeof ct);
-    sig = str_hash(0x9E3779B9u, s) + (uint32_t)ui.layer * 4177u + (song.rec ? ((song.rec >> song.sel) & 1u ? 0x2B1Fu : 0x3C27u) : 0u);
+    sig = str_hash(0x9E3779B9u, s) + (uint32_t)ui.layer * 4177u + (song.rec ? (song.rec & 1u ? 0x2B1Fu : 0x3C27u) : 0u);
     if (foot_steps()) {                                /* step markers: the playhead only when it is in the shown bank, the cursor only in SEQ */
         uint32_t ph = foot_playhead(t);
         sig += 0x57E9u + ph * 97u + (song.seq_mode && !foot_arp_page() ? ui.cursor : 0xFFu) * 3001u + steps_hash(t) + ui.bank * 7u + (uint32_t)t->p[P_SLEN] * 13u;
     }
-    save_hint = !ui.ml.on && !ui.layer && !off_screen() && (grid_on != 16 || UT_T3_HINT) && (cur_page()->graph == GR_PATS || cur_page()->graph == GR_SLOTS || cur_page()->graph == GR_BROWSE)
-                    ? (cur_page()->graph == GR_PATS ? "HOLD SAVE = SAVE PATTERN" : cur_page()->graph == GR_BROWSE ? "HOLD SAVE = SAVE PATCH" : "HOLD SAVE = SAVE MULTI") : 0;
+    save_hint = !ui.ml.on && !ui.layer && !off_screen() && (grid_on != 16 || UT_T3_HINT) && (cur_page()->graph == GR_PATS || cur_page()->graph == GR_BROWSE)
+                    ? (cur_page()->graph == GR_PATS ? "Hold SAVE = save pattern" : "Hold SAVE = save patch") : 0;
     if (save_hint)
         sig = str_hash(sig + 0x5A7Eu, save_hint);
     if (ui.ml.on) {                                    /* MIDI LEARN (midi_learn.c): what is picked, its CC */
@@ -2072,7 +2087,7 @@ static void draw_foot(void)
     ctp = FOOT_CT_R * 16 - (ct[0] ? text_w16(&AF_S, ct) : 0);   /* the counter's pen, 1/16 px */
     rdot = foot_rec_dot(ctp);                          /* (the REC mark's left edge: the patch name ends before it) */
     {   /* a patch name wider than its room scrolls: the offset it has now is part of the picture */
-        int32_t pen = UT_FOOT_X * 16 + ((fnm & 1u) ? text_w16(&AF_S, eng_shown(ename)) + UT_FOOT_WORD_GAP * 16 : 0);
+        int32_t pen = UT_FOOT_X * 16;
         int32_t nw = (rdot ? rdot : (ctp >> 4)) - UT_FOOT_WORD_GAP - (pen >> 4);
         sig += (uint32_t)foot_scroll(pn, nw) * 131u;
     }
@@ -2084,10 +2099,17 @@ static void draw_foot(void)
     cv_oy = foot_short ? -15 : pfl[0] ? 15 : 0;
     if (ui.ml.on) {                               /* row 1: MIDI LEARN's line, OCT+ DONE at the right (the one way out) */
         khint_t kh = {KC_OCTUP, "DONE"};
-        int32_t kw = kh_w(KC_OCTUP, "DONE");
-        cv_free_text(8, 2, &AF_S, ln, T_ACCENT, T_BG, 232 - kw - 8 - 8);
+        int32_t kw = kh_w(KC_OCTUP, "DONE"), mt;
+        int mok;
+        mt = lbl_t_l(8, &AF_S, ln, &mok, 8 + 232 - kw - 8 - 8);   /* owner 2026-11-28: a line too long for its room is set tighter first (at most 1 px a letter, as the card labels), ellipsised only past that */
+        if (mt) {
+            text_trk = mt;
+            cv_text_flags(8, 2 - 3, &AF_S, ln, T_ACCENT, T_BG, 8u);   /* owner 2026-11-28: on the line of OCT+ DONE (the key hint word's y - 3) */
+            text_trk = 0;
+        } else
+            cv_free_text(8, 2 - 3, &AF_S, ln, T_ACCENT, T_BG, 232 - kw - 8 - 8);
         cv_key_row(232 - kw, 232, 2, &kh, 1, 1u, T_BG);
-    } else if (save_hint) {                            /* PATTERNS / MULTIS: what a held SAVE does here (the steps are not the page's) */
+    } else if (save_hint) {                            /* PATTERNS: what a held SAVE does here (the steps are not the page's) */
         GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "footer save hint centred");
         cv_text_in(0, 2, 240, &AF_S, save_hint, T_DIM, T_BG);
     } else if (foot_steps()) {
@@ -2110,24 +2132,22 @@ static void draw_foot(void)
                 cv_rect(sx, 14, 9, 2, T_TEXT);          /* the step sounding */
         }
     }
-    {   /* row 2 (item 111, FINAL_V1 pictures; ui_tokens.h UT_FOOT_*): face F, the capitals' last row UT_FOOT_BASE on every page. The engine's name in the part colour at x UT_FOOT_X, the patch's name
-         * UT_FOOT_WORD_GAP after it (alone at x UT_FOOT_X where the engine's is left out: foot_names), the page's number ending UT_FOOT_CT_R, REC before it, the battery (draw_battery) at the
-         * right; a patch name that does not fit SCROLLS (the REC mark, the number and the battery stay still on top of it) */
+    {   /* row 2 (item 111, FINAL_V1 pictures; ui_tokens.h UT_FOOT_*): face F, the capitals' last row UT_FOOT_BASE on every page. The patch's name at x UT_FOOT_X (foot_names),
+         * the page's number ending UT_FOOT_CT_R, REC before it, the battery (draw_battery) at the right; a patch name that does not fit SCROLLS (the REC mark, the number and the battery
+         * stay still on top of it) */
         int32_t fy = UT_FOOT_BASE - Y_FOOT - AF_S_CAP_Y - AF_S_CAP_H + 1, pen = UT_FOOT_X * 16, nr = rdot ? rdot : (ctp >> 4), nx, nw;
         nr -= UT_FOOT_WORD_GAP;                        /* the patch name ends here (before the REC mark or the number) */
-        if (fnm & 1u)
-            pen += text_w16(&AF_S, eng_shown(ename)) + UT_FOOT_WORD_GAP * 16;   /* the patch name's pen: after the engine's name */
         nx = pen >> 4;
         nw = nr - nx;
         if (fnm & 2u) {
             cv_scroll = 1;                              /* (a scrolled view: the lint knows the name runs on under the marks) */
-            cv_text_x16(pen - foot_scroll(pn, nw) * 16, fy, &AF_S, pn, foot_patch_hi() ? T_ACCENT : T_TEXT, T_BG);   /* (the name first: the margins, the engine and the marks are drawn over it) */
+            int32_t px = pen - foot_scroll(pn, nw) * 16, pw = (int32_t)str_len(pf);
+            cv_text_x16(px, fy, &AF_S, pf, T_MID, T_BG);   /* the number and the category, dim (the name first: the margins and the marks are drawn over it) */
+            cv_text_x16(px + text_w16(&AF_S, pf) + 2 * text_w16(&AF_S, " "), fy, &AF_S, pn + pw + 2, foot_patch_hi() ? T_ACCENT : T_TEXT, T_BG);   /* then the name, two spaces on */
             cv_scroll = 0;
             cv_rect(0, fy, nx, 20, T_BG);
             cv_rect(nr, fy, 240 - nr, 20, T_BG);
         }
-        if (fnm & 1u)
-            cv_text_x16(UT_FOOT_X * 16, fy, &AF_S, eng_shown(ename), vt(T_PTHEME(song.sel), T_BG), T_BG);   /* (the selected part's colour on a global page too, not the global gradient's) */
         foot_rec_mark(ctp);
         if (ct[0])
             cv_text_x16(ctp, fy, &AF_S, ct, T_MID, T_BG);
@@ -2154,38 +2174,27 @@ static void t2_row(uint32_t c, const char *nm)
         cv_begin(240, UT_T2_ROW_H, T_BG);
         cv_rrect(UT_T2_ROW_DOT_X, dy, AF_M_CAP_H, AF_M_CAP_H, AF_M_CAP_H / 2, lc, T_BG);
         cv_text_in(UT_T2_ROW_DOT_X, dy + HALF_UP(AF_M_CAP_H - AF_D_CAP_H) - AF_D_CAP_Y, AF_M_CAP_H, &AF_DOT, "1", T_BG, lc);
-        cv_text_on(UT_T2_ROW_NAME_X, UT_TY(M, base), &AF_M, nm, lc, T_BG);
+        cv_text_on(UT_T2_ROW_NAME_X, UT_TY(T, base), &AF_T, nm, lc, T_BG);   /* (owner 2026-11-28, rule C2: a value in Bold 15, never the thin Medium; same size, place and colour) */
         cv_blit(0, UT_T2_ROW_Y);
     }
-}
-/* the ENGINE page's K1 card (T0227: K2..K4 are the engine's first three controls, drawn as every parameter card; no SOUND, FAV, INIT here) */
-static void engine_card(uint32_t c)
-{
-    uint32_t e = TSEL->eng_req % NENGINES;
-    if (grid_on == 5 || grid_on == 15) {   /* item 165: the same row over LOFI's / NOISE's cells */
-        t2_row(c, eng_shown(ENGINES[e]->name));
-        return;
-    }
-    draw_column(c, "ENGINE", eng_shown(ENGINES[e]->name), "", VAL(c), (int32_t)eng_rank(e) * 1000 / (NENG_SHOWN > 1 ? NENG_SHOWN - 1 : 1), engine_icon(ENGINES[e]->name));
 }
 /* T0227 (owner): CONTROLS MOVE LEFT. On a parameter page, the cards a selection hides (card_hidden_vp: UNISON's DETUNE, SPREAD, the delay's MOD RATE in
  * RANDOM / OCT UP, DUCK's cards with SOURCE OFF, an external clock's TEMPO and TAP, ...) leave no hole: the cards that show take K1, K2, .. in the page's order
  * and the columns after them stay empty; K1..K4 address the n-th card that shows (ui_input.c edit_param, knob_reset), the stored ids and their order do not move.
  * A page with nothing hidden is drawn as ever (its blank slots where they are). Not on the pages with cards of their own (PARAMETER LOCKS, the action pages, the
- * matrix, FM6's operators, the step page) nor in the QUICK layers, whose group cells sit over fixed knobs (ui_layer.c layer_quick).
+ * matrix, the step page) nor in the QUICK layers, whose group cells sit over fixed knobs (ui_layer.c layer_quick).
  * -> n, the page slots K1..Kn show in vis[] */
 static int page_compacts(const page_t *pg)
 {
     uint32_t g = pg->graph;
-    if (ui.layer || (pg->scope != SC_TRACK && pg->scope != SC_GLOBAL && pg->scope != SC_ENGINE))
+    if (ui.layer || (pg->scope != SC_TRACK && pg->scope != SC_GLOBAL))
         return 0;
-    if (g == GR_EVENTS || g == GR_TOOLS || g == GR_ENGINE || g == GR_BROWSE || g == GR_PATS || g == GR_SLOTS || g == GR_MOD || g == GR_ROLL || g == GR_GLO || fop_page(g))
+    if (g == GR_EVENTS || g == GR_TOOLS || g == GR_BROWSE || g == GR_PATS || g == GR_MOD || g == GR_ROLL || g == GR_GLO)
         return 0;
     return !act_cols();
 }
-/* L/RRY phase 53 (owner rule "hide inert controls"): GLO > MODULES' PART FX cell switches the part's SAT, INSERT, EQ and DUCK, which L/RRY never runs (fx.c part_fx returns before them, budget.c charges none of them
- * either way): the cell is hidden and its knob does nothing. SENDS stays: it still stops the shared buses (budget.c bd_global charges them while ON), so it is not without effect */
-#define MODS_HIDDEN(k) ((LRRY_ENGINE && (k) == 3u) || (!LRRY_FX_SENDS && (k) == 2u))   /* (core.h LRRY_FX_SENDS 0: the SENDS cell switches buses that are not compiled in: hidden like PART FX) */
+/* GLO > MODULES has three switches; the fourth cell of its 2 x 2 is empty. SENDS stays: it still stops the shared buses (budget.c bd_global charges them while ON), so it is not without effect */
+#define MODS_HIDDEN(k) (((k) >= 3u) || (!LRRY_FX_SENDS && (k) == 2u))   /* (core.h LRRY_FX_SENDS 0: the SENDS cell switches buses that are not compiled in: hidden) */
 static int slot_hidden(const page_t *pg, uint32_t s)
 {
     int16_t *vp;
@@ -2193,10 +2202,6 @@ static int slot_hidden(const page_t *pg, uint32_t s)
         return MODS_HIDDEN(s);
     if (pg->graph == GR_TEMPO && s == TEMPO_TAP_SLOT)
         return clock_src() != 0;
-    if (pg->id[s] == P_DKRATE && duck_ctx_id(TSEL) == 0xFFu)
-        return 1;
-    if (s == 3u && duck_midi_page(pg))
-        return 0;
     (void)page_desc(pg, s, &vp);
     return vp && card_hidden_vp(vp);
 }
@@ -2206,7 +2211,7 @@ static int slot_blank(const page_t *pg, uint32_t s)
     const param_desc_t *d;
     if (pg->scope == SC_MODS)                           /* (GLO's MODULES: all four slots are cells, though no parameter id) */
         return 0;
-    if ((pg->graph == GR_TEMPO && s == TEMPO_TAP_SLOT) || (s == 3u && duck_midi_page(pg)))
+    if ((pg->graph == GR_TEMPO && s == TEMPO_TAP_SLOT))
         return 0;
     d = page_desc(pg, s, &vp);
     return !d || !d->label || d->label[0] == '-';
@@ -2236,28 +2241,24 @@ static uint32_t knob_slot(const page_t *pg, uint32_t k)
     uint32_t n = page_cards(pg, vis);
     return k < n ? vis[k] : 0xFFu;
 }
-/* item 156 (owner, UI_REVIEW_TEST9 B): the CELL pages (TEMPLATE 8, grid_on 14): the pages whose picture was only the calm curve, the graph GR_NONE: CHORUS, DELAY 1/2, DELAY 2/2, REVERB, SHIMMER, DUCK 1/2,
- * DUCK 2/2, VOICE 1/2, VOICE 2/2, EDIT 1, EDIT 2. Not EDIT 1 / EDIT 2 of WHEEL and FM6: they keep their picture (ui_graph.c draw_graph, the drawbars and the operator chart).
- * ARP 3/3 is a CELL page now (LAYOUT_IMPLEMENTATION_PLAN.md block E, ARP_3of3_new_layout.png: one wide cell, TARGET; the live output scope is gone). Item 162 (owner, test10: "it doesn't show anything"): TEMPO too (its picture was the
+/* item 156 (owner, UI_REVIEW_TEST9 B): the CELL pages (TEMPLATE 8, grid_on 14): the pages whose picture was only the calm curve, the graph GR_NONE: CHORUS, DELAY 1/2, DELAY 2/2, REVERB 1/2, REVERB 2/2, DUCK 1/2,
+ * DUCK 2/2, VOICE 1/2, VOICE 2/2, EDIT 1, EDIT 2. ARP 3/3 is a CELL page now (LAYOUT_IMPLEMENTATION_PLAN.md block E, ARP_3of3_new_layout.png: one wide cell, TARGET; the live output scope is gone). Item 162 (owner, test10: "it doesn't show anything"): TEMPO too (its picture was the
  * same calm curve, reacting to nothing): K1 CLOCK a choice cell, TEMPO and SWING value cells, TAP its own card (no bar) */
 static int cells_page(const page_t *pg)
 {
-    uint32_t e = TSEL->eng_req % NENGINES;
     if (pg->scope == SC_MODS)                           /* GLO's MODULES: four choice cells (draw_columns) */
         return 1;
-    if ((pg->graph != GR_NONE && pg->graph != GR_TEMPO) || (pg->scope != SC_TRACK && pg->scope != SC_ENGINE && pg->scope != SC_GLOBAL))
-        return 0;
-    return !(pg->scope == SC_ENGINE && (ENGINES[e] == &ENG_WHEEL || e == ENGI_FM6));
+    return !((pg->graph != GR_NONE && pg->graph != GR_TEMPO) || (pg->scope != SC_TRACK && pg->scope != SC_GLOBAL));
 }
 /* item 158 (owner, "no empty pages" / "nothing to adjust = no page"): a page of parameter cards whose cards all hide or are blank has nothing to show or adjust: it is not in the page order
- * (ui.c page_visible), also when it keeps a picture (owner: INSERT 2/2 with INSERT OFF; STEREO MASTER and COMPRESSOR in DUEL, where every card hides). A page with its module OFF shows the
+ * (ui.c page_visible), also when it keeps a picture. A page with its module OFF shows the
  * notice instead (template 13): not this rule. Pages that draw their own controls (the lists, the MATRIX, the roll, the ENGINE list, the MIXER, SEQUENCER HELP's legend ..) are never empty by it */
 static int page_empty(const page_t *pg)
 {
     uint32_t s, g = pg->graph;
-    if (off_module(pg) || (pg->scope != SC_TRACK && pg->scope != SC_GLOBAL && pg->scope != SC_ENGINE))
+    if (off_module(pg) || (pg->scope != SC_TRACK && pg->scope != SC_GLOBAL))
         return 0;
-    if (g == GR_EVENTS || g == GR_TOOLS || g == GR_ENGINE || g == GR_BROWSE || g == GR_PATS || g == GR_SLOTS || g == GR_MOD || g == GR_ROLL || g == GR_GLO || g == GR_SEQHELP || fop_page(g))
+    if (g == GR_EVENTS || g == GR_TOOLS || g == GR_BROWSE || g == GR_PATS || g == GR_MOD || g == GR_ROLL || g == GR_GLO || g == GR_SEQHELP)
         return 0;
     for (s = 0; s < 4u; s++)
         if (!slot_blank(pg, s) && !slot_hidden(pg, s))
@@ -2284,14 +2285,14 @@ static int cells_plan(const page_t *pg)
     return moved;
 }
 /* TEMPLATE 9 (grid_on 16, LAYOUT_IMPLEMENTATION_PLAN.md block C): the AREA pages, knob 1 a line, the big area for the page's picture, knobs 2 .. 4 in the card row: ARP 1/3, ARP 2/3, PARAMETER LOCKS,
- * SEQUENCER (its roll in the area), GLOBAL SCALE, CHORD, PATCHES, MULTIS, PATTERNS (PERFORM and the QUICK SEQ layer are chosen by ui_draw_page: PERFORM through perf_pg, the layer through `want`).
+ * SEQUENCER (its roll in the area), GLOBAL SCALE, CHORD, PATCHES, PATTERNS (PERFORM and the QUICK SEQ layer are chosen by ui_draw_page: PERFORM through perf_pg, the layer through `want`).
  * Not SEQUENCER HELP (its legend page, grid_on 11) */
 static int area_page(const page_t *pg)
 {
     uint32_t g = pg->graph;
-    return g == GR_ARP || g == GR_EVENTS || g == GR_ROLL || pg->scope == SC_SCALE || g == GR_CHORD || g == GR_BROWSE || g == GR_PATS || g == GR_SLOTS;
+    return g == GR_ARP || g == GR_EVENTS || g == GR_ROLL || pg->scope == SC_SCALE || g == GR_CHORD || g == GR_BROWSE || g == GR_PATS;
 }
-/* the card row of an area page (or of the ENGINE page, grid 5) now: area_cols (3, or 2 for the pages with two cards: GLOBAL SCALE, CHORD, MULTIS, PATTERNS) and area_two (a card label of the page
+/* the card row of an area page (or of the ENGINE page, grid 5) now: area_cols (3, or 2 for the pages with two cards: GLOBAL SCALE, CHORD, PATTERNS) and area_two (a card label of the page
  * needs two lines at its column's width: every card starts one label line higher). The pages that draw their own cards (PARAMETER LOCKS, SEQUENCER, the lists, PERFORM) have fixed one-line labels.
  * -> 1 when either changed: the page is drawn whole */
 static int area_plan(const page_t *pg, uint32_t g)
@@ -2299,7 +2300,7 @@ static int area_plan(const page_t *pg, uint32_t g)
     uint8_t vis[4];
     uint32_t cols = 3u, s, c, n, slots = 0;
     int two = 0, moved;
-    if (g == 16u && (pg->scope == SC_SCALE || pg->graph == GR_PATS || pg->graph == GR_SLOTS))
+    if (g == 16u && (pg->scope == SC_SCALE || pg->graph == GR_PATS))
         cols = 2u;
     else if (g == 16u && (pg->graph == GR_EVENTS || pg->graph == GR_ROLL || pg->graph == GR_BROWSE))
         cols = 3u;
@@ -2330,45 +2331,12 @@ static int area_plan(const page_t *pg, uint32_t g)
     area_two = (uint8_t)two;
     return moved;
 }
-/* item 165 (owner): the ENGINE pages without a picture: LOFI and NOISE (grid_on 15; the ENGINE page's K1 slot has no card, so cells_plan gives K2 .. K4 the cells) */
-static int eng_cells(const page_t *pg)
-{
-    const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
-    return pg->graph == GR_ENGINE && (e == &ENG_LOFI || e == &ENG_NOISE);
-}
-/* item 165: K1 turning from an ENGINE page with a picture (grid_on 5) onto LOFI / NOISE (15) or back: the page is drawn again WITHOUT the body's BG fill (item 152: no flicker on a knob
- * turn); only the rows the NEW layout leaves between its strips and cells are filled here, the pixels that end as BG anyway (none of them is drawn over afterwards) */
-static void eng_gaps(void)
-{
-    lcd_fill(0, UT_T2_ROW_Y + UT_T2_ROW_H, 240, UT_T2_GR_Y - UT_T2_ROW_Y - UT_T2_ROW_H, T_BG);   /* (under the K1 row: the same in both) */
-    if (grid_on == 15) {
-        uint32_t y1 = UT_T8E_Y0 + UT_T8E_H, y2 = UT_T8E_Y0 + UT_T8E_DY;
-        lcd_fill(0, UT_T8E_Y0, UT_T8_X0, UT_T2_CELL_Y + UT_T2_CELL_H - UT_T8E_Y0, T_BG);
-        lcd_fill(UT_T8_X0 + UT_T8_WIDE, UT_T8E_Y0, 240 - UT_T8_X0 - UT_T8_WIDE, UT_T2_CELL_Y + UT_T2_CELL_H - UT_T8E_Y0, T_BG);
-        if (cell_n < 2u)
-            lcd_fill(UT_T8_X0, y1, UT_T8_WIDE, UT_T2_CELL_Y + UT_T2_CELL_H - y1, T_BG);
-        else
-            lcd_fill(UT_T8_X0, y1, UT_T8_WIDE, y2 - y1, T_BG);
-        if (cell_n == 3u)
-            lcd_fill(UT_T8_X0 + UT_T8_W, y2, UT_T8_DX - UT_T8_W, UT_T8E_H, T_BG);
-    } else {                                            /* the ENGINE page with its picture: the card row of TEMPLATE 9 (area_geo) under the picture, down to the old cells' last row */
-        uint32_t i, top = (uint32_t)(UT_A_CARD_Y - UT_A_LBL2_PITCH), bot = UT_A_CARD_Y + UT_A_CARD_H, end = UT_T2_CELL_Y + UT_T2_CELL_H;
-        lcd_fill(0, UT_T2_GR_Y + UT_T2_GR_H, 240, top - UT_T2_GR_Y - UT_T2_GR_H, T_BG);
-        lcd_fill(0, top, UT_A_X0, bot - top, T_BG);
-        for (i = 0; i < 3u; i++) {                      /* right of each card */
-            uint32_t x = UT_A_X0 + UT_A_DX3 * i + UT_A_W3;
-            lcd_fill(x, top, i < 2u ? UT_A_DX3 - UT_A_W3 : 240u - x, bot - top, T_BG);
-        }
-        if (end > bot)                                  /* (under the card row: the cells of grid 15 reached row end - 1) */
-            lcd_fill(0, bot, 240, end - bot, T_BG);
-    }
-}
-/* GLO > MIDI (owner 2026-10-25, item 86): the three cards are always there and always adjustable, K1 PART 1 CHANNEL, K2 PART 2 CHANNEL, K3 MIDI IN (PART CHANNEL / ANY CHANNEL); never faded, never
- * hidden, no card jumps to another knob. -> their count (3), the cards (0, 1 the parts' channels, 2 MIDI IN) in vis[] */
+/*never faded, never
+ * hidden, no card jumps to another knob. -> their count (3), the cards in vis[] */
 static uint32_t midi_cards(uint8_t vis[4])
 {
     vis[0] = 0;
-    vis[1] = 0xFFu;                                    /* (L/RRY: no PART 2 CHANNEL card; K2 stays empty, MIDI IN stays on K3) */
+    vis[1] = 0xFFu;
     vis[2] = 2;
     vis[3] = 0xFFu;
     return 3;
@@ -2382,7 +2350,8 @@ static void draw_columns(void)
     const char *unit;
     int32_t twin_rt;
     grid_wide = 0;
-    (void)motion_mask(song.sel, card_mot_mask);       /* (PLAY OFF: no scan) */
+    sp_cards_clear();                       /* (the screen reader: a card this page does not draw is not said; the picture pages hide cards) */
+    (void)motion_mask(card_mot_mask);       /* (PLAY OFF: no scan) */
     if (off_module(cur_page()))                        /* item 125: its module is OFF in GLO > MODULES: no cards, only the notice (ui_graph.c graph_off) */
         return;
     if (cur_page()->graph == GR_SEQHELP)               /* SEQUENCER HELP (item 118): no cards, the legend is the page (ui_graph.c graph_seqhelp) */
@@ -2483,10 +2452,15 @@ static void draw_columns(void)
                     k != EVK_ADD ? VAL(3u) : T_DIM, RATIO(d, enum_rank(d, v)), param_icon(d, v));
         return;
     }
-    if (cur_page()->graph == GR_TOOLS)                 /* TOOLS (grid_on 17): no cards, the three rows are the page (ui_graph.c graph_tools); the knob actions stay in ui.c */
+    if (cur_page()->graph == GR_TOOLS) {               /* TOOLS (grid_on 17): no cards, the three rows are the page (ui_graph.c graph_tools); the knob actions stay in ui.c */
+        sp_card_set(0, "CLEAR PATTERN", "THE SOUND", "");   /* (the screen reader hears the three rows as graph_tools draws them, not the cards of the page before) */
+        sp_card_set(1, "INITIALIZE SOUND", "THE SOUND", "");
+        sp_card_set(2, "REVERT ALL PATCHES", up_count() ? "Every slot replaced" : "NOTHING TO REVERT", "");
+        sp_card_set(3, "", "", "");
         return;
-    if (cur_page()->scope == SC_MORPH) {               /* MORPH (fader, ROLL, UNDO, AMOUNT: v3), MORPH SET (SMART ARP PITCH; 0.2.9: TARGET is ALGORITHM's BOTH) */
-        uint32_t pi = song.sel, f = morph_fader_of(pi);
+    }
+    if (cur_page()->scope == SC_MORPH) {               /* MORPH (CUTOFF, ROLL, UNDO, AMOUNT: 2026-11-22), MORPH SET (SMART ARP PITCH; 0.2.9: TARGET is ALGORITHM's BOTH) */
+        uint32_t f = morph_fader_of();
         int32_t g;
         if (cur_page()->graph == GR_MORPHSET) {
             draw_column(0, "SMART", morph.cfg & MC_WILD ? "WILD" : "ON", "", VAL(0u), -1, ICON_NONE);
@@ -2495,24 +2469,27 @@ static void draw_columns(void)
             draw_column(3, "", "", "", T_THEME, -1, ICON_NONE);   /* (an empty column: KNOB 4 does nothing here) */
             return;
         }
-        if (f == 0u || f == 127u)                      /* the fader: its ends by their letters, between them 1..126 */
-            str_cpy(val, f ? "B" : "A", sizeof val);
-        else
-            fmt_int(val, (int32_t)f);
-        grid_big = (uint8_t)(grid_on != 0);                /* (HOME's grid: the big value, PAGES_V1_home.png) */
-        draw_column(0, "MORPH", val, "", VAL(0u), (int32_t)f * 1000 / 127, ICON_MIX);
-        grid_big = 0;
+        (void)f;
+        {                                              /* KNOB 1 CUTOFF (owner 2026-11-22; fx.c lrry_cut_on): -100 .. +100 %, the middle the patch's own */
+            int32_t c = lrry_mcut;
+            val[0] = c > 0 ? '+' : 0;
+            val[1] = 0;
+            fmt_int(val + str_len(val), c);
+            card_ctr_next = 1;                         /* (2026-11-27: no grid_big any more: that was the MORPH fader's bare A / B / number; on CUTOFF it dropped the name and the % at 0 only, the one value
+                                                         * with no sign. Now the card is the same at every value: CUTOFF, the value, %) */
+            draw_column(0, "CUTOFF", val, "%", VAL(0u), 500 + c * 5, ICON_NONE);
+        }
         g = morph_pending(0);                          /* ROLL: A left, B right; a twist building up: its way */
         draw_column(1, "ROLL", g < 0 ? "<A" : g > 0 ? "B>" : "A<>B", "", g ? T_ACCENT : VAL(1u), -1, ICON_NONE);
         g = morph_pending(1);                          /* UNDO: A left, B right, like ROLL; a twist building up: its way */
         draw_column(2, "UNDO", g < 0 ? "<A" : g > 0 ? "B>" : "A<>B", "", g ? T_ACCENT : VAL(2u), -1, ICON_NONE);
-        fmt_int(val, (int32_t)morph_amount_of(pi));
-        draw_column(3, "AMOUNT", val, "%", VAL(3u), (int32_t)morph_amount_of(pi) * 10, ICON_PROB);
+        fmt_int(val, (int32_t)morph_amount_of());
+        draw_column(3, "AMOUNT", val, "%", VAL(3u), (int32_t)morph_amount_of() * 10, ICON_PROB);
         return;
     }
 #if LRRY_TEST_MODE
-    if (cur_page()->scope == SC_TEST) {                /* MENU > SYSTEM > TEST: MORPH and ROLL as the MORPH page's, LOAD MULTI, RESET */
-        uint32_t pi = song.sel, f = morph_fader_of(pi), mk = test_slot();
+    if (cur_page()->scope == SC_TEST) {                /* MENU > SYSTEM > TEST: MORPH and ROLL as the MORPH page's, RESET */
+        uint32_t f = morph_fader_of();
         int32_t g;
         if (f == 0u || f == 127u)
             str_cpy(val, f ? "B" : "A", sizeof val);
@@ -2521,20 +2498,16 @@ static void draw_columns(void)
         draw_column(0, "MORPH", val, "", VAL(0u), (int32_t)f * 1000 / 127, ICON_MIX);
         g = morph_pending(0);
         draw_column(1, "ROLL", g < 0 ? "<A" : g > 0 ? "B>" : "A<>B", "", g ? T_ACCENT : VAL(1u), -1, ICON_NONE);
-        if (mk < MU_SLOTS)
-            mu_label(val, mk);
-        else
-            str_cpy(val, "--", sizeof val);
-        draw_column(2, "LOAD", val, "", mk < MU_SLOTS ? VAL(2u) : T_DIM, -1, ICON_AUTO);
+        draw_column_hide(2);
         draw_column(3, "RESET", "--", "", VAL(3u), -1, ICON_AUTO);
         return;
     }
 #endif
-    if (cur_page()->scope == SC_MODS) {                /* GLO's MODULES (owner 2026-10-29, PROPOSAL_MODULES_PAGE.png): TEMPLATE 8, a 2 x 2 of choice cells ARP, SEQ, SENDS, PART FX with the segment line; ARP and SEQ OFF / ON / KEEPS RUNNING (mods_run_get), SENDS and PART FX OFF / ON */
-        static const char *const L[4] = {"ARP", "SEQ", "SENDS", "PART FX"};
+    if (cur_page()->scope == SC_MODS) {                /* GLO's MODULES (owner 2026-10-29, PROPOSAL_MODULES_PAGE.png): TEMPLATE 8, a 2 x 2 of choice cells ARP, SEQ, SENDS with the segment line; ARP and SEQ OFF / ON / KEEPS RUNNING (mods_run_get), SENDS and PART FX OFF / ON */
+        static const char *const L[3] = {"ARP", "SEQ", "SENDS"};
         for (c = 0; c < 4u; c++) {
             uint32_t rv = c < 2u ? mods_run_get(c) : ((mods_off >> c) & 1u) ? 0u : 1u;
-            if (MODS_HIDDEN(c)) {                       /* (L/RRY: PART FX, see slot_hidden) */
+            if (MODS_HIDDEN(c)) {                       /* (the empty fourth cell, see slot_hidden) */
                 draw_column_hide(c);
                 continue;
             }
@@ -2561,46 +2534,15 @@ static void draw_columns(void)
                 draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
             return;
         }
-        if (cur_page()->graph == GR_SCHAIN) {          /* 0.2.22: the sidechain's MIDI setup, a device setting: K1 P1 CH, K2 P1 NOTE, K3 P2 CH, K4 P2 NOTE (shown whatever the DUCK SRC is) */
-            static const char *const SL[2] = {"CHANNEL", "NOTE"};   /* (PHASE58 (owner): one part, no "PART 1") */
-            for (c = 0; c < 4u; c++) {
-                uint32_t n = sc_midi[c];
-                if (c >= 2u) {                         /* (L/RRY: no part 2: K3 and K4 have no card) */
-                    draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
-                    continue;
-                }
-                if (mods_off & MODS_PFX) {             /* (0.2.14 GLO > MODULES PART FX OFF: the DUCK is skipped; the footer says it in full) */
-                    draw_column_hide(c);
-                    continue;
-                }
-                if (c & 1u) {
-                    param_format(&SC_NOTE_D, (int16_t)n, val, &unit);
-                } else {
-                    fmt_int(val, (int32_t)n + 1);
-                    unit = "";
-                }
-                if (!(c & 1u)) {                       /* (L/RRY 1.1: the duck source under the part's channel) */
-                    static char ds[24];
-                    str_cpy(ds, "Duck source: ", sizeof ds);
-                    str_cpy(ds + str_len(ds), val_shown(&TP[P_DKSRC], N_DKSRC[(uint32_t)clamp(trk[c >> 1].p[P_DKSRC], 0, 3)]), (uint32_t)sizeof ds - str_len(ds));
-                    for (n = 13; ds[n]; n++)
-                        ds[n] = (char)(ds[n] >= 'A' && ds[n] <= 'Z' ? ds[n] + 32 : ds[n] == '\n' ? ' ' : ds[n]);
-                    grid_d = ds;
-                    n = sc_midi[c];
-                }
-                draw_column(c, SL[c], val, unit, VAL(c), (int32_t)n * 1000 / ((c & 1u) ? 127 : 15), ICON_MIDI);
-            }
-            return;
-        }
         {
             uint32_t sel = song.g[G_ROUTE] == 1, k, n = midi_cards(vis);
             grid_wide = 1;
-            for (c = 0; c < 4u; c++) {                 /* the parts' channels (not shown when SELECTED listens on one channel; part 2 in LAYER), MIDI IN; T0227: moved left */
+            for (c = 0; c < 4u; c++) {                 /* the parts' channels, MIDI IN; T0227: moved left */
                 k = c < n ? vis[c] : 0xFFu;
                 if (k < 1u) {
-                    fmt_int(val, (int32_t)midi_ch_get(k) + 1);
+                    fmt_int(val, (int32_t)midi_ch_get() + 1);
                     grid_d = "Stereo output";
-                    draw_column(c, "CHANNEL", val, "", VAL(c), (int32_t)midi_ch_get(k) * 1000 / 15, ICON_MIDI);   /* (item 86: never faded) */
+                    draw_column(c, "CHANNEL", val, "", VAL(c), (int32_t)midi_ch_get() * 1000 / 15, ICON_MIDI);   /* (item 86: never faded) */
                 } else if (k == 2u) {
                     grid_d = sel ? "Any channel plays the sound" : "Only its own channel plays";
                     draw_column(c, "MIDI IN", sel ? "ANY\nCHANNEL" : "OWN\nCHANNEL", "", VAL(c), -1, ICON_MIDI);
@@ -2671,44 +2613,23 @@ static void draw_columns(void)
         char tag[4], nm[13];
         pat_label(k, tag, nm);
         draw_column(0, "SLOT", tag, "", VAL(0u), (int32_t)k * 1000 / (int32_t)(n > 1u ? n - 1u : 1u), ICON_X_PATTERN);
+        str_cpy(val, tag, sizeof val);                   /* (the screen reader hears the slot AND its name, "SLOT P03 OFFBEAT") */
+        str_cpy(val + str_len(val), " ", 2);
+        str_cpy(val + str_len(val), nm, sizeof val - str_len(val));
+        sp_card_set(0, "SLOT", val, "");
         draw_act_column(1, "LOAD", T_THEME, ICON_AUTO);
         draw_act_column(2, "SAVE", T_THEME, ICON_AUTO);   /* (change list A.9 / H.8: ERASE is gone, SAVE is knob 3) */
         draw_column_hide(3);
         return;
     }
-    if (cur_page()->graph == GR_SLOTS) {                 /* MULTI: SLOT M01..M16, then LOAD SAVE (GO buttons) */
-        uint32_t k = (uint32_t)(song.g[G_SLOT] - 1) % MU_SLOTS;
-        int used = project_used(k);
-        mu_label(val, k);
-        draw_column(0, "SLOT", val, "", VAL(0u), (int32_t)k * 1000 / (int32_t)(MU_SLOTS - 1u), ICON_AUTO);
-        draw_act_column(1, "LOAD", used ? T_THEME : T_DIM, ICON_AUTO);
-        draw_act_column(2, "SAVE", T_THEME, ICON_AUTO);   /* (change list A.9: ERASE is gone, SAVE is knob 3) */
-        draw_column_hide(3);
-        return;
-    }
-    if (fop_page(cur_page()->graph)) {                   /* FM6: OP, then three of its bytes (ui_fm6op.c) */
-        for (c = 0; c < 4u; c++) {
-            const char *lb, *u;
-            int32_t r;
-            uint32_t ic;
-            int on;
-            if (!fop_ok()) {                             /* (the engine changed before ui_draw left the page) */
-                draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
-                continue;
-            }
-            on = fop_card(c, &lb, val, &u, &r, &ic);
-            draw_column(c, label_shown(lb), val, u, on ? VAL(c) : T_DIM, r, ic);   /* (T0227: COARSE, STAGE, DETUNE) */
-        }
-        return;
-    }
     if (cur_page()->graph == GR_MOD) {                   /* SLOT, then that slot's SRC DST AMT */
         const track_t *t = TSEL;
-        uint32_t base = mod_page_base(cur_page()), id = MSLOT_ID(base + mod_ui_slot);   /* (MOD: 1..4, MOD 2: 5..8) */
-        int32_t s = morph_view(song.sel, id), d = morph_view(song.sel, id + 1u), a = morph_view(song.sel, id + 2u);
+        uint32_t id = MSLOT_ID(mod_ui_slot);   /* (the slot KNOB 1 chose, 1..8) */
+        int32_t s = morph_view(id), d = morph_view(id + 1u), a = morph_view(id + 2u);
         uint8_t mks = s != t->p[id], mkd = d != t->p[id + 1u], mka = a != t->p[id + 2u];   /* (MORPH: the route the fader has,
                                                                                             * the dominant end's; marks) */
-        fmt_int(val, (int32_t)(base + mod_ui_slot) + 1);
-        draw_column(0, "SLOT", val, "/8", VAL(0u), (int32_t)(base + mod_ui_slot) * 1000 / (NMSLOT - 1u),
+        fmt_int(val, (int32_t)mod_ui_slot + 1);
+        draw_column(0, "SLOT", val, "/8", VAL(0u), (int32_t)mod_ui_slot * 1000 / (NMSLOT - 1u),
                     mod_src_icon(MS_OFF));   /* (the mod icon) */
         card_mk_next = mks;
         draw_column(1, "SOURCE", msrc_shown(s), "", s ? VAL(1u) : T_DIM, -1, mod_src_icon(s));
@@ -2777,12 +2698,9 @@ static void draw_columns(void)
             continue;
         }
         d = page_desc(cur_page(), s, &vp);
-        if (cur_page()->graph == GR_ENGINE && s == 0u) {   /* ENGINE (T0227): K1 the engine, then its own controls */
-            engine_card(c);
-            continue;
-        }
         if (cur_page()->graph == GR_OSC && s == 0u && grid_on == 5 && d && vp && d->names) {   /* L/RRY phase 53: OSC 1/2's page 1 as L/RRY's ENGINE page: K1 the MODEL's name in the slim row */
             t2_row(c, val_shown(d, d->names[clamp(card_vv(vp), d->min, d->max)]));
+            sp_card_set(c, d->label, val_shown(d, d->names[clamp(card_vv(vp), d->min, d->max)]), "");   /* (the screen reader: "MODEL FM") */
             continue;
         }
         if (cur_page()->graph == GR_TEMPO && s == TEMPO_TAP_SLOT) { /* TAP: the tempo of the taps for 2 s after the last, else TAP (EXT clock: no card) */
@@ -2796,14 +2714,6 @@ static void draw_columns(void)
             else
                 str_cpy(val, n ? "1" : "TAP", sizeof val);
             draw_column(c, "TAP", val, n >= 2u ? "BPM" : "", n ? T_ACCENT : VAL(c), -1, ICON_TEMPO);
-            continue;
-        }
-        if (cur_page()->id[s] == P_DKRATE && duck_ctx_id(TSEL) == 0xFFu) {   /* DUCK 1/2 K2 with SRC MIDI / OFF (0.2.24): no card (hidden, as the hide rule) */
-            draw_column_hide(c);
-            continue;
-        }
-        if (s == 3u && duck_midi_page(cur_page())) {    /* DUCK 1/2, SRC MIDI: the notes come from GLO > SIDECHAIN; K4 jumps there */
-            draw_column(c, "SETUP", "GLO", "", VAL(c), -1, ICON_MIDI);   /* (T0227: the link card says SETUP, its value GLO: the page it jumps to) */
             continue;
         }
         if (vp && card_hidden_vp(vp)) {                 /* a card the selection makes inapplicable: not drawn (the knob does nothing); before the blank check: DUCK's retired K2 (SRC MIDI / OFF) hides with the rest */
@@ -2852,11 +2762,7 @@ static void draw_columns(void)
  * frame, in ONE colour (T_TEXT, the theme's text colour; POLICE its own). It is a graphic, the owner's lockup
  * (assets/splash_logo.svg, rasterised at build time to a coverage mask, splash_logo.h), not drawn from a font:
  *     L/RRY / the descriptor lines / by OSCILL/R
- * INTERIM (the owner: "until then, you can use this splash, but it's not final"): over thin concentric rings centred on the
- * screen (the draft's background), a few small dots riding on them. The rings drift gently outward (a quarter pixel a step, new
- * rings rising from the centre, SPL_RN rings 8 px apart, each a polygon of 8 px sides: never more line segments than the old
- * wave-line ribbon drew) and the dots turn slowly with them. Ring colour: the SELECTED THEME's part 1 colour to its part 2 colour,
- * faint, fading in over the first 24 px of radius; the dots the part 1 colour at full. POLICE: its flat part colours. The rings run on
+ * Behind it the L/RRY picture (splash_bg: the launch deck cover's flowing lines and tilted ellipses with dots, owner 2026-11-21; it was concentric rings). It runs on
  * unbroken behind the text, which is drawn on top: no box, no gap, no halo. Drawn while the
  * synth already runs (audio_init is before it; notes play through it), not by a delay: the first frame at lcd_init, then
  * splash_begin (main.c) and the main loop's ui_draw draw a step every SPL_STEP_MS until SPLASH_MS are over (then the normal
@@ -2865,8 +2771,6 @@ static void draw_columns(void)
  * (the mask is clipped to each). L/RRY: no first-start guide; the splash ends by its time or a key, then the normal home page */
 #define SPLASH_MS 1200u                             /* how long (any key ends it) */
 #define SPL_STEP_MS 66u                             /* one animation step (~15 /s, as the MORPH page's) */
-#define SPL_RN 22                                   /* the rings, 8 px apart (the outermost reaches past the corners, 170 px) */
-#define SPL_ND 4                                    /* the dots */
 static uint8_t splash_on;
 static uint32_t splash_t0, splash_fr;
 /* The lockup (the art director's SVG, rasterised by tools/gen_splash_logo.py into build/gen/splash_logo.h: 4-bit coverage,
@@ -2903,43 +2807,77 @@ static void about_keys(int32_t y)                      /* SCROLL and HEADINGS on
     cv_key_row(8, 232, y, ABOUT_KEYS, 2u, 3u, T_BG);
     cv_key_hint(8, y + ABOUT_KDY, KC_OCTDN, "BACK", 1, T_BG);
 }
+/* The L/RRY picture (owner 2026-11-21: the launch deck's cover, never concentric circles): five faint lines flowing across the screen, and right of the
+ * middle, just under the logo's top line and running off the right edge (owner 2026-11-21), five flat ellipses round different centres, tilted, with four dots riding on them. Step st animates it (the splash, MENU > ABOUT):
+ * the lines flow sideways, the ellipses sway their tilt a little, the dots ride round; st 0 is the still (the update screen's picture is this still,
+ * tools/gen_loader_screen.py). Drawn into the strip y0 .. y0 + h (cv_oy set by the caller); a segment wholly above or below it costs nothing */
+#define SPL_EX 214                                  /* the ellipses' common centre */
+#define SPL_EY 128
+static void spl_seg(int32_t px, int32_t py, int32_t x, int32_t y, int32_t y0, int32_t h, uint16_t c)
+{
+    if (!((py < y0 && y < y0) || (py >= y0 + h && y >= y0 + h)))
+        cv_line(px, py, x, y, c);
+}
+static void splash_bg(uint32_t st, int32_t y0, int32_t h)
+{
+    /* the ellipses: centre offset (px), half axes (px), tilt (2^32 a turn), sway phase; the first is the outer, the brightest */
+    static const int8_t EO[5][4] = {{0, 0, 82, 25}, {-5, -2, 68, 21}, {-12, 1, 49, 15}, {7, 1, 42, 13}, {9, 1, 18, 6}};
+    static const uint32_t ET[5] = {0x00000000u, 0xF8000000u, 0x02800000u, 0xFD800000u, 0x00000000u};
+    static const uint8_t DE[4] = {0, 1, 3, 0};      /* the ellipse each dot rides */
+    static const uint32_t DA[4] = {0x88000000u, 0xB0000000u, 0x50000000u, 0x18000000u};   /* where it starts */
+    static const uint8_t DS[4] = {2, 1, 1, 2};      /* its size: 1 = 3 x 3, 2 = 5 x 5 */
+    const ui_pal_t *pl = &UI_PALETTES[ux.pal % NPALETTES];
+    uint32_t i, k;
+    for (i = 0; i < 5u; i++) {                       /* the lines: two waves each, flowing left to right, faint */
+        int32_t base = 96 + (int32_t)i * 22, px = 0, py = 0, x;
+        uint16_t c = pl->hc ? pl->c[i & 1u ? 2 : 0] : ux_mix(T_BG, pl->c[i % 3u], 22 + (int32_t)(i & 1u) * 8);
+        for (x = 0; x <= 240; x += 8) {
+            uint32_t u = (uint32_t)x * 0x00E00000u + st * 0x00C00000u + i * 0x2E000000u;
+            int32_t y = base + (sine_i(u) * 14 >> 15) + (sine_i(2u * u + i * 0x51000000u - st * 0x00400000u) * 5 >> 15);
+            if (x)
+                spl_seg(px, py, x, y, y0, h, c);
+            px = x;
+            py = y;
+        }
+    }
+    for (i = 0; i < 5u; i++) {                       /* the ellipses */
+        int32_t cx = SPL_EX + EO[i][0], cy = SPL_EY + EO[i][1], ra = EO[i][2], rb = EO[i][3], px = 0, py = 0;
+        uint32_t th = ET[i] + (uint32_t)(sine_i(st * 0x01000000u + i * 0x33000000u) >> 4) * 0x6000u;   /* (the sway: a few degrees) */
+        int32_t ct = sine_i(th + 0x40000000u), sn = sine_i(th);
+        uint16_t c = pl->hc ? pl->c[i ? 2 : 0] : i ? ux_mix(T_BG, pl->c[i & 1u ? 1 : 2], 70) : pl->c[0];
+        for (k = 0; k <= 48u; k++) {
+            uint32_t a = k * (0xFFFFFFFFu / 48u);
+            int32_t ex = sine_i(a + 0x40000000u) * ra >> 15, ey = sine_i(a) * rb >> 15;
+            int32_t x = cx + ((ex * ct - ey * sn) >> 15), y = cy + ((ex * sn + ey * ct) >> 15);
+            if (k)
+                spl_seg(px, py, x, y, y0, h, c);
+            px = x;
+            py = y;
+        }
+    }
+    for (k = 0; k < 4u; k++) {                       /* the dots, riding round their ellipse */
+        uint32_t e = DE[k], a = DA[k] + st * (0x00900000u + k * 0x00300000u);
+        uint32_t th = ET[e] + (uint32_t)(sine_i(st * 0x01000000u + e * 0x33000000u) >> 4) * 0x6000u;
+        int32_t ct = sine_i(th + 0x40000000u), sn = sine_i(th), r = DS[k], dx, dy;
+        int32_t ex = sine_i(a + 0x40000000u) * EO[e][2] >> 15, ey = sine_i(a) * EO[e][3] >> 15;
+        int32_t x = SPL_EX + EO[e][0] + ((ex * ct - ey * sn) >> 15), y = SPL_EY + EO[e][1] + ((ex * sn + ey * ct) >> 15);
+        uint16_t c = pl->c[k & 1u ? 2 : 0];
+        for (dy = -r; dy <= r; dy++)
+            for (dx = -r; dx <= r; dx++)
+                if (dx * dx + dy * dy <= r * r + (r > 1 ? 1 : 0))
+                    cv_pset(x + dx, y + dy, (dx && dy && (dx * dx + dy * dy) >= r * r) ? ux_mix(T_BG, c, 45) : c);
+    }
+}
 /* hint_y: 0 the splash; else the screen row of MENU > ABOUT's key hints (about_keys), drawn on top of the last strip */
 static void splash_frame(uint32_t st, int32_t hint_y)
 {
     static const int32_t EDGE[4] = {0, 108, 200, 240};   /* the strips: no text row lies across an edge */
-    static const uint8_t DOT_RING[SPL_ND] = {4, 9, 14, 19};   /* the ring slots the dots sit on */
-    static const uint32_t DOT_ANG[SPL_ND] = {0x2A000000u, 0x8C000000u, 0xD0000000u, 0x5B000000u};   /* where they start, 2^32 a turn */
-    const ui_pal_t *pl = &UI_PALETTES[ux.pal % NPALETTES];
-    uint32_t band, j, k, drift = st % (SPL_RN * 32u);   /* the motion: a quarter pixel a step, in quarter pixels */
+    uint32_t band;
     for (band = 0; band < 3u; band++) {
         int32_t y0 = EDGE[band], h = EDGE[band + 1] - y0;
         cv_begin(240, (uint32_t)h, T_BG);
         cv_oy = -y0;
-        for (j = 0; j < (uint32_t)SPL_RN; j++) {
-            int32_t rq = (int32_t)((j * 32u + drift) % (SPL_RN * 32u)), r = rq / 4;   /* the radius, quarter pixels and pixels */
-            int32_t n = r * 25 / 32 < 12 ? 12 : r * 25 / 32, px = 0, py = 0, amt = (r < 24 ? r : 24) * 30 / 24;
-            uint16_t c = ux_mix(pl->hc ? pl->c[rq < SPL_RN * 16 ? 0 : 2] : ux_mix(pl->c[0], pl->c[2], rq * 100 / (SPL_RN * 32)), T_BG, 100 - amt);
-            for (k = 0; k <= (uint32_t)n; k++) {
-                uint32_t a = (uint32_t)(((uint64_t)(k % (uint32_t)n) << 32) / (uint32_t)n);
-                int32_t x = 120 + (int32_t)(((int64_t)sine_i(a + 0x40000000u) * rq + 65536) >> 17);
-                int32_t y = 120 + (int32_t)(((int64_t)sine_i(a) * rq + 65536) >> 17);
-                if (k && !((py < y0 && y < y0) || (py >= y0 + h && y >= y0 + h)))   /* (a side wholly above or below the strip costs nothing) */
-                    cv_line(px, py, x, y, c);
-                px = x;
-                py = y;
-            }
-        }
-        for (k = 0; k < (uint32_t)SPL_ND; k++) {       /* the dots: 3 x 3 with the corners soft, turning slowly on their ring */
-            int32_t rq = (int32_t)((DOT_RING[k] * 32u + drift) % (SPL_RN * 32u));
-            uint32_t a = DOT_ANG[k] + st * 0x00180000u;
-            int32_t x = 120 + (int32_t)(((int64_t)sine_i(a + 0x40000000u) * rq + 65536) >> 17);
-            int32_t y = 120 + (int32_t)(((int64_t)sine_i(a) * rq + 65536) >> 17), dx, dy;
-            if (rq < 96)                               /* (not on the rings still rising from the centre) */
-                continue;
-            for (dy = -1; dy <= 1; dy++)
-                for (dx = -1; dx <= 1; dx++)
-                    cv_pset(x + dx, y + dy, dx && dy ? ux_mix(T_BG, pl->c[0], 45) : pl->c[0]);
-        }
+        splash_bg(st, y0, h);
         cv_oy = -y0;
         splash_logo_draw(y0, h);                        /* (the lockup, on top of the unbroken rings) */
         if (hint_y && hint_y >= y0 && hint_y < y0 + h)
@@ -3059,16 +2997,6 @@ static void confirm_text(char *a, char *b)          /* a, b hold 32 */
     uint32_t k = ui.confirm_trk;
     b[0] = 0;
     switch (ui.confirm) {
-    case CF_CLEAR_TRK:
-        str_cpy(a, "CLEAR TRACK 1?", 24);
-        a[12] = (char)('1' + k % NTRK);
-        break;
-    case CF_OVR_PROJ:                                   /* MULTI: SAVE over a used multi */
-        str_cpy(a, "OVERWRITE ", 24);
-        mu_label(a + str_len(a), k % MU_SLOTS);
-        str_cpy(a + str_len(a), "?", 2);
-        project_name(k % MU_SLOTS, b);                  /* the multi's name ("" none) */
-        break;
     case CF_OVR_PSLOT:                                  /* PATTERNS: SAVE over what the slot holds */
         str_cpy(a, "OVERWRITE ", 24);
         ps_label(a + str_len(a), k % PS_SLOTS);
@@ -3078,16 +3006,10 @@ static void confirm_text(char *a, char *b)          /* a, b hold 32 */
             pat_label(k % PS_SLOTS, tag, b);
         }
         break;
-    case CF_HOLD_PSLOT:                                 /* SAVE held on PATTERNS: "SAVE OVER MELODY?", the slot under it */
-    case CF_HOLD_MULTI: {                               /* SAVE held on MULTIS */
+    case CF_HOLD_PSLOT: {                               /* SAVE held on PATTERNS: "SAVE OVER MELODY?", the slot under it */
         char tag[4];
         str_cpy(a, "SAVE OVER ", 24);
-        if (ui.confirm == CF_HOLD_PSLOT) {
-            pat_label(k % PS_SLOTS, tag, b);
-        } else {
-            mu_label(tag, k % MU_SLOTS);
-            project_name(k % MU_SLOTS, b);
-        }
+        pat_label(k % PS_SLOTS, tag, b);
         str_cpy(a + str_len(a), b[0] ? b : tag, 13);
         str_cpy(a + str_len(a), "?", 2);
         str_cpy(b, tag, 24);
@@ -3098,23 +3020,12 @@ static void confirm_text(char *a, char *b)          /* a, b hold 32 */
         break;
     case CF_SAVE_OVER: {                                /* SAVE held: the sound over a slot (ui_input.c patch_save_ask; K1 picks the slot) */
         char n[2][13], l[6], src[13];
-        if (k >= 2u) {                                  /* both parts, each over its own slot */
-            uint32_t i;
-            str_cpy(a, "OVERWRITE BOTH PATCHES?", 32);
-            b[0] = 0;
-            for (i = 0; i < NPART; i++) {               /* (L/RRY: one part) */
-                up_slot_label(l, slot_home(&trk[i]));
-                str_cpy(b + str_len(b), i ? " + " : "", 4);
-                str_cpy(b + str_len(b), l, 6);
-            }
-            break;
-        }
         sl_name(ui.svs % UP_SLOTS, n[0]);
         up_slot_label(l, ui.svs % UP_SLOTS);
         if (save_nm[0])
             str_cpy(src, save_nm, sizeof src);           /* 0.2.21: RENAME (K2) */
         else
-            sound_name(&trk[k], src);
+            sound_name(&trk, src);
         str_cpy(a, "OVERWRITE ", 32);
         str_cpy(a + str_len(a), l, 6);
         str_cpy(a + str_len(a), " ", 2);
@@ -3125,16 +3036,15 @@ static void confirm_text(char *a, char *b)          /* a, b hold 32 */
         break;
     }
     case CF_CLEAR_MOTION:
-        str_cpy(a, "CLEAR T1 PARAMETER LOCKS?", 32); a[7] = (char)('1' + k % NTRK);
+        str_cpy(a, "CLEAR PARAMETER LOCKS?", 32);
         break;
-    case CF_RESTORE_ALL:                            /* SAVE > TOOLS: every slot back to its factory sound */
-        str_cpy(a, "RESTORE ALL PATCHES?", 32);
-        str_cpy(b, "SAVED SOUNDS ARE LOST", 32);
+    case CF_RESTORE_ALL:                            /* SAVE > TOOLS: every slot back to its sound */
+        str_cpy(a, "REVERT ALL PATCHES?", 32);
+        str_cpy(b, "Saved sounds are lost", 32);
         break;
     case CF_LOAD_PAT: {
         char tag[4];
-        str_cpy(a, "REPLACE T1 SEQUENCE?", 24);
-        a[9] = (char)('1' + k % NTRK);
+        str_cpy(a, "REPLACE SEQUENCE?", 24);
         pat_label(pat_pick(), tag, b);               /* with the slot picked ("MELODY", "SAVED") */
         {
             char nm[13];
@@ -3146,15 +3056,14 @@ static void confirm_text(char *a, char *b)          /* a, b hold 32 */
         break;
     }
     default:
-        str_cpy(a, "CLEAR T1 SEQUENCE?", 24);     /* the header (T1..T4) is hidden */
-        a[7] = (char)('1' + k % NTRK);
+        str_cpy(a, "CLEAR SEQUENCE?", 24);
         break;
     }
 }
 /* MENU > SYSTEM > ERASE DATA's dialog (L/RRY 0.2.2): exactly what goes and what stays, then NO / YES as every dialog. Item 119: at the floor (S 15) the same words take five lines of at most 200 px on a card 224 px wide
  * (x 8 .. 231); the card is 188 rows high, the canvas holds 124: two strips (it had been cut at row 143, the NO / YES buttons were not drawn) */
-static const char *const ERASE_LINES[5] = {"SETTINGS, FAVOURITES,", "AUTOSAVE, SAVED PATCHES,", "MULTIS, PATTERNS.",
-                                           "FACTORY SOUNDS COME BACK.", "THIS CANNOT BE UNDONE."};   /* (L/RRY 1.1, item 91: the FM6 voice bank is erased too, its line is gone) */
+static const char *const ERASE_LINES[5] = {"SETTINGS, favourites,", "autosave, saved patches,", "patterns.",
+                                           "L/RRY's own patches come back.", "This cannot be undone."};
 #define ERASE_X 8
 #define ERASE_W 224
 #define ERASE_H 188
@@ -3269,12 +3178,12 @@ static void draw_oct_page(void)
 static void ui_draw(void)
 {
     static uint8_t counting;
-    /* the theme follows the selected part (SPEC 5a), its MORPH fader (colour A -> B), LAYER mode and (0.2.24) a GLOBAL page: the third colour (cheap: only on a change). A quick layer over
+    /* the theme follows the selected part (SPEC 5a), its MORPH fader (colour A -> B) and (0.2.24) a GLOBAL page: the third colour (cheap: only on a change). A quick layer over
      * a global page and PERFORM are per part: the part's colours */
     {   /* item 152 A: a fader moved (MORPH, a modulated fader) shifts the part colour A -> B only: the page is drawn again WITHOUT the BG fill (ui_refresh); the part, the layer or a GLOBAL page changing the background fills as before */
-        uint8_t keep = (uint8_t)(ux.part == (song.sel & 1u) && ux.layer == 0u && ux.glob == (uint8_t)(screen_global() != 0));
+        uint8_t keep = (uint8_t)(ux.glob == (uint8_t)(screen_global() != 0));
         uint16_t bg0 = ux.bg;
-        if (theme_follow(song.sel, morph_fader_of(0), morph_fader_of(1), 0u, screen_global())) {
+        if (theme_follow(morph_fader_of(), screen_global())) {
             if (keep && bg0 == ux.bg)
                 ui_refresh();
             else
@@ -3308,7 +3217,8 @@ static void ui_draw_page(uint32_t counting)
 {
     {   /* the MIXER (GLO's page, and QUICK GLO over any page) is a grid screen (7): PAGES_V2_glo-a.png; every other layer and screen uses the old layout */
         uint8_t quiet = !(ui.menu || ui.uboot || ui.confirm || name_on() || counting || oct_show_on());
-        uint8_t want = (ui.layer == LAYER_GLO || (!ui.layer && glo_pg())) && quiet ? 7u
+        uint8_t want = ui.menu == 4u ? 6u                /*  SETTINGS > MIDI > MIDI LEARN, the page's template (ui_menu.c draw_page_screen) */
+                     : (ui.layer == LAYER_GLO || (!ui.layer && glo_pg())) && quiet ? 7u
                      : off_layer(ui.layer) && quiet ? 13u   /* item 125: QUICK ARP / QUICK SEQ with the module OFF: the notice */
                      : ui.layer == LAYER_SEQ && quiet ? 16u   /* TEMPLATE 9 (QUICK_SEQ_NEW_LAYOUT): knob 1's line, the tools' boxes in the area, three cards */
                      : ui.layer == LAYER_REC && quiet ? 14u   /* TEMPLATE 8 (QUICK_REC_NEW_LAYOUT, block E): four cells CLICK, COUNT, LEVEL, CLEAR, 2 x 2 */
@@ -3383,7 +3293,7 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
-    if (!page_visible(ui.page)) {          /* a page the track has not (page_visible): EDIT 1; SHIMMER (the TYPE left SHIM, by the editor, a multi, MIDI): the page before it, REVERB */
+    if (!page_visible(ui.page)) {          /* a page the track has not (page_visible): EDIT 1; SHIMMER: the page before it, REVERB */
         ui.page = (uint8_t)page_next(-1);   /* (cloud job H: TWIN MOD / TWIN CHAIN, TYPE gone to OFF: the page before, TWIN FILTER) */
         page_entered();
     }
@@ -3394,7 +3304,7 @@ static void ui_draw_page(uint32_t counting)
         if (!page_over) {
             uint32_t gk = gp->graph;
             /* L/RRY 1.1: every page of four plain cards, with or without a picture, is a grid page; the pages with a layout of their own stay as they are */
-            if ((gp->scope == SC_TRACK || gp->scope == SC_ENGINE || gp->scope == SC_STEP) && gk != GR_MOD && gk != GR_ENGINE && gk != GR_USER &&
+            if ((gp->scope == SC_TRACK || gp->scope == SC_STEP) && gk != GR_MOD && gk != GR_USER &&
                 gk != GR_TRK && gk != GR_SLCR)
                 g = 1;
             if (gp->scope == SC_SCALE)
@@ -3403,12 +3313,12 @@ static void ui_draw_page(uint32_t counting)
                 g = 12;
             if (gp->scope == SC_FXSUM)                  /* TEMPLATE 5 (item 117): the SENDS page, no cards, all text on the background (graph_fxsum) */
                 g = 9;
-            /* owner V13: the working pages keep their own arrangement, only the look is new: PATCHES, PATTERNS, MULTIS, TOOLS (the SAVE family), STEP (the piano roll), PARAMETER LOCKS and ARP are not grid pages */
-            if (gp->fam == FAM_SAVE || gp->fam == FAM_ARP || gk == GR_ROLL || gk == GR_EVENTS || gk == GR_BROWSE || gk == GR_PATS || gk == GR_SLOTS || gk == GR_TOOLS)
+            /* owner V13: the working pages keep their own arrangement, only the look is new: PATCHES, PATTERNS, TOOLS (the SAVE family), STEP (the piano roll), PARAMETER LOCKS and ARP are not grid pages */
+            if (gp->fam == FAM_SAVE || gp->fam == FAM_ARP || gk == GR_ROLL || gk == GR_EVENTS || gk == GR_BROWSE || gk == GR_PATS || gk == GR_TOOLS)
                 g = 0;
             if (gk == GR_TOOLS)                         /* TOOLS: its own grid value; the three rows are drawn whole by ui_graph.c graph_tools, no cards */
                 g = 17;
-            if (gp->scope == SC_GLOBAL && gp->fam == FAM_GLO && gk != GR_GLO)
+            if (gp->scope == SC_GLOBAL && (gp->fam == FAM_GLO || gp->fam == FAM_FX) && gk != GR_GLO)   /* (2026-11-22: the effect pages are FX's) */
                 g = 1;
         }
         if (!page_over && gp->scope == SC_MORPH && gp->graph == GR_MORPH)
@@ -3421,39 +3331,27 @@ static void ui_draw_page(uint32_t counting)
             g = 11;
         if (!page_over && gp->scope == SC_TRACK && gp->graph == GR_MOD)
             g = 4;
-        if (!page_over && gp->graph == GR_ENGINE)
-            g = eng_cells(gp) ? 15 : 5;                 /* (item 165: LOFI and NOISE have no picture: cells under the K1 row) */
-        if (!page_over && gp->graph == GR_OSC)   /* L/RRY phase 53: the OSC pages' first page is the ENGINE page's template (K1 row, the model's picture, the card row) */
+        if (!page_over && gp->graph == GR_OSC)   /* L/RRY phase 53: the OSC pages' first page: K1 row, the model's picture, the card row */
             g = 5;
         if (!page_over && area_page(gp))   /* TEMPLATE 9 (block C): the AREA pages (over the ARP / list / STEP exceptions above: ARP 1/3, ARP 2/3, PARAMETER LOCKS, SEQUENCER, GLOBAL SCALE, CHORD, PATCHES, MULTIS, PATTERNS) */
             g = 16;
         if (!page_over && gp->scope == SC_MIDI && gp->graph == GR_MLEARN)
             g = 6;
-        if (!page_over && (gp->scope == SC_MIDI && (gp->graph == GR_MIDI || gp->graph == GR_SCHAIN)))
+        if (!page_over && (gp->scope == SC_MIDI && (gp->graph == GR_MIDI)))
             g = 2;
         if (!page_over && cells_page(gp))   /* TEMPLATE 8 (item 156): the CELL pages, no picture, the cards that show as big cells */
             g = 14;
         if (!page_over && off_module(gp))   /* item 125 (last, over every template): the notice of a switched-off module */
             g = 13;
         {
-            static uint8_t list_was;
-            int sw = (g == 15 && grid_on == 5) || (g == 5 && grid_on == 15);   /* (item 165: K1 turning onto LOFI / NOISE or off them) */
-            int moved = (g == 14 || g == 15) && cells_plan(gp);
+            int moved = g == 14 && cells_plan(gp);
             if ((g == 16 || g == 5) && area_plan(gp, g))   /* (TEMPLATE 9: the card row's columns or its two-line row changed) */
                 moved = 1;
-            int lst = g == 15 && ui.hot_t && ui.hot_col == 0u;
             if (g != grid_on) {
                 grid_on = g;
-                if (sw) {                               /* (the same page in its other layout: the new layout's gaps, then everything drawn over without the body's fill) */
-                    eng_gaps();
-                    ui_refresh();
-                } else
-                    ui.force = 1;
+                ui.force = 1;
             } else if (moved)                           /* (item 156: a card shows or hides, the cells move: the page drawn whole) */
                 ui.force = 1;
-            if (g == 15 && !lst && list_was)            /* (item 165: the engine list over the top cell ended: the cells drawn again, no fill) */
-                ui_refresh();
-            list_was = (uint8_t)lst;
         }
     }
     if (ui.force)

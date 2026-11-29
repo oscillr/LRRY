@@ -1,0 +1,363 @@
+# LRRY-DRY-CHECK (written 2026-11-25): the voice counter with DIRT DRY charged (budget.c BD_LR_DRY) against the clean count: six bank patches with DRY on both DIRT units, two cores.
+suite LRRY-DRY-CHECK
+
+test P001_N02  #1 VELVET DUSK, 2 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_N03  #1 VELVET DUSK, 3 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_N04  #1 VELVET DUSK, 4 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_N05  #1 VELVET DUSK, 5 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P001_N06  #1 VELVET DUSK, 6 keys, two cores
+load patch 1 #65 "VELVET DUSK"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_N02  #24 GRID FAILURE, 2 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_N03  #24 GRID FAILURE, 3 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_N04  #24 GRID FAILURE, 4 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_N05  #24 GRID FAILURE, 5 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P024_N06  #24 GRID FAILURE, 6 keys, two cores
+load patch 1 #80 "GRID FAILURE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_N02  #58 COMPANY TOWN, 2 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_N03  #58 COMPANY TOWN, 3 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_N04  #58 COMPANY TOWN, 4 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_N05  #58 COMPANY TOWN, 5 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P058_N06  #58 COMPANY TOWN, 6 keys, two cores
+load patch 1 #127 "COMPANY TOWN"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_N02  #81 RATION CARD, 2 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_N03  #81 RATION CARD, 3 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_N04  #81 RATION CARD, 4 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_N05  #81 RATION CARD, 5 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P081_N06  #81 RATION CARD, 6 keys, two cores
+load patch 1 #117 "RATION CARD"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_N02  #84 RENT IS DUE, 2 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_N03  #84 RENT IS DUE, 3 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_N04  #84 RENT IS DUE, 4 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_N05  #84 RENT IS DUE, 5 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P084_N06  #84 RENT IS DUE, 6 keys, two cores
+load patch 1 #106 "RENT IS DUE"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_N02  #109 EAT THE RICH, 2 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_N03  #109 EAT THE RICH, 3 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_N04  #109 EAT THE RICH, 4 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_N05  #109 EAT THE RICH, 5 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+
+test P109_N06  #109 EAT THE RICH, 6 keys, two cores
+load patch 1 #100 "EAT THE RICH"
+tune core1 on
+mods ARP OFF
+mods SEQ OFF
+mods SENDS OFF
+at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
+at 5.0  release
+tail 1
+measure 1.0 5.0
+expect report
+

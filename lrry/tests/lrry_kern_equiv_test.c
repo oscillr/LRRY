@@ -5,7 +5,7 @@
  * (steady and moving), the amp ramp, steps from near zero to above the BLEP limit, blocks of 1 .. 32 samples, and four blocks in a row with the parameters changing between them
  * (the gain ramps, the filter weights' ramps, the pan ramps start from the block before). After every block: the output (added to a random base) and the whole voice state (memcmp)
  * and the COMB's lines must be bit for bit equal.
- * Build (from lrry):  ../onepart.sh 1 1 lrry_kern_equiv      (LRRY_CFX="-fwrapv" is added by this file's own check of overflow: the inputs are random, extremes too)
+ * Build (from lrry):  ../onepart.sh lrry_kern_equiv      (LRRY_CFX="-fwrapv" is added by this file's own check of overflow: the inputs are random, extremes too)
  * voice-cheaper 2: pass 6 (one gain, LRRY_PASS6_ONEGAIN) is now the DEFAULT: its OUTPUT is compared with a tolerance (max difference 2 LSB; the error energy against the signal energy printed in dB) while the voice STATE and the COMB's
  * lines stay bit for bit; built with -DLRRY_PASS6_LEGACY (LRRY_CFX) the kernel has the old two-product pass 6 and EVERYTHING is bit for bit the reference's (the proof of the (a) changes: run both). The filters' coefficient memo
  * is exercised by blocks that keep the same cutoffs.
@@ -106,7 +106,6 @@ static void rnd_vc(lrry_vc_t *C, const lrry_pp_t *P)
     C->pos_a = rr(3) == 0 ? -1 : (int32_t)rr(127 << 8);
     C->pos_b = rr(3) == 0 ? -1 : (int32_t)rr(127 << 8);
     C->comb_d = P->fb_kind == LB_COMB ? (int32_t)(2 + rr(LRRY_COMB_LEN - 2)) : 0;
-    C->pp = 0;
     C->vi = rr(NVOICE);
 }
 #if defined(LRRY_PASS6_LEGACY)
@@ -132,11 +131,13 @@ static int out_diff(const int32_t *a, const int32_t *b, const int32_t *base)
 #define OUT_DIFF(a, b, base) out_diff((a), (b), (base))
 #endif
 
+#define COMB_MEM_BYTES ((uint32_t)sizeof lrry_comb_mem)      /* the COMB lines of the part (lrry_voice.c) */
+#define COMB_MEM(p) ((void *)lrry_comb_mem.s)
 int main(int argc, char **argv)
 {
     uint32_t trials = argc > 1 ? (uint32_t)atoi(argv[1]) : 40000u, tr, b, i, bad = 0, nblk = 0, modelhit[LM_N] = {0};
     static lrry_vs_t vr, vn;
-    static uint8_t mem0[ENG_MEM_PART], memr[ENG_MEM_PART];
+    static uint8_t mem0[COMB_MEM_BYTES], memr[COMB_MEM_BYTES];
     for (tr = 0; tr < trials && bad < 5; tr++) {
         lrry_pp_t P;
         uint32_t note = rnd();
@@ -160,8 +161,8 @@ int main(int argc, char **argv)
             vr.fa_t = (uint8_t)rr(3);
         }
         vn = vr;
-        for (i = 0; i < ENG_MEM_PART; i++)
-            ((uint8_t *)ENG_MEM(0))[i] = (uint8_t)rnd();         /* the COMB's lines start as whatever is in the pool: the kernel clears them itself */
+        for (i = 0; i < COMB_MEM_BYTES; i++)
+            ((uint8_t *)COMB_MEM(0))[i] = (uint8_t)rnd();         /* the COMB's lines start as whatever is in the pool: the kernel clears them itself */
         modelhit[P.model[0]]++;
         lrry_vc_t C;
         for (b = 0; b < 4u; b++) {
@@ -187,21 +188,21 @@ int main(int argc, char **argv)
             memset(&m, 0, sizeof m);
             m.amp0 = (int32_t)rr(32768); m.amp1 = (int32_t)rr(32768);
             for (i = 0; i < CTL; i++) { baseL[i] = (int32_t)rnd() >> 8; baseR[i] = (int32_t)rnd() >> 8; }
-            memcpy(mem0, ENG_MEM(0), ENG_MEM_PART);
+            memcpy(mem0, COMB_MEM(0), COMB_MEM_BYTES);
             memcpy(oRL, baseL, sizeof baseL); memcpy(oRR, baseR, sizeof baseR);
             lrry_voice_ref(&P, &C, &vr, &m, oRL, oRR, n);
-            memcpy(memr, ENG_MEM(0), ENG_MEM_PART);
-            memcpy(ENG_MEM(0), mem0, ENG_MEM_PART);
+            memcpy(memr, COMB_MEM(0), COMB_MEM_BYTES);
+            memcpy(COMB_MEM(0), mem0, COMB_MEM_BYTES);
             memcpy(oNL, baseL, sizeof baseL); memcpy(oNR, baseR, sizeof baseR);
             lrry_voice(&P, &C, &vn, &m, oNL, oNR, n);
             ncheck++;
             nblk++;
-            if (OUT_DIFF(oRL, oNL, baseL) | OUT_DIFF(oRR, oNR, baseR) || memcmp(&vr, &vn, offsetof(lrry_vs_t, ik)) || memcmp(memr, ENG_MEM(0), ENG_MEM_PART) || e_max > 2.0) {
+            if (OUT_DIFF(oRL, oNL, baseL) | OUT_DIFF(oRR, oNR, baseR) || memcmp(&vr, &vn, offsetof(lrry_vs_t, ik)) || memcmp(memr, COMB_MEM(0), COMB_MEM_BYTES) || e_max > 2.0) {
                 nfail++;
                 bad++;
                 printf("lrry_kern_equiv: MISMATCH trial %u block %u n %u: models %u %u fa_on %d fb_kind %u d %u %u fser %u dser %u sub %d nz %u : out %s state %s comb %s\n", tr, b, n,
                        P.model[0], P.model[1], C.pos_a >= 0, P.fb_kind, P.d_type[0], P.d_type[1], P.f_serial, P.d_serial, P.sub_g != 0, P.nz_type,
-                       (e_max > 2.0 || memcmp(oRL, oNL, sizeof oRL) * LRRY_EXACT_FLAG || memcmp(oRR, oNR, sizeof oRR) * LRRY_EXACT_FLAG) ? "DIFF" : "same", memcmp(&vr, &vn, offsetof(lrry_vs_t, ik)) ? "DIFF" : "same", memcmp(memr, ENG_MEM(0), ENG_MEM_PART) ? "DIFF" : "same");
+                       (e_max > 2.0 || memcmp(oRL, oNL, sizeof oRL) * LRRY_EXACT_FLAG || memcmp(oRR, oNR, sizeof oRR) * LRRY_EXACT_FLAG) ? "DIFF" : "same", memcmp(&vr, &vn, offsetof(lrry_vs_t, ik)) ? "DIFF" : "same", memcmp(memr, COMB_MEM(0), COMB_MEM_BYTES) ? "DIFF" : "same");
                 break;
             }
         }

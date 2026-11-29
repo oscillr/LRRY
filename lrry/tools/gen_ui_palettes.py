@@ -6,18 +6,18 @@
   gen_ui_palettes.py OUT.h [--report]
 
 L/RRY: six themes (the colour brief: Voltage Purple, Orange Circuit, Arctic Mint, Arctic Blue, Deep Ocean, POLICE)
-and, kept because they are cheap, GREY and MONO. A theme has per part (1, 2) a morph colour pair A, B and a background,
-and shared surfaces:
-  BG      part 1's / part 2's background (BG1, BG2); LAYER mode: BGL (the mix of both, solid for POLICE)
+and, kept because they are cheap, GREY and MONO. The instrument has one part. A theme has a morph colour pair A, B, a second
+hue, a background and surfaces:
+  BG      the background; GBG the background of the GLOBAL pages (GLO's pages, SCALE)
   SURF    the panel; RAISE the elevated surface (chips, slots, wells; a light theme whose elevated surface is not
           visibly off the panel uses the borders colour); TEXT; MID secondary text; LINE borders (dividers, tracks)
-  c[4]    the brief's colours part1A part1B part2A part2B (fills: the MORPH page's bar)
-  r[4]    THEME: the same colours (values, curves, gauges)
-  a[4]    ACCENT: the pair swapped (the one active thing: hot knob, cursor, playhead)
-  g, ga   0.2.24 (owner): the GLOBAL colour and its accent, a third colour apart from both parts' hues, for the pages that edit the
-          instrument and not a part (GLO's pages, SCALE: params.c page_global; src/gfx.c part_theme / theme_follow): values, gauges,
-          selections there; the part badges stay lit both. GREY: a gray; MONO: white
-The firmware (src/gfx.c part_theme) blends A -> B with the part's MORPH fader (POLICE: jumps at the middle) and derives
+          (GSURF, GLINE, GRAISE: the same three on the GLOBAL pages)
+  c[4]    the brief's four colours A B C D (the MORPH page's bar, values, curves, gauges; the RINGS graph, the splash and GLOBAL gradients use all four or C)
+  a[2]    ACCENT: the morph pair A B swapped (the one active thing: hot knob, cursor, playhead)
+  g, ga   0.2.24 (owner): the GLOBAL colour and its accent, for the pages that edit the instrument (GLO's pages, SCALE:
+          params.c page_global; src/gfx.c part_theme / theme_follow): values, gauges, selections there.
+          GREY: a gray; MONO: white
+The firmware (src/gfx.c part_theme) blends A -> B with the MORPH fader (POLICE: jumps at the middle) and derives
 with fixed blends (the same integer maths as mix() here), from the background in use:
   DIM  = mix(BG, TEXT, 42 %)    inactive, empty steps, disabled
   SEL  = mix(BG, THEME, 80 %)   selection fill and gauge fill
@@ -36,32 +36,32 @@ import argparse
 import sys
 from pathlib import Path
 
-# L/RRY themes (colour brief, owner's Voltage Purple revision): name, bg1, bg2, bglayer (None: mix 50 %), surf (panel),
-# elevated, text, secondary, borders, (part1 A, part1 B, part2 A, part2 B), hc (no gradients: the morph colour jumps)
+# L/RRY themes (colour brief, owner's Voltage Purple revision): name, bg, surf (panel), elevated, text, secondary, borders,
+# (A, B, C, D: the four colours), hc (no gradients: the morph colour jumps), the GLOBAL pages' (bg, surf, borders, raise) as RGB565
 def H(s): return tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
 # Contrast pass: dark themes have a deep ground, near-white text, panels a visible step lighter, strong borders; light themes have strong text and borders
 THEMES = [
-    ("VIOLET", "#080108", "#0C020E", None, "#0A0414", "#201040", "#FFFFFF", "#F0E0FF", "#9A3FE0",
-     ("#DC38FF", "#BC30F0", "#FF1F8E", "#E00B78"), 0, ("#12051A", "#300E3E", "#CC3490")),
-    ("ORANGE", "#090401", "#0D0502", None, "#150B06", "#2A1A10", "#FFF8F0", "#CDBBA9", "#7A5640",
-     ("#FF6A1A", "#E04A12", "#FF9A1F", "#D9690C"), 0),
-    ("MINT", "#BDF2D8", "#C2F1EA", None, "#F3FAF6", "#E2F6EC", "#0E2A24", "#3F5F57", "#8FCDB6",
-     ("#0DA874", "#0A8F5E", "#2B7BC9", "#1A4A79"), 0),   # (owner 2026-10-25, MINT option 1: part 1 #0DA874, part 2 #2B7BC9, the card off-white #F3FAF6; part 2 end B: end A at 60 %)
-    ("COBALT", "#06080F", "#080B14", None, "#141B2C", "#1F2A42", "#F2F7FF", "#A9BAD3", "#34445F",
-     ("#2F7BFF", "#1647B8", "#4CC3FF", "#1B78B8"), 0),
-    ("PALE", "#F7F4EE", "#F4F6F2", None, "#FFFFFF", "#FBF9F5", "#17171B", "#55515A", "#DDD6CA",
-     ("#5F7AAD", "#5E6BD8", "#CC7BA0", "#E0705C"), 0),   # (owner 2026-10-25: text #17171B, secondary #55515A, part 1 #5F7AAD, part 2 #CC7BA0, the background unchanged)
-    ("OCEAN", "#101B3A", "#0B2935", None, "#17263D", "#20344E", "#F0F7FF", "#A4BAD0", "#304762",
-     ("#4263EB", "#252F91", "#36D9E8", "#087E9B"), 0),
-    ("POLICE", "#141619", "#151923", "#171A21", "#1D2026", "#272B33", "#F5F7FA", "#A7AFBC", "#3B414D",
-     ("#FF2638", "#B80024", "#176BFF", "#1238B8"), 0),   # POLICE (was HI-CON; owner 2026-10-25): red to blue as a smooth gradient, no hard split (hc 0)
+    ("VIOLET", "#080108", "#0A0414", "#201040", "#FFFFFF", "#F0E0FF", "#9A3FE0",
+     ("#DC38FF", "#BC30F0", "#FF1F8E", "#E00B78"), 0, (0x0801, 0x1023, 0xb1d7, 0x2867)),
+    ("ORANGE", "#090401", "#150B06", "#2A1A10", "#FFF8F0", "#CDBBA9", "#7A5640",
+     ("#FF6A1A", "#E04A12", "#FF9A1F", "#D9690C"), 0, (0x0820, 0x1040, 0x7aa8, 0x28c2)),
+    ("MINT", "#BDF2D8", "#F3FAF6", "#E2F6EC", "#0E2A24", "#3F5F57", "#8FCDB6",
+     ("#0DA874", "#0A8F5E", "#2B7BC9", "#1A4A79"), 0, (0xc79c, 0xf7de, 0x8e77, 0x8e77)),   # (owner 2026-10-25, MINT option 1: A #0DA874, C #2B7BC9, the card off-white #F3FAF6)
+    ("COBALT", "#06080F", "#141B2C", "#1F2A42", "#F2F7FF", "#A9BAD3", "#34445F",
+     ("#2F7BFF", "#1647B8", "#4CC3FF", "#1B78B8"), 0, (0x0842, 0x18c6, 0x3a2c, 0x2149)),
+    ("PALE", "#F7F4EE", "#FFFFFF", "#FBF9F5", "#17171B", "#55515A", "#DDD6CA",
+     ("#5F7AAD", "#5E6BD8", "#CC7BA0", "#E0705C"), 0, (0xf7be, 0xffdf, 0xdeba, 0xdeba)),   # (owner 2026-10-25: text #17171B, secondary #55515A, A #5F7AAD, C #CC7BA0, the background unchanged)
+    ("OCEAN", "#101B3A", "#17263D", "#20344E", "#F0F7FF", "#A4BAD0", "#304762",
+     ("#4263EB", "#252F91", "#36D9E8", "#087E9B"), 0, (0x0906, 0x0966, 0x2a6b, 0x19e8)),
+    ("POLICE", "#141619", "#1D2026", "#272B33", "#F5F7FA", "#A7AFBC", "#3B414D",
+     ("#FF2638", "#B80024", "#176BFF", "#1238B8"), 0, (0x10c4, 0x1925, 0x3a2a, 0x3a2a)),   # POLICE (was HI-CON; owner 2026-10-25): red to blue as a smooth gradient, no hard split (hc 0)
 ]
 # 0.2.24: the GLOBAL colour of each theme (g; its accent ga is g moved toward the text colour, dark themes, or toward black, light ones): apart from both parts' hues
 GLOBAL = {"VIOLET": "#FFB84D", "ORANGE": "#3DD6C6", "MINT": "#5B2FB8", "COBALT": "#FFB84D", "PALE": "#0F7A66", "OCEAN": "#FFA040", "POLICE": "#FFD600",
           "GREY": (200, 200, 200), "MONO": (255, 255, 255)}
 # Appended AFTER the legacy rows (GREY, MONO): saved theme ids are indices, so existing ids keep their theme. (None now.)
 THEMES_EXTRA = []
-# name, bg, surf, text, theme, accent, theme2 (8-bit RGB; stored as RGB565). theme2: L/RRY's part 2 colour (SPEC 5a)
+# name, bg, surf, text, theme, accent, theme C = D (8-bit RGB; stored as RGB565)
 LEGACY = [
     ("GREY",   (14, 14, 14),    (36, 36, 36),    (204, 204, 204), (232, 232, 232), (255, 255, 255), (150, 150, 150)),
     ("GREEN",  (6, 18, 10),     (16, 40, 26),    (226, 244, 230), (84, 214, 120),  (255, 214, 92), (190, 236, 64)),
@@ -159,41 +159,22 @@ def shift(c565, delta):
 
 
 def build_theme(t):
-    name, b1, b2, bl, surf, elev, text, mid, line, cols, hc, *extra = t
-    bg1, bg2, surf, elev, text, mid, line = (to565(H(x)) for x in (b1, b2, surf, elev, text, mid, line))
-    bgl = to565(H(bl)) if bl else mix(bg1, bg2, 50)
-    bgs = [bg1, bg2, bgl]
+    name, b1, surf, elev, text, mid, line, cols, hc, glob = t
+    bg, surf, elev, text, mid, line = (to565(H(x)) for x in (b1, surf, elev, text, mid, line))
+    gbg, gsurf, gline, graise = glob
     dep = []
-    light = lum(bg1) > 0.2
-    # panel, elevated surface and borders are per part (src/gfx.c part_theme swaps them like the background): part 2's are
-    # explicit (extra) or part 1's moved by the same per-channel offset as the backgrounds (a light theme: the panel stays,
-    # elevated and borders move half as far); LAYER mode mixes the two parts' values 50 %
-    if extra:
-        surf2, elev2, line2 = (to565(H(x)) for x in extra[0])
-    else:
-        delta = tuple(y - x for x, y in zip(from565(bg1), from565(bg2)))
-        if light:
-            half = tuple(d // 2 for d in delta)
-            surf2, elev2, line2 = surf, shift(elev, half), shift(line, half)
-        else:
-            surf2, elev2, line2 = shift(surf, delta), shift(elev, delta), shift(line, delta)
-    surfs, elevs, lines0 = [surf, surf2], [elev, elev2], [line, line2]
-    lines, raises = [], []
-    for k in range(2):
-        l = fit(lines0[k], text, [bgs[k]], 1.3)
-        if l != lines0[k]: dep.append(f"part {k + 1} borders darkened for dividers")
-        lines.append(l)
-        r_ = elevs[k] if contrast(elevs[k], surfs[k]) >= 1.15 else l
-        if r_ != elevs[k]: dep.append(f"part {k + 1} RAISE = borders (elevated surface too close to the panel)")
-        raises.append(r_)
+    light = lum(bg) > 0.2
+    l = fit(line, text, [bg], 1.3)
+    if l != line: dep.append("borders darkened for dividers")
+    r_ = elev if contrast(elev, surf) >= 1.15 else l
+    if r_ != elev: dep.append("RAISE = borders (elevated surface too close to the panel)")
     c = [to565(H(x)) for x in cols]
-    r = list(c)
-    a = [c[1], c[0], c[3], c[2]]
-    rec = fit(to565(REC_LIGHT if light else REC_DARK), 0x0000 if light else 0xFFFF, bgs, 4.5)
+    a = [c[1], c[0]]
+    rec = fit(to565(REC_LIGHT if light else REC_DARK), 0x0000 if light else 0xFFFF, [bg, gbg], 4.5)
     g = to565(H(GLOBAL[name]))
     ga = mix(g, 0x0000 if light else text, ACC_PCT)
-    return dict(name=name, bg=[bg1, bg2], bgl=bgl, surf=surfs, text=text, mid=mid, line=lines, raise_=raises,
-                c=c, r=r, a=a, g=g, ga=ga, rec=rec, hc=hc, fixed=False, dep=dep)
+    return dict(name=name, bg=bg, gbg=gbg, surf=surf, gsurf=gsurf, text=text, mid=mid, line=l, gline=gline, raise_=r_, graise=graise,
+                c=c, a=a, g=g, ga=ga, rec=rec, hc=hc, fixed=False, dep=dep)
 
 
 def build_legacy(p):
@@ -201,27 +182,28 @@ def build_legacy(p):
     mono = name == "GREY"
     bgv, sf, tx, th, ac, t2 = (to565(x, name == BW) for x in (bg, surf, text, theme, accent, theme2))
     g = to565(GLOBAL[name], name == BW)
-    d = dict(name=name, bg=[bgv, bgv], bgl=bgv, surf=[sf, sf], text=tx, mid=mix(bgv, tx, PCT["MID"], mono),
-             line=[mix(bgv, tx, PCT["LINE"], mono)] * 2, raise_=[mix(sf, tx, RAISE_PCT, mono)] * 2, c=[th, th, t2, t2],
-             r=[th, th, t2, t2], a=[ac] * 4, g=g, ga=ac, rec=ac if mono or name == BW else to565(REC_LIGHT if luma(bgv) > 128 else REC_DARK), hc=0, fixed=True, dep=[], mono=mono)
+    ln, rs = mix(bgv, tx, PCT["LINE"], mono), mix(sf, tx, RAISE_PCT, mono)
+    d = dict(name=name, bg=bgv, gbg=bgv, surf=sf, gsurf=sf, text=tx, mid=mix(bgv, tx, PCT["MID"], mono),
+             line=ln, gline=ln, raise_=rs, graise=rs, c=[th, th, t2, t2],
+             a=[ac] * 2, g=g, ga=ac, rec=ac if mono or name == BW else to565(REC_LIGHT if luma(bgv) > 128 else REC_DARK), hc=0, fixed=True, dep=[], mono=mono)
     if name == BW:
         grey = to565(BW_GREY)
-        d.update(mid=tx, line=[grey] * 2, raise_=[grey] * 2)
+        d.update(mid=tx, line=grey, gline=grey, raise_=grey, graise=grey)
     return d
 
 
-def tokens(d, bg, k, e):
-    """the tokens for part k at its end e (0 A, 1 B) on background bg (what src/gfx.c part_theme derives)"""
+def tokens(d, bg, e):
+    """the tokens at the morph end e (0 A, 1 B) on background bg (what src/gfx.c part_theme derives)"""
     mono = d.get("mono", False)
-    th, ac = d["r"][2 * k + e], d["a"][2 * k + e]
-    t = dict(bg=bg, surf=d["surf"][k], text=d["text"], mid=d["mid"], line=d["line"][k], raise_=d["raise_"][k], theme=th, accent=ac,
+    th, ac = d["c"][e], d["a"][e]
+    t = dict(bg=bg, surf=d["surf"], text=d["text"], mid=d["mid"], line=d["line"], raise_=d["raise_"], theme=th, accent=ac,
              dim=mix(bg, d["text"], PCT["DIM"], mono), sel=mix(bg, th, PCT["SEL"], mono), key=mix(bg, d["text"], PCT["KEY"], mono),
              ink=bg)
     if not d["fixed"] and contrast(d["text"], th) > contrast(bg, th):   # src/gfx.c: the better of BG, TEXT on the part colour
         t["ink"] = d["text"]
     t["rec"] = d["rec"]
     if d["name"] == BW:
-        t.update(sel=th, key=d["text"], dim=d["line"][k])
+        t.update(sel=th, key=d["text"], dim=d["line"])
     return t
 
 
@@ -250,7 +232,7 @@ def main():
         name = d["name"]
         if name == "GREY":
             for k, v in d.items():
-                if k in ("c", "r", "a", "bg", "surf", "line", "raise_"):
+                if k in ("c", "a"):
                     vs = v
                 elif isinstance(v, int) and not isinstance(v, bool):
                     vs = [v]
@@ -260,29 +242,27 @@ def main():
                     if not (x >> 11 == x & 31 and ((x >> 5) & 63) == (x >> 11) << 1):
                         fails.append(f"{name} is not grayscale: {k} = {x:#06x}")
         if name == BW:
-            for k in ("bg", "bgl", "surf", "text", "mid", "line", "raise_"):
+            for k in ("bg", "gbg", "surf", "gsurf", "text", "mid", "line", "gline", "raise_", "graise"):
                 for v in (d[k] if isinstance(d[k], list) else [d[k]]):
-                    if v not in (0x0000, 0xFFFF) and not (v == to565(BW_GREY) and k in ("line", "raise_")):
+                    if v not in (0x0000, 0xFFFF) and not (v == to565(BW_GREY) and k in ("line", "gline", "raise_", "graise")):
                         fails.append(f"{name} is not black and white: {k} = {v:#06x}")
         worst = {}
         seen = set()
-        for bgn, bg in (("bg1", d["bg"][0]), ("bg2", d["bg"][1]), ("layer", d["bgl"])):
-            for k in range(2):
-                for e in range(2):
-                    if d["hc"] == 0 and False: pass
-                    t = tokens(d, bg, k, e)
-                    for f, b, lim, why in CHECKS:
-                        c = contrast(t[f], t[b])
-                        key = (f, b)
-                        worst[key] = min(worst.get(key, 99), c)
-                        if c < lim and not d["fixed"]:
-                            d["dep"].append(f"info {bgn} part{k + 1}{'AB'[e]}: {f}/{b} {c:.2f} < {lim} ({why})") if (f, b, bgn, k, e) not in seen else None
-                            seen.add((f, b, bgn, k, e))
-                        elif c < lim:
-                            fails.append(f"{name} {bgn} part{k + 1}{'AB'[e]}: {f}/{b} {c:.2f} < {lim} ({why})")
+        for bgn, bg in (("bg", d["bg"]), ("global", d["gbg"])):
+            for e in range(2):
+                t = tokens(d, bg, e)
+                for f, b, lim, why in CHECKS:
+                    c = contrast(t[f], t[b])
+                    key = (f, b)
+                    worst[key] = min(worst.get(key, 99), c)
+                    if c < lim and not d["fixed"]:
+                        d["dep"].append(f"info {bgn} {'AB'[e]}: {f}/{b} {c:.2f} < {lim} ({why})") if (f, b, bgn, e) not in seen else None
+                        seen.add((f, b, bgn, e))
+                    elif c < lim:
+                        fails.append(f"{name} {bgn} {'AB'[e]}: {f}/{b} {c:.2f} < {lim} ({why})")
         d["worst"] = worst
-        for bgn, bg in (("bg1", d["bg"][0]), ("bg2", d["bg"][1]), ("layer", d["bgl"])):   # 0.2.24: the GLOBAL colour reads as a value on every background and surface, its accent as a hot value
-            for sfn, sf in (("bg", bg), ("surf1", d["surf"][0]), ("surf2", d["surf"][1])):
+        for bgn, bg in (("bg", d["bg"]), ("global", d["gbg"])):   # 0.2.24: the GLOBAL colour reads as a value on every background and surface, its accent as a hot value
+            for sfn, sf in (("bg", bg), ("surf", d["surf"]), ("gsurf", d["gsurf"])):
                 if contrast(d["g"], sf) < VAL_MIN:
                     fails.append(f"{name} {bgn} {sfn}: global/{sfn} {contrast(d['g'], sf):.2f} < {VAL_MIN} (global values)")
                 if contrast(d["ga"], sf) < 4.5:
@@ -301,14 +281,14 @@ def main():
                 print(f"departure {d['name']}: {m}")
     if a.out:
         names = [d["name"] for d in rows]
-        out = ["/* generated by tools/gen_ui_palettes.py: the UI palettes (themes with per-part A/B colours and backgrounds) */",
+        out = ["/* generated by tools/gen_ui_palettes.py: the UI palettes (themes with A/B colours, backgrounds and surfaces) */",
                "#pragma once", "#include <stdint.h>", "",
-               "/* ui_pal_t {name, bg[2], bgl, surf[2], text, mid, line[2], raise[2], rec, c[4], r[4], a[4], g, ga, hc} (src/gfx.c; 0.2.24: g / ga the GLOBAL colour and its accent) */",
+               "/* ui_pal_t {name, bg, gbg, surf, gsurf, text, mid, line, gline, raise, graise, rec, c[4], a[2], g, ga, hc} (src/gfx.c; 0.2.24: g / ga the GLOBAL colour and its accent) */",
                "static const ui_pal_t UI_PALETTES[] = {"]
-        f4 = lambda v: "{" + ", ".join(f"0x{x:04x}" for x in v) + "}"
+        f2 = lambda v: "{" + ", ".join(f"0x{x:04x}" for x in v) + "}"
         for d in rows:
-            out.append(f'    {{"{d["name"]}", {f4(d["bg"])}, 0x{d["bgl"]:04x}, {f4(d["surf"])}, 0x{d["text"]:04x}, 0x{d["mid"]:04x}, '
-                       f'{f4(d["line"])}, {f4(d["raise_"])}, 0x{d["rec"]:04x}, {f4(d["c"])}, {f4(d["r"])}, {f4(d["a"])}, 0x{d["g"]:04x}, 0x{d["ga"]:04x}, {d["hc"]}}},')
+            out.append(f'    {{"{d["name"]}", 0x{d["bg"]:04x}, 0x{d["gbg"]:04x}, 0x{d["surf"]:04x}, 0x{d["gsurf"]:04x}, 0x{d["text"]:04x}, 0x{d["mid"]:04x}, '
+                       f'0x{d["line"]:04x}, 0x{d["gline"]:04x}, 0x{d["raise_"]:04x}, 0x{d["graise"]:04x}, 0x{d["rec"]:04x}, {f2(d["c"])}, {f2(d["a"])}, 0x{d["g"]:04x}, 0x{d["ga"]:04x}, {d["hc"]}}},')
         out += ["};", f"#define UI_NPALETTES {len(rows)}u", f"#define UI_DEFAULT_INDEX {names.index('ORANGE')}u          /* ORANGE: the theme a fresh or erased unit starts in (L/RRY, owner); the other themes stay */",
                 f"#define UI_GREY_INDEX {names.index('GREY')}u          /* GREY (hidden-test palette, last but one) */",
                 f"#define UI_BW_INDEX {names.index(BW)}u          /* MONO: black and white (src/gfx.c palette_set) */",

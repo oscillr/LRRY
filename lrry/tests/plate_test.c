@@ -3,8 +3,8 @@
 /* PLATE, the sixth reverb model (src/fx.c constants and plate_gain, fx_bus.c rev_plate; G_RTYPE 5; based on the reverb of the CHOMPI firmware, MIT), on the
  * Mac through hostsim.c as reverb_test.c.
  *   build/host/plate_test [DEMODIR]        (host_tests.sh plate; run_tests.sh; DEMODIR: the listening set, see below)
- * 1. determinism: the same sends from the same start give the same output, sample for sample (bus A, and bus B against bus A), also
- *    after a model change away and back; bus A and bus B fed alike give the same wet and side.
+ * 1. determinism: the same sends from the same start give the same output, sample for sample , also
+ *    after a model change away and back.
  * 2. loud input: noise and square waves at the largest send, SIZE 127 / 150 (SPACE's), DAMP 0 / 127: the output stays bounded and
  *    the 16-bit lines hardly touch their limit (clamped, never wrapped).
  * 3. decay: RT60 (Schroeder -5 .. -35 dB x2) rises with SIZE; near the host comparison's fit to HALL's (3.0 s at 90, 6.2 s at 127).
@@ -12,7 +12,6 @@
  *    exact silence (the wet bus and the stereo difference), the end of the tail has no offset.
  * 5. no DC: the mean of a long tail after a zero-mean burst is tiny against its rms.
  * 6. stereo: the left and right of the tail are decorrelated (|r| < 0.5), mid and side both present.
- * 7. bus A / B (SPLIT): each bus alone: the other bus's wet exactly 0; the same sends give the same return on both.
  * 8. model changes to and from PLATE while it rings (all five others, both ways): no click, the new one starts silent; the old
  *    one's state cleared (PLATE after another model starts from silence: the same as a fresh start).
  * 9. cost: host instructions per sample of the reverb alone, against rev_room, rev_hall, rev_shim (drum_test's ratio).
@@ -68,17 +67,6 @@ static void start(int m, int32_t size, int32_t damp)
     song.g[G_DMODE] = DMD_DIGITAL;
     fx.rtype = (uint8_t)m;
 }
-static void start_b(int m, int32_t size, int32_t damp)
-{
-    memset(&fx_b, 0, sizeof fx_b);
-    memset(&hl_b, 0, sizeof hl_b);
-    rev_clear_b();
-    memset(cho_buf_b, 0, sizeof cho_buf_b);
-    fx_b.rtype = (uint8_t)m;
-    (void)size;
-    (void)damp;
-}
-
 /* the sends of block b by kind: 0 noise bursts and silences, 1 loud noise, 2 square wave, 3 a 220 Hz sine for 1 s */
 static void sends(int kind, uint32_t b, int32_t amp, int32_t *r)
 {
@@ -95,14 +83,13 @@ static void sends(int kind, uint32_t b, int32_t amp, int32_t *r)
 }
 
 /* ------------------------------------------------------ 1. determinism --- */
-static uint32_t run_hash(int bus_b, uint32_t secs, int away)
+static uint32_t run_hash(uint32_t secs, int away)
 {
     static int32_t c[CTL], d[CTL], r[CTL], w[CTL];
     uint32_t b, i, h = 2166136261u, nb = secs * FS / CTL;
     uint32_t x0 = xs;
     xs = 0x2468ACEu;
     start(5, 90, 60);
-    start_b(5, 90, 60);
     for (b = 0; b < nb; b++) {
         if (b % 700u == 0u) {
             song.g[G_RSIZE] = (int16_t)((uint32_t)noise(1 << 30) % 128u);
@@ -115,13 +102,10 @@ static uint32_t run_hash(int bus_b, uint32_t secs, int away)
         sends(0, b, 90000, r);
         for (i = 0; i < CTL; i++)
             c[i] = d[i] = 0;
-        if (bus_b)
-            fx_buses_m_b(DLY_HALF - 1u, delay_split(), c, d, r, w, CTL, 0u, 0);
-        else
-            fx_buses(c, d, r, w, CTL);
+        fx_buses(c, d, r, w, CTL);
         for (i = 0; i < CTL; i++) {
             h = (h ^ (uint32_t)w[i]) * 16777619u;
-            h = (h ^ (uint32_t)(bus_b ? 0 : hl.side ? rev_side[i] : 0)) * 16777619u;
+            h = (h ^ (uint32_t)(hl.side ? rev_side[i] : 0)) * 16777619u;
         }
     }
     xs = x0;
@@ -129,12 +113,11 @@ static uint32_t run_hash(int bus_b, uint32_t secs, int away)
 }
 static void test_determinism(void)
 {
-    uint32_t a = run_hash(0, 12, 0), b = run_hash(0, 12, 0), c = run_hash(1, 12, 0), d = run_hash(0, 12, 1), e = run_hash(0, 12, 1);
+    uint32_t a = run_hash(12, 0), b = run_hash(12, 0), d = run_hash(12, 1), e = run_hash(12, 1);
     char w[160];
     snprintf(w, sizeof w, "determinism: 12 s of sends twice from the start, hash 0x%08x", a);
     check(w, a == b && a != 2166136261u);
     check("determinism: with a change to HALL and back in the middle, twice the same", d == e && d != a);
-    check("determinism: bus B runs it too (a different hash: its wet carries no side)", c != 2166136261u);
 }
 
 /* ---------------------------------------------- 2. loud input, 4. corners --- */
@@ -340,41 +323,6 @@ static void test_stereo(void)
     check(what, fabs(slr / sqrt(sll * srr + 1e-9)) < 0.5 && ss > 0.1 * sm && sm > 0);
 }
 
-/* ------------------------------------------------------ 7. bus A / bus B --- */
-static void test_buses(void)
-{
-    static int32_t c[CTL], d[CTL], r[CTL], wa[CTL], wb[CTL], sa[CTL];
-    uint32_t b, i, nb = 6u * FS / CTL, za = 1, zb = 1, same = 1, anyA = 0, anyB = 0;
-    int pass;
-    for (pass = 0; pass < 3; pass++) {              /* 0: only A fed, 1: only B fed, 2: both alike */
-        start(5, 100, 50);
-        start_b(5, 100, 50);
-        xs = 0x2468ACEu;
-        for (b = 0; b < nb; b++) {
-            sends(0, b, 90000, r);
-            for (i = 0; i < CTL; i++)
-                c[i] = d[i] = 0;
-            for (i = 0; i < CTL; i++)
-                wa[i] = wb[i] = 0;
-            if (pass != 1)
-                fx_buses_m(DLY_HALF - 1u, delay_split(), c, d, r, wa, CTL, 0u, 0);
-            for (i = 0; i < CTL; i++)
-                sa[i] = rev_side[i];
-            if (pass != 0)
-                fx_buses_m_b(DLY_HALF - 1u, delay_split(), c, d, r, wb, CTL, 0u, 0);
-            for (i = 0; i < CTL; i++) {
-                if (pass == 0) { zb &= wb[i] == 0; anyA |= wa[i] != 0; }
-                if (pass == 1) { za &= wa[i] == 0; anyB |= wb[i] != 0; }
-                if (pass == 2) same &= wa[i] == wb[i];
-            }
-            (void)sa;
-        }
-    }
-    check("SPLIT: bus A fed alone: bus B's return exactly 0 in every sample, A sounds", zb && anyA);
-    check("SPLIT: bus B fed alone: bus A's return exactly 0 in every sample, B sounds", za && anyB);
-    check("SPLIT: the same sends on both buses give the same return (the states are each bus's own)", same);
-}
-
 /* --------------------------------------------------- 8. model changes --- */
 static const char *const MN[] = {"ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"};
 static void test_switch(void)
@@ -496,8 +444,7 @@ int main(int argc, char **argv)
     test_dc();
     test_decay();
     test_stereo();
-    test_buses();
-    test_switch();
+        test_switch();
     test_cost();
     if (argc > 1)
         demo(argv[1]);

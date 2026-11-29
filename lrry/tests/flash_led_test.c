@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments; L/RRY changes (C) 2026 OSCILL/R */
-/* L/RRY 0.2.14, from Felucca 1.6 (#236): the LEDs go dark during a flash erase (storage_hw.c st_erase).
+/* L/RRY 0.2.14: the LEDs go dark during a flash erase (storage_hw.c st_erase).
  * The erase keeps the interrupts off for ~17-40 ms, so the LED scan (hal/fm1_input.h fm1_input_tick, a timer ISR) stops;
  * the column it left lit would burn at full duty for the whole erase. Here the real st_erase / st_prog / st_read run
  * against a stub flash driver, stub interrupt switches and stub audio duck, and the real LED scan on the GPIO as memory

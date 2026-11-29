@@ -4,9 +4,9 @@
 """Build the main-loop code for size (build.py): the functions defined in SIZE_FILES get LLVM's
 minsize (about -Oz) while everything else (the sound, render and ISR code, the flash and OTA code,
 the main loop) keeps -Os. The JieLi clang 4 has no '#pragma clang attribute' and its minsize
-attribute is an error on variables, so build.py compiles felucca.c to LLVM IR without the
+attribute is an error on variables, so build.py compiles lrry.c to LLVM IR without the
 optimizer, this script adds 'minsize' to those definitions, and the IR is then compiled at -Os
-(without the edit, that round trip is byte-identical to compiling felucca.c directly).
+(without the edit, that round trip is byte-identical to compiling lrry.c directly).
   size_fns.py IN.ll OUT.ll"""
 import re
 import sys
@@ -21,11 +21,10 @@ SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "u
               "storage.c", "upreset.c", "project.c", "settings_persist.c",
               "editor.c", "editor_preferences.c", "editor_backup.c", "editor_menu.c", "console.c",
               "usb.c", "midi_uart.c", "midi_control.c", "midi_clock.c", "seq.c", "chord.c", "motion.c",
-              "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c", "up_fm6.c", "params.c", "editor_fm6.c",
-              "ui_layer.c", "ui_perform.c", "ui_name.c", "ui_events.c", "main.c", "libc.c", "storage_hw.c", "engines.c"]
+              "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c", "params.c",
+              "ui_layer.c", "ui_name.c", "ui_events.c", "main.c", "libc.c", "storage_hw.c"]
 import os
-SIZE_FILES += os.environ.get("SIZE_EXTRA", "").split()   # (bench experiments, PHASE60: more files for -Oz, e.g. the old engines and the effects buses while the voice kernel is built at -O2)
-# (L/RRY 0.2.9: slice_store.c and ui_slice.c are gone with the SLICE engine)
+SIZE_FILES += os.environ.get("SIZE_EXTRA", "").split()   # (bench experiments: more files for -Oz, e.g. the effects buses while the voice kernel is built at -O2)
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # hal/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
@@ -52,7 +51,7 @@ def definitions(text):
 def size_names():
     names = set()
     for f in SIZE_FILES:
-        if not (SRC / f).exists():      # (L/RRY: ui_perform.c and other DUELL files are gone)
+        if not (SRC / f).exists():      # (a listed file that is gone is skipped)
             continue
         names.update(definitions((SRC / f).read_text()))
     return names

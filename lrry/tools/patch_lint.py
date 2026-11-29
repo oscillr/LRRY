@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 OSCILL/R (L/RRY). Part of L/RRY, a modified version of Felucca.
-"""L/RRY PATCH LINT: does every factory sound follow the owner's sound design rule?
+"""L/RRY PATCH LINT: does every sound follow the owner's sound design rule?
 
     python3 tools/patch_lint.py                 print the table of all 128 sounds, the summaries, the violators; exit 1 if a sound breaks a rule
     python3 tools/patch_lint.py --md FILE       also write the report (PATCH_COST_LINT.md) to FILE
@@ -157,8 +157,8 @@ def build_and_run(base):
     try:
         gen = tmp / "gen"
         gen.mkdir()
-        for s, o in [("gen_version.py", "lrry_version.h"), ("gen_tables.py", "lrry_tables.h"), ("gen_fm6_patches.py", "lrry_fm6.h"), ("gen_lrry_sounds.py", "lrry_sounds.h"),
-                     ("gen_lrry_multis.py", "lrry_multis.h"), ("gen_midi_map.py", "midi_map_defaults.h")]:
+        for s, o in [("gen_version.py", "lrry_version.h"), ("gen_tables.py", "lrry_tables.h"), ("gen_lrry_sounds.py", "lrry_sounds.h"),
+                     ("gen_midi_map.py", "midi_map_defaults.h")]:
             r = subprocess.run([sys.executable, "tools/" + s, str(gen / o)], cwd=base, capture_output=True, text=True)
             if r.returncode:
                 sys.exit(f"patch_lint: generator {s} failed:\n{r.stdout}{r.stderr}")
@@ -167,7 +167,7 @@ def build_and_run(base):
             if ln.startswith("#define LRRY_VERSION_STR"):
                 ver = ln.split('"')[1]
         exe = tmp / "lint"
-        cmd = ["cc", "-O2", "-w", "-DHOST_MIX_FOLLOWS_MASTER=1", "-DLRRY_TEST_MODE=1", f"-I{gen}", "-Ifirmware/src", "-Itests", "-DNPART=1", "-DNSHOWN=1", f"-DLRRY_VERSION_SHOWN=\"{ver}\"",
+        cmd = ["cc", "-O2", "-w", "-DHOST_MIX_FOLLOWS_MASTER=1", "-DLRRY_TEST_MODE=1", f"-I{gen}", "-Ifirmware/src", "-Itests", f"-DLRRY_VERSION_SHOWN=\"{ver}\"",
                "-o", str(exe), "tools/patch_lint_host.c", "-lm"]
         r = subprocess.run(cmd, cwd=base, capture_output=True, text=True)
         if r.returncode:
@@ -292,12 +292,12 @@ def main():
     def evaluate(d, f=None, check=False):
         """c in us, the model's counters and the variants for the sound d (features f replaced if given)."""
         f = f or features(d)
-        eng_now = bd_t(voice_t10(f, ROWS))
-        eng_sav = bd_t(voice_t10(f, sav))
-        if check and eng_now != d["eng"]:
-            sys.exit(f"patch_lint: my copy of bd_lrry_voice differs from budget.c for {d['name']} ({eng_now} against {d['eng']}): the tool is out of date with budget.c")
-        c_now = bd_u(eng_now + d["filt"] + d["ext"])
-        c_sav = bd_u(eng_sav + d["filt"] + d["ext"])
+        snd_now = bd_t(voice_t10(f, ROWS))
+        snd_sav = bd_t(voice_t10(f, sav))
+        if check and snd_now != d["eng"]:
+            sys.exit(f"patch_lint: my copy of bd_lrry_voice differs from budget.c for {d['name']} ({snd_now} against {d['eng']}): the tool is out of date with budget.c")
+        c_now = bd_u(snd_now + d["filt"] + d["ext"])
+        c_sav = bd_u(snd_sav + d["filt"] + d["ext"])
         mod_u = int(round((MOD_ROUTE_US * (d["nmx"] + d["nfx"]) + MOD_PAN_US * d["npm"]) / UNIT_US))
         fx, g, cap = bd_u(d["fx"]), bd_u(d["idle"] + d["gfx"]), d["cap"]
         bst = bd_u(d["bst"]) if f["tw"] == 6 else 0

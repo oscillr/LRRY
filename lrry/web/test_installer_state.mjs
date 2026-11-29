@@ -1,12 +1,12 @@
 // node test_installer_state.mjs : the installer's state -> UI mapping (no DOM, no device)
-import { uiState, ACTIONS, BANNERS, TEXT, ERASE, eraseOutcome, SMART, detectUnit, eraseDecision } from "./installer_state.js";
+import { uiState, ACTIONS, BANNERS, TEXT, ERASE, eraseOutcome, SMART, detectUnit, eraseDecision, stockPick } from "./installer_state.js";
 import { readFileSync } from "node:fs";
 let failed = 0;
 const ok = (c, m) => { if (!c) { failed++; console.log("FAIL", m); } };
-const base = { busy: null, ready: true, hasImage: true, hasStock: true };
+const base = { busy: null, ready: true, hasImage: true, hasStock: true, hasDuell: true };
 
 function installerState() {
-  // idle, everything prepared: all three enabled, no banner, no bar, no unload prompt
+  // idle, everything prepared: all four enabled, no banner, no bar, no unload prompt
   let u = uiState(base);
   ok(ACTIONS.every((a) => u.buttons[a].enabled), "idle: all enabled");
   ok(!u.banner && !u.confirmUnload && !u.inputsLocked, "idle: no banner/lock");
@@ -18,14 +18,15 @@ function installerState() {
   ok(!uiState({ ...base, hasStock: false }).buttons.return.enabled, "return needs the official file");
   ok(uiState({ ...base, hasImage: false, hasStock: false }).buttons.backup.enabled, "backup needs nothing else");
   ok(ACTIONS.every((a) => !uiState({ ...base, ready: false }).buttons[a].enabled), "no WebMIDI: all off");
+  ok(!uiState({ ...base, hasDuell: false }).buttons.duell.enabled, "DUELL needs its package (2026-11-29)");
 
   // running: exactly one bar (its own), all buttons off, banner for that action, notes on the others
-  const words = { backup: /^BACKING UP:/, install: /^INSTALLING L\/RRY:/, return: /^RETURNING TO THE OFFICIAL FIRMWARE:/ };
+  const words = { backup: /^BACKING UP:/, install: /^INSTALLING L\/RRY:/, return: /^RETURNING TO THE OFFICIAL FIRMWARE:/, duell: /^INSTALLING DUELL:/ };
   for (const a of ACTIONS) {
     u = uiState({ ...base, busy: a });
     ok(ACTIONS.every((x) => !u.buttons[x].enabled), `${a}: all buttons off`);
     ok(ACTIONS.filter((x) => u.bars[x]).join() === a, `${a}: only its own bar`);
-    ok(u.banner && words[a].test(u.banner.text) && u.banner.kind === a, `${a}: banner`);
+    ok(u.banner && words[a].test(u.banner.text) && u.banner.kind === (a === "duell" ? "install" : a), `${a}: banner`);
     ok(/do not unplug or close this page until it says DONE/.test(u.banner.text), `${a}: banner warns`);
     ok(u.confirmUnload && u.inputsLocked, `${a}: unload prompt and inputs locked`);
     for (const x of ACTIONS) if (x !== a) ok(/^Locked:/.test(u.buttons[x].note), `${a}: ${x} has a lock note`);
@@ -33,6 +34,11 @@ function installerState() {
     ok(ACTIONS.every((x) => !uiState({ ...base, busy: a, hasImage: false }).buttons[x].enabled), `${a}: still all off`);
   }
   ok(/Locked: the return to the official firmware/.test(uiState({ ...base, busy: "return" }).buttons.install.note), "install note names the return");
+  // (2026-11-29) the return card names the one official file the unit takes back (INFO 5D 01)
+  ok(stockPick(1).want === "V15" && stockPick(2).want === "V16", "start area 1 / 2: V15 / V16");
+  ok(stockPick(0).want === null && /neither/.test(stockPick(0).line), "start area 0: neither, nothing written");
+  ok(stockPick("old").want === null && /Install the current L\/RRY/.test(stockPick("old").line), "an L/RRY without the tag: update first");
+  ok(stockPick(undefined).want === null && /Check which version/.test(stockPick(undefined).line), "not asked yet: the check button");
 
   // wording
   ok(TEXT.writing.return === "Writing official firmware. Do not unplug" && TEXT.writing.install === "Writing L/RRY. Do not unplug", "writing texts");
@@ -57,7 +63,7 @@ function pageWiring() {
   ok(!/id="(bar|status)"/.test(h), "no shared bar/status left");
   // the return card is not inside the package-gated blocks
   const gated = [...h.matchAll(/<div class="needpkg" hidden>([\s\S]*?)\n  <\/div>/g)].map((m) => m[1]).join("");
-  ok(!gated.includes('id="card-return"') && !gated.includes('id="card-backup"') && gated.includes('id="card-install"'), "only install is package-gated");
+  ok(!gated.includes('id="card-return"') && !gated.includes('id="card-duell"') && !gated.includes('id="card-backup"') && gated.includes('id="card-install"'), "only install is package-gated");
 }
 // the optional "Erase my saved data after installing" box: locked while anything runs, and an outcome that never claims an erase the unit did not report
 function eraseBox() {
@@ -71,7 +77,7 @@ function eraseBox() {
   for (const [rc, err] of [[1, null], [3, null], [4, null], [99, null], [undefined, null], [null, new Error("timed out")], [null, "notfound"]])
     ok(clean(eraseOutcome(rc, err)), `rc ${rc} / ${err}: install succeeded, data NOT erased, menu item named`);
   ok(/playing/.test(eraseOutcome(3).text) && /could not be reached/.test(eraseOutcome(null, "x").text), "the reason is named");
-  for (const w of ["settings", "autosave", "patches", "multis", "patterns", "factory sounds, multis and patterns come back", "cannot be undone", "back up first"])
+  for (const w of ["settings", "autosave", "patches", "patterns", "own sounds and patterns come back", "cannot be undone", "back up first"])
     ok(ERASE.help.includes(w), `help says: ${w}`);
 }
 function erasePage() {
@@ -92,8 +98,7 @@ const document_has_chk_erase = (h) => /class="chk"[^>]*id="erase-after"|id="eras
 function smartDefault() {
   const lrry = detectUnit("L/RRY 0.2.4 beta");
   ok(lrry.kind === "lrry" && lrry.version === "0.2.4", "0.2.4 beta is L/RRY");
-  ok(detectUnit("FELUCCA L/RRY 0.2.4 beta").kind === "lrry" && detectUnit("L/RRY 0.2.4").version === "0.2.4", "with the FELUCCA prefix, without 'beta'");
-  for (const v of [null, undefined, "", "FELUCCA 1.5.2", "1.2", "FELUCCA 1.0", "M-VAVE", "LRRYX 0.2", 42, "L/RRY"])
+  for (const v of [null, undefined, "", "1.2", "M-VAVE", "LRRYX 0.2", 42, "L/RRY"])
     ok(detectUnit(v).kind === "other", `not L/RRY: ${JSON.stringify(v)}`);
   let d = eraseDecision({ detected: lrry });
   ok(d.checked === false && d.help === "Updating L/RRY: your patches and settings are kept." && d.line === "Detected: L/RRY 0.2.4 running", "L/RRY answered: unticked, update text, detected line");
@@ -123,7 +128,7 @@ function onePage() {
   ok(h.indexOf("Do not switch off or unplug") < h.indexOf('<button id="go"') && h.indexOf('<button id="go"') < h.indexOf("RETURN TO OFFICIAL FIRMWARE"), "install page: the line stands above the one Install button");
   ok(/<details id="backup-details">/.test(h) && h.includes('id="card-backup"') && /async function doBackup\(/.test(h) && /await doBackup\(up, "return"\)/.test(h), "install page: the Back up card is kept as a closed details; doBackup stays for the return");
   // kept, enforced by code (silent)
-  ok(/FM-1_9\\d\\d/.test(h) && h.includes("L\\/RRY LOADER 1\\.0") && h.includes("FELUCCA-LOADER-1") && /if \(!\/\^FM-1_9/.test(h), "kept: package identity FM-1_9xx and the loader markers (L/RRY LOADER 1.0, and FELUCCA-LOADER-1 of builds before 2026-11-07) are checked before a package is accepted");
+  ok(/FM-1_9\\d(\\d|\{2,3\})/.test(h) && h.includes("L\\/RRY LOADER 1\\.0") && /if \(!\/\^FM-1_9/.test(h), "kept: package identity FM-1_9xx and the loader marker (L/RRY LOADER 1.0) are checked before a package is accepted");
   ok(/addEventListener\("beforeunload"/.test(h) && /if \(busy\)/.test(h.split('addEventListener("beforeunload"')[1].split("\n")[0]), "kept: the beforeunload prompt while writing");
   ok(/fail\("model"/.test(ota) && /fail\("mismatch"/.test(ota), "kept: fm1ota.js refuses another device model and a device that reports another firmware afterwards");
   ok(uiState({ ...base, busy: "install" }).confirmUnload && !uiState({ ...base, busy: "install" }).buttons.backup.enabled, "kept: one action at a time and the unload prompt (uiState)");

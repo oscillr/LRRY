@@ -1,16 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The REVERB LOW CUT (L/RRY 0.2.14; G_RLOCUT, REVERB page K4 "LOCUT"; fx_bus.c rev_locut): a one-pole high-pass on the reverb bus's input in front of
- * all six models, per bus (A, B), glided, 0 = off. On the Mac through hostsim.c as plate_test.c.
+ * all six models, glided, 0 = off. On the Mac through hostsim.c as plate_test.c.
  *   build/host/locut_test            (host_tests.sh locut)
- *   cc -DLOCUT_REF ... locut_test.c  prints the hashes of test 1 (these are the ones pasted below: made with the code BEFORE the low cut, at 0e8d8ed)
- * 1. LOCUT 0 is the reverb as before, bit for bit: all six models on bus A (wet and side) and bus B, 8 s of sends, against the hashes of the code before.
  * 2. the control: id, label, range, default (0.2.22: 75 = 299 Hz; 61 = 88 Hz before), the REVERB page's K4, the display (OFF / Hz / kHz from 1000 Hz), the table (exponential, 20 Hz .. 2 kHz, 0.2.22; 20 .. 450 Hz before).
  * 3. the response of the filter itself: the -3 dB corner against the printed Hz over the whole range, 6 dB an octave below it, unity far above it.
  * 4. every model: the 40 Hz and 1 kHz (and 150 Hz) level of the reverb's output with the default low cut against LOCUT 0 (bass down, treble not).
  * 5. no click: the value changed while a bass note rings (jumps across the range, off and on), the step of the filter's output no larger than the signal's own.
  * 6. silence: the filter's output and each model's wet end in exact zeros; OFF restores the input bit for bit after the fade; no DC (PLATE) with it.
- * 7. bus A and B: each its own state; B alone filters as A; SPACE (sv.on) does not bypass it; SENDS OFF's clear drops the state; a model change keeps the filter.
+ * 7. SENDS OFF's clear drops the state; a model change keeps the filter.
  * 8. cost of the low cut, host instructions per sample (steady, gliding, off). */
 #define main hostsim_main
 #include "hostsim.c"
@@ -19,11 +17,7 @@
 #include <libproc.h>
 #include <sys/resource.h>
 #endif
-#ifdef LOCUT_REF
-#define LOCUT_ID 21           /* (the code before: the unused G_ENGGO's place; the value is not read there) */
-#else
 #define LOCUT_ID G_RLOCUT
-#endif
 
 static int bad;
 static void check(const char *what, int ok)
@@ -63,18 +57,7 @@ static void start(int m)
     song.g[G_DMDEP] = 0;
     song.g[G_DMODE] = DMD_DIGITAL;
     fx.rtype = (uint8_t)m;
-    memset(&sv, 0, sizeof sv);
-    sv.sg = sv.sg0 = 32768;
 }
-static void start_b(int m)
-{
-    memset(&fx_b, 0, sizeof fx_b);
-    memset(&hl_b, 0, sizeof hl_b);
-    rev_clear_b();
-    memset(cho_buf_b, 0, sizeof cho_buf_b);
-    fx_b.rtype = (uint8_t)m;
-}
-
 /* the filter on a block, written back over it */
 static void rev_locut_inplace(int32_t *x, uint32_t n)
 {
@@ -85,64 +68,7 @@ static void rev_locut_inplace(int32_t *x, uint32_t n)
             x[i] = o[i];
 }
 
-/* ------------------------------------------------ 1. LOCUT 0 as before --- */
-#ifndef LOCUT_REF
-/* made by -DLOCUT_REF with the code before the low cut (0e8d8ed); HALL's (the third) re-made in 0.2.29 (its quiet lines round to the nearest:
- * fx.c hall_end; with LOCUT 0 it is the 0.2.29 HALL bit for bit; before: A 0x2aba341d, B 0xe38e0e45) */
-static const uint32_t REF_A[6] = { 0x54f891f4u, 0xb9dbb185u, 0x7964e0edu, 0x145eae7cu, 0x23eaefbau, 0x5213a10bu, };
-static const uint32_t REF_B[6] = { 0x54f891f4u, 0xb9dbb185u, 0x15be3bf1u, 0x145eae7cu, 0x23eaefbau, 0xb0f3473cu, };
-#endif
-static uint32_t run_hash(int model, int bus_b, uint32_t secs)
-{
-    static int32_t c[CTL], d[CTL], r[CTL], w[CTL];
-    uint32_t b, i, h = 2166136261u, nb = secs * FS / CTL;
-    xs = 0x2468ACEu;
-    start(model);
-    start_b(model);
-    song.g[LOCUT_ID] = 0;
-    for (b = 0; b < nb; b++) {
-        for (i = 0; i < CTL; i++) {
-            r[i] = (b / 300u) % 3u != 2u ? noise(b % 2000u < 1000u ? 90000 : 4500) : 0;
-            c[i] = d[i] = 0;
-        }
-        if (bus_b)
-            fx_buses_m_b(DLY_HALF - 1u, delay_split(), c, d, r, w, CTL, 0u, 0);
-        else
-            fx_buses(c, d, r, w, CTL);
-        for (i = 0; i < CTL; i++) {
-            h = (h ^ (uint32_t)w[i]) * 16777619u;
-            h = (h ^ (uint32_t)(bus_b ? 0 : hl.side ? rev_side[i] : 0)) * 16777619u;
-        }
-    }
-    return h;
-}
-#ifdef LOCUT_REF
-int main(void)
-{
-    int m;
-    printf("static const uint32_t REF_A[6] = {");
-    for (m = 0; m < 6; m++) printf(" 0x%08xu,", run_hash(m, 0, 8));
-    printf(" };\nstatic const uint32_t REF_B[6] = {");
-    for (m = 0; m < 6; m++) printf(" 0x%08xu,", run_hash(m, 1, 8));
-    printf(" };\n");
-    return 0;
-}
-#else
 static const char *const MN[6] = {"ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"};
-static void test_zero(void)
-{
-    int m, ok_a = 1, ok_b = 1;
-    char w[160];
-    for (m = 0; m < 6; m++) {
-        uint32_t a = run_hash(m, 0, 8), b = run_hash(m, 1, 8);
-        ok_a &= a == REF_A[m];
-        ok_b &= b == REF_B[m];
-        snprintf(w, sizeof w, "LOCUT 0, %s: bus A %08x (before: %08x), bus B %08x (before: %08x), bit for bit", MN[m], a, REF_A[m], b, REF_B[m]);
-        check(w, a == REF_A[m] && b == REF_B[m]);
-    }
-    check("LOCUT 0: all six models, both buses, 8 s of sends: the reverb as before the low cut", ok_a && ok_b);
-}
-
 /* ------------------------------------------------------- 2. the control --- */
 static void test_control(void)
 {
@@ -152,7 +78,7 @@ static void test_control(void)
     const param_desc_t *d = &GP[G_RLOCUT];
     uint32_t k4 = 0, pg, found = 0;
     for (pg = 0; pg < NELEM(PAGES); pg++)
-        if (!strcmp(PAGES[pg].title, "REVERB"))
+        if (!strcmp(PAGES[pg].title, "REVERB 1/2"))
             k4 = PAGES[pg].id[3], found = PAGES[pg].id[0] == G_RTYPE && PAGES[pg].id[1] == G_RSIZE && PAGES[pg].id[2] == G_RDAMP;
     snprintf(w, sizeof w, "the control: id %d (the old G_ENGGO's, G_COUNT %d), label %s, 0..127, default %d, fmt F_LOCUT", (int)G_RLOCUT, (int)G_COUNT, d->label, d->def);
     check(w, G_RLOCUT == 21 && G_COUNT == 27 && !strcmp(d->label, "LOCUT") && d->min == 0 && d->max == 127 && d->def == 75 && d->fmt == F_LOCUT);
@@ -185,7 +111,7 @@ static void test_control(void)
         for (i = 1; i < 128; i++)
             if (abs((int)LOCUT_HZ[i] - 300) < abs((int)LOCUT_HZ[best] - 300))
                 best = i;
-        snprintf(w, sizeof w, "the default is the value closest to 300 Hz: %u = %u Hz (the factory multis hold it too)", best, LOCUT_HZ[best]);
+        snprintf(w, sizeof w, "the default is the value closest to 300 Hz: %u = %u Hz (the unit's multis hold it too)", best, LOCUT_HZ[best]);
         check(w, best == GP[G_RLOCUT].def && best == 75u && LOCUT_HZ[best] == 299u);
     }
 }
@@ -419,70 +345,11 @@ static void test_silence(void)
     }
 }
 
-/* ------------------------------------------------- 7. buses, SPACE, ... --- */
-static void test_buses(void)
+/* ------------------------------------------------- 7. SENDS OFF, model change --- */
+static void test_state(void)
 {
-    static int32_t c[CTL], d[CTL], r[CTL], ra[CTL], rb[CTL], w[CTL], wa[CTL];
-    uint32_t b, i, same = 1, wb_ok = 1;
-    char t[200];
-    int m;
-    for (m = 0; m < 6; m += 5) {   /* ROOM and PLATE */
-        double sa = 0, sb = 0;
-        start(m);
-        start_b(m);
-        song.g[LOCUT_ID] = 75;
-        xs = 0xBEEFu;
-        for (b = 0; b < 3u * FS / CTL; b++) {
-            for (i = 0; i < CTL; i++)
-                r[i] = ra[i] = rb[i] = (int32_t)lround(30000.0 * sin(2 * M_PI * 45.0 * (double)(b * CTL + i) / FS)) + noise(8000);
-            for (i = 0; i < CTL; i++)
-                c[i] = d[i] = 0;
-            fx_buses(c, d, ra, wa, CTL);
-            for (i = 0; i < CTL; i++)
-                c[i] = d[i] = 0;
-            fx_buses_m_b(DLY_HALF - 1u, delay_split(), c, d, rb, w, CTL, 0u, 0);
-            for (i = 0; i < CTL; i++) {
-                sa += (double)wa[i] * wa[i];
-                sb += (double)w[i] * w[i];
-            }
-        }
-        wb_ok &= fx.lo_g == 4096 && fx_b.lo_g == 4096 && fx.lo_lp == fx_b.lo_lp;
-        snprintf(t, sizeof t, "SPLIT, %s: bus A and bus B each filter their own send (same state, same wet energy A %.0f B %.0f)", MN[m], sqrt(sa / CTL), sqrt(sb / CTL));
-        check(t, wb_ok && fabs(sa - sb) < 1e-9 * sa + 1e6);
-    }
-    /* B alone, A silent: only B's state moves */
-    start(0);
-    start_b(0);
-    song.g[LOCUT_ID] = 75;
-    for (i = 0; i < CTL; i++)
-        c[i] = d[i] = 0, r[i] = 30000;
-    fx_buses_m_b(DLY_HALF - 1u, delay_split(), c, d, r, w, CTL, 0u, 0);
-    check("bus B alone: A's filter state stays at rest (they do not share one)", fx.lo_g == 0 && fx.lo_lp == 0 && fx_b.lo_g > 0);
-    /* SPACE: sv.on with its own values: the low cut still on (it reads song.g, no override) */
-    {
-        double on = 0, off = 0;
-        int v;
-        for (v = 0; v < 2; v++) {
-            double s = 0;
-            start(0);
-            memset(&sv, 0, sizeof sv);
-            sv.on = 1;
-            sv.rsize = 120;
-            sv.sg = sv.sg0 = 32768;
-            song.g[LOCUT_ID] = v ? 75 : 0;
-            for (b = 0; b < 3u * FS / CTL; b++) {
-                for (i = 0; i < CTL; i++)
-                    r[i] = (int32_t)lround(20000.0 * sin(2 * M_PI * 40.0 * (double)(b * CTL + i) / FS)), c[i] = d[i] = 0;
-                fx_buses(c, d, r, w, CTL);
-                if (b > 2u * FS / CTL)
-                    for (i = 0; i < CTL; i++)
-                        s += (double)w[i] * w[i];
-            }
-            if (v) on = s; else off = s;
-        }
-        snprintf(t, sizeof t, "SPACE on (sv.on, its own SIZE): the low cut still works, 40 Hz %.1f dB", 10 * log10(on / off));
-        check(t, on < off * 0.4);
-    }
+    static int32_t c[CTL], d[CTL], r[CTL], w[CTL];
+    uint32_t b, i;
     /* SENDS OFF's line clear drops the state; a model change keeps it (no step) */
     start(0);
     song.g[LOCUT_ID] = 75;
@@ -499,9 +366,8 @@ static void test_buses(void)
         fx_buses(c, d, r, w, CTL);
         check("a model change keeps the low cut running (its state is not cleared with the lines)", fx.lo_g == 4096 && fx.lo_lp != 0 && lp0 != 0);
         snd_lines_clear();
-        check("MODULES SENDS OFF's line clear drops the filter state (an ON starts from rest)", !fx.lo_lp && !fx.lo_k && !fx.lo_g && !fx_b.lo_g);
+        check("MODULES SENDS OFF's line clear drops the filter state (an ON starts from rest)", !fx.lo_lp && !fx.lo_k && !fx.lo_g);
     }
-    (void)same;
 }
 
 /* ------------------------------------------------------------- 8. cost --- */
@@ -539,13 +405,12 @@ static void test_cost(void)
 
 int main(void)
 {
-    test_zero();
     test_control();
     test_response();
     test_models();
     test_click();
     test_silence();
-    test_buses();
+    test_state();
     test_cost();
     if (bad) {
         printf("LOCUT TEST FAILED\n");
@@ -554,4 +419,3 @@ int main(void)
     printf("LOCUT TEST PASSED\n");
     return 0;
 }
-#endif

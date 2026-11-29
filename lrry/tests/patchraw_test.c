@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* L/RRY 0.2.19's PATCH_RAW (editor_patchraw.c, upreset.c up_put_raw / up_raw_get; EDITOR_PROTOCOL.md "PATCH_RAW (84)") against simulated NOR flash:
- *   1. a fresh unit: every slot holds its factory sound (INFO saved 0, READ refused);
- *   2. READ gives the stored record whole with its slot and revision bytes zero, in 112 byte pieces, its CRC-32; the biggest record there is (an FM6 sound with
- *      its patch, End B, the SEQ arp block with 16 steps) travels and comes back bit for bit in another slot, decodes the same (values, name, patch, arp block)
+ *   1. a fresh unit: every slot holds its L/RRY sound (INFO saved 0, READ refused);
+ *   2. READ gives the stored record whole with its slot and revision bytes zero, in 112 byte pieces, its CRC-32; the biggest record there is (a sound with
+ *      End B, the SEQ arp block with 16 steps) travels and comes back bit for bit in another slot, decodes the same (values, name, patch, arp block)
  *      and loads the same sound; only the chunk's own sectors are written;
  *   3. a second write to a slot is a newer revision (a rename through the bytes), a different slot keeps the others;
  *   4. refusal while the sequencer plays (rc 3, nothing written; READ still works), malformed and stale transfers (arguments, order, CRC, a missing part, no begin,
@@ -78,7 +78,7 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
     }
     return na ? 0u : n;
 }
-static uint8_t ed_smp_buf[512] __attribute__((aligned(4)));
+static uint8_t ed_bk_buf[256] __attribute__((aligned(4)));
 static int ed_flash_stop(void) { return transport_busy(); }
 #include "../firmware/src/editor_backup.c"
 #include "../firmware/src/editor_patchraw.c"
@@ -97,7 +97,7 @@ static void power_cycle(void)
     flash_ok = 1;
     pt_boot();
     frame();
-    ed_pr_put = ed_bk_put = ed_wt_put = 0;
+    ed_pr_put = ed_bk_put = 0;
     transport_req = 0;
     song.playing = 0;
 }
@@ -142,7 +142,7 @@ static uint32_t pr_all(uint32_t slot, const uint8_t *rec, uint32_t len)   /* beg
         rc = pr_data(slot, off, rec + off, len - off > 112u ? 112u : len - off);
     return rc ? rc : pr_end(slot, 4);
 }
-/* INFO + READ of a slot: 1 saved (rec/len filled, the CRC checked), 0 factory, -1 an error */
+/* INFO + READ of a slot: 1 saved (rec/len filled, the CRC checked), 0 its own sound, -1 an error */
 static int pr_read(uint32_t slot, uint8_t *rec, uint32_t *len)
 {
     uint8_t i0[2] = {0, (uint8_t)slot};
@@ -178,14 +178,13 @@ static int same_but_pos(uint32_t k, const uint8_t *rec, uint32_t len)   /* slot 
 }
 
 /* part t as the biggest record there can be (patch_test.c worst_part) */
-static xb_edit_t worst_ed[XB_MAX];
+static xb_endb_t worst_eb;
 static void worst_part(track_t *t, uint32_t idx)
 {
     uint32_t i;
-    set_engine_of(t, ENGI_FM6);
     apply_preset_to(t, 1u);
     for (i = 0; i < P_COUNT; i++) {
-        const param_desc_t *d = param_desc_of(ENGI_FM6, i);
+        const param_desc_t *d = param_desc_of(i);
         t->p[i] = (int16_t)(d->def + 1 <= d->max ? d->def + 1 : d->def - 1);
     }
     t->p[P_AMODE] = AM_SEQ;
@@ -202,45 +201,63 @@ static void worst_part(track_t *t, uint32_t idx)
         step_set_nudge(s, (int32_t)i % 5 - 2);
         step_set_ratchet(s, 2u);
     }
-    fm6_patch[(uint32_t)(t - trk) % NTRK][6] = (uint8_t)(idx % 99u);
-    for (i = 0; i < NX; i++)                                    /* the cloud plan's job A: all 16 extension slots off their default, 32 hand-set B edits */
+    for (i = 0; i < NX; i++)                                    /* all extension slots off their default, and an End B value for every id End B can hold */
         XV(t, i) = (int16_t)((int)xb_def(i) - 64 + 1 + (int)(idx % 50u));
-    for (i = 0; i < XB_MAX; i++)
-        worst_ed[i] = (xb_edit_t){(uint8_t)(i < 28u ? 4u * i + 1u : 128u + i - 28u), (int16_t)(127 - (int)(i * 3u + idx % 7u))};
-    up_xb_in = worst_ed;
-    up_xb_nin = XB_MAX;
+    xb_endb_clear(&worst_eb);
+    for (i = 0; i < EXT_P_LEN; i++)
+        if (morph_b_can(i))
+            xb_endb_add(&worst_eb, i, 100 - (int)((i * 3u + idx % 7u) % 160u));
+    worst_eb.amt = (uint8_t)(1u + idx % 100u);
+    up_endb_in = &worst_eb;
+}
+static int eb_has(const xb_endb_t *e, uint32_t wid, int v)   /* End B holds value v at wide id wid */
+{
+    int16_t g;
+    return xb_endb_get(e, wid, &g) && g == v;
+}
+static int eb_same(const xb_endb_t *a, const xb_endb_t *b)   /* the same AMOUNT + 1, the same ids, the same values */
+{
+    return a->amt == b->amt && a->n == b->n && !memcmp(a->bm, b->bm, XB_BM) && !memcmp(a->v, b->v, a->n);
+}
+static uint32_t endb_amt_at(const uint8_t *rec)              /* the offset of the AMOUNT + 1 byte of the record's End B section (0: none) */
+{
+    uint32_t xbo, pr, pat, at, end;
+    pt_layout(rec, &xbo, &pr, &pat);
+    if (!(rec[4] & PTF_XB))
+        return 0;
+    end = xbo + 1u + rec[xbo];
+    for (at = xbo + 2u; at + 2u <= end; at += 2u + rec[at + 1u])
+        if (rec[at] == XB_T_ENDB)
+            return at + 2u;
+    return 0;
 }
 
 int main(void)
 {
     static uint8_t A[PT_WORST + 8], B[PT_WORST + 8], C[PT_WORST + 8], snap[0x100000];
     uint32_t la = 0, lb = 0, lc = 0, i, k, ok, e0;
-    uint8_t pk[FM6_PACKED], pk2[FM6_PACKED];
     memset(nor, 0xFF, sizeof nor);
     power_cycle();
 
     /* 1: a fresh unit */
     {
         uint8_t g[5] = {1, 5, 0, 0, 8};
-        ck("fresh unit: a slot holds its factory sound: INFO saved 0, length 0, CRC 0", pr_read(5, A, &la) == 0 && rep[3] == 0);
+        ck("fresh unit: a slot holds its own sound: INFO saved 0, length 0, CRC 0", pr_read(5, A, &la) == 0 && rep[3] == 0);
         call(g, 5);
-        ck("  READ of it: rc 1 (there is no record; UP_GET gives the factory values)", rep[2] == 1u);
+        ck("  READ of it: rc 1 (there is no record; UP_GET gives the sound's values)", rep[2] == 1u);
     }
 
     /* 2: the biggest record there is, read, written to another slot, compared */
-    up_mblk = (const uint8_t[]){'M', 1, 2, 25, 3, 0, 77};
-    worst_part(&trk[1], 3u);
-    fm6_adopt(1);
-    ck("the worst record is stored in slot 9 (FM6 + patch, End B, SEQ arp block, every value off its default)",
-       up_store_trk(&trk[1], 9u, "WORST ONE", CAT_PAD) == 0 && upf_fm6(9) && pt_raw(9)[4] & PTF_AK && pt_raw(9)[4] & PTF_MB);
-    up_mblk = 0;
-    fm6_pack(fm6_patch[1], pk);
+    worst_part(&trk, 3u);
+    ck("the worst record is stored in slot 9 (End B, SEQ arp block, every value off its default)",
+       up_store_trk(&trk, 9u, "WORST ONE", CAT_PAD) == 0 && pt_raw(9)[4] & PTF_AK && pt_raw(9)[4] & PTF_XB);
+    up_endb_in = 0;
     power_cycle();
     ok = pr_read(9, A, &la) == 1;
     ck("PATCH_RAW READ: the record whole (pieces of 112 bytes, its CRC-32), the length the store holds, slot and revision bytes zero",
        ok && la == pt_dir[9].len && la > 300u && la <= PT_WORST && A[2] == 0 && A[3] == 0 && A[0] == (la & 255u) && A[1] == (la >> 8) && same_but_pos(9, A, la));
-    ck("  it is the stored form: name, engine FM6, category PAD, PTF_CB, PTF_FM6, PTF_AK, PTF_MB", !memcmp(A + 7, "WORST ONE", 10) && A[5] == ENGI_FM6 && A[6] == CAT_PAD &&
-       (A[4] & (PTF_CB | PTF_FM6 | PTF_AK | PTF_MB)) == (PTF_CB | PTF_FM6 | PTF_AK | PTF_MB));
+    ck("  it is the stored form: name, category PAD, PTF_CB, PTF_AK, PTF_XB", !memcmp(A + 7, "WORST ONE", 10) && A[5] == 0u && A[6] == CAT_PAD &&
+       (A[4] & (PTF_CB | PTF_AK | PTF_XB)) == (PTF_CB | PTF_AK | PTF_XB));
     watch = 1; wrote = stray = 0;
     memcpy(snap, nor, sizeof nor);
     ck("PATCH_RAW write of that record into slot 70: rc 0", pr_all(70, A, la) == 0);
@@ -262,28 +279,24 @@ int main(void)
         const up_rec_t *r70 = up_rec(70);
         ak_t a9, a70;
         int h9 = ak_get(9, &a9), h70 = ak_get(70, &a70);
-        ok = !memcmp(r.packed, r70->packed, sizeof r.packed) && !memcmp(r.name, r70->name, 12) && r.engine == r70->engine && !memcmp(r.note, r70->note, 16) &&
+        ok = !memcmp(r.packed, r70->packed, sizeof r.packed) && !memcmp(r.name, r70->name, 12) && eb_same(&r.endb, &r70->endb) && r.endb.amt && !memcmp(r.note, r70->note, 16) &&
              !memcmp(r.flags, r70->flags, 16);
-        ck("  decoded the same: every value, name, engine, End B block, pattern", ok);
+        ck("  decoded the same: every value, name, End B block, pattern", ok);
         ck("  the arp block decodes the same (groups, values, 16 steps)", h9 && h70 && !memcmp(&a9, &a70, sizeof a9));
-        ck("  the FM6 patch is the same", !upf_get(70, pk2) && !memcmp(pk, pk2, sizeof pk));
     }
     {   /* loaded into the part: the same sound, the same steps, the same patch */
         int16_t p9[P_COUNT];
         step_t st9[NSTEP];
-        uint8_t f9[FP_SIZE + 1u];
-        song.sel = 0;
+        
         up_load(9);
-        memcpy(p9, trk[0].p, sizeof p9);
-        memcpy(st9, trk[0].step, sizeof st9);
-        memcpy(f9, fm6_patch[0], sizeof f9);
-        set_engine_of(&trk[0], 0u);
-        apply_preset_to(&trk[0], 3u);
+        memcpy(p9, trk.p, sizeof p9);
+        memcpy(st9, trk.step, sizeof st9);
+        apply_preset_to(&trk, 3u);
         up_load(70);
-        ok = !memcmp(p9, trk[0].p, sizeof p9) && !memcmp(f9, fm6_patch[0], sizeof f9);
+        ok = !memcmp(p9, trk.p, sizeof p9);
         for (i = 0; i < 16u; i++)
-            ok &= !memcmp(&st9[i], &trk[0].step[i], sizeof(step_t));
-        ck("  loaded into a part: the same parameters, the same 16 steps, the same FM6 patch as slot 9", ok);
+            ok &= !memcmp(&st9[i], &trk.step[i], sizeof(step_t));
+        ck("  loaded into a part: the same parameters, the same 16 steps as slot 9", ok);
     }
     power_cycle();
     ck("  after a power cycle: both records are there, the same", pr_read(70, B, &lb) == 1 && lb == la && !memcmp(A, B, la) && pr_read(9, C, &lc) == 1 && !memcmp(A, C, la));
@@ -297,7 +310,7 @@ int main(void)
     {
         char nm[13];
         up_name(70, nm);
-        ck("  the directory follows (name RENAMED, engine, category)", !strcmp(nm, "RENAMED") && pt_dir[70].eng == ENGI_FM6 && up_cat(70) == CAT_PAD);
+        ck("  the directory follows (name RENAMED, category)", !strcmp(nm, "RENAMED") && up_cat(70) == CAT_PAD);
     }
     ck("  the same bytes in another slot are the same patch (slot 3: rc 0, read back equal to slot 70's)", pr_all(3, B, la) == 0 && pr_read(3, C, &lc) == 1 && lc == la && !memcmp(B, C, la));
 
@@ -311,7 +324,7 @@ int main(void)
     transport_req = 1;
     ok &= pr_data(20, 112, A + 112, 112) == 3u && pr_end(20, 4) == 3u;
     ck("while the sequencer plays (or starts): begin, a piece and the commit are refused (rc 3)", ok);
-    ck("  nothing was written (the flash is unchanged, no erase), the slot is still on its factory sound", erases == e0 && !memcmp(snap, nor, sizeof nor) && !up_used(20));
+    ck("  nothing was written (the flash is unchanged, no erase), the slot is still on its own sound", erases == e0 && !memcmp(snap, nor, sizeof nor) && !up_used(20));
     ok = pr_read(70, C, &lc) == 1 && !memcmp(C + 7, "RENAMED", 7);
     transport_req = 0;
     ck("  INFO and READ work while it plays (they do not touch the flash)", ok);
@@ -367,7 +380,7 @@ int main(void)
     fm1_ms += 15001u;
     ok &= pr_data(0, 0, A, 112) == 5u;
     ck("a USB bus reset or 15 s with no request make the transfer stale (5)", ok);
-    {   /* a backup transfer (or a wavetable) that begins after ours takes the staging RAM */
+    {   /* a backup transfer that begins after ours takes the staging RAM */
         uint8_t bb[13] = {0, ED_BK_PATCH};
         ok = pr_begin(0, la, st_crc32(A, la)) == 0u && pr_data(0, 0, A, 112) == 0u;
         put32(bb + 2, 20); put32(bb + 7, st_crc32(A, 20)); bb[12] = 5;
@@ -392,11 +405,11 @@ int main(void)
     /* records the store would not read: rc 1 at commit, nothing written */
     {
         struct { const char *what; uint32_t at, v; int op; } bads[] = {
-            {"the old form (no PTF_CB)", 4, 0, 2}, {"an engine that does not exist", 5, 99, 0}, {"an empty name", 7, 0, 0},
+            {"the old form (no PTF_CB)", 4, 0, 2}, {"an empty name", 7, 0, 0},
             {"a control character in the name", 8, 7, 0}, {"a stored value past +127", 0, 0, 3}, {"text after the end of the name", 0, 0, 4},
             {"a length field that is not the record's", 0, 0, 5},
         };
-        uint32_t t, pr, a2, b2, c2, d2;
+        uint32_t t, pr, a2, c2;
         ok = 1;
         memcpy(snap, nor, sizeof nor);
         e0 = erases;
@@ -407,15 +420,15 @@ int main(void)
             if (bads[t].op == 2) C[4] &= (uint8_t)~PTF_CB;
             else if (bads[t].op == 0) C[bads[t].at] = (uint8_t)bads[t].v;
             else if (bads[t].op == 3) {
-                pt_layout(C, &a2, &b2, &pr, &c2, &d2);
+                pt_layout(C, &a2, &pr, &c2);
                 if (C[4] & PTF_BM) C[pr + PT_BMB] = 200; else C[pr + 1] = 200;
             } else if (bads[t].op == 4) { memset(C + 7, 0, 12); memcpy(C + 7, "AB", 2); C[12] = 'X'; }
             else if (bads[t].op == 5) { C[0] = (uint8_t)(la - 1u); }
             rc = pr_all(33, C, lc);
             if (rc != 1u) { printf("patchraw:   (%s: rc %u)\n", bads[t].what, rc); ok = 0; }
         }
-        ck("a record the store would not read is refused at the commit (rc 1): old form (no unknown flag bit is left: 0.2.19 uses bit 2 as PTF_TR), engine 99, empty name, control character, value byte 200, text after the name, wrong length field", ok);
-        ck("  ..and nothing was written (no erase, the flash is as it was, the slot still holds its factory sound)", erases == e0 && !memcmp(snap, nor, sizeof nor) && !up_used(33));
+        ck("a record the store would not read is refused at the commit (rc 1): old form (no unknown flag bit is left: 0.2.19 uses bit 2 as PTF_TR), empty name, control character, value byte 200, text after the name, wrong length field", ok);
+        ck("  ..and nothing was written (no erase, the flash is as it was, the slot still holds its own sound)", erases == e0 && !memcmp(snap, nor, sizeof nor) && !up_used(33));
     }
 
     /* 5: a flash failure, then a power cut at every step of a write */
@@ -467,8 +480,8 @@ int main(void)
     /* 6: a bank: the worst record into all 128 slots, read back, rewritten */
     {
         static uint8_t W[UP_SLOTS][PT_WORST + 8], G[PT_WORST + 8];
-        uint32_t lw[UP_SLOTS], rc = 0, good = 0, gl, xb0, mb0, pr0, pat0, fm0;
-        pt_layout(A, &xb0, &mb0, &pr0, &pat0, &fm0);              /* (where End B is in this record: after the extension block, PT_VER 3) */
+        uint32_t lw[UP_SLOTS], rc = 0, good = 0, gl, ab0;
+        ab0 = endb_amt_at(A);                                     /* (where End B's AMOUNT + 1 is in this record: in the extension block, PT_VER 3) */
         memset(nor, 0xFF, sizeof nor);
         power_cycle();
         for (k = 0; k < UP_SLOTS; k++) {
@@ -479,7 +492,7 @@ int main(void)
             W[k][12] = (char)('0' + k / 100u);
             W[k][13] = (char)('0' + k / 10u % 10u);
             W[k][14] = (char)('0' + k % 10u);
-            W[k][mb0 + 1u] = (uint8_t)k;                         /* End B's seed: the records differ a little */
+            W[k][ab0] = (uint8_t)(1u + k % 100u);                  /* End B's AMOUNT + 1: the records differ a little */
         }
         for (k = 0; k < UP_SLOTS && !rc; k++)
             rc = pr_all(k, W[k], lw[k]);
@@ -498,33 +511,45 @@ int main(void)
         for (k = 0, good = 0; k < UP_SLOTS; k++)
             good += pr_read(k, G, &gl) == 1 && G[7] == 'Z' && flash_rec(k)[3] >= 1u;
         ck("  a rewrite of all 128 (a newer revision each): rc 0, all read back", !rc && good == UP_SLOTS);
-        ck("  every slot is saved (UP_LIST's SAVED), RESTORE of one brings its factory sound back and READ then says so", up_used(5) && sl_restore(5) == 0 && pr_read(5, G, &gl) == 0 && pr_read(6, G, &gl) == 1);
+        ck("  every slot is saved (UP_LIST's SAVED), RESTORE of one brings its sound back and READ then says so", up_used(5) && sl_restore(5) == 0 && pr_read(5, G, &gl) == 0 && pr_read(6, G, &gl) == 1);
     }
 
-    /* 7: the extension block travels whole: slots, hand-set B edits and the tags this firmware does not know, bit for bit, through READ and a write into another slot;
+    /* 7: the extension block travels whole: slots, End B and the tags this firmware does not know, bit for bit, through READ and a write into another slot;
      * a damaged block is refused at COMMIT (rc 1) and the slot is as it was; the record at its longest (PT_WORST) is taken, one byte more is refused at BEGIN */
     {
         static uint8_t R[PT_WORST + 8], X[PT_WORST + 8], blk_[XB_BLOCK_MAX + 16];
-        uint32_t lr, lx, xbo, mb, pr, pat, fm, nb, same_n;
+        uint32_t lr, lx, xbo, mb, pr, pat, nb, same_n;
+        static xb_endb_t e2;
         memset(nor, 0xFF, sizeof nor);
         power_cycle();
-        up_xb_in = 0; up_xb_nin = 0;
-        set_engine_of(&trk[0], 0u);
-        apply_preset_to(&trk[0], 2u);
+        up_endb_in = 0;
+        apply_preset_to(&trk, 2u);
         for (i = 0; i < NX; i++)
-            XV(&trk[0], i) = (int16_t)xb_def(i) - 64;
-        ok = up_store_trk(&trk[0], 20u, "PLAIN", 0) == 0;
+            XV(&trk, i) = (int16_t)xb_def(i) - 64;
+        ok = up_store_trk(&trk, 20u, "PLAIN", 0) == 0;
         ok &= pr_read(20, R, &lr) == 1 && !(R[4] & PTF_XB);
-        {   /* a block with an unknown tag, an unknown wide id, a known slot and an edit, put into that record by hand */
-            uint8_t b[] = {0, XB_VER, 9, 3, 1, 2, 3, XB_T_EXT, 6, XWID(X_SUBLVL), 64 + 60, 201, 70, XWID(X_CYSYNC), 65, XB_T_EDIT, 4, P_REL, 90, XWID(X_CYRISE), 100};
-            uint32_t tail;
-            b[0] = (uint8_t)(sizeof b - 1u);
-            pt_layout(R, &xbo, &mb, &pr, &pat, &fm);
+        {   /* a block with an unknown tag, an unknown wide id, a known slot and an End B (two values, AMOUNT 50), put into that record by hand */
+            static const uint8_t pre[] = {0, XB_VER, 9, 3, 1, 2, 3, XB_T_EXT, 6, XWID(X_SUBLVL), 64 + 60, 201, 70, XWID(X_CYSYNC), 65};
+            uint8_t b[sizeof pre + 2u + 1u + XB_BM + 2u];
+            uint32_t tail, bl = sizeof pre;
+            memcpy(b, pre, sizeof pre);
+            xb_endb_clear(&e2);
+            xb_endb_add(&e2, P_REL, 26);
+            xb_endb_add(&e2, XWID(X_CYRISE), 36);
+            e2.amt = 51u;
+            b[bl++] = XB_T_ENDB;
+            b[bl++] = (uint8_t)(1u + XB_BM + e2.n);
+            b[bl++] = e2.amt;
+            memcpy(b + bl, e2.bm, XB_BM); bl += XB_BM;
+            memcpy(b + bl, e2.v, e2.n); bl += e2.n;
+            b[0] = (uint8_t)(bl - 1u);
+            pt_layout(R, &xbo, &pr, &pat);
+            mb = xbo;                                                /* (the plain record has no block yet) */
             tail = lr - mb;
-            memmove(R + xbo + sizeof b, R + mb, tail);
-            memcpy(R + xbo, b, sizeof b);
+            memmove(R + xbo + bl, R + mb, tail);
+            memcpy(R + xbo, b, bl);
             R[4] |= PTF_XB;
-            lr += (uint32_t)sizeof b;
+            lr += bl;
             R[0] = (uint8_t)lr; R[1] = (uint8_t)(lr >> 8);
         }
         ok &= pr_all(21, R, lr) == 0 && pr_read(21, X, &lx) == 1 && lx == lr && !memcmp(X + 4, R + 4, lr - 4u);
@@ -532,13 +557,13 @@ int main(void)
         ok = pr_all(22, X, lx) == 0 && pr_read(22, A, &la) == 1 && la == lx && !memcmp(A + 4, R + 4, lr - 4u);
         {
             const up_rec_t *r = up_rec(22);
-            ok &= up_xval(r, X_SUBLVL) == 60 && up_xval(r, X_CYSYNC) == 1 && up_xval(r, X_LINK) == (int)xb_def(X_LINK) - 64 && r->xb_n == 2u && r->xb[0].wid == P_REL && r->xb[1].wid == XWID(X_CYRISE) &&
-                  r->xb[1].val == 36;
+            ok &= up_xval(r, X_SUBLVL) == 60 && up_xval(r, X_CYSYNC) == 1 && up_xval(r, X_LINK) == (int)xb_def(X_LINK) - 64 && eb_same(&r->endb, &e2) && eb_has(&r->endb, P_REL, 26) && eb_has(&r->endb, XWID(X_CYRISE), 36) && r->endb.amt == 51u;
         }
-        ck("  and again into another slot (a librarian trip): the same bytes; up_rec reads the slots it knows (SUB LEVEL 60, CYCLE SYNC 1) and the 2 edits", ok);
+        ck("  and again into another slot (a librarian trip): the same bytes; up_rec reads the slots it knows (SUB LEVEL 60, CYCLE SYNC 1) and End B with its 2 values and AMOUNT", ok);
         /* damaged blocks: BEGIN and DATA are fine (the length and CRC are right), COMMIT answers rc 1 and the slot keeps what it had */
         memcpy(X, R, lr);
-        pt_layout(X, &xbo, &mb, &pr, &pat, &fm);
+        pt_layout(X, &xbo, &pr, &pat);
+        mb = xbo + 1u + X[xbo];
         nb = mb - xbo;
         same_n = 0;
         for (i = 0; i < 6u; i++) {
@@ -548,8 +573,8 @@ int main(void)
             case 1: X[xbo]--; break;
             case 2: X[xbo + 1u] = 2; break;                           /* XV */
             case 3: X[xbo + 2u + 5u + 2u] = XB_T_EXT; break;          /* the next section (tag 1 after the unknown tag) becomes... a second tag 1 further down */
-            case 4: X[xbo + nb - 1u] = 200; break;                    /* an edit value byte over 191 */
-            default: X[xbo + nb - 4u] = X[xbo + nb - 2u]; break;      /* an edit id twice */
+            case 4: X[xbo + nb - 1u] = 200; break;                    /* an End B value byte over 191 */
+            default: X[xbo + nb - 2u - XB_BM - 1u] = 0; break;        /* End B's AMOUNT + 1 of 0 with its values still there */
             }
             {
                 uint32_t rc = pr_begin(23, lr, st_crc32(X, lr)), off;
@@ -561,12 +586,12 @@ int main(void)
                     up_put(23, 0);
             }
         }
-        ck("a damaged block (L, XV, a tag changed, a value byte 200, an edit id twice) is refused at COMMIT with rc 1; the slot is not written", same_n >= 5u);
+        ck("a damaged block (L, XV, a tag changed, an End B value byte 200, End B's AMOUNT + 1 of 0) is refused at COMMIT with rc 1; the slot is not written", same_n >= 5u);
         ok = pr_begin(23, PT_WORST + 1u, 0) == 1u && pr_begin(23, PT_FIX - 1u, 0) == 1u && pr_begin(23, PT_WORST, 0) == 0u;
         pr_end(23, 5);
-        ck("the length limit follows PT_WORST (558): BEGIN takes PT_WORST, refuses one byte more and a record shorter than the fixed part", ok && PT_WORST == 558u);   /* (item 138: 534 + 2 x 12, NX 16 -> 28 in L/RRY 1.1) */
-        /* the biggest record the store can write (all 16 slots off default, 32 edits, FM6, SEQ arp) through PATCH_RAW into all 128 slots was section 6 above */
-        up_xb_in = 0; up_xb_nin = 0;
+        ck("the length limit follows PT_WORST (583): BEGIN takes PT_WORST, refuses one byte more and a record shorter than the fixed part", ok && PT_WORST == 583u);   /* (NX 64: the extension block at its biggest; 2026-11-22: + 1 the SEQUENCE DIRECTION, + NFXP the effect settings) */
+        /* the biggest record the store can write (every slot off default, End B at its fullest, SEQ arp) through PATCH_RAW into all 128 slots was section 6 above */
+        up_endb_in = 0;
     }
 
     printf("patchraw: %s\n", bad ? "FAILED" : "all passed");

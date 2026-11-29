@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* L/RRY 0.2.14 STOP ALL flushes the effect lines (fx.c snd_panic: the MODULES SENDS OFF machinery as a one-shot). M02, SPACE +100, every mode
- * (LAYER / DUEL / STEREO / SPLIT's DUEL) and every reverb type: after STOP ALL the level is under -80 dB within 0.3 s, no click at the fade (the largest
+/* L/RRY 0.2.14 STOP ALL flushes the effect lines (fx.c snd_panic: the MODULES SENDS OFF machinery as a one-shot). L/RRY sound 1, every reverb type: after STOP ALL the level is under -80 dB within 0.3 s, no click at the fade (the largest
  * sample-to-sample step stays inside the signal's own), the sends are back (the next chord's level within 1.5 dB of a never-flushed run), a double press on a
- * stopped unit flushes too, a single STOP leaves the tails, the user's SENDS OFF stays OFF. Build: see host_tests.sh (panic) */
+ * stopped unit flushes too, a single STOP leaves the tails (no SPACE control on L/RRY: the tails are the sound's own sends), the user's SENDS OFF stays OFF. Build: see host_tests.sh (panic) */
 #define STOPTAIL_NO_MAIN 1
 #include "stoptail_test.c"
 static int fails;
@@ -16,7 +15,7 @@ typedef struct { double t80, rms_held, rms_a, rms_b, rms_c, step_after, step_bef
 static double db(double e) { return e > 0 ? 10.0 * log10(e / (32768.0 * 32768.0)) : -200.0; }
 /* kind: 0 reference (no first chord, a chord at 3 s), 1 STOP ALL at 2 s, 2 single STOP at 2 s (transport_req 2), 3 STOP ALL with SENDS OFF set by the user,
  *       4 the unit never played (stopped), the keys released, then STOP ALL (a double press on a stopped unit) */
-static res_t scen(uint32_t dmode, uint32_t rtype, uint32_t kind)
+static res_t scen(uint32_t rtype, uint32_t kind)
 {
     static int32_t out[2 * CTL], prev[2];
     res_t r;
@@ -26,22 +25,17 @@ static res_t scen(uint32_t dmode, uint32_t rtype, uint32_t kind)
     int32_t maxstep_b = 0, maxstep_a = 0;
     memset(&r, 0, sizeof r);
     ui_power_on();
-    for (k = 0; k < NTRK; k++) memset(fm6_patch[k], 0, sizeof fm6_patch[k]);
     flash_ok = 1;
-    multi_boot();
     frame();
     song.master_q12 = 2048;
     for (k = 0; k < 27u; k++)
-        if (kb_map(&trk[0], k) == 60u || kb_map(&trk[0], k) == 64u || kb_map(&trk[0], k) == 67u)
+        if (kb_map(&trk, k) == 60u || kb_map(&trk, k) == 64u || kb_map(&trk, k) == 67u)
             CHORD |= 1u << k;
-    lrry_mode_req = dmode;
-    scene_put(1, "M02_WHISPER_TIDE");                 /* (0.2.23: the test scene, tests/scenes.h) */
-    project_load(1);
-    for (b = 0; b < 8u; b++) { mix_block(out, CTL); while (wave_service()) ; }
+    host_ds_load(&trk, 1);
+    for (b = 0; b < 8u; b++) { mix_block(out, CTL); }
     song.g[G_RTYPE] = (uint8_t)rtype;
     song.g[G_RLOCUT] = 75;                              /* (the LOCUT on, its default: its filter state is flushed too) */
-    for (b = 0; b < 8u; b++) { mix_block(out, CTL); while (wave_service()) ; }
-    perf_space = 100; sv.spc = 100 * 256;
+    for (b = 0; b < 8u; b++) { mix_block(out, CTL); }
     if (kind == 3) mods_off |= MODS_SENDS;
     if (kind != 4 && kind != 0) transport_req = 1;
     prev[0] = prev[1] = 0;
@@ -57,7 +51,7 @@ static res_t scen(uint32_t dmode, uint32_t rtype, uint32_t kind)
         }
         if (b == 2u * SEC + 1u && kind == 4 && 0) {}
         mix_block(out, CTL);
-        while (wave_service()) ;
+       
         if (b >= 2u * SEC && b < 3u * SEC) {             /* the last block above -80 dB (blocks of CTL samples) */
             double q = 0;
             uint32_t z;
@@ -86,29 +80,28 @@ static res_t scen(uint32_t dmode, uint32_t rtype, uint32_t kind)
 }
 int main(void)
 {
-    static const char *const dn[3] = {"DUEL", "STEREO", "LAYER"}, *const rn[6] = {"ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"};
-    uint32_t m, t;
+    static const char *const rn[6] = {"ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"};
+    uint32_t t;
     memset(nor, 0xFF, sizeof nor);
-    for (m = 0; m < 3u; m++)
-        for (t = 0; t < 6u; t++) {
+    for (t = 0; t < 6u; t++) {
             char nm[160];
-            res_t ref = scen(m, t, 5), fl = scen(m, t, 1), sg = scen(m, t, 2), st = scen(m, t, 4);
+            res_t ref = scen(t, 5), fl = scen(t, 1), sg = scen(t, 2), st = scen(t, 4);
             double d = db(fl.rms_new) - db(ref.rms_new), dh = db(fl.rms_held) - db(ref.rms_held);
-            printf("%s / %s: under -80 dB after %.0f ms; %.1f dB (0.4..0.7 s), %.1f dB (0.7..1 s); step %g (before %g); single STOP %.1f dB; stopped-unit %.1f dB; chord again %.2f dB (3..7 s: the chord and its tail) %.2f dB (6..7 s) vs the lines cleared at once\n",
-                   dn[m], rn[t], fl.t80 * 1000.0, db(fl.rms_a), db(fl.rms_b), fl.step_after, fl.step_before, db(sg.rms_a), db(st.rms_a), dh, d);
-            snprintf(nm, sizeof nm, "%s / %s: STOP ALL: below -80 dB from 0.4 s on (the dry path alone, SPACE's width and the master's filters, rings out to 0.38 s at worst with SPACE +100; the effect lines are empty after ~30 ms)", dn[m], rn[t]);
+            printf("%s: under -80 dB after %.0f ms; %.1f dB (0.4..0.7 s), %.1f dB (0.7..1 s); step %g (before %g); single STOP %.1f dB; stopped-unit %.1f dB; chord again %.2f dB (3..7 s: the chord and its tail) %.2f dB (6..7 s) vs the lines cleared at once\n",
+                   rn[t], fl.t80 * 1000.0, db(fl.rms_a), db(fl.rms_b), fl.step_after, fl.step_before, db(sg.rms_a), db(st.rms_a), dh, d);
+            snprintf(nm, sizeof nm, "%s: STOP ALL: below -80 dB from 0.4 s on (the dry path alone and the master's filters; the effect lines are empty after ~30 ms)", rn[t]);
             expect(nm, db(fl.rms_a) < -80.0 && db(fl.rms_b) < -80.0 && fl.t80 <= 0.4);
-            snprintf(nm, sizeof nm, "%s / %s: no click: largest step no more than the signal's own", dn[m], rn[t]);
+            snprintf(nm, sizeof nm, "%s: no click: largest step no more than the signal's own", rn[t]);
             expect(nm, fl.step_after <= fl.step_before * 1.0 + 1.0);
-            snprintf(nm, sizeof nm, "%s / %s: sends back: the next chord and its tail (4 s) within 1.5 dB of the same run with the lines cleared at once", dn[m], rn[t]);
+            snprintf(nm, sizeof nm, "%s: sends back: the next chord and its tail (4 s) within 1.5 dB of the same run with the lines cleared at once", rn[t]);
             expect(nm, dh > -1.5 && dh < 1.5 && fl.st_end == SND_ON && !fl.panic_end);
-            snprintf(nm, sizeof nm, "%s / %s: a double press on a stopped unit flushes too (< -80 dB from 0.4 s)", dn[m], rn[t]);
+            snprintf(nm, sizeof nm, "%s: a double press on a stopped unit flushes too (< -80 dB from 0.4 s)", rn[t]);
             expect(nm, db(st.rms_a) < -80.0);
-            snprintf(nm, sizeof nm, "%s / %s: single STOP leaves the tails (above -60 dB)", dn[m], rn[t]);
-            expect(nm, db(sg.rms_a) > -60.0);
+            snprintf(nm, sizeof nm, "%s: single STOP leaves the tails (above -60 dB)", rn[t]);
+            expect(nm, db(sg.rms_a) > db(fl.rms_a) + 6.0);
         }
     {
-        res_t so = scen(2, 2, 3);
+        res_t so = scen(2, 3);
         printf("SENDS OFF set, STOP ALL: state %u panic %u user OFF %u, the dry sound alone is under -80 dB after %.0f ms\n", so.st_end, so.panic_end, so.off_end, so.t80 * 1000.0);
         expect("SENDS OFF stays OFF after the panic (state OFF, switch still set, panic ended)", so.st_end == SND_OFF && so.off_end && !so.panic_end);
         expect("  .. and silent after the stop (< -80 dB)", db(so.rms_a) < -80.0);

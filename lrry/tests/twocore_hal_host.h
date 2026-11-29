@@ -3,7 +3,7 @@
 /* L/RRY TWO-CORE: the computer half of the hal of firmware/src/twocore.h (the unit's half: firmware/hal/fm1_core1.h). Include this, then
  * firmware/src/twocore.c. docs/TWOCORE_STAGE1.md.
  *   TC_LD / TC_ST   C11 atomics, acquire loads and release stores (stronger than the unit needs: ThreadSanitizer does not model a fence on
- *                   its own, so the edges must sit on the words for part 2's plain data to be seen as ordered); every load passes tc_host_ld_hook
+ *                   its own, so the edges must sit on the words for core 1's plain data to be seen as ordered); every load passes tc_host_ld_hook
  *                   if one is set (the fault injection: a word read wrong, a stale word, a torn job), every store tc_host_st_hook (it returns the value
  *                   stored: a word written wrong)
  *   TC_SYNC         a full fence (stronger than the unit's csync is known to be: a test that needs less must say so)
@@ -16,6 +16,7 @@
  *                   the unit's fm1_cpu1_start does to the words (all 0), sets alive, and calls tc_host_c1_started if set (a thread test starts
  *                   its core-1 thread there) */
 #pragma once
+#define LRRY_MCOST 0                /* (MEASURED COST, voice.c: this clock does not run inside a render, so the table decides here, as before)*/
 #include <stdint.h>
 #include <string.h>
 

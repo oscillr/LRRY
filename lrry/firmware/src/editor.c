@@ -11,8 +11,8 @@
 #define ED_HDR0 0x7D
 #define ED_HDR1 0x46
 #define ED_HDR2 0x4C
-enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, ED_PRESET, ED_PROJECT, ED_NAMES,
-       ED_SMP_BEGIN, ED_SMP_WRITE, ED_SMP_END, ED_SMP_ERASE, ED_SMP_INFO,
+enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, ED_PRESET, ED_FREE9, ED_NAMES,   /* (9, 11..15: unused numbers) */
+       ED_FREE11, ED_FREE12, ED_FREE13, ED_FREE14, ED_FREE15,
        ED_UP_LIST, ED_UP_GET, ED_UP_PUT, ED_UP_STORE, ED_UP_LOAD, ED_UP_ERASE,   /* v2: user presets */
        ED_WATCH, ED_CHANGED, ED_RELOAD, ED_PING, ED_STEP_CHANGED,              /* v2: live sync */
        ED_TRACK, ED_TRACK_MIX, ED_TRACK_DUMP, ED_TRACK_STEP,                    /* v3: tracks */
@@ -57,8 +57,7 @@ static void ed_send(void)
 }
 static int32_t ed_rv(const uint8_t *p) { return (int32_t)(p[0] | p[1] << 7) - 8192; }
 
-/* pack7 payloads (BACKUP_PUT pieces, editor_backup.c): msb byte, then up to 7 bytes. (L/RRY 0.2.9: the user sample slots that
- * SMP_BEGIN .. SMP_END wrote are gone with the SAMPLE engine; the commands stay reserved and answer "unsupported", ed_handle) */
+/* pack7 payloads (BACKUP_PUT pieces, editor_backup.c): msb byte, then up to 7 bytes */
 static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)
 {
     uint32_t n = 0;                                 /* groups: msb byte, then up to 7 bytes */
@@ -73,11 +72,10 @@ static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t
     }
     return na ? 0u : n;
 }
-static uint8_t ed_smp_buf[256] __attribute__((aligned(4))) SCRATCH_BSS;   /* a BACKUP_PUT piece, unpacked (was the sample
-                                                                                     * upload's buffer too, 512) */
+static uint8_t ed_bk_buf[256] __attribute__((aligned(4))) SCRATCH_BSS;   /* a BACKUP_PUT piece, unpacked */
 
-/* the engine byte of DUMP / RELOAD / TRACK */
-static uint32_t ed_eng(const track_t *t) { return t->eng_req % NENGINES; }
+/* DUMP / RELOAD / TRACK / TRACK_DUMP / PRESET keep a reserved byte before the sound's number, always 0 (the protocol's shape stays) */
+#define ED_RSV 0u
 
 /* ---- live sync (v2): while the editor WATCHes, device-side changes are pushed.
  * Shadows of the selected track's p[] + song.g[] and of its steps are kept in step
@@ -87,42 +85,22 @@ static uint32_t ed_eng(const track_t *t) { return t->eng_req % NENGINES; }
  * go out only into a half-empty SysEx ring, so they never wait. */
 #define ED_PUSH_MAX 4u                                   /* frames per pass */
 #define ED_NV (P_COUNT + G_COUNT + NX)                   /* the track's parameters, the globals, then (scope 2) the track's extension slots */
-/* v4: the parameters of the tracks that are not selected which TRACK_CHANGED follows (the mixer) */
-static const uint8_t ED_TIDS[3] = {P_LEVEL, P_PAN, P_MUTE};
-#define ED_NT (NTRK * 3u)
 /* item 159 (owner: "We should be seeing the actual values of the current sound at the morph setting that we are at"): every value of a part the editor
  * reads (GET, SET's reply, DUMP, TRACK_DUMP, TRACK_PARAM, CHANGED, TRACK_CHANGED, TRACK's level) is the value as the unit's cards show it: morph.c morph_view
  * (the fader's blend; the stored value where the morph moves nothing). The stored Original is read and written only through the STORED forms (TRACK_DUMP's
  * byte 1, TRACK_PARAM's scope bit 4: the librarian's value copy); saves (UP_STORE, PATCH_RAW, BACKUP, PROJECT) store what they always stored */
-#define ED_NO (P_COUNT + NX)                             /* WATCH bit 2: the other shown part's parameters, then its extension slots */
-_Static_assert(NSHOWN >= 1u && NSHOWN <= 2u, "editor.c: one other shown part (WATCH bit 2) when there are two; with one part WATCH bit 2 stays off");
 static struct {
-    uint8_t on, eng, preset, sel;
-    uint8_t v4;                                          /* WATCH bit 1: TRACK_CHANGED pushes too */
-    uint8_t v5;                                          /* item 159, WATCH bit 2: TRACK_CHANGED for every value of the other shown part (scope byte 2 for a slot) */
+    uint8_t on, preset;
     uint32_t pos, last_ms, run_ms, resets;
     int16_t v[ED_NV];                                    /* TSEL's values as shown (item 159), then song.g[], then TSEL's slots as shown */
     uint16_t t[ED_NV];                                   /* ms (low 16 bits) of the last push */
     uint32_t st[NSTEP];                                  /* step signatures */
-    int16_t tv[ED_NT];                                   /* v4: trk[k].p[ED_TIDS[j]] (as shown) at k * 3 + j */
-    uint16_t tt[ED_NT];
-    uint32_t tpos;
-    int16_t ov[ED_NO];                                   /* v5: the other shown part's values as shown */
-    uint16_t ot[ED_NO];
-    uint32_t opos;
 } ed_w;
 
-/* part k's values as its cards show them, all of them (EXT_P_LEN: the ids, the gap at 127, the slots) */
-static void ed_view(uint32_t k, int16_t *v) { morph_view_all(k, v); }
-/* L/RRY: one part has no other part: its values read as 0 and WATCH bit 2 is never switched on */
-static void ed_view_other(int16_t *v)
-{
-    if (NSHOWN > 1u) ed_view(song.sel == 0u ? 1u : 0u, v);
-    else for (uint32_t i = 0; i < EXT_P_LEN; i++) v[i] = 0;
-}
-/* one of them: part k, wide id wid */
-static int32_t ed_vw(uint32_t k, uint32_t wid) { return k < NSHOWN ? morph_view(k, wid) : trk[k].p[wid]; }
-static uint32_t ed_other(void) { return song.sel == 0u ? 1u : 0u; }
+/* the values as the cards show them, all of them (EXT_P_LEN: the ids, the gap at 127, the slots) */
+static void ed_view(int16_t *v) { morph_view_all(v); }
+/* one of them: wide id wid */
+static int32_t ed_vw(uint32_t wid) { return morph_view(wid); }
 /* value i of the shadow's order, sv: TSEL's values as shown (ed_view) */
 static int16_t ed_cur(uint32_t i, const int16_t *sv)
 {
@@ -139,35 +117,27 @@ static uint32_t ed_step_sig(const step_t *s)
 static void ed_shadow(void)                              /* the editor is in sync */
 {
     uint32_t i;
-    int16_t sv[EXT_P_LEN], ov[EXT_P_LEN];
-    ed_view(song.sel, sv);
-    ed_view_other(ov);
+    int16_t sv[EXT_P_LEN];
+    ed_view(sv);
     for (i = 0; i < ED_NV; i++)
         ed_w.v[i] = ed_cur(i, sv);
-    for (i = 0; i < ED_NO; i++)
-        ed_w.ov[i] = ov[i < P_COUNT ? i : XW_BASE + i - P_COUNT];
     for (i = 0; i < NSTEP; i++)
         ed_w.st[i] = ed_step_sig(&seq_steps(TSEL)[i]);
-    for (i = 0; i < ED_NT; i++)
-        ed_w.tv[i] = (int16_t)ed_vw(i / 3u, ED_TIDS[i % 3u]);
-    ed_w.eng = (uint8_t)ed_eng(TSEL);
     ed_w.preset = TSEL->preset;
-    ed_w.sel = song.sel;
     sync_reload = 0;
 }
-/* the editor's own sound load on the selected track (PRESET, SET of G_ENGSEL): the editor re-reads DUMP after
- * the reply, so the shadow takes the load (engine, preset, the parameters it changed) and no RELOAD echoes back
+/* the editor's own sound load on the selected track (PRESET): the editor re-reads DUMP after
+ * the reply, so the shadow takes the load (the sound, the parameters it changed) and no RELOAD echoes back
  * (INFO 53 01 bit 1). A RELOAD already due before it (a load or selection on the device) still goes out. */
-typedef struct { int16_t p[P_COUNT], x[NX]; uint8_t eng, preset, due; } ed_load_t;   /* (item 159: the values as shown, ed_view) */
+typedef struct { int16_t p[P_COUNT], x[NX]; uint8_t preset, due; } ed_load_t;   /* (item 159: the values as shown, ed_view) */
 static void ed_load_before(ed_load_t *b)
 {
     int16_t sv[EXT_P_LEN];
-    ed_view(song.sel, sv);
+    ed_view(sv);
     memcpy(b->p, sv, sizeof b->p);
     memcpy(b->x, sv + XW_BASE, sizeof b->x);
-    b->eng = (uint8_t)ed_eng(TSEL);
     b->preset = TSEL->preset;
-    b->due = sync_reload || b->eng != ed_w.eng || b->preset != ed_w.preset || song.sel != ed_w.sel;
+    b->due = sync_reload || b->preset != ed_w.preset;
 }
 static void ed_load_after(const ed_load_t *b)
 {
@@ -176,9 +146,8 @@ static void ed_load_after(const ed_load_t *b)
     if (!ed_w.on || b->due)
         return;
     sync_reload = 0;
-    ed_w.eng = (uint8_t)ed_eng(TSEL);
     ed_w.preset = TSEL->preset;
-    ed_view(song.sel, sv);
+    ed_view(sv);
     for (i = 0; i < P_COUNT; i++)                        /* the load's values; a pending push of another stays */
         if (sv[i] != b->p[i])
             ed_w.v[i] = sv[i];
@@ -187,27 +156,18 @@ static void ed_load_after(const ed_load_t *b)
             ed_w.v[ed_idx(2, i)] = sv[XW_BASE + i];
 }
 static int ed_room(void) { return so_w - so_r + 8u <= SXQ / 2u; }
-static void ed_known_x(uint32_t k, uint32_t slot)         /* the editor's own change of trk[k]'s extension slot: no push (the value as shown, item 159) */
+static void ed_known_x(uint32_t k, uint32_t slot)         /* the editor's own change of trk's extension slot: no push (the value as shown, item 159) */
 {
-    if (k == song.sel)
-        ed_w.v[ed_idx(2, slot)] = (int16_t)ed_vw(k, XW_BASE + slot);
-    else if (k == ed_other())
-        ed_w.ov[P_COUNT + slot] = (int16_t)ed_vw(k, XW_BASE + slot);
+    if (k == 0u)
+        ed_w.v[ed_idx(2, slot)] = (int16_t)ed_vw(XW_BASE + slot);
 }
-static void ed_known(uint32_t k, uint32_t id)            /* the editor's own change of trk[k].p[id]: no push (the value as shown, item 159) */
+static void ed_known(uint32_t k, uint32_t id)            /* the editor's own change of trk.p[id]: no push (the value as shown, item 159) */
 {
-    uint32_t j;
-    int16_t v = (int16_t)ed_vw(k, id);
-    if (k == song.sel) {
-        ed_w.v[id] = v;
-        return;
-    }
-    if (k == ed_other())
-        ed_w.ov[id] = v;
-    for (j = 0; j < 3u; j++)
-        if (ED_TIDS[j] == id)
-            ed_w.tv[k * 3u + j] = v;
+    if (k == 0u)
+        ed_w.v[id] = (int16_t)ed_vw(id);
 }
+
+#include "editor_morph.c"                     /* L/RRY 2026-11-24: the MORPH fader (cmds 90, 91; INFO 5C 01 1) */
 
 static void ed_sync(void)                                /* main loop */
 {
@@ -217,19 +177,21 @@ static void ed_sync(void)                                /* main loop */
     ed_w.run_ms = now;
     if (!usb.config || usb.resets != ed_w.resets || now - ed_w.last_ms > 3000u) {
         ed_w.on = 0;                                     /* no host, USB reset, or 3 s without a request */
+        ed_mf.on = 0;
         return;
     }
-    if (sync_reload || ed_eng(TSEL) != ed_w.eng || TSEL->preset != ed_w.preset || song.sel != ed_w.sel) {
+    if (sync_reload || TSEL->preset != ed_w.preset) {
         if (!ed_room())
             return;
         ed_shadow();
         ed_begin(ED_RELOAD);
-        ed_b(ed_eng(TSEL));
+        ed_b(ED_RSV);
         ed_b(TSEL->preset);
-        ed_b(song.sel);
+        ed_b(0u);
         ed_send();
         return;
     }
+    ed_morph_sync(now);                                  /* (the fader moved on the unit: MORPH_CHANGED) */
     for (i = 0; i < NSTEP && n < ED_PUSH_MAX; i++) {
         uint32_t h = ed_step_sig(&seq_steps(TSEL)[i]);
         if (h == ed_w.st[i])
@@ -239,13 +201,12 @@ static void ed_sync(void)                                /* main loop */
         ed_w.st[i] = h;
         ed_begin(ED_STEP_CHANGED);
         ed_b(i);
-        ed_b(song.sel);
+        ed_b(0u);
         ed_send();
         n++;
     }
-    int16_t sv[EXT_P_LEN], ov[EXT_P_LEN];
-    ed_view(song.sel, sv);                               /* item 159: the values as shown (a fader move, a roll, AMOUNT, an UNDO push what they change) */
-    ed_view_other(ov);
+    int16_t sv[EXT_P_LEN];
+    ed_view(sv);                               /* item 159: the values as shown (a fader move, a roll, AMOUNT, an UNDO push what they change) */
     for (i = 0; i < ED_NV && n < ED_PUSH_MAX; i++) {    /* round robin: nothing starves */
         uint32_t k = (ed_w.pos + i) % ED_NV;
         int16_t v = ed_cur(k, sv);
@@ -263,51 +224,10 @@ static void ed_sync(void)                                /* main loop */
         n++;
         ed_w.pos = k + 1u;
     }
-    for (i = 0; ed_w.v5 && i < ED_NO && n < ED_PUSH_MAX; i++) {   /* item 159, v5: every value of the other shown part (TRACK_CHANGED; a slot with the scope byte 2) */
-        uint32_t k = (ed_w.opos + i) % ED_NO, o = ed_other();
-        int16_t v = ov[k < P_COUNT ? k : XW_BASE + k - P_COUNT];
-        if (v == ed_w.ov[k] || (uint16_t)(now - ed_w.ot[k]) < 20u)
-            continue;
-        if (!ed_room())
-            return;
-        ed_w.ov[k] = v;
-        ed_w.ot[k] = (uint16_t)now;
-        if (k < P_COUNT)                                 /* (the v4 shadow of the mix follows: no second push of the same value) */
-            for (uint32_t j = 0; j < 3u; j++)
-                if (ED_TIDS[j] == k)
-                    ed_w.tv[o * 3u + j] = v;
-        ed_begin(ED_TRACK_CHANGED);
-        ed_b(o);
-        ed_b(k < P_COUNT ? k : k - P_COUNT);
-        ed_v(v);
-        if (k >= P_COUNT)
-            ed_b(2u);
-        ed_send();
-        n++;
-        ed_w.opos = k + 1u;
-    }
-    for (i = 0; ed_w.v4 && i < ED_NT && n < ED_PUSH_MAX; i++) {   /* v4: the other tracks' mix */
-        uint32_t k = (ed_w.tpos + i) % ED_NT, tr = k / 3u, id = ED_TIDS[k % 3u];
-        int16_t v = tr == ed_other() ? ov[id] : trk[tr].p[id];   /* (item 159: as shown) */
-        if (tr == song.sel || (ed_w.v5 && tr < NSHOWN) || v == ed_w.tv[k] || (uint16_t)(now - ed_w.tt[k]) < 20u)
-            continue;                                    /* (the selected track: CHANGED above; v5: the loop before) */
-        if (!ed_room())
-            return;
-        ed_w.tv[k] = v;
-        ed_w.tt[k] = (uint16_t)now;
-        ed_begin(ED_TRACK_CHANGED);
-        ed_b(tr);
-        ed_b(id);
-        ed_v(v);
-        ed_send();
-        n++;
-        ed_w.tpos = k + 1u;
-    }
 }
 
-/* descriptor of parameter id of track t: the engine parameters of the engine it asked for
- * (t->engine follows in the audio ISR, after a short fade) */
-static const param_desc_t *ed_tdesc(const track_t *t, uint32_t id) { return param_desc_of(t->eng_req % NENGINES, id); }
+/* descriptor of parameter id of track t (its range and default) */
+static const param_desc_t *ed_tdesc(const track_t *t, uint32_t id) { (void)t; return param_desc_of(id); }
 /* descriptor and value slot of (scope, id): scope 0 = the selected track, 1 = global, 2 = an extension slot of the selected track (id 0 .. NX-1, ext.h: XV;
  * the descriptor is the slot's, CYCLE's RISE / FALL as note values while its SYNC is on) */
 static const param_desc_t *ed_desc(uint32_t scope, uint32_t id, int16_t **vp)
@@ -352,20 +272,19 @@ static void ed_store(track_t *t, uint32_t wid, int32_t v)
  * a value both ends share at the B end says SAME ON A AND B. Returns 1 when End B took it (the caller records no MOTION and no undo step) */
 static int ed_put(track_t *t, uint32_t wid, int32_t v, const param_desc_t *d)
 {
-    uint32_t k = (uint32_t)(t - trk), bm = k < NSHOWN ? morph_b_mode(k, wid) : 0u, tries;
+    uint32_t bm = morph_b_mode(wid), tries;
     int32_t was = t->p[wid];
     if (bm == 1u) {
-        if (v != morph_view(k, wid)) {
-            if (morph_b_set(k, wid, v))
-                ui_message("B FULL: 32 VALUES");
-            else if (rec_on(t) && morph_b_say(3u, wid))
+        if (v != morph_view(wid)) {
+            morph_b_set(wid, v);
+            if (rec_on(t) && morph_b_say(3u, wid))
                 ui_message("B: NOT RECORDED");
         }
         return 1;
     }
     ed_store(t, wid, v);
-    for (tries = 0; k < NSHOWN && morph_view_on(k) && tries < 3u; tries++) {
-        int32_t shown = morph_view(k, wid);
+    for (tries = 0; morph_view_on() && tries < 3u; tries++) {
+        int32_t shown = morph_view(wid);
         if (shown == v)
             break;
         ed_store(t, wid, clamp(t->p[wid] + (v - shown), d->min, d->max));
@@ -426,9 +345,7 @@ static int ed_flash_stop(void)
 
 #include "editor_preferences.c"
 #include "editor_backup.c"
-#include "editor_wtab.c"
 #include "editor_patchraw.c"             /* L/RRY 0.2.19: PATCH_RAW (cmd 84), a slot's stored record whole */
-#include "editor_fm6.c"
 #include "editor_menu.c"
 #include "editor_learn.c"                    /* 1.5: MIDI LEARN's map (cmds 78, 79) */
 #include "editor_map.c"                      /* L/RRY: the MIDI MAP (cmds 85..88; INFO 4B 01 1) */
@@ -443,7 +360,7 @@ static int ed_flash_stop(void)
  * its count and max two 7-bit bytes each (LSB first): every record */
 static void ed_motion_reply(uint32_t k, uint32_t rc, uint32_t kinds, uint32_t full)
 {
-    track_t *t = &trk[k];
+    track_t *t = &trk;
     uint32_t i, n = motion_count(t), cap = full ? MOTION_MAX : 64u, j;
     n = n < cap ? n : cap;
     ed_b(k); ed_b(rc); ed_b(motion_enabled(t));
@@ -472,15 +389,15 @@ static void ed_motion_reply(uint32_t k, uint32_t rc, uint32_t kinds, uint32_t fu
 static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     switch (cmd) {
-    case ED_INFO: case ED_DUMP: case ED_SMP_INFO: case ED_PING:
+    case ED_INFO: case ED_DUMP: case ED_PING:
     case ED_UI_STATE: case ED_UI_PALETTES: case ED_LEARN_GET:
         return !n;
-    case ED_GET: case ED_DESC: case ED_PRESET: case ED_PROJECT: case ED_UP_LIST:
+    case ED_GET: case ED_DESC: case ED_PRESET: case ED_UP_LIST:
     case ED_TRACK_PARAM:
         return n == 2u || (cmd == ED_TRACK_PARAM && (n == 3u || n == 4u || n == 5u));   /* (3, 5: with a scope byte last, 0 or 2) */
     case ED_SET:
         return n == 4u;
-    case ED_STEP_GET: case ED_NAMES: case ED_SMP_BEGIN: case ED_SMP_ERASE:
+    case ED_STEP_GET: case ED_NAMES:
     case ED_UP_GET: case ED_UP_LOAD: case ED_UP_ERASE: case ED_WATCH: case ED_MENU_DESC:
         return n == 1u;
     case ED_TRACK_DUMP:
@@ -502,7 +419,7 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
         return (n == 1u || (n == 2u && (a[1] == 2u || a[1] == 7u || a[1] == 8u)) || (n == 3u && a[1] == 1u && a[2] <= 1u) ||
                 (n == 6u && (a[1] == 3u || a[1] == 5u)) || (n == 4u && a[1] == 4u) || (n == 3u && a[1] == 6u) ||
                  (n == 7u && (a[1] == 9u || a[1] == 11u)) || (n == 5u && a[1] == 10u)) &&
-               a[0] < NTRK;
+               a[0] == 0u;
     default:
         return 1;                                  /* variable payloads validate in their handler */
     }
@@ -519,15 +436,12 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     const param_desc_t *d;
     if (!ed_args_ok(cmd, a, na))
         return;
-    if ((cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) || (cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT) ||
-        (cmd >= ED_FM6B_BEGIN && cmd <= ED_FM6B_END) || (cmd >= ED_WT_LIST && cmd <= ED_WT_PUT) || cmd == ED_PATCH_RAW)
+    if ((cmd >= ED_BACKUP_LIST && cmd <= ED_BACKUP_PUT) || cmd == ED_PATCH_RAW)
         autosave_hold();                                /* (a transfer: no autosave meanwhile, project.c) */
     ed_begin(cmd);
     if (ed_ui_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_backup_handle(cmd, a, na)) { ed_send(); return; }
-    if (ed_wt_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_patchraw_handle(cmd, a, na)) { ed_send(); return; }
-    if (ed_fm6_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_menu_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_learn_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_map_handle(cmd, a, na)) { ed_send(); return; }
@@ -536,9 +450,13 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         return;
     }
     if (ed_erase_handle(cmd, a, na)) { ed_send(); return; }
+    if (cmd == ED_MORPH) {                                     /* (no reply to a malformed request) */
+        if (ed_morph_handle(cmd, a, na)) ed_send();
+        return;
+    }
     switch (cmd) {
     case ED_MOTION: {
-        track_t *t = &trk[a[0]]; uint32_t rc = 0;
+        track_t *t = &trk; uint32_t rc = 0;
         if (na > 1u && a[1] >= 7u) {
             /* (the query with the kinds; 8: all of them, 1.2) */
         } else if (na > 1u) {
@@ -560,32 +478,25 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     }
     case ED_INFO:
         ed_str(LRRY_VERSION_SHOWN, 32);                  /* "L/RRY <version>": the unit's own name, no fork prefix (owner, 2026-11-07) */
-        ed_b(NENGINES);
+        ed_b(0);                                           
         ed_b(P_COUNT);
         ed_b(G_COUNT);
         ed_b(NSTEP);
         ed_b(P_E0);
-        for (i = 0; i < NENGINES; i++)
-            ed_str(ENGINES[i]->name, PV_LEN);
-        ed_b(NTRK);                                       /* v3 */
+        ed_b(1);                                           /* v3: the part count, reserved (always 1) */
         ed_b(0);                                           /* v6: song rows (L/RRY: none, no song mode) */
         ed_b(0x55); ed_b(1); ed_b(ed_ui_caps());             /* tagged preferences v1: commands 34..38 */
         ed_b(0x4d); ed_b(1); ed_b(64); ed_b(1);   /* motion + chance v1 (64: what it said before 1.2; 41 01 has the real count) */
-        ed_b(0x42); ed_b(1); ed_b(63); /* bounded full-backup read + restore; bit 2 (L/RRY 0.2.14): multis 13..20 and pattern slots 21..23 are in it;
-                                         * bit 3 (value 8): the user wavetables 24..26 are in it, and cmds 81..83 (editor_wtab.c);
+        ed_b(0x42); ed_b(1); ed_b(127); /* bit 6 (value 64, owner 2026-11-21): the install's confirm takes "success" + 1 = erase the saved data first (ota.c), one restart; bounded full-backup read + restore; bit 3 (value 8): the user wavetables 24..26 are in it, and cmds 81..83 (editor_wtab.c);
                                          * bit 4 (value 16, L/RRY 0.2.15): the patch store's chunks 6..15 were backup ids 27..31 and 35..39 (gone in job A: see bit 5);
                                          * bit 5 (value 32, the cloud plan's job A): the patch store is carried as LOGICAL records, one patch at a time: object id 40 plus a slot byte,
                                          * LIST pages of the saved patches (editor_backup.c); the ids 6, 7, 9..12, 27..31 and 35..39 are no longer listed */
-        ed_b(0x46); ed_b(1); ed_b(FM6_NFACTORY); ed_b(0);   /* FM6 patches: cmds 68..71 (no bank since 1.0.3) */
         ed_b(0x53); ed_b(1); ed_b(3);   /* live sync: bit 0 WATCH while on keeps the shadow, bit 1 no RELOAD echo */
-        ed_b(0x50); ed_b(1); ed_b(3);   /* FM6 patches v2: bit 0 no bank (SLOT F1..F8, 8 OWN), bit 1 user preset
-                                         * patches (FM6 target 3, backup id 9) */
         ed_b(0x4E); ed_b(1); ed_b(ED_MENU_N);   /* MENU settings: cmds 72, 73; the items MENU_DESC offers */
         ed_b(0x52); ed_b(1); ed_b(4);   /* RATCH: a step's ratchet (1..4 hits) after its chance */
         ed_b(0x4C); ed_b(1); ed_b(3);   /* 1.1 parameter locks: MOTION ops 5..7, the kinds after the records; bit 1 (L/RRY 1.1): target ids past 127 (ops 9..11, the high-bit bytes after the kinds) */
         ed_b(0x41); ed_b(1); ed_b(MOTION_MAX); ed_b(MOTION_MAX >> 7);   /* 1.2: 128 motion records, MOTION op 8 */
         ed_b(0x54); ed_b(1); ed_b(NUDGE_DIV);   /* 1.2: a step's nudge (1/16 step) after its ratchet; LFO 2, QNTZ */
-        ed_b(0x56); ed_b(1); ed_b(FM6_NBANK);   /* 1.4.1: FM6's voice bank (cmds 74..77; SLOT 9..40 = B1..B32) */
         ed_b(0x43); ed_b(1); ed_b(ML_N);   /* 1.5: MIDI LEARN's map (cmds 78, 79; editor_learn.c) */
         ed_b(0x58); ed_b(1); ed_b(UP_SLOTS & 127u); ed_b(UP_SLOTS >> 7);   /* L/RRY 0.2.15: the patch store's capacity (all of them always fit), 14 bit */
         ed_b(0x5A); ed_b(1); ed_b(1);   /* L/RRY 0.2.19: bit 0 = PATCH_RAW (cmd 84, editor_patchraw.c): a slot's stored record read and written whole */
@@ -594,48 +505,45 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(0x4B); ed_b(1); ed_b(1);   /* L/RRY: bit 0 = the MIDI MAP, MAP_GET .. MAP_RESET (cmds 85..88, editor_map.c) */
         ed_b(0x4F); ed_b(1); ed_b(1);   /* item 159: bit 0 = a part's values are read AS SHOWN at the MORPH fader (morph_view) and written as the knob writes (ed_put);
                                          * TRACK_DUMP's byte 1 and TRACK_PARAM's scope + 4 = the stored Original; WATCH bit 2 = TRACK_CHANGED for the other shown part */
+        ed_b(0x5C); ed_b(1); ed_b(1);   /* L/RRY 2026-11-24: bit 0 = the MORPH fader, MORPH (cmd 90) and the MORPH_CHANGED push (91), editor_morph.c */
+#ifdef OTA_HEAD_V15
+        ed_b(0x5D); ed_b(1); ed_b(ota_head_kind());   /* 2026-11-29 (owner: the installer picks V15 or V16 by itself): the official version this unit takes back, 1 V15, 2 V16, 0 neither (ota.c) */
+#endif
         break;
     case ED_GET:
     case ED_SET:
         if (na < 2u || !(d = ed_desc(a[0], a[1], &vp)))
             return;
         if (cmd == ED_SET && na >= 4u) {
-            if (a[0] == 1 && a[1] == G_ENGSEL) {          /* engine change: the safe path */
-                ed_load_t b;
-                ed_load_before(&b);
-                set_engine((uint32_t)clamp(ed_rv(a + 2), 0, NENGINES - 1));
-                ed_load_after(&b);
-            } else if (a[0] == 2) {                       /* an extension slot: clamped to its descriptor, then the knobs' setter (ed_xput) as the knob writes (item 159, ed_put) */
+            if (a[0] == 2) {                       /* an extension slot: clamped to its descriptor, then the knobs' setter (ed_xput) as the knob writes (item 159, ed_put) */
                 if (d->max > d->min)
                     (void)ed_put(TSEL, XW_BASE + a[1], clamp(ed_rv(a + 2), d->min, d->max), d);
             } else if (d->max > d->min) {
                 int b = 0;
-                if (a[0] == 0)                            /* item 159: the value as shown, written as the knob writes (ed_put; TWIN TYPE through twin_type_set: COMB is refused on WAVE and PHYS, entering or leaving COMB gives CUTOFF 2 and RES 2 the new kind's defaults, chain_f2.c) */
+                if (a[0] == 0)                            /* item 159: the value as shown, written as the knob writes (ed_put; TWIN TYPE through twin_type_set: entering or leaving COMB gives CUTOFF 2 and RES 2 the new kind's defaults) */
                     b = ed_put(TSEL, a[1], clamp(ed_rv(a + 2), d->min, d->max), d);
                 else
                     *vp = (int16_t)clamp(ed_rv(a + 2), d->min, d->max);
-                if (a[0] == 0 && a[1] == P_DKSRC)
-                    duck_set_part(song.sel);                /* DUCK SRC PART on one part only (params.c) */
                 if (a[0] == 0 && !b) {
                     (void)motion_capture(TSEL, a[1], *vp);
-                    load_extend(TSEL);                      /* (ui.c undo: an audition's values after G_ENGSEL) */
+                    load_extend(TSEL);                      /* (ui.c undo: an audition's values after a PRESET) */
                     if (mod_is_src(a[1]) && !*vp)
                         mod_compact(TSEL);                  /* (0.2.24: a matrix SRC set to OFF: the slots after it move up) */
                 }
             }
             ui.force = 1;
-            ed_w.v[ed_idx(a[0], a[1])] = a[0] == 1 ? *vp : (int16_t)ed_vw(song.sel, a[0] == 2 ? XW_BASE + a[1] : a[1]);   /* the editor's own change: no push (a value the setter moved besides it, CUTOFF 2 by LINK, is pushed) */
+            ed_w.v[ed_idx(a[0], a[1])] = a[0] == 1 ? *vp : (int16_t)ed_vw(a[0] == 2 ? XW_BASE + a[1] : a[1]);   /* the editor's own change: no push (a value the setter moved besides it, CUTOFF 2 by LINK, is pushed) */
         }
         ed_b(a[0]);
         ed_b(a[1]);
-        ed_v(a[0] == 1 ? *vp : ed_vw(song.sel, a[0] == 2 ? XW_BASE + a[1] : a[1]));   /* item 159: a part's value as shown */
+        ed_v(a[0] == 1 ? *vp : ed_vw(a[0] == 2 ? XW_BASE + a[1] : a[1]));   /* item 159: a part's value as shown */
         break;
     case ED_DUMP: {
         int16_t sv[EXT_P_LEN];
-        ed_view(song.sel, sv);
+        ed_view(sv);
         for (i = 0; i < ED_NV; i++)                       /* the editor gets them all here */
             ed_w.v[i] = ed_cur(i, sv);
-        ed_b(ed_eng(TSEL));
+        ed_b(ED_RSV);
         ed_b(TSEL->preset);
         for (i = 0; i < P_COUNT; i++)                     /* item 159: as shown; a value a MOTION record drives now: its saved value, as before */
             ed_v(motion_base_value(TSEL, i) != TSEL->p[i] ? motion_base_value(TSEL, i) : sv[i]);
@@ -672,72 +580,30 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_step_reply(&seq_steps(TSEL)[a[0]]);
         break;
     }
-    case ED_PRESET: {                                      /* engine, preset */
+    case ED_PRESET: {                                      /* reserved (0), sound -> 0, sound */
         ed_load_t b;
-        if (na < 2u || a[0] >= NENGINES)
+        if (na < 2u)
             return;
         ed_load_before(&b);
-        {
-            if (a[0] != TSEL->eng_req)
-                set_engine(a[0]);
-            apply_preset(a[1]);
-        }
+        apply_preset(a[1]);
         ed_load_after(&b);
         ui.force = 1;
-        ed_b(ed_eng(TSEL));
+        ed_b(ED_RSV);
         ed_b(TSEL->preset);
         break;
     }
-    case ED_PROJECT:                                       /* 0 = load, 1 = save, 2 = query; slot 0..15 (L/RRY: the
-                                                            * multis M01..M16, project.c multi.c; Felucca's editor asks 0..3) */
-        if (na < 2u || a[0] > 2u || a[1] >= 16u)
+    case ED_NAMES:                                         /* reserved (0) -> 0, count, the names of L/RRY's sounds (sounds.c) */
+        if (na < 1u)
             return;
-        if (a[0] == 1u) {
-            if (ed_flash_stop() || project_save(a[1]))
-                return;                              /* the legacy reply has no failure bit: do not confirm a failed save */
-        }
-        else if (a[0] == 0u)
-            project_load(a[1]);
-        ed_b(a[0]);
-        ed_b(a[1]);
-        ed_b(project_used(a[1]));
+        ed_b(0);
+        ed_b(ds_count());
+        for (i = 0; i < ds_count(); i++)
+            ed_str(ds_name(i), 12);
         break;
-    case ED_NAMES:                                         /* preset names of an engine */
-        if (na < 1u || a[0] >= NENGINES)
-            return;
-        ed_b(a[0]);
-        ed_b(ds_count(a[0]));                              /* (L/RRY: the engine's factory sounds, sounds.c) */
-        for (i = 0; i < ds_count(a[0]); i++)
-            ed_str(ds_name(a[0], i), 12);
-        for (i = 0; i < 2u; i++)                           /* then the two edit-page titles */
-            ed_str(ENGINES[a[0]]->page_title[i], PV_LEN);
-        break;
-    /* L/RRY 0.2.9: no user sample slots (the SAMPLE, GRAIN and SLICE engines are retired; flash 0xA0000..0xA5FFF holds the user wavetables from 0.2.14, 0xA6000..0xC7FFF stays unused).
-     * The commands keep their numbers and reply shapes and never write flash: BEGIN / WRITE / END rc 6 (unsupported); ERASE rc 0
-     * (there is nothing to erase: an archive's empty slot restores as before); INFO: no slots */
-    case ED_SMP_BEGIN:                                     /* slot -> slot, rc */
-    case ED_SMP_ERASE:
-    case ED_SMP_END:                                       /* slot, pack7 header -> slot, rc */
-        if (na < 1u || a[0] >= 3u)
-            return;
-        ed_b(a[0]);
-        ed_b(cmd == ED_SMP_ERASE ? 0u : 6u);
-        break;
-    case ED_SMP_WRITE:                                     /* slot, off (3 x 7 bit), pack7 data -> slot, off, rc */
-        if (na < 5u || a[0] >= 3u)
-            return;
-        for (i = 0; i < 4u; i++)
-            ed_b(a[i]);
-        ed_b(6u);
-        break;
-    case ED_SMP_INFO:                                      /* -> slots 0, slot KiB 0 */
-        ed_b(0u);
-        ed_b(0u);
-        break;
-    case ED_UP_LIST: {                                     /* start, count -> start, count, total, per slot: used, engine, name;
+    case ED_UP_LIST: {                                     /* start, count -> start, count, total, per slot: used, reserved (0), name;
                                                             * (1.2) then per slot its category (category.c CAT_*)
                                                             * after the entries, so an older editor stops before them; 0.2.17: then per
-                                                            * slot SAVED (1: a saved record, RESTORE applies; 0: the factory sound) */
+                                                            * slot SAVED (1: a saved record, RESTORE applies; 0: one of L/RRY's sounds) */
         uint32_t s0, cnt;
         if (na < 2u)
             return;
@@ -750,11 +616,11 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(s0);
         ed_b(cnt);
         ed_b(UP_SLOTS > 127u ? 127u : UP_SLOTS);            /* (L/RRY: 128 slots; a data byte holds 127 at most: slots 0..127 are all there) */
-        for (i = s0; i < s0 + cnt; i++) {                  /* every slot holds a sound: its saved record, else its factory sound */
+        for (i = s0; i < s0 + cnt; i++) {                  /* every slot holds a sound: its saved record, else one of L/RRY's sounds */
             char nm[13] = {0};
             sl_name(i, nm);
             ed_b(1);
-            ed_b(sl_engine(i));
+            ed_b(ED_RSV);
             ed_str(nm, 12);
         }
         for (i = s0; i < s0 + cnt; i++)
@@ -763,10 +629,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             ed_b((uint32_t)up_used(i));
         break;
     }
-    case ED_UP_GET: {                                      /* slot -> slot, used, engine, name, P_COUNT x v14, 16 x (note,
+    case ED_UP_GET: {                                      /* slot -> slot, used, reserved (0), name, P_COUNT x v14, 16 x (note,
                                                             * flags), (v5) kind [, 16 x hi], (1.2) category, (0.2.17) SAVED
-                                                            * (upreset.c up_parse). A factory slot: its sound's values, no pattern */
-        int16_t v[P_COUNT];
+                                                            * (upreset.c up_parse). A slot without a record: its sound's values, no pattern */
+        int16_t v[EXT_P_LEN];                              /* (2026-11-17: sl_values > ds_put also fills the extension slots, ids up to XW_BASE + NX; P_COUNT here let it write past the stack) */
         char nm[13] = {0};
         const up_rec_t *r;
         uint32_t u;
@@ -778,7 +644,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         sl_name(a[0], nm);
         ed_b(a[0]);
         ed_b(1);
-        ed_b(sl_engine(a[0]));
+        ed_b(ED_RSV);
         ed_str(nm, 12);
         for (i = 0; i < P_COUNT; i++)
             ed_v(v[i]);
@@ -788,10 +654,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         }
         ed_b(0);                                /* kind: 1 was a drum grid (gone in 0.2.14) */
         ed_b(sl_cat(a[0]));                     /* 1.2: the category (an older editor stops before it) */
-        ed_b(u);                                /* 0.2.17: SAVED (1) or the factory sound (0) */
+        ed_b(u);                                /* 0.2.17: SAVED (1) or one of L/RRY's sounds (0) */
         break;
     }
-    case ED_UP_PUT: {                                      /* slot, engine, name, values, pattern -> slot, rc */
+    case ED_UP_PUT: {                                      /* slot, reserved (0), name, values, pattern -> slot, rc */
         static up_rec_t r;
         uint32_t slot = 0, rc;
         if (na < 1u)
@@ -825,7 +691,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             r = ed_flash_stop() ? 2 : up_store(a[0], nm);
             rc = r ? 2u : 0u;
             if (!r)
-                up_adopt(song.sel % NTRK, a[0]);           /* the selected part plays that slot now (as the device's SAVE) */
+                up_adopt(a[0]);           /* the selected part plays that slot now (as the device's SAVE) */
         }
         ed_b(a[0]);
         ed_b(rc);
@@ -835,64 +701,51 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         if (na < 1u)
             return;
         ed_b(a[0]);
-        if (a[0] < UP_SLOTS)                               /* the slot's record, else its factory sound */
+        if (a[0] < UP_SLOTS)                               /* the slot's record, else its sound */
             sl_load(a[0]);
         ed_b(a[0] < UP_SLOTS ? 0u : 1u);
         break;
-    case ED_UP_ERASE:                                      /* 0.2.17: RESTORE: the slot's saved record is removed, its factory sound is back
-                                                            * (a slot that holds the factory sound already: rc 0, nothing written) */
+    case ED_UP_ERASE:                                      /* 0.2.17: RESTORE: the slot's saved record is removed, its sound is back
+                                                            * (a slot that holds the unit's sound already: rc 0, nothing written) */
         if (na < 1u)
             return;
         ed_b(a[0]);
         ed_b(a[0] >= UP_SLOTS ? 1u : !up_used(a[0]) ? 0u : ed_flash_stop() || sl_restore(a[0]) ? 2u : 0u);
         break;
     case ED_WATCH: {                                       /* on -> on */
-        uint32_t keep, v4was = ed_w.v4, v5was = ed_w.v5;
+        uint32_t keep;
         if (na < 1u)
             return;
         keep = ed_w.on && ed_w.resets == usb.resets && (a[0] & 1u);   /* already watching: the changes not yet */
         ed_w.on = a[0] & 1u;                                          /* pushed stay pending (INFO 53 01 bit 0) */
-        ed_w.v4 = (uint8_t)(ed_w.on && (a[0] & 2u));     /* v4: also TRACK_CHANGED; the reply says it is known */
-        ed_w.v5 = (uint8_t)(ed_w.on && (a[0] & 4u) && NSHOWN > 1u);     /* item 159 (INFO 4F 01 bit 0): TRACK_CHANGED for every value of the other shown part */
         ed_w.resets = usb.resets;
         if (ed_w.on && !keep)
             ed_shadow();
-        else if (keep && ((ed_w.v4 && !v4was) || (ed_w.v5 && !v5was))) {   /* newly asked for: from the values as they are */
-            int16_t ov[EXT_P_LEN];
-            ed_view_other(ov);
-            for (i = 0; i < ED_NT; i++)
-                ed_w.tv[i] = (int16_t)ed_vw(i / 3u, ED_TIDS[i % 3u]);
-            for (i = 0; i < ED_NO; i++)
-                ed_w.ov[i] = ov[i < P_COUNT ? i : XW_BASE + i - P_COUNT];
-        }
-        ed_b(ed_w.on | ed_w.v4 << 1 | ed_w.v5 << 2);
+        if (!keep)
+            ed_mf.on = 0;                                             /* (a new editor follows the fader once it sends MORPH) */
+        ed_b(ed_w.on);
         break;
     }
     case ED_PING:
         ed_b(0);
         break;
-    case ED_TRACK:                                         /* [track] -> selected, NTRK, per track: engine, preset, level, mute, armed */
-        if (na >= 1u && a[0] < NSHOWN && a[0] != song.sel) {
-            track_select(a[0]);
-            if (ed_w.on)
-                ed_shadow();                               /* the editor re-reads it: no RELOAD for this */
-        }
-        ed_b(song.sel);
-        ed_b(NTRK);
-        for (i = 0; i < NTRK; i++) {
-            ed_b(ed_eng(&trk[i]));
-            ed_b(trk[i].preset);
-            ed_v(ed_vw(i, P_LEVEL));                       /* (item 159: as shown) */
-            ed_b(trk[i].p[P_MUTE] != 0);
-            ed_b((song.rec >> i) & 1u);
+    case ED_TRACK:                                         /* [track] -> selected, the part count (always 1), per track: reserved (0), sound, level, mute, armed */
+        ed_b(0u);
+        ed_b(1);                                        /* the part count, reserved (always 1) */
+        {
+            ed_b(ED_RSV);
+            ed_b(trk.preset);
+            ed_v(ed_vw(P_LEVEL));                       /* (item 159: as shown) */
+            ed_b(trk.p[P_MUTE] != 0);
+            ed_b(song.rec & 1u);
         }
         break;
     case ED_TRACK_MIX: {                                   /* track [, level v14, mute] -> track, level, mute */
         track_t *t;
         int16_t *lv;
-        if (na < 1u || a[0] >= NTRK)
+        if (na < 1u || a[0] != 0u)
             return;
-        t = &trk[a[0]];
+        t = &trk;
         lv = &t->p[P_LEVEL];
         if (na >= 4u) {
             *lv = (int16_t)clamp(ed_rv(a + 1), 0, 127);
@@ -906,30 +759,37 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(t->p[P_MUTE] != 0);
         break;
     }
-    case ED_TRACK_DUMP: {                                  /* track [, stored] -> track, engine, preset, P_COUNT x v14 */
+    case ED_TRACK_DUMP: {                                  /* track [, stored] -> track, reserved (0), sound, P_COUNT x v14 */
         int16_t tv[EXT_P_LEN];
-        if (na < 1u || a[0] >= NTRK)
+        if (na < 1u || a[0] != 0u)
             return;
-        ed_view(a[0], tv);                                 /* item 159: as shown; with the byte 1 (INFO 4F 01 bit 0) the stored Original, as before item 159 */
+        ed_view(tv);                                 /* item 159: as shown; with the byte 1 (INFO 4F 01 bit 0) the stored Original, as before item 159 */
         ed_b(a[0]);
-        ed_b(ed_eng(&trk[a[0]]));
-        ed_b(trk[a[0]].preset);
+        ed_b(ED_RSV);
+        ed_b(trk.preset);
         for (i = 0; i < P_COUNT; i++)                      /* (a value a MOTION record drives now: its saved value, as before) */
-            ed_v(na >= 2u || motion_base_value(&trk[a[0]], i) != trk[a[0]].p[i] ? motion_base_value(&trk[a[0]], i) : tv[i]);
+            ed_v(na >= 2u || motion_base_value(&trk, i) != trk.p[i] ? motion_base_value(&trk, i) : tv[i]);
+        {                                                  /* then the patch it plays: 1, its slot (0..127; patch number - 1); or 0, 0 = in no slot (the editor's sound,
+                                                            * or its slot was written over). Owner 2026-11-26: "why isn't it adjusting also on the editor?"
+                                                            * (an older editor reads P_COUNT values and stops before these two) */
+            uint32_t k = slot_of(&trk);
+            ed_b(k < UP_SLOTS);
+            ed_b(k < UP_SLOTS ? k : 0u);
+        }
         break;
     }
     case ED_TRACK_STEP: {                                  /* track, index [, step] -> track, index, step (as STEP_GET) */
         step_t *st;
-        if (na < 2u || a[0] >= NTRK || a[1] >= NSTEP)
+        if (na < 2u || a[0] != 0u || a[1] >= NSTEP)
             return;
-        st = &trk[a[0]].step[a[1]];
+        st = &trk.step[a[1]];
         if (na >= 10u)
             ed_step_put(st, a + 2, na - 2u);
-        if (a[0] == song.sel)
-            ed_w.st[a[1]] = ed_step_sig(&seq_steps(&trk[a[0]])[a[1]]);
+        if (a[0] == 0u)
+            ed_w.st[a[1]] = ed_step_sig(&seq_steps(&trk)[a[1]]);
         ed_b(a[0]);
         ed_b(a[1]);
-        ed_step_reply(&seq_steps(&trk[a[0]])[a[1]]);
+        ed_step_reply(&seq_steps(&trk)[a[1]]);
         break;
     }
     case ED_TRACK_PARAM: {                                 /* track, id [, v14] [, scope] -> track, id, v14 [, scope] */
@@ -937,9 +797,9 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         uint32_t sc = (na & 1u) ? a[na - 1u] : 0u;         /* na 3 or 5: the scope byte last. 2 = an extension slot (id 0 .. NX-1) of that track, otherwise as 0; */
         uint32_t raw = sc & 4u, wid;                       /* item 159 (INFO 4F 01 bit 0): + 4 = the STORED Original (read and written as before item 159: the librarian's copy of a sound) */
         sc &= ~4u;
-        if (na < 2u || a[0] >= NTRK || (sc != 0u && sc != 2u) || a[1] >= (sc == 2u ? NX : P_COUNT))
+        if (na < 2u || a[0] != 0u || (sc != 0u && sc != 2u) || a[1] >= (sc == 2u ? NX : P_COUNT))
             return;
-        t = &trk[a[0]];
+        t = &trk;
         d = sc == 2u ? xdesc(t, a[1]) : ed_tdesc(t, a[1]);
         vp = sc == 2u ? &XV(t, a[1]) : &t->p[a[1]];
         wid = sc == 2u ? XW_BASE + a[1] : a[1];
@@ -962,7 +822,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         }
         ed_b(a[0]);
         ed_b(a[1]);
-        ed_v(raw ? *vp : ed_vw(a[0], wid));
+        ed_v(raw ? *vp : ed_vw(wid));
         if (na & 1u)
             ed_b(a[na - 1u]);                              /* (the scope byte is echoed when it was sent, + 4 included) */
         break;
@@ -982,7 +842,7 @@ static void ed_service(void)
     if (!ota_frame_get(&p, &n) || n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)
         return;
     ed_w.last_ms = fm1_ms;                                 /* any request keeps WATCH alive */
-    if (p[3] >= ED_SMP_BEGIN) {                            /* large frames: handled in place, then freed */
+    if (p[3] >= ED_FREE11) {                               /* large frames: handled in place, then freed */
         ed_handle(p, n);
         ota_frame_done();
         return;

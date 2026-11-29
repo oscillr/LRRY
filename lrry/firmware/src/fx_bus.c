@@ -1,15 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* The shared effect buses (chorus, tempo delay, reverb: ROOM, SPRING, HALL, SHIM, RESO, PLATE), as a template: fx.c includes it twice
- * (L/RRY step 5), for bus A (BUS_FN(f) = f: the buses as they always were, on their own globals, so STEREO and LAYER
- * compile to the same code as before) and for bus B (part 2's in SPLIT: f_b, on fx_b, hl_b, rev_comb_b, rev_u_b,
- * cho_buf_b and dly_buf's second half). The includer defines BUS_FX BUS_HL BUS_COMB BUS_U BUS_CHO BUS_DLY BUS_FN. */
+/* The shared effect buses (chorus, tempo delay, reverb: ROOM, SPRING, HALL, SHIM, RESO, PLATE), included by fx.c on their globals.
+ * The includer defines BUS_FX BUS_HL BUS_COMB BUS_U BUS_CHO BUS_DLY BUS_FN. */
 
 /* ROOM (G_RTYPE 0): 4 damped combs + 2 allpasses (Freeverb-like, mono), added to out */
 static __attribute__((noinline)) void BUS_FN(rev_room)(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
     uint32_t i, k;
-    int32_t size = 25000 + SV_RSIZE * 50, damp = 32767 - song.g[G_RDAMP] * 200;   /* (SV_RSIZE: song.g's, or PERFORM's SPACE: fx.c sv) */
+    int32_t size = 25000 + song.g[G_RSIZE] * 50, damp = 32767 - song.g[G_RDAMP] * 200;
     if (size > 32300)
         size = 32300;                                   /* (SPACE's largest: 0.986, the combs' loop below 1) */
     for (i = 0; i < n; i++) {
@@ -87,7 +85,7 @@ static __attribute__((noinline)) void BUS_FN(spring_glide)(const int32_t *rev_in
 /* SPRING (see the top), added to out */
 static __attribute__((noinline)) void BUS_FN(rev_spring)(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
-    uint32_t i, k, s = (uint32_t)SV_RSIZE;
+    uint32_t i, k, s = (uint32_t)song.g[G_RSIZE];
     int32_t g = 19661 + (int32_t)s * 85;                /* the loop's gain: 0.6 .. 0.93 */
     if (g > 31800)
         g = 31800;                                      /* (SPACE's largest: 0.97) */
@@ -163,8 +161,8 @@ static __attribute__((noinline)) void BUS_FN(rev_hall)(const int32_t *rev_in, in
     int32_t kd = HL_KD(song.g[G_RDAMP]);
     int32_t xp = BUS_HL.x, hp = BUS_HL.hp, he = BUS_HL.he, mp = BUS_HL.m, sp = BUS_HL.s;
     (void)n;
-    if (BUS_HL.sz != SV_RSIZE + 1)
-        BUS_FN(hall_gains)(SV_RSIZE);                   /* (SPACE: its SIZE; the lines' gains stay at most 0.99) */
+    if (BUS_HL.sz != song.g[G_RSIZE] + 1)
+        BUS_FN(hall_gains)(song.g[G_RSIZE]);                   /* (SPACE: its SIZE; the lines' gains stay at most 0.99) */
     for (i = 0; i < HL_NC; i++) {
         int32_t x = (xp + 2 * rev_in[2u * i] + rev_in[2u * i + 1u]) >> 2, v;   /* every other sample, 1 2 1 */
         xp = rev_in[2u * i + 1u];
@@ -245,7 +243,7 @@ static __attribute__((noinline)) void BUS_FN(rev_hall)(const int32_t *rev_in, in
  * MOD 0, bit for bit the SHIM of 0.2.18, and calls this for the rest). The block's second half of rev_shim (the output's low cut and gate, the line, the
  * return), for t = ROOM's output, with the grains' read point in Q16 and linearly interpolated (the plain loop reads whole samples):
  *   UP    the delay falls 1 sample a sample (read at 2x), DOWN: it rises 0.5 a sample (read at 0.5x): the same 2048-sample line, the same two triangles half a
- *         line apart (their sum flat). (BOTH, the two returns at once, was removed in 0.2.25 (owner): it cost ~12 % of the half in DUEL, 5-6 % otherwise; a stored BOTH plays UP)
+ *         line apart (their sum flat). a stored BOTH plays UP)
  *   MOD   the read speed drifts by two slow sines (SH_L1, SH_L2), +-25 cents at 100 %: the pitched return does not stand still and the partials it feeds back
  *         spread a little with each pass, a chorus-like shimmer. The sines advance a block at a time (the pitch glides, nothing jumps)
  *   a change of PITCH: the return fades out (10 ms), the grains restart, it fades in. The plain loop's phase is taken over (and handed back, rounded, when PITCH
@@ -384,13 +382,12 @@ static __attribute__((noinline)) void BUS_FN(rev_shim)(const int32_t *rev_in, in
     }
 }
 
-/* RESO (see the top; ported from JIANT's rev_reso), added to out. The scale is the one of the part this bus carries (bus A in
- * SPLIT: part 1; B: part 2; otherwise the first part) */
+/* RESO (see the top; ported from JIANT's rev_reso), added to out. The scale is the one of the part this bus carries (bus A in otherwise the first part) */
 static __attribute__((noinline)) void BUS_FN(rev_reso)(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
-    uint32_t i, k, per[4], mask, s, k0 = BUS_SPLITB;
-    const track_t *t = &trk[k0];
-    int32_t rt, sz = SV_RSIZE, dk = 32767 - song.g[G_RDAMP] * 200, note[4], deg = 0, nn;
+    uint32_t i, k, per[4], mask, s, k0 = 0;
+    const track_t *t = &trk;
+    int32_t rt, sz = song.g[G_RSIZE], dk = 32767 - song.g[G_RDAMP] * 200, note[4], deg = 0, nn;
     int32_t fb = sz <= 100 ? 26000 + sz * 52 : clamp(31200 + (sz - 100) * 58, 0, 32740);   /* 0.79 .. 0.9992 */
     mask = scale_mask(t) & 0xFFFu;
     rt = root_of(t);                                    /* (the global ROOT, core.h) */
@@ -437,7 +434,7 @@ static __attribute__((noinline)) void BUS_FN(rev_plate)(const int32_t *rev_in, i
     uint32_t w0 = BUS_FX.pl_w[0], w1 = BUS_FX.pl_w[1], w2 = BUS_FX.pl_w[2], w3 = BUS_FX.pl_w[3], w4 = BUS_FX.pl_w[4];
     uint32_t w5 = BUS_FX.pl_w[5], w6 = BUS_FX.pl_w[6], w7 = BUS_FX.pl_w[7], w8 = BUS_FX.pl_w[8], w9 = BUS_FX.pl_w[9];
     uint32_t i, ph1 = BUS_FX.pl_ph1, ph2 = BUS_FX.pl_ph2;
-    int32_t krt = plate_gain(SV_RSIZE), klp = plate_damp(song.g[G_RDAMP]), kap = PL_KAP;
+    int32_t krt = plate_gain(song.g[G_RSIZE]), klp = plate_damp(song.g[G_RDAMP]), kap = PL_KAP;
     int32_t lp1 = BUS_FX.pl_lp[0], lp2 = BUS_FX.pl_lp[1], le1 = BUS_FX.pl_le[0], le2 = BUS_FX.pl_le[1];
     int32_t xp = BUS_HL.x, mp = BUS_HL.m, sp = BUS_HL.s;
     for (i = 0; i < n / 2u; i++) {
@@ -539,7 +536,7 @@ static void BUS_FN(rev_clear)(void)
  * cleared, the new one starts from silence */
 static __attribute__((noinline)) void BUS_FN(rev_switch)(const int32_t *rev_in, int32_t *wet, uint32_t n, int32_t rt)
 {
-    int32_t *t = pscr[0].buf, g = 65536, d = 65536 / (int32_t)n;   /* (the parts are done: part 1's block scratch) */
+    int32_t *t = pscr.buf, g = 65536, d = 65536 / (int32_t)n;
     uint32_t i;
     for (i = 0; i < n; i++)
         t[i] = 0;
@@ -561,7 +558,7 @@ static __attribute__((noinline)) uint32_t BUS_FN(rev_byp)(const int32_t *rev_in,
         return 0;
     }
     if (!BUS_FX.byp) {
-        int32_t *t = pscr[0].buf, g = 65536, d = 65536 / (int32_t)n;
+        int32_t *t = pscr.buf, g = 65536, d = 65536 / (int32_t)n;
         uint32_t i;
         for (i = 0; i < n; i++)
             t[i] = 0;
@@ -623,7 +620,7 @@ static __attribute__((noinline)) const int32_t *BUS_FN(rev_locut)(const int32_t 
 }
 
 /* the chorus's DEPTH over a block (0.2.9): from the depth the last block reached (*cdq, Q8) to this block's (cdepth), *cst a sample
- * (the read point's sweep is (sine + 1) x depth: a depth that jumped at a block's start jumped the read point, up to ~3 samples a block
+ * (the read point's sweep is the triangle x depth: a depth that jumped at a block's start jumped the read point, up to ~3 samples a block
  * while PERFORM's SPACE or the matrix moved it: a click a block, a buzz at 1.4 kHz). The loops read (sine + 32768) x (cdq >> 4) >> 12: a
  * depth that holds (cst 0, cdq = cdepth << 8) gives (sine + 32768) x cdepth >> 8 exactly, as before (bit for bit). What a block cannot
  * reach (under 32 / 256 of a sample of depth) the next one starts from */
@@ -636,29 +633,83 @@ static inline void BUS_FN(cho_glide)(int32_t cdepth, int32_t *cdq, int32_t *cst)
     BUS_FX.cho_on = 1;
 }
 
-/* The chorus's read (a modulated tap of the line BUS_CHO, linear interpolation, Q8 delay: 400 + (sine + 1) x depth samples) at the LFO phase ph.
- * L/RRY 0.2.21: STEREO and LAYER (the bus has a side: dsd given) read the one line twice, the left tap at the LFO's phase, the right CHO_OFF
- * of a turn on, so the two channels never move together; the return is their mid (the wet bus) and half their difference, the side, goes to
- * the left and from the right of the dry mix (mix_l, mix_r: as PING-PONG's, not through SPREAD, the width is fixed). DUEL / SPLIT (no side:
- * each part's own side) keep the one tap, bit for bit. DEPTH 0: both taps equal, the side exactly 0, the mid the old tap (bit for bit) */
+/* The chorus (L/RRY, from DUELL 1.4, the owner's choice 2026-11-23, DUELL research/chorus-study_2026-11-22.html A): a bucket-brigade (BBD) chorus
+ * after the Juno-60 / 106. One line, two read points moved in opposite directions by one triangle LFO (no stop at the ends: the pitch shift is
+ * steady, then turns), each read 1.7 ms + the sweep: DEPTH 60 (the default) sweeps 1.7 .. 5.3 ms as the Juno, DEPTH 127 up to 9.3 ms.
+ * Before the line (cho_put) a one-pole low-pass (~9 kHz) and a soft saturation (x - x^3 / 6: -1.6 dB at full scale, none when quiet)
+ * and a very faint hiss (~ -78 dBFS, only while a sound is sent: silence stays exactly 0); after it (cho_tap) the same low-pass on each
+ * read point (*lp, the left's and the right's own state). RATE and DEPTH are the knobs they were.
+ * STEREO (the bus has a side: dsd given) reads both points, the right CHO_OFF (half a turn) on: the triangle's opposite, so the two move
+ * apart; the return is their mid (the wet bus, the pitch shifts largely cancel: a wide, calm sound) and half their difference, the side,
+ * goes to the left and from the right of the dry mix (mix_l, mix_r: as PING-PONG's, not through SPREAD). No side: the left point alone.
+ * DEPTH 0: both points at 1.7 ms, the side exactly 0 */
 #ifndef CHO_OFF
-#define CHO_OFF 0x40000000u                             /* a quarter turn (see SPEC: the chorus) */
+#define CHO_OFF 0x80000000u                             /* half a turn: the triangle's opposite (see SPEC: the chorus) */
 #endif
-static inline int32_t BUS_FN(cho_tap)(uint32_t ph, int32_t cdq, uint32_t cw)
+#define CHO_BASE (75 << 8)                              /* the shortest read, Q8 samples (1.7 ms) */
+#define CHO_SWK 7237                                    /* the sweep per DEPTH, Q14: DEPTH 60 (cdepth 360) sweeps 159 samples (3.6 ms) */
+#define CHO_LPK 23700                                   /* the BBD's low-passes, Q15 (one pole, ~9 kHz at 44.1 kHz) */
+#define CHO_SAT 5461                                    /* the soft saturation x - x^3 / 6, Q15 (1/6) */
+static inline int16_t BUS_FN(cho_put)(int32_t in)
 {
-    int32_t r = (400 << 8) + (((osc_sine(ph) + 32768) * (cdq >> 4)) >> 12);
+    int32_t x = clamp(in >> 1, -32768, 32767), b = BUS_FX.cho_bl;
+    b += ((x - b) * CHO_LPK + 16384) >> 15;             /* (rounded: a low-pass that settles to exactly 0 on silence, see cho_zrun) */
+    BUS_FX.cho_bl = b;
+    x = b - (((((b * b) >> 15) * b) >> 15) * CHO_SAT >> 15);
+    if ((in >> 1) && song.chs) {                        /* the hiss, while a sound is sent and HISS is ON (core.h G_CHS) */
+        BUS_FX.cho_n = BUS_FX.cho_n * 1664525u + 1013904223u;
+        x += (int32_t)BUS_FX.cho_n >> 28;
+    }
+    return (int16_t)clamp(x, -32768, 32767);
+}
+static inline int32_t BUS_FN(cho_tap)(uint32_t ph, int32_t cdq, uint32_t cw, int32_t *lp)
+{
+    uint32_t t = ph >> 16;
+    int32_t tri = (int32_t)(t < 32768u ? t : 65535u - t);   /* the triangle, 0 .. 32767 */
+    int32_t r = CHO_BASE + ((((tri * (cdq >> 4)) >> 11) * CHO_SWK) >> 14);
     uint32_t ri = (uint32_t)r >> 8;
     int32_t f = r & 255, c0 = BUS_CHO[(cw - ri) & (CHO_LEN - 1u)];
-    int32_t c1 = BUS_CHO[(cw - ri - 1u) & (CHO_LEN - 1u)];
-    return (c0 + (((c1 - c0) * f) >> 8)) << 1;
+    int32_t c1 = BUS_CHO[(cw - ri - 1u) & (CHO_LEN - 1u)], v = c0 + (((c1 - c0) * f) >> 8);
+    *lp += ((v - *lp) * CHO_LPK + 16384) >> 15;
+    return *lp << 1;
+}
+/* a block of the chorus's input into the line (cho_put each sample), from cw on: written before the loop that reads the block, not sample by sample in it
+ * (DUELL 1.4): a read is never nearer than 75 samples (CHO_BASE) and a block is CTL (32), so every read finds the same samples; this keeps the BBD's
+ * low-pass, saturation and hiss out of the fast RAM block (dly_mod, fx_buses_mod: they run there) and in the flash */
+_Static_assert(CTL < 75, "fx_bus.c cho_write: a block must be shorter than the chorus's shortest read");
+static __attribute__((noinline)) void BUS_FN(cho_write)(const int32_t *in, uint32_t n, uint32_t cw)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        BUS_CHO[(cw + i) & (CHO_LEN - 1u)] = BUS_FN(cho_put)(in[i]);
+}
+
+/* The REVERB, the chain's last stage (owner 2026-11-23: CHORUS -> DELAY -> REVERB, each with one MIX): rev_in is the mono of what the delay stage gives (the dry
+ * through the chorus and the delay, at the reverb's wet gain: fx.c mix_sends), the model adds its return to wet (HALL: its side to BUS_HL.sd). Was the tail of fx_buses_m / _mod / _ev */
+static __attribute__((noinline)) void BUS_FN(rev_stage)(const int32_t *rev_in, int32_t *wet, uint32_t n)
+{
+    int32_t rt = song.g[G_RTYPE];
+    rt = rt >= 1 && rt <= 5 ? rt : 0;                   /* (an unknown value: ROOM) */
+    BUS_HL.side = 0;
+    rev_in = BUS_FN(rev_locut)(rev_in, n);              /* (0.2.14: the reverb's low cut, before every model) */
+    if (BUS_FN(rev_byp)(rev_in, wet, n))
+        return;                                         /* (L/RRY 1.1 BYPASS of the REVERB) */
+    if (rt != BUS_FX.rtype)
+        BUS_FN(rev_switch)(rev_in, wet, n, rt);
+    else
+        BUS_FN(rev_run)((uint32_t)rt, rev_in, wet, n);
 }
 
 /* L/RRY 0.2.21: the chorus loop is left out of a block that cannot give anything. The loops (fx_buses_m, dly_mod, dly_ev) all write cho_in >> 1 (clamped to
  * 16 bits) into the line BUS_CHO; cho_zrun, called by the caller of every path before it runs (fx.c fx_buses, split_buses), counts the zero samples written
- * in a row (cho_z, saturating at CHO_LEN: the whole line is 0). If this block's input is all 0 as well and the whole line was 0 before it, every tap reads 0
+ * in a row (cho_z, saturating at CHO_ZRUN: the whole line is 0; L/RRY 1.4 chorus: CHO_LEN + 32, the BBD's low-pass before the line settles to
+ * exactly 0 within a few samples of silence, those writes are overwritten by then). If this block's input is all 0 as well and the whole line was 0 before it, every tap reads 0
  * whatever the depth, so the chorus adds exactly 0 to the bus and to the dry mix: fx_buses_m (the plain bus) then leaves the chorus out (cho_zs), only its
  * state moving on (write index, LFO phase; the depth glide's state in cho_glide), the same values as the loop leaves; nothing else changes (bit for bit:
  * tests/chorusskip_test.c, built with -DCHO_NOSKIP for the loop as it was). dly_mod and dly_ev (hot RAM / rare paths) run the chorus always. */
+#ifndef CHO_ZRUN
+#define CHO_ZRUN (CHO_LEN + 32u)
+#endif
 #ifdef CHO_SKIP_STATS
 static uint32_t BUS_FN(cho_skipped);                    /* (tests/chorusskip_test.c: the blocks fx_buses_m left the chorus out of) */
 #endif
@@ -670,9 +721,9 @@ static __attribute__((noinline)) void BUS_FN(cho_zrun)(const int32_t *cho_in, ui
 #ifdef CHO_NOSKIP
     BUS_FX.cho_zs = 0;
 #else
-    BUS_FX.cho_zs = (uint8_t)(!nz && z >= CHO_LEN);
+    BUS_FX.cho_zs = (uint8_t)(!nz && z >= CHO_ZRUN);
 #endif
-    z = nz ? 0u : (z + n < CHO_LEN ? z + n : CHO_LEN);
+    z = nz ? 0u : (z + n < CHO_ZRUN ? z + n : CHO_ZRUN);
     BUS_FX.cho_z = (uint16_t)z;
 }
 
@@ -681,10 +732,9 @@ static __attribute__((noinline)) void BUS_FN(cho_zrun)(const int32_t *cho_in, ui
  * delay keeps its feel) and G_DMRATE RATE (the chorus's rates, 0.05 .. 3.4 Hz). DEPTH 0 and at rest: fx_buses_m runs the loop below it
  * as ever (bit for bit, no cost); this runs while DEPTH > 0 and while the depth glides back to 0.
  * Two taps read the line at dl + oL and dl + oR (linear interpolation, dly_tap): oL = dev sin(pl), oR = dev sin(pr + 1/2 turn), pr
- * running 1/16 faster than pl, so they start in opposite phase and drift: the two channels never wobble together. In STEREO and LAYER
+ * running 1/16 faster than pl, so they start in opposite phase and drift: the two channels never wobble together. In STEREO
  * (dsd given) the return is their mid, and half their difference goes to the left and from the right of the dry mix (the side, as
- * PING-PONG's, added here: mix_l, mix_r), the image widens; the line is fed back from the mid (every repeat is chorused again). In DUEL
- * (dsd 0: a part's own side) the left tap alone, bus B a quarter turn behind bus A. PING-PONG: the left return reads at dl + oL, the
+ * PING-PONG's, added here: mix_l, mix_r), the image widens; the line is fed back from the mid (every repeat is chorused again). (dsd 0: a part's own side) the left tap alone, bus B a quarter turn behind bus A. PING-PONG: the left return reads at dl + oL, the
  * loop's end at 2 dl + oR (its side goes through dsd as ever, SPREAD applies).
  * Per sample one or two interpolated reads (the read positions run on, one add each); the LFOs once a block: the offsets run on a
  * straight line between the block's two sine values from where they were (so a change of DEPTH, RATE or the delay time never jumps),
@@ -694,9 +744,10 @@ static __attribute__((noinline)) void BUS_FN(cho_zrun)(const int32_t *cho_in, ui
 static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dmask, uint32_t dl, const int32_t *cho_in, const int32_t *dly_in,
                                                       int32_t *wet, uint32_t n, uint32_t pp, int32_t *dsd)
 {
-    uint32_t i, st = dsd != 0, pl = BUS_FX.dm_pl + (BUS_SPLITB ? 0x40000000u : 0u), pr = BUS_FX.dm_pr + 0x80000000u;
+    uint32_t i, st = dsd != 0, pl = BUS_FX.dm_pl, pr = BUS_FX.dm_pr + 0x80000000u;
     uint32_t inc = LFO_INC[clamp(song.g[G_DMRATE], 0, 127)], w = BUS_FX.dly_w, ppos, qpos, pstep, qstep;
-    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240, dmix = mulq15(song.g[G_DMIX] * 258, byp_dg);   /* (byp_dg: the BYPASS of the DELAY, 32768 = on) */
+    const int32_t dd = ch_dd;                           /* (the delay's dry gain: fx.c ch_dd) */
+    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240, dmix = mulq15(ch_wd, byp_dg);   /* (byp_dg: the BYPASS of the DELAY, 32768 = on) */
     int32_t cdepth = SV_CDEP, dev = clamp(song.g[G_DMDEP], 0, 100) * 1129, cap = (int32_t)(dl << 6);
     int32_t xl = BUS_FX.dm_xl, xr = BUS_FX.dm_xr, el, er, sl, sr, cdq, cst;
     uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL, cw = BUS_FX.cho_w, cph = BUS_FX.cho_ph;
@@ -713,33 +764,38 @@ static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dmask, uint32_t d
     sr = (er - xr) >> CTL_LOG2;
     BUS_FX.dm_pl += inc;
     BUS_FX.dm_pr += inc + (inc >> 4);
+    BUS_FN(cho_write)(cho_in, n, cw);                   /* (the chorus's block into its line first: cho_write) */
     /* the read positions (Q16): w - delay; a sample on they move by 1 less the offset's step */
     ppos = (w << 16) - (dl << 16) - (uint32_t)(xl + sl);
     pstep = 65536u - (uint32_t)sl;
     qpos = (w << 16) - ((pp ? dl << 1 : dl) << 16) - (uint32_t)(xr + sr);
     qstep = 65536u - (uint32_t)sr;
     for (i = 0; i < n; i++) {
-        int32_t y = 0, a, b, r, x;
-        /* chorus: as fx_buses_m's */
-        BUS_CHO[cw & (CHO_LEN - 1u)] = (int16_t)clamp(cho_in[i] >> 1, -32768, 32767);
+        int32_t y = 0, a, b, r, x, yc;
+        /* chorus: as fx_buses_m's (its block is in the line: cho_write) */
         cph += cinc;
         cdq += cst;
-        if (st) {
-            int32_t cl = BUS_FN(cho_tap)(cph, cdq, cw), cr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw), cs = (cl - cr) >> 1;
-            y += (cl + cr) >> 1;
-            mix_l[i] += cs;
-            mix_r[i] -= cs;
-        } else {
-            y += BUS_FN(cho_tap)(cph, cdq, cw);
+        {                                                   /* (the left read once, both paths: one copy of the BBD read in the code) */
+            int32_t cl = BUS_FN(cho_tap)(cph, cdq, cw, &BUS_FX.cho_lpl);
+            if (st) {
+                int32_t cr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw, &BUS_FX.cho_lpr), cs = CH_G((cl - cr) >> 1, dd);
+                y += (cl + cr) >> 1;
+                mix_l[i] += cs;
+                mix_r[i] -= cs;
+            } else {
+                y += cl;
+            }
         }
         cw++;
-        if (pp) {                                       /* PING-PONG (STEREO / LAYER): the left return and the loop's end, each its own tap */
+        yc = y;                                         /* (the chain: the chorus's output goes into the delay, and out at the delay's dry gain) */
+        y = CH_G(y, dd);
+        if (pp) {                                       /* PING-PONG: the left return and the loop's end, each its own tap */
             int32_t yl, yr;
             a = dly_tap(BUS_DLY, dmask, ppos);
             b = dly_tap(BUS_DLY, dmask, qpos);
             BUS_FX.dly_lp += mulq15(b - BUS_FX.dly_lp, col);
             r = mulq15(BUS_FX.dly_lp, fb);
-            BUS_DLY[w & dmask] = (int16_t)clamp((dly_in[i] >> 1) + mulq15r(r, fb), -32768, 32767);
+            BUS_DLY[w & dmask] = (int16_t)clamp(((dly_in[i] + (yc & ch_dm)) >> 1) + mulq15r(r, fb), -32768, 32767);
             yl = mulq15(a << 1, dmix);
             yr = mulq15(r << 1, dmix);
             y += (yl + yr) >> 1;
@@ -749,15 +805,15 @@ static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dmask, uint32_t d
             b = dly_tap(BUS_DLY, dmask, qpos);
             x = (a + b) >> 1;
             BUS_FX.dly_lp += mulq15(x - BUS_FX.dly_lp, col);
-            BUS_DLY[w & dmask] = (int16_t)clamp((dly_in[i] >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
+            BUS_DLY[w & dmask] = (int16_t)clamp(((dly_in[i] + (yc & ch_dm)) >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
             y += mulq15(x << 1, dmix);
             r = mulq15(a - b, dmix);
             mix_l[i] += r;
             mix_r[i] -= r;
-        } else {                                        /* DUEL: the one tap */
+        } else {
             x = dly_tap(BUS_DLY, dmask, ppos);
             BUS_FX.dly_lp += mulq15(x - BUS_FX.dly_lp, col);
-            BUS_DLY[w & dmask] = (int16_t)clamp((dly_in[i] >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
+            BUS_DLY[w & dmask] = (int16_t)clamp(((dly_in[i] + (yc & ch_dm)) >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
             y += mulq15(x << 1, dmix);
         }
         w++;
@@ -773,7 +829,7 @@ static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dmask, uint32_t d
 }
 
 /* process the three buses for one block (the delay line BUS_DLY[0 .. dmask], the delay dl); sends in, wet stereo-equal out.
- * pp (L/RRY, SPEC 5c.2; STEREO and LAYER only, the callers of SPLIT pass 0 and the branch is gone): the delay PING-PONGs. The
+ * pp (L/RRY, SPEC 5c.2): the delay PING-PONGs. The
  * mono send goes into one line of 2 x dl that feeds back from its end with the square of the feedback (the same decay in
  * time as the plain delay). The left return is the line at dl (the repeats 1, 3, 5 ...: the send, then the loop's turns), the
  * right the loop's own feedback tap (the repeats 2, 4, 6 ...: the line's end, low-passed, times FDBK). One line, no second
@@ -784,29 +840,35 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dmask, uint32_t dl, const int32_t
                                       const int32_t *rev_in, int32_t *wet, uint32_t n, uint32_t pp, int32_t *dsd)
 {
     uint32_t i;
-    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240;   /* (SV_*: song.g's, or PERFORM's SPACE: fx.c sv; byp_dg: the BYPASS of the DELAY) */
-    int32_t dmix = mulq15(song.g[G_DMIX] * 258, byp_dg);
-    int32_t cdepth = SV_CDEP, rt, cdq, cst;
-    uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL, st = dsd != 0;   /* (st: STEREO / LAYER, the chorus has a side) */
+    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240;   /* (byp_dg: the BYPASS of the DELAY) */
+    int32_t dmix = mulq15(ch_wd, byp_dg), dd = ch_dd;   /* (the delay's MIX: its wet and dry gains, fx.c ch_wd / ch_dd) */
+    int32_t cdepth = SV_CDEP, cdq, cst;
+    uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL, st = dsd != 0;   /* (st: the chorus has a side) */
     uint32_t cw = BUS_FX.cho_w, cph = BUS_FX.cho_ph, cz = BUS_FX.cho_zs;
     BUS_FN(cho_glide)(cdepth, &cdq, &cst);
+    if (!cz)
+        BUS_FN(cho_write)(cho_in, n, cw);               /* (the chorus's block into its line first: cho_write) */
     for (i = 0; i < n; i++) {
-        int32_t y = 0, x, r;
-        /* chorus: modulated short delay, 5..15 ms (cz: the line and this block's input are 0, the chorus gives 0: see cho_zrun) */
+        int32_t y = 0, x, r, yc;
+        /* chorus: the BBD, 1.7 .. 9.3 ms (cz: the line and this block's input are 0, the chorus gives 0: see cho_zrun) */
         if (!cz) {
-            BUS_CHO[cw & (CHO_LEN - 1u)] = (int16_t)clamp(cho_in[i] >> 1, -32768, 32767);
             cph += cinc;
             cdq += cst;
-            if (st) {
-                int32_t cl = BUS_FN(cho_tap)(cph, cdq, cw), cr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw), cs = (cl - cr) >> 1;
-                y += (cl + cr) >> 1;
-                mix_l[i] += cs;
-                mix_r[i] -= cs;
-            } else {
-                y += BUS_FN(cho_tap)(cph, cdq, cw);
+            {                                                   /* (the left read once, both paths: one copy of the BBD read in the code) */
+                int32_t cl = BUS_FN(cho_tap)(cph, cdq, cw, &BUS_FX.cho_lpl);
+                if (st) {
+                    int32_t cr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw, &BUS_FX.cho_lpr), cs = CH_G((cl - cr) >> 1, dd);
+                    y += (cl + cr) >> 1;
+                    mix_l[i] += cs;
+                    mix_r[i] -= cs;
+                } else {
+                    y += cl;
+                }
             }
             cw++;
         }
+        yc = y;                                         /* (the chain: the chorus's output into the delay, out at the delay's dry gain) */
+        y = CH_G(y, dd);
         /* delay with a low-passed feedback */
         if (pp) {
             int32_t x2 = BUS_DLY[(BUS_FX.dly_w - 2u * dl) & dmask], yl, yr;
@@ -814,7 +876,7 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dmask, uint32_t dl, const int32_t
             BUS_FX.dly_lp += mulq15(x2 - BUS_FX.dly_lp, col);
             r = mulq15(BUS_FX.dly_lp, fb);              /* the right return: the loop's end, once round */
             BUS_DLY[BUS_FX.dly_w & dmask] =
-                (int16_t)clamp((dly_in[i] >> 1) + mulq15r(r, fb), -32768, 32767);
+                (int16_t)clamp(((dly_in[i] + (yc & ch_dm)) >> 1) + mulq15r(r, fb), -32768, 32767);
             BUS_FX.dly_w++;
             yl = mulq15(x << 1, dmix);
             yr = mulq15(r << 1, dmix);
@@ -824,7 +886,7 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dmask, uint32_t dl, const int32_t
             x = BUS_DLY[(BUS_FX.dly_w - dl) & dmask];
             BUS_FX.dly_lp += mulq15(x - BUS_FX.dly_lp, col);
             BUS_DLY[BUS_FX.dly_w & dmask] =
-                (int16_t)clamp((dly_in[i] >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
+                (int16_t)clamp(((dly_in[i] + (yc & ch_dm)) >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
             BUS_FX.dly_w++;
             y += mulq15(x << 1, dmix);
         }
@@ -840,16 +902,7 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dmask, uint32_t dl, const int32_t
     BUS_FX.cho_zs = 0;                                  /* (the flag is for one block: a call that did not come through cho_zrun never skips) */
     BUS_FX.cho_w = cw;
     BUS_FX.cho_ph = cph;
-    rt = song.g[G_RTYPE];
-    rt = rt >= 1 && rt <= 5 ? rt : 0;                   /* (an unknown value: ROOM) */
-    BUS_HL.side = 0;
-    rev_in = BUS_FN(rev_locut)(rev_in, n);              /* (0.2.14: the reverb's low cut, before every model) */
-    if (BUS_FN(rev_byp)(rev_in, wet, n))
-        return;                                         /* (L/RRY 1.1 BYPASS of the REVERB) */
-    if (rt != BUS_FX.rtype)
-        BUS_FN(rev_switch)(rev_in, wet, n, rt);
-    else
-        BUS_FN(rev_run)((uint32_t)rt, rev_in, wet, n);
+    (void)rev_in;                                       /* (the chain: the reverb runs after the delay's output is mixed, fx.c mix_sends: rev_stage) */
 }
 
 /* the same as fx_buses_m while the delay's MODULATION runs (dly_mod for the chorus and the delay, then the reverb as fx_buses_m's tail): a
@@ -857,25 +910,15 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dmask, uint32_t dl, const int32_t
 static __attribute__((noinline)) void BUS_FN(fx_buses_mod)(uint32_t dmask, uint32_t dl, const int32_t *cho_in, const int32_t *dly_in,
                                                            const int32_t *rev_in, int32_t *wet, uint32_t n, uint32_t pp, int32_t *dsd)
 {
-    int32_t rt;
     BUS_FN(dly_mod)(dmask, dl, cho_in, dly_in, wet, n, pp, dsd);
-    rt = song.g[G_RTYPE];
-    rt = rt >= 1 && rt <= 5 ? rt : 0;
-    BUS_HL.side = 0;
-    rev_in = BUS_FN(rev_locut)(rev_in, n);              /* (0.2.14: the reverb's low cut, before every model) */
-    if (BUS_FN(rev_byp)(rev_in, wet, n))
-        return;                                         /* (L/RRY 1.1 BYPASS of the REVERB) */
-    if (rt != BUS_FX.rtype)
-        BUS_FN(rev_switch)(rev_in, wet, n, rt);
-    else
-        BUS_FN(rev_run)((uint32_t)rt, rev_in, wet, n);
+    (void)rev_in;                                       /* (the chain: the reverb runs after, fx.c mix_sends: rev_stage) */
 }
 
 /* The delay's EVENT modes (L/RRY 0.2.14, owner 2026-10-15; core.h G_DMODE 2 RANDOM, 3 OCT UP since 0.2.16; this code's own mode argument is 1 RANDOM, 2 OCT UP, 0 back to the plain delay). A tempo-synced delay that bends its own repeats on a random
  * share of the clock edges. Based on the idea of the granular delay in the TEMPO firmware of CHOMPI (CHOMPI Club, MIT, <https://github.com/CHOMPI-Club/CHOMPI>,
  * firmware/chompi-tempo): two voices read one delay line; on a random share of the clock edges one retriggers, plays reversed, an octave up or an octave
  * down, then the plain delay comes back. Written here in integer code from that idea, no line of it copied (see LICENSES/MIT-CHOMPI.txt, NOTICE.md).
- * What is L/RRY's: the line is dly_buf itself (no new buffer; STEREO and LAYER only, as PING-PONG: SPLIT runs the plain delay), TIME is the delay time and
+ * What is L/RRY's: the line is dly_buf itself (no new buffer), TIME is the delay time and
  * its edge (the clock: one edge per delay time, doubled while under 2048 samples; counted from PLAY), FDBK and COLR are the loop's (the low-pass in it also
  * tames the octave-up climb: a repeat fed back an octave up each pass), MIX the return's level, SPREAD the side's, CHANCE (G_DMDEP, the card DEPTH is) the
  * share of the edges that fire an event, 0 .. 100 %.
@@ -950,7 +993,7 @@ static inline void BUS_FN(dlyev_tap2)(uint32_t p, int32_t *a, int32_t *b, uint32
     int32_t c0 = BUS_DLY[i & m], d0 = 0;
     if (f)
         c0 += sh_tz((BUS_DLY[(i + 1u) & m] - c0) * (int32_t)f, 8);
-    if (mono) {                                         /* (DUEL: one read, the right channel is the left) */
+    if (mono) {
         *a = *b = c0;
         return;
     }
@@ -1005,9 +1048,8 @@ static inline void BUS_FN(dlyev_read)(dlyev_v_t *v, uint32_t w16, uint32_t dl16,
     }
 }
 /* a clock edge: the draw (CHANCE thr, 0 .. 32767 of the 15-bit draw) and the voices' next events */
-/* 0.2.22, DUEL (the bus has half the line, dlen < DLY_LEN): does the event fit in it? The read head of an event must stay inside the written line and
- * a REVERSE, DOWN or RETRIG one go back from the delay time (an UP one: see dlyev_in). One that does not fit is not played: that edge is an edge without an
- * event (the plain voice goes on). STEREO and LAYER (the whole line): always, as ever. D: the delay time, per: the clock period, in samples */
+/* a REVERSE, DOWN or RETRIG one go back from the delay time (an UP one: see dlyev_in). One that does not fit is not played: that edge is an edge without an
+ * event (the plain voice goes on). The whole line: always. D: the delay time, per: the clock period, in samples */
 static uint32_t BUS_FN(dlyev_fits)(uint32_t ev, uint32_t dl16, uint32_t per, uint32_t dlen)
 {
     uint32_t d = (dl16 >> 16) + 1u, cap = dlen - 1024u;
@@ -1031,7 +1073,7 @@ static void BUS_FN(dlyev_edge)(uint32_t mode, int32_t thr, uint32_t mono, uint32
             ne = BUS_FN(dlyev_rnd)() & 3u;
         } else {
             ne = DE_UP;
-            if (!mono)                                  /* (DUEL: centred, no draw) */
+            if (!mono)
                 pan = (int32_t)((((int32_t)(BUS_FN(dlyev_rnd)() & 65535u) - 32768) * 19661) >> 15);   /* +-0.6 */
         }
         if (!BUS_FN(dlyev_fits)(ne, dl16, per, dlen))
@@ -1061,11 +1103,13 @@ static __attribute__((noinline)) void BUS_FN(dly_ev)(uint32_t dlo, uint32_t dl, 
                                              uint32_t mode, uint32_t pp, int32_t *dsd, uint32_t dlen)
 {
     dlyev_t *e = &BUS_EV;
-    const uint32_t dmask = dlen - 1u, mono = dsd == 0;   /* (0.2.22 DUEL: dsd 0, mono: the events centred, one read, no side; dlen: this bus's line) */
+    const uint32_t dmask = dlen - 1u, mono = dsd == 0;
     uint32_t i, w = BUS_FX.dly_w, per = dl, tgt16 = dl << 16, xt = mode ? 32768u : 0u;
-    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240, dmix = mulq15(song.g[G_DMIX] * 258, byp_dg);   /* (byp_dg: the BYPASS of the DELAY, 32768 = on) */
+    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240, dmix = mulq15(ch_wd, byp_dg);   /* (byp_dg: the BYPASS of the DELAY, 32768 = on) */
     int32_t cdepth = SV_CDEP, cdq, cst, thr = clamp(song.g[G_DMDEP], 0, 100) * 328;
     uint32_t cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL, cw = BUS_FX.cho_w, cph = BUS_FX.cho_ph;
+    const int32_t dd = ch_dd;                           /* (the delay's dry gain: fx.c ch_dd) */
+    int32_t *cm = ch_cm;                                /* (the chorus's output this block: the delay's input with dly_in) */
     if (!e->on) {                                       /* a start from the plain delay: voice 0 plays NONE, the generator on its seed, x at 0 */
         memset(e, 0, sizeof *e);
         e->on = 1;
@@ -1087,17 +1131,21 @@ static __attribute__((noinline)) void BUS_FN(dly_ev)(uint32_t dlo, uint32_t dl, 
     while (per < 2048u)
         per <<= 1;
     BUS_FN(cho_glide)(cdepth, &cdq, &cst);
+    BUS_FN(cho_write)(cho_in, n, cw);                   /* (the chorus's block into its line first: cho_write) */
     for (i = 0; i < n; i++) {                           /* the chorus */
-        BUS_CHO[cw & (CHO_LEN - 1u)] = (int16_t)clamp(cho_in[i] >> 1, -32768, 32767);
         cph += cinc;
         cdq += cst;
-        if (dsd) {                                      /* (STEREO / LAYER: two taps, the mid on wet, the side on the dry mix: see cho_tap) */
-            int32_t cl = BUS_FN(cho_tap)(cph, cdq, cw), cr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw), cs = (cl - cr) >> 1;
-            wet[i] = (cl + cr) >> 1;
-            mix_l[i] += cs;
-            mix_r[i] -= cs;
-        } else {
-            wet[i] = BUS_FN(cho_tap)(cph, cdq, cw);
+        {                                                   /* (the left read once, both paths: one copy of the BBD read in the code) */
+            int32_t cl = BUS_FN(cho_tap)(cph, cdq, cw, &BUS_FX.cho_lpl);
+            if (dsd) {                                      /* (two taps, the mid on wet, the side on the dry mix: see cho_tap) */
+                int32_t cr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw, &BUS_FX.cho_lpr), cs = CH_G((cl - cr) >> 1, dd);
+                cm[i] = (cl + cr) >> 1;
+                mix_l[i] += cs;
+                mix_r[i] -= cs;
+            } else {
+                cm[i] = cl;
+            }
+            wet[i] = CH_G(cm[i], dd);                       /* (the chain: the chorus's output out at the delay's dry gain, and into the delay: cm) */
         }
         cw++;
     }
@@ -1120,7 +1168,7 @@ static __attribute__((noinline)) void BUS_FN(dly_ev)(uint32_t dlo, uint32_t dl, 
                 p = (w << 16) - e->dl16;
                 BUS_FN(dlyev_tap2)(p, &c, &r, dmask, mono);
                 e->lp += sh_tz((c - e->lp) * col, 15);
-                fe = clamp((dly_in[k] >> 1) + sh_tz(e->lp * fb, 15), -32768, 32767);
+                fe = clamp(((dly_in[k] + (cm[k] & ch_dm)) >> 1) + sh_tz(e->lp * fb, 15), -32768, 32767);
                 yl = mulq15(c << 1, dmix);
                 yr = mulq15(r << 1, dmix);
                 wet[k] += (yl + yr) >> 1;
@@ -1157,7 +1205,7 @@ static __attribute__((noinline)) void BUS_FN(dly_ev)(uint32_t dlo, uint32_t dl, 
             BUS_FN(dlyev_read)(&e->v[1], w16, e->dl16, &c, &l, &r, dmask, mono);
             c = clamp(c, -32768, 32767);
             e->lp += sh_tz((c - e->lp) * col, 15);     /* (towards zero: the loop reaches exact silence) */
-            fe = clamp((dly_in[i] >> 1) + sh_tz(e->lp * fb, 15), -32768, 32767);
+            fe = clamp(((dly_in[i] + (cm[i] & ch_dm)) >> 1) + sh_tz(e->lp * fb, 15), -32768, 32767);
             yl = mulq15(l << 1, dmix);
             yr = mulq15(r << 1, dmix);
             ye = (yl + yr) >> 1;
@@ -1171,14 +1219,14 @@ static __attribute__((noinline)) void BUS_FN(dly_ev)(uint32_t dlo, uint32_t dl, 
                     b = BUS_DLY[(w - 2u * dlo) & dmask];
                     BUS_FX.dly_lp += mulq15(b - BUS_FX.dly_lp, col);
                     xo = mulq15(BUS_FX.dly_lp, fb);
-                    fo = clamp((dly_in[i] >> 1) + mulq15r(xo, fb), -32768, 32767);
+                    fo = clamp(((dly_in[i] + (cm[i] & ch_dm)) >> 1) + mulq15r(xo, fb), -32768, 32767);
                     yl = mulq15(a << 1, dmix);
                     yr = mulq15(xo << 1, dmix);
                     yo = (yl + yr) >> 1;
                     so = (yl - yr) >> 1;
                 } else {
                     BUS_FX.dly_lp += mulq15(a - BUS_FX.dly_lp, col);
-                    fo = clamp((dly_in[i] >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
+                    fo = clamp(((dly_in[i] + (cm[i] & ch_dm)) >> 1) + mulq15r(BUS_FX.dly_lp, fb), -32768, 32767);
                     yo = mulq15(a << 1, dmix);
                     so = 0;
                 }
@@ -1201,16 +1249,6 @@ static __attribute__((noinline)) void BUS_FN(dly_ev)(uint32_t dlo, uint32_t dl, 
 static __attribute__((noinline)) void BUS_FN(fx_buses_ev)(uint32_t dlo, uint32_t dl, const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in,
                                                   int32_t *wet, uint32_t n, uint32_t mode, uint32_t pp, int32_t *dsd, uint32_t dlen)
 {
-    int32_t rt;
     BUS_FN(dly_ev)(dlo, dl, cho_in, dly_in, wet, n, mode, pp, dsd, dlen);
-    rt = song.g[G_RTYPE];
-    rt = rt >= 1 && rt <= 5 ? rt : 0;
-    BUS_HL.side = 0;
-    rev_in = BUS_FN(rev_locut)(rev_in, n);              /* (0.2.14: the reverb's low cut, before every model) */
-    if (BUS_FN(rev_byp)(rev_in, wet, n))
-        return;                                         /* (L/RRY 1.1 BYPASS of the REVERB) */
-    if (rt != BUS_FX.rtype)
-        BUS_FN(rev_switch)(rev_in, wet, n, rt);
-    else
-        BUS_FN(rev_run)((uint32_t)rt, rev_in, wet, n);
+    (void)rev_in;                                       /* (the chain: the reverb runs after, fx.c mix_sends: rev_stage) */
 }

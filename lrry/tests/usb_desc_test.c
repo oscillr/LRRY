@@ -3,7 +3,7 @@
 /* Host test of the USB descriptor layouts in src/usb.c (#67), one build per variant:
  *   -DT_CDC=0/1 (LRRY_CDC)  -DT_UAC=0/1 (LRRY_UAC)  -DT_LAYOUT=0..3 (LRRY_USB_LAYOUT)
  *   -DT_ON=0/1 (usb_cdc_on: the console presented or not)  -DT_48K=0/1 (LRRY_UAC_48K, default 1)
- *   -DT_ASF=0/1 (LRRY_UAC_AS_FIRST, default 1: L/RRY 0.2.14, from Felucca 1.5.1 (#67): the audio streaming
+ *   -DT_ASF=0/1 (LRRY_UAC_AS_FIRST, default 1: L/RRY 0.2.14 (#67): the audio streaming
  *   interface first in the AC collection, bcdDevice + 0.08; the interface numbers and endpoints do not move)
  * The device and configuration descriptors come from get_desc(), as GET_DESCRIPTOR sends them, and are
  * parsed as a host does: lengths and wTotalLength, bNumInterfaces, interface numbers 0..n-1 in order, the
@@ -58,7 +58,7 @@ static uint32_t le16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 #define AS_FIRST (T_UAC && T_ASF)
 #define BCD_EXPECT (0x300u + 0x10 * (T_UAC + AUDIO_48K) + 0x08 * AS_FIRST + (CDC_SHOWN ? 1 + 2 * T_LAYOUT : 0))
 
-/* from Felucca 1.5.1 (#67): a model of the kernel AppleUSBAudio parser of macOS up to 15 (AppleUSBAudio-273.4.1,
+/* (#67): a model of the kernel AppleUSBAudio parser of macOS up to 15 (AppleUSBAudio-273.4.1,
  * AUAConfigurationDictionary::parseConfigurationDescriptor), reduced to its walk of the AC collection: the list of
  * baInterfaceNr is walked with the count bInCollection; at a MIDI streaming interface the matching entry is removed
  * from the list while the walk goes on, at an audio streaming interface the walk stops at the match. A look-up past
@@ -319,9 +319,9 @@ int main(void)
 
     /* ---- the released bytes ---- */
     if (CDC_SHOWN && T_LAYOUT == 0)
-        check(AS_FIRST    ? "layout 0 = Felucca 1.0 + the 48 kHz rate (if built) + the AC collection order, nothing else"
-              : AUDIO_48K ? "layout 0 = Felucca 1.0 + the 48 kHz rate (format, EP 0x84 size, bcdDevice), nothing else"
-                          : "layout 0 = Felucca 1.0 byte for byte",
+        check(AS_FIRST    ? "layout 0 = the 1.0 descriptors + the 48 kHz rate (if built) + the AC collection order, nothing else"
+              : AUDIO_48K ? "layout 0 = the 1.0 descriptors + the 48 kHz rate (format, EP 0x84 size, bcdDevice), nothing else"
+                          : "layout 0 = the 1.0 descriptors byte for byte",
               T_UAC ? same_as(dev, c, n, V10_CDC_DEV, V10_CDC_CFG, sizeof V10_CDC_CFG)
                     : same_as(dev, c, n, V10_CDC_NOUAC_DEV, V10_CDC_NOUAC_CFG, sizeof V10_CDC_NOUAC_CFG));
     if (!CDC_SHOWN)

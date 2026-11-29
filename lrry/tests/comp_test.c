@@ -561,6 +561,7 @@ static void dsp_clean(uint32_t mode)                    /* the DSP as at power-o
     lim_env = lim_env_r = LIM_T;
     dc_l = dc_r = dce_l = dce_r = 0;
     memset(&bm, 0, sizeof bm);
+    memset(aw.lp, 0, sizeof aw - sizeof aw.a);   /* (ANALOG WARMTH, 2026-11-26: its filters from rest, as the bench reset) */
     memset(&cmp, 0, sizeof cmp);
     cmp_cfg = 0;
     host_tracks_init();

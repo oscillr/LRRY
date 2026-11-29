@@ -191,7 +191,6 @@ static void con_uac(void)                              /* USB audio input: strea
 
 static void con_status(void)
 {
-    const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     con_puts(LRRY_VERSION_SHOWN);
     con_puts("\r\n");
     con_kv("uptime_ms", (int32_t)fm1_ms);
@@ -238,13 +237,10 @@ static void con_status(void)
     con_kv("c1probe_voice", (int32_t)tc_probe[2]);
     con_kv("c1probe_done", (int32_t)tc_probe[3]);
 #endif
-    con_kv("track", (int32_t)song.sel + 1);
+    con_kv("track", (int32_t)0u + 1);
     con_kv("batt_raw", song.batt_raw);
-    con_puts("engine ");
-    con_puts(eng_shown(e->name));
-    con_puts("\r\n");
     con_puts("preset ");
-    con_puts(ds_name(TSEL->eng_req % NENGINES, TSEL->preset));   /* (L/RRY: the factory sound, sounds.c) */
+    con_puts(ds_name(TSEL->preset));                   /* (the sound, sounds.c) */
     con_puts("\r\n");
     con_kv("bpm", song.g[G_BPM]);
     con_kv("playing", song.playing);

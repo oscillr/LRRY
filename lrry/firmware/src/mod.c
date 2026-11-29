@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Modulation matrix: per track eight slots (L/RRY; Felucca had four: slots 5..8 are on ids that were DIGITAL's, core.h PL_*), each SRC -> DST by AMT (-64..63), added to the fixed
+/* Modulation matrix: per track eight slots (slots 5..8 are on the ids core.h PL_* frees), each SRC -> DST by AMT (-64..63), added to the fixed
  * routings (ENV DEST, LFO DEST). Runs in the audio ISR (fx.c mix_part, voice.c track_render).
  *
  * Sources, Q15:
  *   LFO   the track LFO with its FADE (as LFO DEST), bipolar; with LFO 2 POL UNI 0..1 (1.2)
- *   ENV   the amp envelope of the voice (after the engine's own amp curve, as ENV DEST), 0..1
+ *   ENV   the amp envelope of the voice (as ENV DEST), 0..1
  *   VEL   the note-on velocity (before UNISON's level scaling), 0..1
  *   KEY   the note relative to C4, bipolar: +-64 semitones = +-1 (an octave = 0.19)
  *   RAND  a new random value per note-on (its own generator: the shared rng is not touched), bipolar
@@ -23,13 +23,13 @@
  *         move together); read from t->mf, which morph_begin sets before each block of the part. No feedback: the fader is no parameter (no destination reaches it), the morph never rolls a
  *         route from MORPH nor a route to it (morph.c morph_slot), and the morph's blend is written before the matrix
  *         runs (fx.c mix_block: morph_begin, then mix_part's mod_begin), which reads the fader only
- *   ENV2  (L/RRY) the voice's ENV 2 (voice.c env2_tick: ATK2 DEC2 SUS2 REL2, ENV SYNC as ENV's; no engine curve), 0..1.
+ *   ENV2  (L/RRY) the voice's ENV 2 (voice.c env2_tick: ATK2 DEC2 SUS2 REL2, ENV SYNC as ENV's), 0..1.
  *         It runs only while an active slot reads it (mod.e2), so it costs nothing and changes nothing unread
  * Destinations (L/RRY phase 51: the list is the L/RRY voice's, the enum MD_* below says what each number moves; the text that follows is L/RRY's and names some that L/RRY no longer has):
  *   per voice (vmod_t, like the fixed routings):
  *     PITCH  AMT 63 at a full source = +-11.8 semitones (as LFO DEST PIT)
  *     CUT    m->cutoff, SHP m->shape: AMT 63 = +-63 steps (as ENV DEST); the sums are clamped to what
- *            the fixed routings can reach, so the engines see no new range
+ *            the fixed routings can reach, so the voice sees no new range
  *     AMP    a gain <= 1: AMT > 0 the source opens it (AMT 64: silent at 0, full at 1), AMT < 0 closes it
  *            (bipolar sources as 0..1, as LFO DEST AMP); several AMP slots multiply
  *   per track, once per block: PAN, DIST CHO DLY REV (the sends), RATE (LFO rate), VIB (LFO DEST PIT, the
@@ -49,9 +49,8 @@
  *   L/RRY 0.2.7, per block as PAN: LEVEL (the part's), the INSERT's A B C and MIX, the EQ's LOW MID HIGH gains, DUCK DEPTH,
  *     ENV 2's ATK DEC SUS REL and its FLT / SHP depths, RES (the multimode filter's: the engines with no filter of their
  *     own). The bus values CHORUS RATE / DEPTH, DELAY FDBK, the delay modulation's DEPTH / RATE, REVERB SIZE / DAMP: an
- *     offset per part on a global value (mod_bus: in DUEL each part moves its own bus, in STEREO / LAYER the parts add).
- *     An engine slot the matrix cannot move (mod_e_why: unused, WAVE's TABLE, FM6's SLOT, read only at a note-on) does
- *     nothing (TABLE is skipped, the rest is never read in the block); the MATRIX page shows it faded with the reason
+ *     offset per part on a global value.
+  *     nothing (TABLE is skipped, the rest is never read in the block); the MATRIX page shows it faded with the reason
  * A per-voice source on a per-block destination takes the latest note-on's value (VEL, KEY, RAND), ENV the
  * envelope of the latest note-on's voice (one block late, 0 when it has ended).
  *
@@ -59,7 +58,7 @@
  * part's block (its render and its mix in fx.c mix_part) and mod_end puts the stored values back. Both run
  * in the audio ISR, so nothing outside it ever sees a modulated value (the UI, the editor, projects and
  * presets read and write t->p from the main loop, which the ISR preempts; TIMER5 only fills the MIDI rings),
- * and the engines read t->p as before. An engine reads its parameters in note_on (events_block) unmodulated.
+ * and the voice reads t->p as before. note_on (events_block) reads its parameters unmodulated.
  * Nothing active (every slot with SRC, DST or AMT at 0): no work, and the sound is bit-identical. */
 enum { MS_OFF, MS_LFO, MS_ENV, MS_VEL, MS_KEY, MS_RAND, MS_MODW, MS_AT, MS_EXPR, MS_SH, MS_SLEW,
        MS_ENV2,                                   /* L/RRY: ENV 2 of the voice (voice.c env2_tick), 0..1 */
@@ -71,20 +70,20 @@ enum { MS_OFF, MS_LFO, MS_ENV, MS_VEL, MS_KEY, MS_RAND, MS_MODW, MS_AT, MS_EXPR,
        MS_BREATH, MS_FOOT,                        /* L/RRY 1.1 (owner): MIDI CC2 (BREATH CONTROLLER) and CC4 (FOOT CONTROLLER) of the part's channel, 0..127 as the mod wheel (0..1), appended */
        MS_N };
 /* L/RRY phase 51 (owner: "populate the matrix the way L/RRY does; remove the targets that do not exist; pan a major focus"; LRRY/PHASE51_MATRIX_REPORT.md): the destinations of the L/RRY voice.
- * Every number that moved something L/RRY does not have (TIMBRE's engine shape input, the SATURATOR, the three sends, the engine's eight values, the INSERT, the EQ, the DUCK, the effect buses, SPACE,
+ * Every number that moved something L/RRY does not have (TIMBRE's old shape input, the SATURATOR, the three sends, the eight old slot values, the INSERT, the EQ, the DUCK, the effect buses, SPACE,
  * ENV 2's retired TIMBRE depth, the retired SIDE) was freed and given an L/RRY value; the numbers of the destinations L/RRY kept did not move. The stored format stays one byte, 64 destinations (the
  * motion records' virtual targets 192 + the number, core.h MOTION_VBASE; lk_virt). Per voice (vmod_t): PITCH, MULTI CUTOFF, AMP LEVEL (MD_PER_VOICE). Every other one is per block, as PAN: mod_begin writes
  * the part's stored value t->p[id] for the block, lrry_decode (lrry_param.c) reads it once a block, mod_end puts it back. The knob shows them by group (params.c MDST_ORDER, ui_graph.c MDST_GRP).
- * Not offered (mod_dst_removed): L/RRY's retired LFO master depths 20 and 22 (the LFO LEVEL cards replaced them), and the spare numbers 42..45, 56, 62 (a stored route to one does nothing) */
+ * Not offered (mod_dst_removed): the spare numbers 56 and 62 (a stored route to one does nothing); on the Force the four effect values. 2026-11-24 (owner): LFO 1 / LFO 2 LEVEL (20, 22) are offered again, 43..45 are CHORUS MIX, DELAY MIX, DELAY FEEDBACK */
 enum { MD_OFF, MD_PITCH, MD_CUT,
-       MD_TIMBRE,                                 /*  3 TIMBRE: OSC 1 and OSC 2's first model control (P1: PULSE WIDTH, SYNC RATIO, SUPERSAW DETUNE, FM RATIO, FOLD AMOUNT), per block (was L/RRY's engine shape input) */
+       MD_TIMBRE,                                 /*  3 TIMBRE: OSC 1 and OSC 2's first model control (P1: PULSE WIDTH, SYNC RATIO, SUPERSAW DETUNE, FM RATIO, FOLD AMOUNT), per block (was the old shape input) */
        MD_AMP, MD_PAN,                            /*  4 AMP LEVEL (per voice), 5 PAN (the part's) */
        MD_NZPAN, MD_RGPAN, MD_DAPAN, MD_DBPAN,    /*  6..9 NOISE PAN, RING PAN, DIRT A PAN, DIRT B PAN (were SATURATION and the three sends) */
        MD_RATE, MD_VIB,                           /* 10 LFO 1 RATE, 11 LFO 1 DEPTH (the pitch's) */
-       MD_O1P1, MD_O1P2, MD_O1P3, MD_O2P1, MD_O2P2, MD_O2P3,   /* 12..17 OSC 1 and OSC 2's model controls P1 P2 P3, named by the MODEL (were the engine's slots E1..E6) */
+       MD_O1P1, MD_O1P2, MD_O1P3, MD_O2P1, MD_O2P2, MD_O2P3,   /* 12..17 OSC 1 and OSC 2's model controls P1 P2 P3, named by the MODEL (were the old slots E1..E6) */
        MD_O1LVL, MD_O2LVL,                        /* 18, 19 OSC 1 LEVEL, OSC 2 LEVEL (were E7, E8) */
-       MD_DEPTH,                                  /* 20 L/RRY's retired LFO 1 master depth (not offered; the code stays in the mod_depth readers) */
-       MD_RATE2, MD_DEPTH2,                       /* 21 LFO 2 RATE, 22 L/RRY's retired LFO 2 master depth (not offered) */
+       MD_DEPTH,                                  /* 20 LFO 1 LEVEL, the LFO's master depth (offered again, owner 2026-11-24; a lock records the LFO 1 LEVEL card) */
+       MD_RATE2, MD_DEPTH2,                       /* 21 LFO 2 RATE, 22 LFO 2 LEVEL (offered again, owner 2026-11-24) */
        MD_LEVEL,                                  /* 23 PATCH LEVEL (P_TRIM) */
        MD_NZLVL, MD_RGLVL,                        /* 24, 25 NOISE LEVEL, RING LEVEL (were INSERT A, B) */
        MD_O1CRS, MD_O1FIN, MD_O2CRS, MD_O2FIN,    /* 26..29 OSC 1 COARSE, OSC 1 FINE, OSC 2 COARSE, OSC 2 FINE (were INSERT C, INSERT MIX, EQ LOW, EQ MID) */
@@ -93,7 +92,8 @@ enum { MD_OFF, MD_PITCH, MD_CUT,
        MD_O1BAL,                                  /* 37 OSC 1 BALANCE (the A / B filter balance of the source; was FILTER ENV TIMBRE, retired) */
        MD_RES,                                    /* 38 MULTI RES */
        MD_O2BAL, MD_NZBAL, MD_RGBAL,              /* 39..41 OSC 2 BALANCE, NOISE BALANCE, RING BALANCE (were CHORUS RATE, CHORUS DEPTH, DELAY FEEDBACK) */
-       MD_SPARE42, MD_SPARE43, MD_SPARE44, MD_SPARE45,   /* 42..45 spare (were the delay modulation's DEPTH and RATE, REVERB SIZE, REVERB DAMPING): not offered */
+       MD_REV,                                    /* 42 REVERB SEND (P_REV, per block; owner 2026-11-23: the effects are back, the matrix reaches the send as on DUELL; not offered with LRRY_FX_SENDS 0, the Force) */
+       MD_CHO, MD_DLY, MD_DFB,                    /* 43 CHORUS MIX (P_CHOR), 44 DELAY MIX (P_DLY), 45 DELAY FEEDBACK (G_DFDBK through mod_dfb: the delay runs after the part's window) (owner 2026-11-24; were spares) */
        MD_FMODE,                                  /* 46 MULTI MODE (P_FREEC, L/RRY's 0..127 blend: the matrix moves it smoothly) */
        MD_AATK, MD_ADEC, MD_ASUS, MD_AREL,        /* 47..50 AMP ENV ATTACK DECAY SUSTAIN RELEASE: voice.c esync_coef reads the block's values, the envelope stays continuous */
        MD_CUT2,                                   /* 51 TWIN CUTOFF (per note: mod_f2_voice) */
@@ -101,20 +101,18 @@ enum { MD_OFF, MD_PITCH, MD_CUT,
        MD_DRIVE,                                  /* 53 DIRT A DRIVE (P_DRV2: L/RRY's FILTER DRIVE; on CRUSH the bit depth) */
        MD_BLEND,                                  /* 54 FILTER BLEND (added to every source's A / B balance) */
        MD_SUBLVL,                                 /* 55 SUB LEVEL */
-       MD_SPARE56,                                /* 56 spare (was SPACE): not offered */
+       MD_DADRY,                                  /* 56 DIRT A DRY (owner 2026-11-25; was the spare 56, SPACE before) */
        MD_O1PAN, MD_O2PAN, MD_FAPAN, MD_FBPAN, MD_SUBPAN,   /* 57..61 OSC 1 PAN, OSC 2 PAN, MULTI FILTER PAN, TWIN FILTER PAN, SUB PAN */
-       MD_SPARE62,                                /* 62 spare (was SIDE): not offered */
+       MD_DBDRY,                                  /* 62 DIRT B DRY (owner 2026-11-25; was the spare 62, SIDE before) */
        MD_BDRV,                                   /* 63 DIRT B DRIVE (on CRUSH the bit depth) */
        MD_N };
 #define MD_PER_VOICE(d) ((d) == MD_PITCH || (d) == MD_CUT || (d) == MD_AMP)   /* the destinations each voice sums for itself (vmod_t); every other one is per block */
-#define MD_SPARE(d) (((d) >= MD_SPARE42 && (d) <= MD_SPARE45) || (d) == MD_SPARE56 || (d) == MD_SPARE62)
+#define MD_SPARE(d) ((void)(d), 0)               /* (no spare numbers since 2026-11-25: 56 and 62 are DIRT A / B DRY) */
 #define MD_OSCP(d) ((d) >= MD_O1P1 && (d) <= MD_O2P3)  /* an oscillator's model control: its name and whether it acts follow the MODEL */
 #define MD_N_026 (MD_DEPTH2 + 1)                  /* 0.2.6's destinations: the morph's WILD roll picks among these only (morph.c) */
-#define MG_NB 7                                   /* L/RRY's bus values in song.g (the effects' CHORUS, DELAY, REVERB values): L/RRY has no destination for them (the effects are hidden), mod_bus has nothing to write */
-#define MG_N (MG_NB + 1)
 _Static_assert(NELEM(N_MSRC) == MS_N && NELEM(N_MDST) == MD_N, "N_MSRC / N_MDST == MS_* / MD_*");
 _Static_assert(MD_TIMBRE == 3 && MD_DBPAN == 9 && MD_O1P1 == 12 && MD_O2LVL == 19 && MD_LEVEL == 23 && MD_DBLVL == 31 && MD_O1BAL == 37 && MD_RES == 38 && MD_RGBAL == 41 && MD_FMODE == 46 && MD_AATK == 47 &&
-               MD_SPARE56 == 56 && MD_O1PAN == 57 && MD_BDRV == 63 && MD_N == 64 && MD_N <= 64, "matrix DST: the L/RRY numbers (phase 51); 64 at most (one byte with the motion targets)");
+               MD_DADRY == 56 && MD_DBDRY == 62 && MD_O1PAN == 57 && MD_BDRV == 63 && MD_N == 64 && MD_N <= 64, "matrix DST: the L/RRY numbers (phase 51); 64 at most (one byte with the motion targets)");
 _Static_assert(MD_CUT2 == EXT_MD_CUT2 && MD_RES2 == EXT_MD_RES2 && MD_DRIVE == EXT_MD_DRIVE && MD_BLEND == EXT_MD_BLEND && MD_SUBLVL == EXT_MD_SUBLVL && MS_CYCLE == EXT_MS_CYCLE && MS_BREATH == 15 && MS_FOOT == 16 && MS_N == 17,
                "ext.h: the matrix numbers 51..55 and source 14");
 _Static_assert(P_DEC == P_ATK + 1 && P_SUS == P_ATK + 2 && P_REL == P_ATK + 3, "the AMP ENV times in a row");
@@ -126,9 +124,9 @@ _Static_assert(P_M2SRC == P_M1SRC + 3 && P_M4AMT == P_M1SRC + 11 && P_M5SRC == P
  * (t->p[...] and put back by mod_end), the same per-note lists (f2m / cym -> vrm). They do not use a matrix slot. Route index k = NMSLOT + 2 + i (NMSLOT and NMSLOT + 1 are the LFOs' own slews) */
 typedef struct { uint8_t src, dst, id; } vr_t;    /* id: the stored depth (a core id or an extension slot's wide id: every one fits the byte) */
 static const vr_t VR[] = {
-    {MS_ENV2, MD_BLEND, XW_BASE + X_E2BLD}, {MS_ENV2, MD_DRIVE, XW_BASE + X_E2DADRV}, {MS_ENV2, MD_RES, XW_BASE + X_E2RES},   /* FILTER ENV DEST: FILTER BLEND, DIRT A DRIVE (L/RRY's FILTER DRIVE), MULTI RES */
+    {MS_ENV2, MD_TIMBRE, P_E2SHP},                                                             /* FILTER ENV DEST K4: TIMBRE (owner 2026-11-23; its K1 MULTI CUTOFF, K2 TWIN CUTOFF and K3 PITCH are direct depths in the voice). FILTER BLEND, DIRT A DRIVE and MULTI RES left the page: mod_legacy_move */
     {MS_ENV, MD_BDRV, XW_BASE + X_EDBDRV},                                                     /* AMP ENV DEST: DIRT B DRIVE (L/RRY phase 51: L/RRY's SATURATION, the last stage, is DIRT B) */
-    {MS_CYCLE, MD_CUT2, XW_BASE + X_CYCUT2}, {MS_CYCLE, MD_O1PAN, XW_BASE + X_CYPAN}, {MS_CYCLE, MD_PITCH, XW_BASE + X_CYPIT},   /* CYCLE ENV 2/2: TWIN CUTOFF, OSC 1 PAN (L/RRY: was the part's PAN; the card stays printed PAN), PITCH (the first and the last per note: vrm) */
+    {MS_CYCLE, MD_CUT2, XW_BASE + X_CYCUT2}, {MS_CYCLE, MD_O1PAN, XW_BASE + X_CYPAN}, {MS_CYCLE, MD_PITCH, XW_BASE + X_CYPIT},   /* CYCLE ENV 2/2: TWIN CUTOFF, OSC 1 PAN (L/RRY: was the part's PAN; the card says OSC 1 PAN since 2026-11-23), PITCH (the first and the last per note: vrm) */
     {MS_LFO2, MD_RES2, XW_BASE + X_L2RES2}, {MS_LFO2, MD_FAPAN, XW_BASE + X_L2FAPAN}, {MS_LFO2, MD_BLEND, XW_BASE + X_L2BLD},   /* LFO 2 DEST: TWIN RES, MULTI FILTER PAN (phase 51: was MULTI MODE), FILTER BLEND */
     {MS_ENV, MD_TIMBRE, P_ED_SHP}, {MS_LFO, MD_TIMBRE, P_LD_SHP},                               /* L/RRY phase 51: AMP DEST's and LFO 1 DEST's TIMBRE (L/RRY's direct shape depths; the voice has no shape input) */
 };
@@ -172,18 +170,19 @@ static uint32_t mod_param(uint32_t d)
                                        [MD_O1LVL] = XW_BASE + X_O1LVL, [MD_O2LVL] = XW_BASE + X_O2LVL, [MD_NZLVL] = XW_BASE + X_NZLVL, [MD_RGLVL] = XW_BASE + X_RGLVL,
                                        [MD_LEVEL] = P_TRIM,   /* 0.2.19: the matrix is the sound's: DST TRIM moves the PATCH TRIM, not the player's mixer level */
                                        [MD_O1CRS] = XW_BASE + X_O1COARSE, [MD_O1FIN] = XW_BASE + X_O1FINE, [MD_O2CRS] = XW_BASE + X_O2COARSE, [MD_O2FIN] = XW_BASE + X_O2FINE,
-                                       [MD_DALVL] = XW_BASE + X_DALVL, [MD_DBLVL] = XW_BASE + X_DBLVL,
+                                       [MD_DALVL] = XW_BASE + X_DALVL, [MD_DBLVL] = XW_BASE + X_DBLVL, [MD_DADRY] = P_DADRY, [MD_DBDRY] = P_DBDRY,
                                        [MD_E2ATK] = P_E2ATK, [MD_E2DEC] = P_E2DEC, [MD_E2SUS] = P_E2SUS, [MD_E2REL] = P_E2REL, [MD_E2FLT] = P_E2FLT,
                                        [MD_O1BAL] = XW_BASE + X_O1BAL, [MD_RES] = P_FREEB, [MD_O2BAL] = XW_BASE + X_O2BAL, [MD_NZBAL] = XW_BASE + X_NZBAL, [MD_RGBAL] = XW_BASE + X_RGBAL,
                                        [MD_FMODE] = P_FREEC, [MD_AATK] = P_ATK, [MD_ADEC] = P_DEC, [MD_ASUS] = P_SUS, [MD_AREL] = P_REL,   /* (T0229: one table, no branches for the newest) */
                                        [MD_CUT2] = P_CUT2, [MD_RES2] = P_RES2, [MD_DRIVE] = P_DRV2, [MD_BLEND] = P_BLEND, [MD_SUBLVL] = XW_BASE + X_SUBLVL,
                                        [MD_O1PAN] = XW_BASE + X_O1PAN, [MD_O2PAN] = XW_BASE + X_O2PAN, [MD_FAPAN] = XW_BASE + X_FAPAN, [MD_FBPAN] = XW_BASE + X_FBPAN,
-                                       [MD_SUBPAN] = XW_BASE + X_SUBPAN, [MD_BDRV] = XW_BASE + X_DBDRV};   /* (CUTOFF 2 is per note, mod_begin leaves it to mod_f2_voice; the rest per block; wide ids fit the byte; the spares 0) */
+                                       [MD_SUBPAN] = XW_BASE + X_SUBPAN, [MD_BDRV] = XW_BASE + X_DBDRV, [MD_REV] = P_REV,
+                                       [MD_CHO] = P_CHOR, [MD_DLY] = P_DLY, [MD_DEPTH] = XW_BASE + X_LFO1LVL, [MD_DEPTH2] = XW_BASE + X_LFO2LVL};   /* (owner 2026-11-24; DEPTH / DEPTH2 routes never reach the per-block list: these ids are their locks'; DELAY FEEDBACK has none: a shared value) */   /* (CUTOFF 2 is per note, mod_begin leaves it to mod_f2_voice; the rest per block; wide ids fit the byte; the spares 0) */
     return d < MD_N ? ID[d] : 0u;
 }
 
 /* TIMBRE (L/RRY phase 51): the first model control of OSC 1 and OSC 2. 1 = it acts on neither: both MODELs are SAW, TRIANGLE or SINE (no P1). A value (a LEVEL of 0) is never a reason.
- * The TIMBRE depth cards (AMP DEST, LFO 1 DEST) hide then, and the matrix's TIMBRE says MODEL (L/RRY 0.2.25's hide rule for the shape input, by the model in place of the engine's wave) */
+ * The TIMBRE depth cards (AMP DEST, LFO 1 DEST) hide then, and the matrix's TIMBRE says MODEL (L/RRY 0.2.25's hide rule for the shape input, by the model) */
 static __attribute__((noinline)) int mod_shp_inert(const track_t *t)
 {
     return !MOD_NP[MOD_MODEL(t, 0)] && !MOD_NP[MOD_MODEL(t, 1)];
@@ -199,73 +198,9 @@ static int mod_oscp_inert(const track_t *t, uint32_t d)
 static __attribute__((noinline)) int mod_dst_removed(uint32_t eng, int32_t d)
 {
     (void)eng;
-    return d == MD_DEPTH || d == MD_DEPTH2 || MD_SPARE(d);
+    return MD_SPARE(d) || (!LRRY_FX_SENDS && (d == MD_REV || d == MD_CHO || d == MD_DLY || d == MD_DFB));   /* (the Force: no effects; owner 2026-11-24: the LFO LEVELs are offered again) */
 }
 
-/* L/RRY phase 51: no destination reaches a bus value or SPACE any more (the effects are hidden; their numbers are L/RRY values now), so nothing writes mod_goff and mgon stays 0: mod_bus,
- * mod_bus_end, mod_space_off and mod_gon_any below are L/RRY's, kept for fx.c's calls, and have nothing to do. L/RRY's text:
- * The bus values (L/RRY 0.2.7): CHORUS RATE / DEPTH, the delay's FDBK and its modulation's DEPTH / RATE, REVERB SIZE / DAMP
- * are global parameters (song.g, one per instrument) while the matrix is a part's. Each part's routes make an OFFSET in the
- * value's own units (AMT 64 at a full source = the whole range, as on the per-block destinations), kept per part
- * (mod_goff, mod_begin). mod_bus writes stored value + the offsets of the parts a bus carries into song.g just before the
- * buses run (fx.c mix_block), clamped to the range, and mod_bus_end puts the stored values back after them: DUEL (SPLIT) has
- * a bus per part, so part 1's routes move bus A's value and part 2's bus B's, never the other's; STEREO and LAYER share one
- * set of buses, so both parts' offsets ADD. As with t->p, all of it runs inside the audio ISR: the UI, the editor and the
- * stores never see a modulated value. Not a bus value: the delay's TIME (a note value: a step moves the read point, a
- * click; the delay modulation's DEPTH is the smooth wobble) */
-static const uint8_t MG_ID[MG_NB] = {G_CRATE, G_CDEPTH, G_DFDBK, G_DMDEP, G_DMRATE, G_RSIZE, G_RDAMP};
-static int16_t mod_goff[NLIVE][MG_N];    /* per part, its offsets (mod_begin) */
-/* per part, in track_t: mgon (0 / 1) an offset is not 0, mdk (0 / 1) an active slot moves DUCK DEPTH (fx.c duck_pump / duck_note let it start) */
-static int16_t mod_gkeep[MG_NB];          /* the stored values mod_bus wrote over */
-static uint8_t mod_gw;                   /* bit per bus value: written (mod_bus_end puts it back) */
-static __attribute__((noinline)) void mod_bus(uint32_t mask)       /* the offsets of the parts in mask (bit per part) onto song.g */
-{
-    uint32_t g, p;
-    for (g = 0; g < MG_NB; g++) {
-        int32_t o = 0;
-        const param_desc_t *gd = &GP[MG_ID[g]];
-        for (p = 0; p < NLIVE; p++)
-            o += (int32_t)((mask >> p) & 1u) * mod_goff[p][g];
-        if (!((mod_gw >> g) & 1u)) {
-            if (!o)
-                continue;
-            mod_gkeep[g] = song.g[MG_ID[g]];
-            mod_gw |= (uint8_t)(1u << g);
-        }
-        song.g[MG_ID[g]] = (int16_t)clamp(mod_gkeep[g] + o, gd->min, gd->max);
-    }
-}
-static __attribute__((noinline)) void mod_bus_end(void)
-{
-    uint32_t g;
-    for (g = 0; g < MG_NB; g++)
-        if ((mod_gw >> g) & 1u)
-            song.g[MG_ID[g]] = mod_gkeep[g];
-    mod_gw = 0;
-}
-/* SPACE's offset (L/RRY 1.1): the sum of both parts' routes to SPACE, in SPACE's own units (-100 .. +100 around PERFORM's value); fx.c space_goal adds it to perf_space */
-static int32_t mod_space_off(void)
-{
-    uint32_t p;
-    int32_t o = 0;
-    for (p = 0; p < NLIVE; p++)
-        o += mod_goff[p][MG_NB];
-    return clamp(o, -200, 200);
-}
-/* any part's bus offsets are not 0 (the send stage: it reads both parts', after the parts) */
-static uint32_t mod_gon_any(void)
-{
-    uint32_t p, a = 0;
-    for (p = 0; p < NLIVE; p++)
-        a |= trk[p].mgon;
-    return a;
-}
-/* L/RRY DUCK (fx.c duck_*): the part's sidechain envelope; dn = how far the gain is down, Q16 (0 = full level, 65536 = silent), ph 0 idle (dn 0), 1 going down, 2 held,
- * 3 coming back, 4 following the PART key (SRC PART); cnt = the hold's samples left; SRC PART: key = this part's level
- * follower (Q: x of mix_part), tg = the reduction it asks of the part now (Q16), on = the other part's key is over THR;
- * SRC PUMP: pos = samples since the last pump, run = it has fired (0: fires at the next tick) */
-typedef struct { int32_t dn, key, tg; uint32_t cnt, pos; uint8_t ph, on, run; } duck_t;
-static duck_t duck_st[NTRK];
 static uint32_t mod_seed = 0x2545F491u;
 static int16_t mod_rand(void)    /* RAND of a note-on: xorshift32, bipolar */
 {
@@ -281,7 +216,7 @@ static int32_t mod_key(uint32_t note) { return clamp(((int32_t)note - 60) * 512,
 static int32_t mod_sh(const track_t *t) { return t->lfo_rnd ? (int32_t)(t->lfo_rnd >> 16) - 32768 : 0; }
 
 /* L/RRY 1.1: CC2 (BREATH CONTROLLER, [0]) and CC4 (FOOT CONTROLLER, [1]) of each part, 0..127; 0 until a controller comes (mod_midi), CC121 resets them. Outside track_t (its size and offsets stay) */
-static uint8_t mod_cc[2][NTRK];
+static uint8_t mod_cc[2];
 /* source s of the track: the per-track ones, the per-voice ones of the latest note-on */
 static int32_t mod_tsrc(const track_t *t, uint32_t s, int32_t lfo)
 {
@@ -311,9 +246,9 @@ static int32_t mod_tsrc(const track_t *t, uint32_t s, int32_t lfo)
     case MS_AT:
         return t->at * 258;
     case MS_BREATH:                                     /* (L/RRY 1.1: CC2 and CC4, the part's, in mod_cc below) */
-        return mod_cc[0][(uint32_t)(t - trk) % NTRK] * 258;
+        return mod_cc[0] * 258;
     case MS_FOOT:
-        return mod_cc[1][(uint32_t)(t - trk) % NTRK] * 258;
+        return mod_cc[1] * 258;
     default:                                            /* EXPR; (4b) MORPH: t->mf, the fader morph_begin set for this block */
         return (s == MS_MORPH ? t->mf : 127 - t->ex_off) * 258;
     }
@@ -358,15 +293,12 @@ typedef struct {
 /* (the matrix round's state in a section of its own, .bss.mxr: the compiler's global merge keeps the layout of the variables it had, so the hot RAM
  * code (tools/hot_fns.py) compiles as before) */
 #define MXR_BSS __attribute__((section(".bss.mxr")))
-static mx_sl_t mx_sl[NLIVE] MXR_BSS;
-/* (join0233: the part's state is found from t, not through a global pointer: on two cores part 2's mod_begin runs on core 1 at the same time as part 1's on core 0) */
+static mx_sl_t mx_sl MXR_BSS;
+
 static __attribute__((noinline)) int32_t mx_slew(const track_t *t, uint32_t k, int32_t x)
 {
-    uint32_t pi = (uint32_t)(t - trk);
-    mx_sl_t *c = pi < NLIVE ? &mx_sl[pi] : 0;
+    mx_sl_t *c = &mx_sl;
     int32_t v, d;
-    if (!c)
-        return x;
     if (!((c->ok >> k) & 1u)) {
         c->ok |= 1u << k;
         c->v[k] = x;
@@ -379,9 +311,8 @@ static __attribute__((noinline)) int32_t mx_slew(const track_t *t, uint32_t k, i
     return v;
 }
 /* per part (0 / 1): an active slot moves the part's PAN, PATCH LEVEL or a send this block, or the part's MORPH window is open (hunt1) (fx.c part_mix ramps them inside the block, mix_ramp).
- * A byte for each part, not a bit of one shared byte (join0233): the two parts' mod_begin may run on two cores, and a bit written by a read-modify-write
- * of a shared byte would lose the other core's write */
-static uint8_t mod_mixmv[NLIVE] MXR_BSS;
+  * of a shared byte would lose the other core's write */
+static uint8_t mod_mixmv MXR_BSS;
 #define MD_MIXED(d) ((d) == MD_PAN || (d) == MD_LEVEL)   /* (L/RRY phase 51: the sends are no destination) */
 
 /* DEPTH: the track LFO's gain (Q15) from the DEPTH slots, 32767 = none (lfo: the LFO unscaled; a per-voice source
@@ -433,23 +364,33 @@ static int mod_is_src(uint32_t id) { return id >= P_M1SRC && id <= P_M4AMT ? (id
 
 /* L/RRY 1.1 (owner, the new DEST pages): the depth cards that are gone move into the matrix, so an existing sound plays the same. A patch that has a value on one of the retired cards
  * (AMP ENV to MULTI CUTOFF, FILTER ENV to TIMBRE, LFO 2 to PITCH / MULTI CUTOFF / TIMBRE) gets a matrix slot with the same source, destination and amount, and the card is set to 0 (the
- * engine no longer reads it). The units are the same (MX_AMT, the same sums in mod_voice_add and voice.c), so the sound is the same. Done as every sound loads (ui.c load_end) and as a
- * project or multi loads (project.c project_restore_runtime). The first free slot (SRC, DST and AMT all 0, after the packing) is used, in the order of the table. A patch with no free slot keeps
+ * voice no longer reads it). The units are the same (MX_AMT, the same sums in mod_voice_add and voice.c), so the sound is the same. Done as every sound loads (ui.c load_end) and as a. The first free slot (SRC, DST and AMT all 0, after the packing) is used, in the order of the table. A patch with no free slot keeps
  * the value on its dead card (the sound changes) and is counted: the return is the number of routes not moved (the report lists such patches in PATCH_REVIEW.md). Not hot code */
 static __attribute__((noinline)) uint32_t mod_legacy_move(track_t *t)
 {
-    static const struct { uint8_t id, src, dst; } L[5] = {
-        {P_ED_FLT, MS_ENV, MD_CUT}, {P_E2SHP, MS_ENV2, MD_TIMBRE},
-        {P_L2PIT, MS_LFO2, MD_PITCH}, {P_L2FLT, MS_LFO2, MD_CUT}, {P_L2SHP, MS_LFO2, MD_TIMBRE}};   /* (L/RRY phase 51: L/RRY's TIMBRE is the L/RRY TIMBRE, MD_TIMBRE) */
+    static const struct { uint8_t id, src, dst; } L[6] = {   /* (owner 2026-11-21: LFO 2 to MULTI CUTOFF, P_L2FLT, is a card again, MULTI FILTER LFO 2 DEPTH: no longer moved) */
+        {P_ED_FLT, MS_ENV, MD_CUT},                               /* (owner 2026-11-23: FILTER ENV to TIMBRE, P_E2SHP, is a card again, FILTER ENV DEST K4: no longer moved) */
+        {P_L2PIT, MS_LFO2, MD_PITCH}, {P_L2SHP, MS_LFO2, MD_TIMBRE},   /* (L/RRY phase 51: L/RRY's TIMBRE is the L/RRY TIMBRE, MD_TIMBRE) */
+        {XW_BASE + X_E2BLD, MS_ENV2, MD_BLEND}, {XW_BASE + X_E2DADRV, MS_ENV2, MD_DRIVE}, {XW_BASE + X_E2RES, MS_ENV2, MD_RES}};   /* (owner 2026-11-23: FILTER ENV DEST's old K2..K4) */
     int16_t *p = t->p;
     uint32_t i, k, lost = 0;
-    byp_m[PART_OF(t)] = 0;                              /* L/RRY 1.1 BYPASS: a sound loads into this part: its bypass switches go off (the shared effects' stay) */
-    for (i = 0; i < 5u; i++) {
+    byp_m = 0;                              /* L/RRY 1.1 BYPASS: a sound loads into this part: its bypass switches go off (the shared effects' stay) */
+    for (i = 0; i < 6u; i++) {
         if (!p[L[i].id])
             continue;
         (void)mod_compact(t);
+        for (k = 0; k < NMSLOT && !(p[MSLOT_ID(k)] == L[i].src && p[MSLOT_ID(k) + 1u] == L[i].dst); k++)
+            ;
+        if (k < NMSLOT) {                   /* (2026-11-23: the same route in a slot already: the two amounts add up, as they did as card and slot) */
+            p[MSLOT_ID(k) + 2u] = (int16_t)clamp(p[MSLOT_ID(k) + 2u] + p[L[i].id], -64, 63);
+            p[L[i].id] = 0;
+            continue;
+        }
         for (k = 0; k < NMSLOT && (p[MSLOT_ID(k)] | p[MSLOT_ID(k) + 1u] | p[MSLOT_ID(k) + 2u]); k++)
             ;
+        if (k == NMSLOT)                    /* (2026-11-23: no empty slot: one at amount 0 does nothing, so it takes the route) */
+            for (k = 0; k < NMSLOT && p[MSLOT_ID(k) + 2u]; k++)
+                ;
         if (k == NMSLOT) {
             lost++;
             continue;
@@ -462,14 +403,19 @@ static __attribute__((noinline)) uint32_t mod_legacy_move(track_t *t)
     return lost;
 }
 /* MATRIX PRESELECTION (L/RRY 1.1, owner; at amount 0, so no sound changes): every EMPTY slot (SRC and DST OFF, AMT 0) of a sound that loads gets the next pair of this list that the sound does
- * not already contain (the same source and destination in any slot, whatever its amount); a used slot stays as it is. Done at LOAD TIME (ui.c load_end for a sound, project.c for a
- * project or multi), after mod_legacy_move, so the moved routes have first claim on the free slots. The visible pair on the matrix page with 0 as its amount is the owner's cue; the owner
+ * not already contain (the same source and destination in any slot, whatever its amount); a used slot stays as it is. Done at LOAD TIME (ui.c load_end for a sound, project.c for a The visible pair on the matrix page with 0 as its amount is the owner's cue; the owner
  * sets the amount. A slot the user later empties (SRC OFF) is filled again the next time a sound loads. One line a pair; line 3 (LFO 2 to SPACE) is the pair the owner changed last */
-/* L/RRY phase 51: L/RRY's pairs 2 (AMP ENV -> REVERB SEND) and 3 (LFO 2 -> SPACE) have no L/RRY destination (no reverb, no SPACE): they are left out, not replaced (the owner picks the pairs:
- * the report's question); pair 1's SATURATION is DIRT B DRIVE, the reading AMP DEST's card has (L/RRY's last stage, the saturator, is DIRT B) */
-#define MP_N 6u
+/* Owner 2026-11-23: all 8 slots, as on DUELL. Pair 2 AMP ENV -> REVERB SEND (the effects are back; on the Force, LRRY_FX_SENDS 0, AMP ENV -> TIMBRE in its place); pair 3 LFO 2 -> MULTI FILTER PAN in place
+ * of DUELL's LFO 2 -> SPACE. Pair 1's SATURATION is DIRT B DRIVE, the reading AMP DEST's card has (L/RRY's last stage, the saturator, is DIRT B) */
+#define MP_N 8u
 static const struct { uint8_t src, dst; } MP_PRE[MP_N] = {
     {MS_AT, MD_BDRV},     /* 1 AFTERTOUCH -> DIRT B DRIVE (L/RRY: SATURATION) */
+#if LRRY_FX_SENDS
+    {MS_ENV, MD_REV},     /* 2 AMP ENV -> REVERB SEND */
+#else
+    {MS_ENV, MD_TIMBRE},  /* 2 (the Force: no reverb) AMP ENV -> TIMBRE */
+#endif
+    {MS_LFO2, MD_FAPAN},  /* 3 LFO 2 -> MULTI FILTER PAN (DUELL: LFO 2 -> SPACE) */
     {MS_CYCLE, MD_RATE},  /* 4 CYCLE -> LFO 1 RATE */
     {MS_RAND, MD_PAN},    /* 5 RANDOM -> PAN */
     {MS_KEY, MD_AREL},    /* 6 KEY TRACK -> AMP ENV RELEASE */
@@ -501,19 +447,19 @@ static __attribute__((noinline)) void mod_preselect(track_t *t)
     }
 }
 
-/* the descriptor whose range a per-block destination's id moves over: the engine's slot, a part's value, an extension slot or the TWIN FILTER's RES 2 by its TYPE (RES / FDBK) */
+/* the descriptor whose range a per-block destination's id moves over: a part's value, an extension slot or the TWIN FILTER's RES 2 by its TYPE (RES / FDBK) */
 static __attribute__((noinline)) const param_desc_t *mod_pd(const track_t *t, uint32_t id)
 {
-    return id >= XW_BASE || id == P_RES2 ? track_desc(t, id) : id >= P_E0 ? &ENGINES[t->engine]->edit[id - P_E0] : &TP[id];
+    return id >= XW_BASE || id == P_RES2 || id >= P_E0 ? track_desc(t, id) : &TP[id];
 }
 
 /* before a part's block (fx.c mix_part): the per-track offsets, the per-block destinations into t->p.
  * 0 = no slot active (then nothing changed) */
 /* L/RRY 1.1 LOCKS on the destinations that have no stored value (PITCH, TIMBRE, VOICE AMP, the bus values, SPACE): a lock's AMOUNT (-64..+63, motion.c motion_setp) per part and destination number,
  * and how many are not 0. mod_begin adds each as a route from a constant full-size source (MX_AMT: AMT 64 = the whole range), the way a matrix slot does; the bus values and SPACE through the part's
- * bus offsets (both parts' add). The sequencer sets them on the step and puts them back (motion.c) */
-static int8_t lk_virt[NLIVE][64];
-static uint8_t lk_virt_n[NLIVE];
+ * bus offsets. The sequencer sets them on the step and puts them back (motion.c) */
+static int8_t lk_virt[64];
+static uint8_t lk_virt_n;
 _Static_assert(MD_N <= 64, "lk_virt: one byte per destination number");
 /* L/RRY 1.1 BYPASS: source s belongs to a bypassed module (LFO 1: LFO, S&H, SLEW; LFO 2; FILTER ENV; CYCLE): a route from it sends nothing (skipped, as an unused source) */
 static inline uint32_t byp_src(const track_t *t, uint32_t s)
@@ -523,11 +469,11 @@ static inline uint32_t byp_src(const track_t *t, uint32_t s)
 }
 /* L/RRY 1.1: the sequencer's locks on the destinations with no stored value (lk_virt): each is a route from a constant full-size source times the lock's amount (MX_AMT). PITCH and VOICE AMP go into the
  * per-voice sums mod_voice reads (L/RRY phase 51: TIMBRE is per block: mod_begin adds its lock with the routes; no bus value or SPACE is a destination any more). Flash code, only while a lock holds one */
-static __attribute__((noinline)) void mod_lock_virt(mod_win_t *mod, uint32_t pi)
+static __attribute__((noinline)) void mod_lock_virt(mod_win_t *mod)
 {
     uint32_t k;
     for (k = 1; k < MD_N; k++) {
-        int32_t a = lk_virt[pi][k];
+        int32_t a = lk_virt[k];
         if (!a || !MD_PER_VOICE(k))
             continue;
         a = MX_AMT(a);
@@ -537,6 +483,7 @@ static __attribute__((noinline)) void mod_lock_virt(mod_win_t *mod, uint32_t pi)
 }
 /* a per-block destination's id gets the offset xa (the source x amount, already shifted: 64 = the whole range of the id's own descriptor) for this block: its slot in the part's held list
  * (mod->kid, keep, off), made on its first route. 0 = the list is full (MOD_NK: cannot happen with 8 slots and the DEST cards, mod.c VR; kept as a guard) */
+static int32_t mod_dfb;                                 /* DELAY FEEDBACK's matrix offset this block, in G_DFDBK steps (fx.c SV_DFB adds it; L/RRY has one part) */
 static __attribute__((noinline)) int mod_blk_add(track_t *t, mod_win_t *mod, int32_t *off, uint32_t id, int32_t xa)
 {
     const param_desc_t *pd = mod_pd(t, id);
@@ -559,12 +506,13 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
     const int16_t *p = t->p;
     mod_win_t *mod = &MODW(t);
     int32_t lfo, off[MOD_NK];
-    uint32_t k, j, act = 0, dep = 0, dep2 = 0, mx = 0, pi = (uint32_t)(t - trk), vrm = 0;
-    mx_sl_t *mc = pi < NLIVE ? &mx_sl[pi] : 0;      /* (the slew's state of this part: 0 for a track that does not render) */
+    uint32_t k, j, act = 0, dep = 0, dep2 = 0, mx = 0, vrm = 0;
+    mx_sl_t *mc = &mx_sl;                     /* (the slew's state of the part) */
     uint32_t f2m = 0, cym = 0, cy = 0;                  /* the second list (cloud job B): slots to CUTOFF 2 from a per-voice source, CYCLE slots to a per-note destination, CYCLE read */
     mod->on = 0;
+    mod_dfb = 0;                                        /* (DELAY FEEDBACK's offset: none unless a route sets it this block) */
     mod->e2 = mod->l2 = 0;
-    mod->byp = (uint8_t)(byp_m[pi & 1u] & 0x3Fu);                      /* L/RRY 1.1 BYPASS: this block's copy of the part's switches */
+    mod->byp = (uint8_t)(byp_m & 0x3Fu);                      /* L/RRY 1.1 BYPASS: this block's copy of the part's switches */
     t->f2add = 0;
     for (k = 0; k < MR_N; k++) {                        /* the active routes (the slots with SRC, DST and AMT set, and the DEST cards off 0), once a block */
         uint32_t qs, qd;
@@ -587,11 +535,11 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
     }
     t->f2m = t->cym = t->vrm = 0;                                /* (the second list is made below, with the other slots; nothing active: it stays empty) */
     t->cy = (uint8_t)(cy != 0);
-    if (mc) {
+    {
         mc->ok &= act | 0x300u;                  /* (the slew: a slot not active now starts from its value when it comes back; bits 8, 9: the LFOs, always fed) */
-        mod_mixmv[pi] = (uint8_t)(mx != 0 || t->mwon);   /* (hunt1: an open MORPH window counts too: the fader moves PAN and PATCH LEVEL by whole steps, as a route does) */
+        mod_mixmv = (uint8_t)(mx != 0 || t->mwon);   /* (hunt1: an open MORPH window counts too: the fader moves PAN and PATCH LEVEL by whole steps, as a route does) */
     }
-    if (!act && !(pi < NLIVE && lk_virt_n[pi]))
+    if (!act && !lk_virt_n)
         return 0;
     lfo = mulq15(t->lfo_val, t->lfo_fade);              /* (the LFO of the block before: track_render ticks it) */
     mod->lfo2 = mod->l2 ? mulq15(t->lfo2.val, t->lfo2.fade) : 0;   /* (LFO 2's of the block before, the same way) */
@@ -642,6 +590,10 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
             continue;
         }
         x = mx_slew(t, k, mod_tsrc(t, s, lfo));
+        if (d == MD_DFB) {                              /* DELAY FEEDBACK (owner 2026-11-24): a shared value the delay reads after the window (fx_bus.c SV_DFB): the block's offset, 64 = its whole range */
+            mod_dfb += (((x * a) >> (MS_BIPOLAR(MS_GAIN(p, s)) ? 7 : 6)) * 120) >> 15;
+            continue;
+        }
         id = mod_param(d);
         if (!id)
             continue;
@@ -653,10 +605,10 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
         if (d == MD_TIMBRE)
             (void)mod_blk_add(t, mod, off, XW_BASE + X_O2P1, xa);
     }
-    if (pi < NLIVE && lk_virt_n[pi]) {
-        mod_lock_virt(mod, pi);                         /* L/RRY 1.1: the sequencer's locks on the destinations with no stored value (flash) */
-        if (lk_virt[pi][MD_TIMBRE]) {                   /* (TIMBRE's lock: per block, as a route from a constant full source) */
-            int32_t xa = (32767 * MX_AMT(lk_virt[pi][MD_TIMBRE])) >> 6;
+    if (lk_virt_n) {
+        mod_lock_virt(mod);                         /* L/RRY 1.1: the sequencer's locks on the destinations with no stored value (flash) */
+        if (lk_virt[MD_TIMBRE]) {                   /* (TIMBRE's lock: per block, as a route from a constant full source) */
+            int32_t xa = (32767 * MX_AMT(lk_virt[MD_TIMBRE])) >> 6;
             (void)mod_blk_add(t, mod, off, XW_BASE + X_O1P1, xa);
             (void)mod_blk_add(t, mod, off, XW_BASE + X_O2P1, xa);
         }
@@ -720,7 +672,7 @@ static __attribute__((noinline)) void mod_voice(track_t *t, voice_t *v, vmod_t *
  *
  * mod_f2_voice: the matrix's sum for filter 2's cutoff for voice v, in 1/256 dial steps as mod_voice's cut is (job E adds it to filter 2's own cutoff sum): the per-track sources' sum
  * made in mod_begin, and each CUTOFF 2 slot of a per-voice source (ENV, ENV 2, VEL, KEY, RAND, CYCLE) by its amount, x * AMT >> 7 as mod_voice_add's CUT. ENV is the voice's envelope as
- * track_render has it (t->venv, set before the call: the engine's amp curve applied; 0 for an engine with its own envelopes, as mod_voice). Call it after mod_voice, in track_render's
+ * track_render has it (t->venv, set before the call: as mod_voice). Call it after mod_voice, in track_render's
  * loop of voice v; cycle_value must give the same value for v on every call in a block (it is read here and in mod_cycle_voice) */
 static __attribute__((noinline)) int32_t mod_f2_voice(track_t *t, voice_t *v)
 {
@@ -787,20 +739,27 @@ static __attribute__((noinline)) void mod_midi(track_t *t, uint32_t st, uint32_t
         else if (d1 == 11u)
             t->ex_off = (uint8_t)(127u - d2);
         else if (d1 == 2u)
-            mod_cc[0][(uint32_t)(t - trk) % NTRK] = (uint8_t)d2;      /* (L/RRY 1.1: BREATH CONTROLLER) */
+            mod_cc[0] = (uint8_t)d2;      /* (L/RRY 1.1: BREATH CONTROLLER) */
         else if (d1 == 4u)
-            mod_cc[1][(uint32_t)(t - trk) % NTRK] = (uint8_t)d2;      /* (FOOT CONTROLLER) */
+            mod_cc[1] = (uint8_t)d2;      /* (FOOT CONTROLLER) */
         else if (d1 == 121u) {
             t->mw = t->at = t->ex_off = 0;
-            mod_cc[0][(uint32_t)(t - trk) % NTRK] = mod_cc[1][(uint32_t)(t - trk) % NTRK] = 0;
+            mod_cc[0] = mod_cc[1] = 0;
         }
     }
 }
 
 /* the name of destination value v for track t (UI: the MATRIX page's DEST card and rows, two lines where a card breaks it; the DEST line makes one line of it). L/RRY phase 51: every destination in full
- * words (N_MDST keeps the stored keys: the factory sound tool, the editor). OSC 1 / OSC 2's model controls are named by the MODEL, with the words of the OSC 1/2 page's cards (params.c LPD: WIDTH, RATIO,
- * DETUNE, SAWS, SPREAD, INDEX, AMOUNT); a control the MODEL does not have says where its knob is (L/RRY's form for an unused engine slot: OSC 1 1/2 KNOB 3; phase 53: K2 .. K4 of the first page). What a card cannot hold in 49 px is
+ * words (N_MDST keeps the stored keys: the unit's sound tool, the editor). OSC 1 / OSC 2's model controls are named by the MODEL, with the words of the OSC 1/2 page's cards (params.c LPD: WIDTH, RATIO,
+ * DETUNE, SAWS, SPREAD, INDEX, AMOUNT); a control the MODEL does not have says where its knob is (the form for an unused control: OSC 1 1/2 KNOB 3; phase 53: K2 .. K4 of the first page). What a card cannot hold in 49 px is
  * fitted or cut by the card (ui_draw.c cv_text_fit), never shortened here */
+/* TIMBRE (MD_TIMBRE, and the DEST pages' TIMBRE cards, params.c desc_shown): it moves OSC 1's and OSC 2's first model control together, so it says so (owner 2026-11-24: "it should be called
+ * OSC 1+2 TIMBRE"; kept, not removed) */
+static const char *mod_timbre_name(const track_t *t)
+{
+    (void)t;
+    return "OSC 1+2\nTIMBRE";
+}
 static __attribute__((noinline)) const char *mod_dst_name(const track_t *t, int32_t v)
 {
     static char oscp[6][24];
@@ -810,10 +769,9 @@ static __attribute__((noinline)) const char *mod_dst_name(const track_t *t, int3
         const param_desc_t *pd = track_desc(t, XW_BASE + (o2 ? X_O2P1 : X_O1P1) + i);
         char *b = oscp[k];
         str_cpy(b, o2 ? "OSC 2\n" : "OSC 1\n", sizeof oscp[0]);
-        if (mod_oscp_inert(t, (uint32_t)v)) {           /* "OSC 1" over "KNOB 2" (PHASE58: the page has no "1/2" now; phase 53: the model's controls are K2 .. K4 of the oscillator's first page) */
-            str_cpy(b, o2 ? "OSC 2\nKNOB 2" : "OSC 1\nKNOB 2", sizeof oscp[0]);
-            b[15] = (char)('2' + i);
-        } else
+        if (mod_oscp_inert(t, (uint32_t)v))             /* the MODEL has no such control (owner 2026-11-24: no knob numbers): OSC 1 NO CONTROL */
+            str_cpy(b + 6, "NO CONTROL", sizeof oscp[0] - 6u);
+        else
             str_cpy(b + 6, desc_shown(pd), sizeof oscp[0] - 6u);
         return b;
     }
@@ -823,18 +781,18 @@ static __attribute__((noinline)) const char *mod_dst_name(const track_t *t, int3
     case MD_OFF:    return "NONE";
     case MD_PITCH:  return "PITCH";
     case MD_CUT:    return "MULTI\nCUTOFF";            /* (1.0, owner 2026-10-21: the filters are MULTI and TWIN; N_MDST keeps CUT) */
-    case MD_TIMBRE: return "TIMBRE";                   /* (L/RRY phase 51: OSC 1 and OSC 2's first model control, both; N_MDST keeps SHP) */
+    case MD_TIMBRE: return mod_timbre_name(t);      /* (owner 2026-11-24: OSC 1+2 TIMBRE; was TIMBRE) */                   /* (L/RRY phase 51: OSC 1 and OSC 2's first model control, both; N_MDST keeps SHP) */
     case MD_AMP:    return "AMP\nLEVEL";
-    case MD_PAN:    return "PAN";
+    case MD_PAN:    return "PATCH\nPAN";               /* (owner 2026-11-24: the patch's pan, beside PATCH LEVEL) */
     case MD_NZPAN:  return "NOISE\nPAN";
     case MD_RGPAN:  return "RING\nPAN";
     case MD_DAPAN:  return "DIRT A\nPAN";
     case MD_DBPAN:  return "DIRT B\nPAN";
     case MD_RATE:   return "LFO 1\nRATE";
-    case MD_VIB:    return "LFO 1\nDEPTH";              /* (change list 2026-10-28 D: under the category PITCH the item is LFO 1 DEPTH) */
+    case MD_VIB:    return "LFO 1\nPITCH DEPTH";        /* (owner 2026-11-24: how far LFO 1 moves the pitch, LFO 1 DEST's PITCH; was LFO 1 DEPTH beside LFO 1 LEVEL) */              /* (change list 2026-10-28 D: under the category PITCH the item is LFO 1 DEPTH) */
     case MD_O1LVL:  return "OSC 1\nLEVEL";
     case MD_O2LVL:  return "OSC 2\nLEVEL";
-    case MD_DEPTH:  return "LFO 1\nLEVEL";              /* (L/RRY's retired master depth: not offered) */
+    case MD_DEPTH:  return "LFO 1\nLEVEL";              /* (the LFO's master depth, as the LFO 1 TRIG page's LEVEL card) */
     case MD_RATE2:  return "LFO 2\nRATE";
     case MD_DEPTH2: return "LFO 2\nLEVEL";
     case MD_LEVEL:  return "PATCH\nLEVEL";              /* (0.2.25: TRIM is PATCH LEVEL everywhere; N_MDST keeps TRIM) */
@@ -846,16 +804,18 @@ static __attribute__((noinline)) const char *mod_dst_name(const track_t *t, int3
     case MD_O2FIN:  return "OSC 2\nFINE";
     case MD_DALVL:  return "DIRT A\nLEVEL";
     case MD_DBLVL:  return "DIRT B\nLEVEL";
+    case MD_DADRY:  return "DIRT A\nDRY";
+    case MD_DBDRY:  return "DIRT B\nDRY";
     case MD_E2ATK:  return "FILTER ENV\nATTACK";
     case MD_E2DEC:  return "FILTER ENV\nDECAY";
     case MD_E2SUS:  return "FILTER ENV\nSUSTAIN";
     case MD_E2REL:  return "FILTER ENV\nRELEASE";
     case MD_E2FLT:  return "FILTER ENV\nMULTI CUTOFF";
-    case MD_O1BAL:  return "OSC 1\nBALANCE";
+    case MD_O1BAL:  return "OSC 1\nBUS";                /* (owner 2026-11-24: the A / B knob is BUS, GLO > MIXER) */
     case MD_RES:    return "MULTI\nRES";
-    case MD_O2BAL:  return "OSC 2\nBALANCE";
-    case MD_NZBAL:  return "NOISE\nBALANCE";
-    case MD_RGBAL:  return "RING\nBALANCE";
+    case MD_O2BAL:  return "OSC 2\nBUS";
+    case MD_NZBAL:  return "NOISE\nBUS";
+    case MD_RGBAL:  return "RING\nBUS";
     case MD_FMODE:  return "MULTI\nMODE";
     case MD_AATK:   return "AMP ENV\nATTACK";            /* (owner 2026-10-25: no short row forms; the category and the item in full) */
     case MD_ADEC:   return "AMP ENV\nDECAY";
@@ -864,15 +824,19 @@ static __attribute__((noinline)) const char *mod_dst_name(const track_t *t, int3
     case MD_CUT2:   return "TWIN\nCUTOFF";
     case MD_RES2:   return "TWIN\nRES";
     case MD_DRIVE:  return "DIRT A\nDRIVE";             /* (L/RRY: P_DRV2, L/RRY's FILTER DRIVE, is DIRT A's DRIVE; N_MDST keeps FDRV) */
-    case MD_BLEND:  return "FILTER\nBLEND";
-    case MD_SUBLVL: return "SUB\nLEVEL";
+    case MD_BLEND:  return "ROUTING\nBLEND";            /* (owner 2026-11-24: ROUTING's BLEND, it moves every source's BUS) */
+    case MD_SUBLVL: return "SUB OSC\nLEVEL";
     case MD_O1PAN:  return "OSC 1\nPAN";
     case MD_O2PAN:  return "OSC 2\nPAN";
     case MD_FAPAN:  return "MULTI FILTER\nPAN";         /* (the STAGE PAN page's MULTI FILTER, TWIN FILTER) */
     case MD_FBPAN:  return "TWIN FILTER\nPAN";
-    case MD_SUBPAN: return "SUB\nPAN";
+    case MD_CHO:    return "CHORUS\nMIX";
+    case MD_DLY:    return "DELAY\nMIX";
+    case MD_DFB:    return "DELAY\nFEEDBACK";
+    case MD_REV:    return "REVERB\nMIX";
+    case MD_SUBPAN: return "SUB OSC\nPAN";
     case MD_BDRV:   return "DIRT B\nDRIVE";
-    default:        return "SPARE";                     /* (42 .. 45, 56, 62: not offered) */
+    default:        return "SPARE";                     /* (56, 62: not offered) */
     }
 }
 
@@ -884,17 +848,17 @@ static __attribute__((noinline)) const char *mod_dst_why(const track_t *t, int32
     v = clamp(v, 0, MD_N - 1);
     if ((MD_OSCP(v) && mod_oscp_inert(t, (uint32_t)v)) || (v == MD_TIMBRE && mod_shp_inert(t)))
         return "MODEL";
-    if ((v == MD_CUT2 || v == MD_RES2 || v == MD_BLEND || v == MD_FBPAN || v == MD_O1BAL || v == MD_O2BAL || v == MD_NZBAL || v == MD_RGBAL) && !t->p[P_TWTYPE])
+    if ((v == MD_CUT2 || v == MD_RES2 || v == MD_FBPAN) && !t->p[P_TWTYPE])   /* (LAYOUT 2026-11-22: BLEND and the balances act with TWIN OFF too: bus A and bus B are separate lanes) */
         return "TWIN OFF";                              /* (a stored route keeps playing) */
-    if ((v == MD_DRIVE || v == MD_DALVL || v == MD_DAPAN) && !XV(t, X_DATYPE))
+    if ((v == MD_DRIVE || v == MD_DALVL || v == MD_DAPAN || v == MD_DADRY) && !XV(t, X_DATYPE))
         return "DIRT OFF";
-    if ((v == MD_BDRV || v == MD_DBLVL || v == MD_DBPAN) && !XV(t, X_DBTYPE))
+    if ((v == MD_BDRV || v == MD_DBLVL || v == MD_DBPAN || v == MD_DBDRY) && !XV(t, X_DBTYPE))
         return "DIRT OFF";
     return 0;
 }
 
 /* the matrix's DEST knob and the editor offer destination v for t (0.2.25): not a removed one (mod_dst_removed), none the current selection makes do nothing (mod_dst_why), and (L/RRY phase 51,
- * L/RRY's rule of 2026-10-18 for the engine slots that are a list: every change a hard switch) not SUPERSAW's SAWS, a count of saws that steps. OFF is always offered */
+ * L/RRY's rule of 2026-10-18 for the controls that are a list: every change a hard switch) not SUPERSAW's SAWS, a count of saws that steps. OFF is always offered */
 static __attribute__((noinline)) int mod_dst_offered(const track_t *t, int32_t v)
 {
     if (v <= 0)
@@ -932,7 +896,7 @@ static __attribute__((noinline)) uint32_t mod_lock_dst(uint32_t id)
 }
 /* a virtual target's descriptor: an AMOUNT -64..+63 (0 = nothing), shown like a matrix amount. The other targets' are the parameters' own */
 static const param_desc_t LOCK_VD = PD("AMT", F_BIPCT, -64, 63, 0);
-static const param_desc_t *lock_desc_of(uint32_t e, uint32_t tid) { return tid >= MOTION_VBASE ? &LOCK_VD : param_desc_of(e, tid); }
+static const param_desc_t *lock_desc_of(uint32_t tid) { return tid >= MOTION_VBASE ? &LOCK_VD : param_desc_of(tid); }
 static const param_desc_t *lock_desc(const track_t *t, uint32_t tid) { return tid >= MOTION_VBASE ? &LOCK_VD : track_desc(t, tid); }
 /* parameter id can be locked / recorded on t now: its destination is offered by the matrix's own rule */
 static __attribute__((noinline)) int mod_lock_ok(const track_t *t, uint32_t id)

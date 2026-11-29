@@ -152,7 +152,7 @@ def ramplace_tests(fake_obj, obj_names):
     good &= rp("range X calls through a pointer", {"xcode": "call r3"}, True, "pointer")
     good &= rp("an unannotated call from X to the flash", {"xcode": "call 4000000"}, True, "calls the flash")
     good &= rp("range Z into the stack guard", {"zhi": 0x01C74010}, True, "stack guard")
-    good &= rp("range X off 0x01C00000..0x01C07F00", {"xat": 0x01C07EC0}, True, "leaves")
+    good &= rp("range X off 0x01C00000..0x01C07F00", {"xat": 0x01C07F00 - 2 * len(fx)}, True, "leaves")   # (the range ends past 0x01C07F00 whatever its size)
     good &= rp("a load image not in the app image", {"img_ok": False}, True, "load image")
     copy = ["   2000404:    be ea c5 a0       \tcall -1030 <ramplace_copy : 2000300 >",
             f"   2000408:    c1 ff 00 00 c0 01 \tr1 = {X0} <_pc_ram_lo : 1c00000 >"]
@@ -167,11 +167,12 @@ def ramplace_tests(fake_obj, obj_names):
     good &= rp("no copy at all", {"cst": copy[1:]}, True, "does not copy")
     good &= rp("the PC window not set from range X", {"pc": False}, True, "PC limit")
     good &= rp("a function in X not on the list", {"extra_x": ["usb_poll"]}, True, "not listed")
-    obj, _ = fake_obj([".text.lcd_spin", "@.text.analog_render", ".rela.text.analog_render", ".text.memset", ".text.part_voice2"])
+    xf, zf = fx[0], fz[0]                         # (range X's function: lrry_svf_coef; range Z's first: lrry_voice)
+    obj, _ = fake_obj([".text.lcd_spin", "@.text." + xf, ".rela.text." + xf, ".text." + zf, ".text.part_voice2"])
     out, done, missing = ram_place.place(obj)
     got = obj_names(out)
-    ok = (got == [".text.lcd_spin", ".ramx.analog_render", ".rela.ramx.analog_render", ".ramz.memset", ".text.part_voice2"]
-          and done == {"X": ["analog_render"], "Z": ["memset"]} and len(out) == len(obj) and "part_voice" in missing)
+    ok = (got == [".text.lcd_spin", ".ramx." + xf, ".rela.ramx." + xf, ".ramz." + zf, ".text.part_voice2"]
+          and done == {"X": [xf], "Z": [zf]} and len(out) == len(obj) and "part_voice" in missing)
     print(f"{'PASS' if ok else 'FAIL'}  ram_place: .text.f -> .ramx.f / .ramz.f in place: {got}")
     return good and ok
 
@@ -216,14 +217,14 @@ def main():
     good &= ram("RAM code over .noinit", fake_elf(RELEASE, ram=(0x01C7C000, 0x800, [])), False, True, ".noinit")
     good &= ram(".noinit moved", fake_elf(RELEASE, noinit_at=0x01C7C100), False, True, "not 0x1c7c000")
     # tools/hot_fns.py renames .text.<f> -> .hotx.<f> in place (the code is untouched): a fake object as clang writes it
-    # (.text.uf_run's name tail-merged into .rela.text.uf_run's), uf_run renamed, wv_lvl's section absent (inlined), a
+    # (.text.uf_run's name tail-merged into .rela.text.uf_run's), uf_run renamed, a
     # look-alike (.text.uf_run2) and a .rodata.uf_run left alone
     import hot_fns
     obj, names = fake_obj([".text.lcd_spin", "@.text.uf_run", ".rela.text.uf_run", ".text.uf_run2", ".rodata.uf_run"])
     out, done, missing = hot_fns.hot_place(obj, 1)
     got = obj_names(out)
     want = [".text.lcd_spin", ".hotx.uf_run", ".rela.hotx.uf_run", ".text.uf_run2", ".rodata.uf_run"]
-    ok = (got == want and done == ["uf_run"] and "wv_lvl" in missing and len(out) == len(obj)
+    ok = (got == want and done == ["uf_run"] and not missing and len(out) == len(obj)
           and sum(a != b for a, b in zip(obj, out)) == 4)    # (only ".text." -> ".hotx.": 4 bytes of one string)
     print(f"{'PASS' if ok else 'FAIL'}  hot_fns: {names} -> {got}; renamed {done}")
     good &= ok

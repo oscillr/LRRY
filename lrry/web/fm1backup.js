@@ -1,34 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 // Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
-// 8: the FM6 patch bank of 1.0..1.0.2 (listed empty since 1.0.3: a restore of an older archive's bank moves its patches
-// into the user presets restored before it); 9: the user presets' FM6 patches (1.0.3)
-// L/RRY: 6, 7, 9, 10, 11, 12 are the six chunks of the patch store (10..12: the retired preset banks and the FM6 bank's pair)
-export const BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 32, 33, 34];
-// 0.2.14 (INFO 42 01 caps bit 2): ids 13..20 the multis, 21..23 the pattern slots (editor_backup.c); the installer saves them too, and the Backup page of
-// editor/ (lrrybackup.js) writes the "lrry-backup" file
-export const BACKUP_IDS_FULL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 32, 33, 34];
-// 0.2.14 (caps bit 3): ids 24..26 the user wavetables (30 ids in all)
-export const BACKUP_IDS_WT = [...BACKUP_IDS_FULL.filter((id) => id < 32), 24, 25, 26, 32, 33, 34].sort((a, b) => a - b);
-// 0.2.15 (caps bit 4): 16 patch chunks, the ten more are ids 27..31 and 35..39 (ids 32..34, the retired sample slots, lie between them): 40 ids, 0..39
-export const BACKUP_IDS_P16 = Array.from({ length: 40 }, (_, i) => i);
-// Only ids 32..34 were sample slots (cmds 11..14). Ids 35..39 are patch chunks and must not be treated as samples.
-export const isSampleId = (id) => id >= 32 && id <= 34;
-const objMax = (id) => (isSampleId(id) ? 81920 : 3840);
-const BACKUP_IDS_V3 = BACKUP_IDS.filter((id) => id < 10 || id > 12);    // the patch store of three chunks, and its archives
-const BACKUP_IDS_V2 = BACKUP_IDS_V3.filter((id) => id !== 9);           // 1.0..1.0.2, and their archives
-const BACKUP_IDS_V1 = BACKUP_IDS_V2.filter((id) => id !== 8);           // firmware before FM6, and its archives
-const idsOf = (n) => [BACKUP_IDS_P16, BACKUP_IDS_WT, BACKUP_IDS_FULL, BACKUP_IDS, BACKUP_IDS_V3, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
-// INFO (cmd 1) as the installer needs it: the version string, and the capability tags that follow the engine names, NTRK and the song-rows byte
-// (Felucca sent 16 song rows, L/RRY sends 0: the byte is skipped, never compared). Tags are `id 01 value...` of the lengths below.
-// caps = the `42 01 caps` value (bit 0 bounded full backup, bit 2 multis + patterns, bit 3 wavetables, bit 4 16 patch chunks); null when the unit has no such tag.
+// The object ids of the units' archives. The firmware (editor_backup.c ED_BK_IDS) lists exactly 0 (the music), 1 (the settings) and 21..23 (the pattern slots); the patches
+// travel one at a time as id 40 (the editor's Backup page). The installer saves these five; the editor's Backup page (editor/lrrybackup.js) writes the "lrry-backup" file.
+export const BACKUP_IDS = [0, 1, 21, 22, 23];
+const OBJ_MAX = 3840;
+// INFO (cmd 1) as the installer needs it: the version string, and the capability tags that follow the names count (0 now), NPART and the song-rows byte
+// (older firmware sent 16 song rows, L/RRY sends 0: the byte is skipped, never compared). Tags are `id 01 value...` of the lengths below.
+// caps = the `42 01 caps` value (bit 0 bounded full backup, bit 2 pattern slots, bit 4 16 patch chunks, bit 5 patches as records); null when the unit has no such tag.
 const INFO_TAG_LEN = { 0x55: 3, 0x4d: 4, 0x42: 3, 0x46: 4, 0x53: 3, 0x50: 3, 0x4e: 3, 0x52: 3, 0x4c: 3, 0x41: 4, 0x54: 3, 0x56: 3, 0x43: 3, 0x58: 4, 0x5a: 3 };
 export function parseInfo(a) {
   let pos = a.indexOf(0); if (pos < 0) throw new Error("Invalid INFO");
   const version = String.fromCharCode(...a.slice(0, pos)); pos++;
-  const engines = a[pos]; pos += 5;
-  for (let i = 0; i < engines; i++) { const end = a.indexOf(0, pos); if (end < 0) throw new Error("Invalid INFO"); pos = end + 1; }
-  pos += 2;                                            // NTRK, song rows
+  const names = a[pos]; pos += 5;                      // a count of names: 0 now (older firmware listed its engines here)
+  for (let i = 0; i < names; i++) { const end = a.indexOf(0, pos); if (end < 0) throw new Error("Invalid INFO"); pos = end + 1; }
+  pos += 2;                                            // NPART, song rows
   const tags = new Map();
   while (pos < a.length && INFO_TAG_LEN[a[pos]] && a[pos + 1] === 1 && pos + INFO_TAG_LEN[a[pos]] <= a.length) {
     tags.set(a[pos], a.slice(pos + 2, pos + INFO_TAG_LEN[a[pos]])); pos += INFO_TAG_LEN[a[pos]];
@@ -78,41 +64,29 @@ function bkCheck(rc) {
 export function bkManifest(a) {
   if (a[0] !== 1) throw new Error("Unsupported archive protocol");
   bkCheck(a[1]);
-  const ids = idsOf(a[2]);
-  if (!ids || a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
+  const ids = BACKUP_IDS;
+  if (a[2] !== ids.length || a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
   return ids.map((id, i) => {
     const p = 3 + i * 11;
     if (a[p] !== id) throw new Error("Unexpected archive object");
     const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
-    if (size > objMax(id) || (!size && crc)) throw new Error("Archive object too large");
+    if (size > OBJ_MAX || (!size && crc)) throw new Error("Archive object too large");
     return { id, size, crc };
   });
 }
 const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
 export function readBackup(file) {
   if (typeof file === "string") file = JSON.parse(file);
-  const ids = file && Array.isArray(file.objects) ? idsOf(file.objects.length) : null;
-  if (!file || file.format !== "felucca-backup" || file.version !== 1 || !ids)
-    throw new Error("Not a complete Felucca backup");
+  const ids = file && Array.isArray(file.objects) && file.objects.length === BACKUP_IDS.length ? BACKUP_IDS : null;
+  if (!file || file.format !== "lrry-backup" || file.version !== 1 || !ids)
+    throw new Error("Not a complete FM-1 backup");
   const objects = file.objects.map((o, i) => {
-    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > objMax(o.id) ||
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > OBJ_MAX ||
         !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
         o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
       throw new Error("Invalid backup object");
     const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
     if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
-    if (isSampleId(o.id) && o.size) {
-      if (o.size < 512) throw new Error("Short sample backup");
-      const view = new DataView(bytes.buffer), length = view.getUint32(16, true), count = bytes[6];
-      if (view.getUint32(0, true) !== 0x504d5346 || view.getUint16(4, true) !== 1 || !count || count > 16 ||
-          length !== o.size - 512 || bkCrc(bytes.subarray(512)) !== view.getUint32(20, true)) throw new Error("Invalid sample backup");
-      for (let z = 0; z < count; z++) {
-        const off = 32 + z * 28, start = view.getUint32(off,true), n = view.getUint32(off+4,true),
-          ls = view.getUint32(off+8,true), le = view.getUint32(off+12,true), rate = view.getUint32(off+16,true);
-        if (!n || start > length || Math.ceil(n/2) > length - start || n > 163840 || ls > le || le >= n ||
-            !rate || rate > 262144 || bytes[off+24] > 88 || bytes[off+25] > bytes[off+26]) throw new Error("Invalid sample zone");
-      }
-    }
     return { ...o, bytes };
   });
   if (!objects[0].size || !objects[1].size) throw new Error("Backup is missing the current music or settings");
@@ -134,7 +108,7 @@ export async function captureBackup(request, firmware, onProgress = () => {}) {
     if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
     objects.push({ ...o, data: bkBase64(bytes) });
   }
-  const file = { format: "felucca-backup", version: 1, firmware, created: new Date().toISOString(), objects };
+  const file = { format: "lrry-backup", version: 1, firmware, created: new Date().toISOString(), objects };
   readBackup(file); return file;
 }
 export async function restoreBackup(request, file, onProgress = () => {}) {
@@ -143,43 +117,16 @@ export async function restoreBackup(request, file, onProgress = () => {}) {
   const ask = async (r, o = {}) => request(r, { timeout: 4000, retries: 0, ...o });
   const put = async (args) => { const a = await ask([BACKUP_CMD.PUT, args]); bkCheck(a[2]); return a; };
   // Restore live music last. Other objects commit individually; a disconnect can leave a partial restore.
-  // An archive of the patch store's first three chunks (before L/RRY's six): the other three are emptied, so no record of theirs outlives the restore.
-  // Likewise an archive without the ten more chunks (27..31, 35..39) empties them on a 16-chunk unit (older firmware answers rc 1 at begin: skipped below).
-  const emptied = [10, 11, 12, 27, 28, 29, 30, 31, 35, 36, 37, 38, 39].filter((id) => !archive.objects.some((o) => o.id === id))
-    .map((id) => ({ id, size: 0, crc: bkCrc(new Uint8Array(0)), bytes: new Uint8Array(0) }));
-  for (const o of [...archive.objects.slice(2), ...emptied, archive.objects[1], archive.objects[0]]) {
-    if (isSampleId(o.id)) {
-      const slot = o.id - 32;
-      const check = (a) => { if (a[0] !== slot) throw new Error("Unexpected sample reply"); bkCheck(a.at(-1)); };
-      if (!o.size) check(await ask([14, [slot]]));
-      else {
-        if (o.size < 512) throw new Error("Short sample backup");
-        const b = await ask([11, [slot]]);
-        if (b[0] === slot && b.at(-1) === 6) { done += o.size; onProgress(done, total); continue; }   // no sample slots (0.2.9): skipped
-        check(b);
-        for (let off = 512; off < o.size; off += BACKUP_CHUNK) {
-          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
-          check(await ask([12, [slot, off & 127, off >>> 7 & 127, off >>> 14 & 127, ...bkPack(chunk)]]));
-          done += chunk.length; onProgress(done, total);
-        }
-        check(await ask([13, [slot, ...bkPack(o.bytes.subarray(0, 480))]]));
-        done += 512; onProgress(done, total);
+  for (const o of [...archive.objects.slice(2), archive.objects[1], archive.objects[0]]) {
+    await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+        const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+        await put([1, o.id, ...bkU32(off), ...bkPack(chunk)]);
+        done += chunk.length; onProgress(done, total);
       }
-    } else {
-      if (o.id >= 9) {       // firmware before 1.0.3 does not take id 9, one of three chunks not 10..12, nor (before 0.2.14) the multis and patterns 13..23, the wavetables 24..26 (0.2.14 before caps bit 3), the ten more patch chunks 27..31 35..39 (before 0.2.15): rc 1 at begin, nothing written: skip it
-        const a = await ask([BACKUP_CMD.PUT, [0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]]);
-        if (a[2] === 1) { done += o.size; onProgress(done, total); continue; }
-        bkCheck(a[2]);
-      } else await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
-      try {
-        for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
-          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
-          await put([1, o.id, ...bkU32(off), ...bkPack(chunk)]);
-          done += chunk.length; onProgress(done, total);
-        }
-        await put([2, o.id]);
-      } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
-    }
+      await put([2, o.id]);
+    } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
   }
   return archive;
 }

@@ -47,7 +47,6 @@ static void clean(void)                                 /* the DSP as at power-o
     memset(pan_x, 0, sizeof pan_x);
     memset(pan_g, 0, sizeof pan_g);
     memset(pan_gv, 0, sizeof pan_gv);
-    mix_xf = mix_split = 0;
     vage = 0;
     mod_seed = 0x2545F491u;
     fm1_in.notes = 0;
@@ -63,6 +62,7 @@ static void clean(void)                                 /* the DSP as at power-o
     lim_env = lim_env_r = LIM_T;
     dc_l = dc_r = dce_l = dce_r = 0;
     memset(&bm, 0, sizeof bm);
+    memset(aw.lp, 0, sizeof aw - sizeof aw.a);   /* (ANALOG WARMTH, 2026-11-26: its filters from rest, as the bench reset) */
     host_tracks_init();
     song.g[G_RTYPE] = 0;
     song.sel = 0;

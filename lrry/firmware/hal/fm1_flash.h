@@ -35,30 +35,23 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
 #define T4_CNT          REG32(0x10804u)            /* TIMER4, 24 MHz free-running */
 
 #define FL_XIP(off)     FM1_XIP(off)              /* fm1_xip.h */
-#define FL_DATA_LO      0x00097000u                /* Felucca main store */
+#define FL_DATA_LO      0x00097000u                /* the stores (storage.c) */
 #define FL_DATA_HI      0x000E0000u
-#define FL_GLOB_LO      0x000FC000u                /* Felucca superblock / globals */
+#define FL_GLOB_LO      0x000FC000u                /* the settings (storage.c) */
 #define FL_GLOB_HI      0x000FF000u
 #define FL_OTA_LO       0x000E0000u                /* M-UPGRADE loader staging, ota.c */
 #define FL_OTA_HI       0x000E5000u
 #define FL_AUTO_LO      0x000E5000u                /* 1.2: the autosave (storage.c OBJ_AUTOSAVE), A/B, just above */
 #define FL_AUTO_HI      0x000E7000u                /* the OTA staging */
-#define FL_VBANK_LO     0x000E7000u                /* 1.4.1: the FM6 voice bank (fm6_vbank.c), the sector above */
-#define FL_VBANK_HI     0x000E8000u                /* (below the stock OTA's VM backup, 0xE8000: never written) */
-#define FL_PSLOT_LO     0x000D6000u                /* L/RRY: the pattern slots (patslot.c), three A/B pairs: the end of the */
-#define FL_PSLOT_HI     0x000DC000u                /* user sample region (USR3 stops at FL_PSLOT_LO); inside FL_DATA below */
-#define FL_MULTI_A_LO   0x00097000u                /* L/RRY: the MULTI store (project.c, storage.c OBJ_MULTI0..7), two ranges of */
-#define FL_MULTI_A_HI   0x0009F000u                /* four A/B pairs: M01..M08 where Felucca's projects were, */
-#define FL_MULTI_B_LO   0x000CE000u                /* M09..M16 the end of USR3's stride (USR3 stops at FL_MULTI_B_LO); */
-#define FL_MULTI_B_HI   0x000D6000u                /* both inside FL_DATA below */
+#define FL_PSLOT_LO     0x000D6000u                /* L/RRY: the pattern slots (patslot.c), three A/B pairs, inside FL_DATA below */
+#define FL_PSLOT_HI     0x000DC000u
 /* [off, off + n) inside [lo, hi), without wrapping: off + n can overflow, and
  * the 1 MiB part ignores the high address bits, so a wrapped range lands low. */
 #define FL_IN(off, n, lo, hi) ((uint32_t)(off) >= (lo) && (uint32_t)(off) <= (hi) && \
                                (uint32_t)(n) <= (hi) - (uint32_t)(off))
-/* Felucca's own store (L/RRY's multis, the (retired, 0.2.9: unused) user sample region, pattern slots, user presets; settings; the autosave
- * and the FM6 voice bank: one range) */
+/* the firmware's own stores (the patches, the pattern slots, the velocity calibration; the settings; the autosave) */
 #define FL_STORE_OK(off, n) (FL_IN(off, n, FL_DATA_LO, FL_DATA_HI) || FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || \
-                             FL_IN(off, n, FL_AUTO_LO, FL_VBANK_HI))
+                             FL_IN(off, n, FL_AUTO_LO, FL_AUTO_HI))
 /* Where the RAM driver may erase / program. The app build allows only its own
  * data regions; the update loader (firmware/loader) defines its own window. */
 #ifndef FL_RANGE_OK
@@ -175,7 +168,7 @@ static RAMFN uint32_t fl_status_ram(void)                /* SR1 | SR2 << 8 */
     return v;
 }
 
-/* (DUELL 2026-11-07, ported to L/RRY 2026-11-11 for the click at every save, owner: no LED blackout at a save) fl_erase4k_led: the erase's wait steps the LED columns every 100 us with the picture
+/* (-11-07, ported to L/RRY 2026-11-11 for the click at every save, owner: no LED blackout at a save) fl_erase4k_led: the erase's wait steps the LED columns every 100 us with the picture
  * fl_led_pic (src/storage_hw.c st_led_snapshot: FL_LED_FR frames x the 11 columns' lit lines) and at its end latches column fl_led_c0 back, the lines
  * dark, for the TIMER5 scan to go on (hal/fm1_input.h fm1_input_tick: the same 595 word and lines; inlined here, flash code cannot run) */
 #ifndef FL_LED_STEPS

@@ -3,24 +3,22 @@
  * 0.2.25: the master saturator of 0.2.23 / 0.2.24 is removed (its tests with it); a stored DRIVE byte is ignored; the page MASTER holds BASS MONO alone.
  * On the firmware's sources (the DSP of hostsim.c and the UI of ui_test.c), against simulated NOR flash.
  *   build/host/master_test             (host_tests.sh master)
- * 1. neutral is bit for bit what it was: the busy two-part render (mode_scn.h, the process's first) hashes to MODE_STEREO_HASH; WIDTH 100 % is not run (zero cost).
+ * 1. neutral is bit for bit what it was; WIDTH 100 % is not run (zero cost).
  * 2. WIDTH: the mid (L + R) is never touched (exactly, any setting); 0 % = mono; the side's gain against frequency at 200 % (bass below the 125 Hz crossover barely moved, +6 dB above it)
  *    and at 50 % (the whole side, the bass too); no click (100 <-> 200 <-> 0 while a tone sounds); back at 100 % the stage rests and the mix is the never-ON mix bit for bit; BASS MONO after it
- *    keeps the low end mono; DUEL does nothing (and a change of the mode clears it); LAYER runs it.
- * 3. the control: the page (GLO > STEREO MASTER: K1 BASS MONO, K2 WIDTH, 0.2.25 layout round; then COMPRESSOR), the card, its values ("100" %), the knob, the DUEL hide rule and the panel's
- *    note, the stored bytes (a tag, WIDTH, a byte that is ignored; saved ~2 s later, power-on, ERASE DATA, every byte value read safely, an older record = the defaults), not in the multis / project, the
+ *    keeps the low end mono.
+ * 3. the control: the page (GLO > MIXER: FILTER + STEREO: K3 WIDTH, K4 BASS MONO, layout A 2026-11-24; was STEREO MASTER), the card, its values ("100" %), the knob and the panel's
+ *    note, the stored bytes (a tag, WIDTH, a byte that is ignored; saved ~2 s later, power-on, ERASE DATA, every byte value read safely, an older record = the defaults), not in the project, the
  *    stages' place in mix_block.
  * 4. cost, host instructions per sample (one channel pair). */
 #define UI_TEST_NO_MAIN 1
 #define LRRY_FLASH 1
 #include "ui_test.c"
-#include "mode_scn.h"
 #ifdef __APPLE__
 #include <libproc.h>
 #include <sys/resource.h>
 #endif
 
-#define MODE_STEREO_HASH 0xC04494F53D46F0F0ull   /* 0.2.30: merged line (cloud wave 6 + click fixes), re-based on purpose, was 0x1CC6C8241C84C0DA; before:  0.2.29: re-based on purpose, the scenario runs the HALL and its quiet lines now round to the nearest (fx.c hall_end; 0.2.21..0.2.28: 0xC970174114DFD9BA) */   /* the same constant as mode_test.c, bassmono_test.c and comp_test.c */
 
 static uint8_t nor[0x100000];
 static int st_read(uint32_t off, void *dst, uint32_t n) { memcpy(dst, nor + off, n); return 0; }
@@ -59,10 +57,9 @@ static uint64_t instr_now(void)
 }
 static void tails_over(void)
 {
-    uint32_t k, i;
-    for (k = 0; k < NTRK; k++)
-        for (i = 0; i < NVOICE; i++)
-            trk[k].v[i].active = 0;
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        trk.v[i].active = 0;
 }
 static void boot(void)                                  /* main.c's start: the RAM gone, the flash read, the settings */
 {
@@ -72,15 +69,14 @@ static void boot(void)                                  /* main.c's start: the R
     first_boot_pending = 0;
     memset(&persist_saved, 0, sizeof persist_saved);
     persist_pending = 0;
-    cmp_set = 0;
-    cmp_last = 0xFFFFFFFFu;
-    memset(song.cp, 0, sizeof song.cp);
     ms_last = 0xFFFFFFFFu;                              /* (the RAM is gone) */
+    ms_glob = 0xFFu;
     memset(song.ms, 0, sizeof song.ms);
     flash_ok = 1;
     persist_boot();
     settings_init();
-    multi_boot();
+    fx_mode_put(2u);                                    /* (2026-11-27) EFFECTS GLOBAL: WIDTH and BASS MONO as the unit's own settings, what this file checks (with EFFECTS PATCH, the
+                                                         * default, they are the patch's and the unit's copy is neither written nor read: tests/editor_test.c, persistence_test.c) */
     frame();
 }
 static void flush(void)
@@ -194,7 +190,7 @@ static void test_width(void)
         expect("a mono source (L = R) comes out as it went in at every WIDTH (no side to scale)", same);
     }
     {   /* no click: 100 -> 200 -> 0 -> 100 with a 1 kHz side and mid sounding */
-        static int32_t ol[3 * SEC];
+        static int32_t ol[3 * SEC + CTL];
         uint32_t k, n = 3u * SEC;
         double sl = 0, st = 0;
         wd_rest(100);
@@ -236,100 +232,82 @@ static void test_width(void)
 }
 
 /* ------------------------------------------------------------------ the whole mix --- */
-static void dsp_clean(uint32_t mode)
+static void dsp_clean(void)
 {
-    memset(trk, 0, sizeof trk);
-    memset(&trk[0].mdw, 0, sizeof trk[0].mdw);
-    memset(mph, 0, sizeof mph);
+    memset(&trk, 0, sizeof trk);
+    memset(&trk.mdw, 0, sizeof trk.mdw);
+    memset(&mph, 0, sizeof mph);
     memset(&morph, 0, sizeof morph);
-    memset(&trk[0].mxw, 0, sizeof trk[0].mxw);
-    memset(ins, 0, sizeof ins);
+    memset(&trk.mxw, 0, sizeof trk.mxw);
     memset(midi_sel_on, 0, sizeof midi_sel_on);
     memset(midi_ch, 0, sizeof midi_ch);
-    memset(midi_owners, 0, sizeof midi_owners);
+    memset(&midi_owners, 0, sizeof midi_owners);
     memset(mchord, 0, sizeof mchord);
-    memset(midi_bend_q8, 0, sizeof midi_bend_q8);
-    memset(midi_bend_target, 0, sizeof midi_bend_target);
+    memset(&midi_bend_q8, 0, sizeof midi_bend_q8);
+    memset(&midi_bend_target, 0, sizeof midi_bend_target);
     memset(kb_chn, 0, sizeof kb_chn);
-    mix_xf = mix_split = 0;
     vage = 0;
     mod_seed = 0x2545F491u;
     fm1_in.notes = 0;
     kb_prev = 0;
     mi_r = mi_w = 0;
-    lrry_mode_force(mode == DM_SPLIT ? DM_STEREO : DM_SPLIT);
-    lrry_mode_force(mode);
     memset(dly_buf, 0, sizeof dly_buf);
     memset(&fx, 0, sizeof fx);
-    memset(&fx_b, 0, sizeof fx_b);
     memset(&hl, 0, sizeof hl);
-    memset(&hl_b, 0, sizeof hl_b);
     lim_env = lim_env_r = LIM_T;
     dc_l = dc_r = dce_l = dce_r = 0;
     memset(&bm, 0, sizeof bm);
-    memset(&cmp, 0, sizeof cmp);
+    memset(aw.lp, 0, sizeof aw - sizeof aw.a);   /* (ANALOG WARMTH, 2026-11-26: its filters from rest, as the bench reset) */
     memset(&wdn, 0, sizeof wdn);
-    cmp_cfg = 0;
+    rev_clear(); memset(cho_buf, 0, sizeof cho_buf);
+    memset(lrry_vs, 0, sizeof lrry_vs);
+    memset(&pscr, 0, sizeof pscr);
+    pan_gv = mx_ok = 0;
     bm_sel = 0;
     wd_sel = 100;
     host_tracks_init();
-    song.sel = 0;
+    
     song.playing = 0;
     song.grid = 0;
 }
 #define SCN_N (3u * FS / CTL * CTL)
 static int32_t rl[SCN_N], rr[SCN_N], ml_[SCN_N], mr_[SCN_N];
-/* mode_scn.h's render in mode; WIDTH w0 from the start, w1 from block `at` on */
-static void scene(uint32_t mode, uint32_t w0, uint32_t w1, uint32_t at)
+/* a one-part stereo render; WIDTH w0 from the start, w1 from block `at` on */
+static int32_t scene_aw = AW_DEF;
+static void scene(uint32_t w0, uint32_t w1, uint32_t at)
 {
-    static const uint8_t C1[4] = {48, 55, 60, 64}, C2[3] = {67, 72, 76};
+    static const uint8_t C1[4] = {48, 55, 60, 64};
     static int32_t o[2 * CTL];
-    uint32_t k, i, b, nb = 3u * FS / CTL;
-    dsp_clean(mode);
-    host_preset(&trk[0], scn_eng("ANALOG"), 1);
-    host_preset(&trk[1], scn_eng("PHASE"), 2);
+    uint32_t i, b, nb = 3u * FS / CTL;
+    dsp_clean();
+    host_tracks_init();
+    trk.p[P_WARMTH] = (int16_t)scene_aw;                /* (ANALOG WARMTH is the patch's: WIDTH's own checks turn it off, scene_aw 0; 2026-11-26) */
     song.g[G_RTYPE] = 2;
     song.g[G_RLOCUT] = 0;
     song.g[G_DFDBK] = 90;
     song.g[G_DMIX] = 110;
     song.g[G_CDEPTH] = 100;
-    trk[0].p[P_VOICE] = V_POLY;
-    trk[0].p[P_SPRD] = 100;
-    trk[0].p[P_PAN] = -30;
-    trk[0].p[P_DIST] = 40;
-    trk[0].p[P_LTRIG] = 0;
-    trk[0].p[P_M1SRC] = MS_LFO;
-    trk[0].p[P_M1DST] = MD_PAN;
-    trk[0].p[P_M1AMT] = 50;
-    trk[1].p[P_VOICE] = V_POLY;
-    trk[1].p[P_PAN] = 40;
-    trk[1].p[P_ITYPE] = IT_CHORUS;
-    trk[1].p[P_IA] = 60;
-    trk[1].p[P_IB] = 90;
-    trk[1].p[P_IMIX] = 127;
-    for (k = 0; k < 2u; k++) {
-        trk[k].p[P_TRIM] = 120;
-        trk[k].p[P_CHOR] = 100;
-        trk[k].p[P_DLY] = 90;
-        trk[k].p[P_REV] = 110;
-        trk[k].p[P_SUS] = 110;
-        trk[k].p[P_REL] = 70;
-    }
+    trk.p[P_VOICE] = V_POLY;
+    trk.p[P_TRIM] = 120;
+    trk.p[P_CHOR] = 100;
+    trk.p[P_DLY] = 90;
+    trk.p[P_REV] = 110;
+    trk.p[P_SUS] = 110;
+    trk.p[P_REL] = 70;
+    XV(&trk, X_O1MODEL) = 5; XV(&trk, X_O1LVL) = 80; XV(&trk, X_O1PAN) = -40;     /* SUPER left, PULSE right, SUB and NOISE in the middle: a stereo source */
+    XV(&trk, X_O2MODEL) = 3; XV(&trk, X_O2LVL) = 70; XV(&trk, X_O2PAN) = 45; XV(&trk, X_O2FINE) = 7;
+    XV(&trk, X_SUBLVL) = 40;
     wd_sel = (uint8_t)w0;
     for (b = 0; b < nb; b++) {
         if (b == at)
             wd_sel = (uint8_t)w1;
         if (b == 10u) {
             for (i = 0; i < 4u; i++)
-                trk_note_on(&trk[0], C1[i], 120);
-            for (i = 0; i < 3u; i++)
-                trk_note_on(&trk[1], C2[i], 110);
+                trk_note_on(&trk, C1[i], 120);
         }
         if (b == nb / 2u) {
             for (i = 0; i < 4u; i++)
-                trk_note_off(&trk[0], C1[i]);
-            for (i = 0; i < 3u; i++)
-                trk_note_off(&trk[1], C2[i]);
+                trk_note_off(&trk, C1[i]);
         }
         mix_block(o, CTL);
         for (i = 0; i < CTL; i++) {
@@ -359,66 +337,46 @@ static void test_mix(void)
     uint64_t h0;
     uint32_t i, same, sum_same, mono;
     printf("master: the whole mix\n");
-    scene(DM_STEREO, 100, 100, ~0u);
+    scene_aw = 0;                                       /* (WIDTH's own checks: ANALOG WARMTH, a stage after it, off; 2026-11-26) */
+    memset(&aw, 0, sizeof aw);
+    scene(100, 100, ~0u);
     h0 = hash_of();
-    expect("WIDTH 100 % is bit for bit what it was: the busy two-part render (STEREO) hashes to the sources-before hash", h0 == MODE_STEREO_HASH && wdn.k == 0);
+    expect("WIDTH 100 %: the stage is not run (k 0, the gate shut)", wdn.k == 0);
     memcpy(keep_l, rl, sizeof keep_l), memcpy(keep_r, rr, sizeof keep_r), memcpy(keep_ml, ml_, sizeof keep_ml), memcpy(keep_mr, mr_, sizeof keep_mr);
     /* WIDTH */
-    scene(DM_STEREO, 170, 170, ~0u);
+    scene(170, 170, ~0u);
     sum_same = 1;
     for (i = 0; i < SCN_N; i++)
         sum_same &= ml_[i] + mr_[i] == keep_ml[i] + keep_mr[i];
     expect("WIDTH 170 %: the render differs, and the mix's L + R before the master is exactly the 100 % render's (only the side moved)", hash_of() != h0 && sum_same);
-    scene(DM_STEREO, 0, 0, ~0u);
+    scene(0, 0, ~0u);
     mono = 1;
     for (i = 2000u; i < SCN_N; i++)
         mono &= abs(ml_[i] - mr_[i]) <= 1;
     expect("WIDTH 0 %: the whole mix is mono (L = R within 1 LSB of the pre-MASTER scale), the bass too", mono);
-    scene(DM_STEREO, 200, 100, 1500u);
+    scene(200, 100, 1500u);
     same = 1;
     for (i = 1500u * CTL + 2000u; i < SCN_N; i++)
         same &= ml_[i] == keep_ml[i] && mr_[i] == keep_mr[i];
     expect("200 %, then 100 % at 1.09 s: after the glide (23 ms + 2000 samples) the mix is the never-ON mix's, bit for bit (the stage at rest)", same && wdn.k == 0);
-    scene(DM_STEREO, 100, 150, 1200u);
+    scene(100, 150, 1200u);
     same = 1;
     for (i = 0; i < 1200u * CTL; i++)
         same &= rl[i] == keep_l[i] && rr[i] == keep_r[i];
     expect("100 %, then 150 % at 0.87 s: until the switch every output sample is the 100 % render's", same);
-    /* LAYER */
-    scene(DM_LAYER, 100, 100, ~0u);
-    memcpy(keep_l, rl, sizeof keep_l);
-    scene(DM_LAYER, 160, 160, ~0u);
-    expect("LAYER runs WIDTH (160 % changes the render)", memcmp(keep_l, rl, sizeof rl) != 0);
-    /* DUEL */
-    scene(DM_SPLIT, 100, 100, ~0u);
-    memcpy(keep_l, rl, sizeof keep_l), memcpy(keep_r, rr, sizeof keep_r);
-    scene(DM_SPLIT, 200, 200, ~0u);
-    expect("DUEL: WIDTH 200 % does nothing: the render is bit for bit the one without it (part 1 left, part 2 right); no state",
-           !memcmp(keep_l, rl, sizeof rl) && !memcmp(keep_r, rr, sizeof rr) && wdn.k == 0);
-    scene(DM_SPLIT, 0, 0, ~0u);
-    expect("  .. WIDTH 0 % too", !memcmp(keep_l, rl, sizeof rl) && !memcmp(keep_r, rr, sizeof rr));
-    {   /* the mode changed under them */
+    {   /* the stage runs and rests */
         static int32_t o[2 * CTL];
         uint32_t b;
-        dsp_clean(DM_STEREO);
-        host_preset(&trk[0], scn_eng("ANALOG"), 1);
-        trk[0].p[P_SPRD] = 100;
-        trk[0].p[P_VOICE] = V_POLY;
-        trk[0].p[P_TRIM] = 120;
+        dsp_clean();
+        host_tracks_init();
+        trk.p[P_VOICE] = V_POLY;
+        trk.p[P_TRIM] = 120;
+        XV(&trk, X_O1PAN) = -40; XV(&trk, X_O2LVL) = 70; XV(&trk, X_O2PAN) = 45;
         wd_sel = 180;
-        trk_note_on(&trk[0], 40, 120);
+        trk_note_on(&trk, 40, 120);
         for (b = 0; b < 400u; b++)
             mix_block(o, CTL);
-        expect("STEREO, WIDTH 180 %, a spread note sounding: the stage running", wdn.k == (80 * 32768) / 100);
-        lrry_mode_force(DM_SPLIT);
-        expect("a change to DUEL clears it (k 0, the states 0)", wdn.k == 0 && wdn.z0 == 0);
-        for (b = 0; b < 100u; b++)
-            mix_block(o, CTL);
-        expect("  .. and in DUEL it stays at rest", wdn.k == 0);
-        lrry_mode_force(DM_STEREO);
-        for (b = 0; b < 100u; b++)
-            mix_block(o, CTL);
-        expect("back in STEREO it runs again from rest (k glided to its setting)", wdn.k == (80 * 32768) / 100);
+        expect("WIDTH 180 %, a spread note sounding: the stage running", wdn.k == (80 * 32768) / 100);
         wd_sel = 100;
         for (b = 0; b < 60u; b++)
             mix_block(o, CTL);
@@ -473,19 +431,18 @@ static void test_control(void)
     printf("master: the control (the pages WIDTH and MASTER, song.ms, the settings bytes; no MENU row)\n");
     memset(nor, 0xFF, sizeof nor);
     boot();
-    lrry_mode_force(DM_STEREO);
     wp = sp = page_of(MASTER_PAGE_TITLE);
     expect("a fresh unit: WIDTH 100 %; the audio side's gate shut; nothing written for it (the tag byte 0)", song.ms[0] == 100 && wd_sel == 100u && ui_ms_set[0] == 0u);
-    expect("the page STEREO MASTER (0.2.25 layout round): GLO, SC_GLOBAL, K1 BASS MONO (G_BM), K2 WIDTH (G_WD), K3 K4 empty, right after SHIMMER and before COMPRESSOR (where WIDTH and MASTER were)",
-           sp < NPAGES && PAGES[sp].fam == FAM_GLO && PAGES[sp].scope == SC_GLOBAL && str_eq(MASTER_PAGE_TITLE, "STEREO MASTER") &&
-           PAGES[sp].graph == GR_MSTG && PAGES[sp].id[0] == G_BM && PAGES[sp].id[1] == G_WD && PAGES[sp].id[2] == 0xFFu && PAGES[sp].id[3] == 0xFFu &&
-           str_eq(PAGES[sp - 1u].title, "SHIMMER") && str_eq(PAGES[sp + 1u].title, "COMPRESSOR") && page_of("WIDTH") == NPAGES && page_of("MASTER") == NPAGES);
+    expect("the page MIXER: FILTER + STEREO (layout A, owner 2026-11-24; was STEREO MASTER): GLO, SC_GLOBAL, no picture, K1 MULTI FILTER PAN, K2 TWIN FILTER PAN (GP_TPAN), K3 WIDTH (G_WD), K4 BASS MONO (G_BM), right after MIXER: DIRT B",
+           sp < NPAGES && PAGES[sp].fam == FAM_GLO && PAGES[sp].scope == SC_GLOBAL && str_eq(MASTER_PAGE_TITLE, "MIXER: FILTER + STEREO") &&
+           PAGES[sp].graph == GR_NONE && PAGES[sp].id[0] == GP_TPAN && PAGES[sp].id[1] == GP_TPAN + 1u && PAGES[sp].id[2] == G_WD && PAGES[sp].id[3] == G_BM &&
+           str_eq(PAGES[sp - 1u].title, "MIXER: DIRT B") && page_of("WIDTH") == NPAGES && page_of("MASTER") == NPAGES && page_of("STEREO MASTER") == NPAGES);
     {
         int16_t *vp;
-        const param_desc_t *a = page_desc(&PAGES[wp], 1, &vp);
+        const param_desc_t *a = page_desc(&PAGES[wp], 2, &vp);
         ok = a == &GP[G_WD] && vp == &song.ms[0] && str_eq(a->label, "WIDTH") && a->min == 0 && a->max == 200 && a->def == 100;
-        ok &= G_WD == G_CL + 1 && sizeof song.ms == sizeof song.ms[0];
-        expect("the card K2: WIDTH 0..200 (default 100) on song.ms[0]; the master state is WIDTH only (no DRIVE)", ok);
+        ok &= G_WD == G_COUNT + 5 && sizeof song.ms == sizeof song.ms[0];
+        expect("the card K3: WIDTH 0..200 (default 100) on song.ms[0]; the master state is WIDTH alone (no DRIVE; ANALOG WARMTH is a patch value, P_WARMTH)", ok);
     }
     {
         char val[16];
@@ -501,37 +458,27 @@ static void test_control(void)
         expect("the values as shown: WIDTH 0 .. 200 %", ok);
     }
     go_title(MASTER_PAGE_TITLE);
-    expect("STEREO: the STEREO MASTER page shows the WIDTH card", page_visible(wp) && ui.page == wp && !card_hidden_vp(&song.ms[0]));
-    turn(EN_K2, 1);
+    expect("STEREO: the MIXER: FILTER + STEREO page shows the WIDTH card", page_visible(wp) && ui.page == wp && !card_hidden_vp(&song.ms[0]));
+    turn(EN_K3, 1);
     frame();
-    expect("K2 right: WIDTH 101 %, the audio side follows after the next frame", song.ms[0] == 101 && wd_sel == 101u);
+    expect("K3 right: WIDTH 101 %, the audio side follows after the next frame", song.ms[0] == 101 && wd_sel == 101u);
     ok = 1;
     for (v = 0; v < 400u; v++)
-        turn(EN_K2, 1);
+        turn(EN_K3, 1);
     ok &= song.ms[0] == 200;
     for (v = 0; v < 400u; v++)
-        turn(EN_K2, -1);
+        turn(EN_K3, -1);
     ok &= song.ms[0] == 0;
     expect("the knob stops at 0 and 200 %", ok);
     ok = reset_desc(&GP[G_WD], &song.ms[0], 0, 0) == 1 && song.ms[0] == 100;
     expect("the quick reset (OCT- + the knob) puts WIDTH back to 100 %", ok);
-    turn(EN_K3, 1);
-    turn(EN_K4, 1);
-    frame();
-    expect("STEREO MASTER has two knobs: K3 and K4 do nothing (WIDTH and BASS MONO stay as they were)", song.ms[0] == 100 && song.bm == BM_DEF);
-    /* DUEL */
-    song.ms[0] = 150;
-    frame();
-    lrry_mode_force(DM_SPLIT);
-    expect("DUEL: the card is hidden (not drawn, the knob does nothing)", card_hidden_vp(&song.ms[0]));
-    /* item 158 S3: every card of the page is hidden in DUEL, so the page is not in the round at all (no empty page); the stages do not run in DUEL */
-    expect("DUEL: the STEREO MASTER page is out of the round (no card to show, item 158 S3)", !page_visible(sp));
-    turn(EN_K1, 1);
-    turn(EN_K2, 1);
-    expect("  .. the knobs change nothing in DUEL (BASS MONO, WIDTH); the WIDTH value is kept for STEREO", song.ms[0] == 150 && song.bm == BM_DEF);
-    lrry_mode_force(DM_LAYER);
-    expect("LAYER: the card is there again", !card_hidden_vp(&song.ms[0]));
-    lrry_mode_force(DM_STEREO);
+    {
+        int16_t fa = XV(TSEL, X_FAPAN);
+        turn(EN_K1, 1);
+        frame();
+        expect("K1 is the MULTI FILTER PAN (the part's): WIDTH and BASS MONO stay as they were", XV(TSEL, X_FAPAN) == fa + 1 && song.ms[0] == 100 && song.bm == BM_DEF);
+        XV(TSEL, X_FAPAN) = fa;
+    }
     /* the stored bytes */
     song.ms[0] = 137;
     frame();
@@ -540,13 +487,13 @@ static void test_control(void)
     flush();
     {
         static persist_t p;
-        ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && p.favorites.factory[15][18] == MS_TAG && p.favorites.factory[15][19] == 137u && p.favorites.factory[15][20] == 0u && p.favorites.factory[15][21] == (uint8_t)(BM_DEF + 1) &&
+        ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && p.favorites.snd[15][18] == MS_TAG && p.favorites.snd[15][19] == 137u && p.favorites.snd[15][20] == 0u && p.favorites.snd[15][21] == (uint8_t)(BM_DEF + 1) &&
              p.magic == PERSIST_MAGIC;
         expect("a change is saved ~2 s later in the settings record's bytes [15][18..21]: the tag 0xB7, WIDTH 137, 0 (the removed DRIVE's byte), BASS MONO + 1 (0.2.24: 9 = 200 Hz) (same record, same size)", ok);
         boot();
         frame();
         expect("a power-on reads it back: WIDTH 137 %, to the audio side", song.ms[0] == 137 && wd_sel == 137u);
-        p.favorites.factory[15][18] = MS_TAG, p.favorites.factory[15][19] = 137u, p.favorites.factory[15][20] = 71u, p.favorites.factory[15][21] = 0u;   /* a 0.2.24 record with DRIVE 71 */
+        p.favorites.snd[15][18] = MS_TAG, p.favorites.snd[15][19] = 137u, p.favorites.snd[15][20] = 71u, p.favorites.snd[15][21] = 0u;   /* a 0.2.24 record with DRIVE 71 */
         st_save(OBJ_SETTINGS, &p, sizeof p);
         boot();
         frame();
@@ -558,8 +505,8 @@ static void test_control(void)
         for (v = 0; v < 256u; v++) {
             uint32_t b;
             for (b = 18u; b <= 21u; b++) {
-                p.favorites.factory[15][18] = MS_TAG, p.favorites.factory[15][19] = 137u, p.favorites.factory[15][20] = 71u, p.favorites.factory[15][21] = 0u;
-                p.favorites.factory[15][b] = (uint8_t)v;
+                p.favorites.snd[15][18] = MS_TAG, p.favorites.snd[15][19] = 137u, p.favorites.snd[15][20] = 71u, p.favorites.snd[15][21] = 0u;
+                p.favorites.snd[15][b] = (uint8_t)v;
                 st_save(OBJ_SETTINGS, &p, sizeof p);
                 boot();
                 frame();
@@ -569,18 +516,18 @@ static void test_control(void)
             }
         }
         expect("every byte value 0..255 in each of the four bytes (1024 power-ons): in range; without the tag the defaults (100 %, OFF)", ok);
-        memset(p.favorites.factory[15] + 14, 0x5A, 10);   /* an old record: the FX layer's key map in [14..23] */
-        p.favorites.factory[15][18] = 0x13;
+        memset(p.favorites.snd[15] + 14, 0x5A, 10);   /* an old record: the FX layer's key map in [14..23] */
+        p.favorites.snd[15][18] = 0x13;
         st_save(OBJ_SETTINGS, &p, sizeof p);
         boot();
         frame();
         expect("an older record with the FX layer's old key map in those bytes (no tag) reads as the default: WIDTH 100 %", song.ms[0] == 100 && wd_sel == 100u);
-        memset(p.favorites.factory[15] + 14, 0, 10);
+        memset(p.favorites.snd[15] + 14, 0, 10);
         st_save(OBJ_SETTINGS, &p, sizeof p);
         boot();
         frame();
         flush();
-        ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && p.favorites.factory[15][18] == 0u && p.favorites.factory[15][19] == 0u;
+        ok = st_load(OBJ_SETTINGS, &p, sizeof p) > 0 && p.favorites.snd[15][18] == 0u && p.favorites.snd[15][19] == 0u;
         expect("a unit that never touches them keeps the bytes 0 (nothing written for them)", ok);
     }
     song.ms[0] = 40;
@@ -592,29 +539,10 @@ static void test_control(void)
     boot();
     frame();
     expect("after ERASE DATA (no settings, the restart): the default, WIDTH 100 %", song.ms[0] == 100 && wd_sel == 100u);
-    /* not in the multis, the project */
+    /* not in the project */
     boot();
-    lrry_mode_force(DM_STEREO);
     song.ms[0] = 60;
     frame();
-    project_save_as(10, "MS TEST");
-    song.ms[0] = 180;
-    frame();
-    project_load(10);
-    frame();
-    expect("a multi load leaves WIDTH alone (a device setting: nothing of it in the multi)", song.ms[0] == 180);
-    {
-        uint32_t k;
-        ok = 1;
-        for (k = 0; k < 16u; k++) {
-            if (df_of(k) >= DF_N)
-                continue;
-            project_load(k);
-            frame();
-            ok &= song.ms[0] == 180;
-        }
-        expect("  .. nor does any factory multi", ok);
-    }
     {
         project_t q;
         project_capture(&q);
@@ -633,17 +561,14 @@ static void test_control(void)
             const char *mb;
             src[n] = 0;
             fclose(f);
-            mb = strstr(src, "mix_master(int32_t *out, uint32_t n, int perf, int32_t mg)");   /* (MIXSPLIT: the master stages of mix_block are mix_master) */
-            ok = mb && in_text(mb, "space_width(n);", "dm_ramp(n);") && in_text(mb, "dm_ramp(n);", "width_stage(n);") && in_text(mb, "width_stage(n);", "bass_mono(n);") &&
-                 in_text(mb, "bass_mono(n);", "comp_stage(n, ") && in_text(mb, "comp_stage(n, ", "split_master(out, n, mg);") && in_text(mb, "comp_stage(n, ", "master_out(&l, &r);") &&
-                 strstr(mb, "!dm_split && (wd_sel != 100u || wdn.k)") && !strstr(src, "sat_stage");
+            mb = strstr(src, "mix_master(int32_t *out, uint32_t n, int32_t mg)");   /* (MIXSPLIT: the master stages of mix_block are mix_master) */
+            ok = mb && !strstr(mb, "space_width") && in_text(mb, "width_stage(n);", "bass_mono(n);") &&
+                 in_text(mb, "bass_mono(n);", "master_out(&l, &r);") && strstr(mb, "(wd_sel != 100u || wdn.k)") && !strstr(src, "sat_stage");
         }
-        expect("mix_master (mix_block's master stages): SPACE's width, the MODE's dip, WIDTH, BASS MONO, COMP (WIDTH gated: not in DUEL, only off neutral or while fading), then the MASTER gain and master_out; no saturator stage anywhere in fx.c", ok);
+        expect("mix_master (mix_block's master stages): WIDTH (gated: only off neutral or while fading), BASS MONO, then the MASTER gain and master_out; no saturator stage anywhere in fx.c", ok);
     }
-    ok = 1;
-    for (v = 0; v < NTRK; v++)
-        ok &= (int16_t *)&song.ms[0] < trk[v].p || (int16_t *)&song.ms[0] >= trk[v].p + P_COUNT;
-    expect("the cards are no part parameter (not learnable, not morphed, as COMP)", ok && G_WD > G_COUNT);
+    ok = (int16_t *)&song.ms[0] < trk.p || (int16_t *)&song.ms[0] >= trk.p + P_COUNT;
+    expect("the cards are no part parameter (not learnable, not morphed)", ok && G_WD > G_COUNT);
     boot();
 }
 
@@ -698,9 +623,6 @@ static void test_cost(void)
 #ifndef MASTER_TEST_NO_MAIN
 int main(void)
 {
-    uint64_t h = mode_stereo_scenario();                /* (the process's first render: the baseline hash) */
-    printf("master: STEREO scenario hash 0x%016llX (before: 0x%016llX)\n", (unsigned long long)h, (unsigned long long)MODE_STEREO_HASH);
-    expect("the busy two-part render (the process's first, WIDTH 100 %) is bit for bit the one of the sources before them", h == MODE_STEREO_HASH);
     test_width();
     test_mix();
     test_control();

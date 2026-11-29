@@ -1,17 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* L/RRY NOTES budget (docs/CPU_PLAN.md section 5; budget.c): how many notes each part may play at once, worked out from what is switched
+/* L/RRY NOTES budget (budget.c): how many notes each part may play at once, worked out from what is switched
  * on, so the predicted worst case stays under BUDGET_LIMIT of the audio time budget (one core). All costs are in 1/100 of a percent of the
  * time budget of a half buffer (10000 = the whole budget), the scale of tests/cpu_bench.c and tests/bench_baseline.txt (3281.25 host
  * instructions a sample = 100 %). The functions are pure: the same settings give the same numbers, whenever and in whatever order they
- * are called. Unity build: budget.c is included after fx.c (it reads the master and bus settings), voice.c only reads bnotes[]. */
+ * are called. Unity build: budget.c is included after fx.c (it reads the master and bus settings), voice.c only reads bnotes. */
 #ifndef LRRY_BUDGET_H
 #define LRRY_BUDGET_H
 
 #define BUDGET_LIMIT 84u        /* the share of the time budget the worst case may use (percent), the margin below applied to every cost (L/RRY 1.1 item 132, owner: 80 -> 90; item 133: 88 with the
                                  * margin 1.15). L/RRY 1.1 item 137 (owner: the model charges the true measured cost, margin 1.00; cap = the most notes whose true model load + 6 points of measured
                                  * steady peak over the average (HANDOFF_V2 item 130) fits, for core 0 and core 1): core 0 / one core: 90 - 6 = 84; core 1: block 0's job (posted ~0.27 block into
-                                 * the half, the part's true cost) + 6 points must end before the runner's wait limit, which keeps its 1.15 table (BUDGET_DL_MARGIN): over the 19,472 setups of
-                                 * tests/deadline_test.c with both parts at their caps that holds up to 81 (least slack 8.9 points; 82: 3.5, 84: -5.3 = the job past the wait limit = a silent part-2
+                                 * the half, the part's true cost) + 6 points must end before the runner's wait limit, which keeps its 1.15 table (BUDGET_DL_MARGIN): over the 19,472 setups of 82: 3.5, 84: -5.3 = the job past the wait limit = a silent part-2
                                  * block + pause). So 81: true peak <= 87 % on core 0. L/RRY 1.1 item 142 (owner-approved, HANDOFF_V2 item 139): the wait limit is the later of the 1.15 one
                                  * and the true-cost one less TCR_SLACK (twocore_run.c tcr_deadline); core 1's job k (every block) + 6 points then ends before it at the caps up to 86
                                  * (tests/deadline_test.c CORE 1: least slack after 6 points 84: 10.9, 85: 6.9, 86: 2.9, 87: -1.1; after 13 points at 84: 3.9), so core 0's own rule binds:
@@ -28,25 +27,21 @@
 
 /* what limits a part's number (part_notes_reason): the item whose removal would give the part the most notes */
 enum { NR_NONE,                 /* nothing: the part has all it can have (NOTES_MAX, the pool) */
-       NR_ENGINE,               /* the engine itself: its voice cost, or its own voice limit (PHYS 3, VOICE 4, FM6 6) */
+       NR_ENGINE,               /* the voice itself: its cost, or the voice limit */
        NR_FILTER,               /* the multimode filter's 24 dB slope (a voice) */
-       NR_INSERT,               /* the part's INSERT */
-       NR_SAT,                  /* the part's SAT */
-       NR_EQ,                   /* the part's EQ bands */
-       NR_FX,                   /* the effects: chorus, delay mode, reverb type, SHIM, COMP, WIDTH, BASS MONO (the buses of DUEL twice) */
-       NR_OTHER,                /* the other part's notes */
-       NR_MISC,                 /* the ducker, the matrix, the LFOs, the arp, the morph */
+       NR_FX,                   /* the effects: chorus, delay mode, reverb type, SHIM, COMP, WIDTH, BASS MONO */
+       NR_MISC,                 /* the matrix, the LFOs, the arp, the morph */
        NR_N };
 
-static uint32_t part_cost(const track_t *t);    /* ONE voice of the part t (engine, filter slope, morph extras) */
+static uint32_t part_cost(const track_t *t);    /* ONE voice of the part t (filter slope, morph extras) */
 static uint32_t part_fixed(const track_t *t);   /* the part's own cost whatever it plays (INSERT, SAT, EQ bands, ducker, matrix, LFOs, arp) */
 static uint32_t global_cost(void);              /* the idle mix, the sends and the master stages of the mode */
 static void part_dl(const track_t *t, uint32_t *fixed, uint32_t *voice);   /* item 137: part_fixed and part_cost with BUDGET_DL_MARGIN (1.15), for the two-core runner's deadline and wait limit only
                                                  * (item 142: both from one bd_part) */
 static uint32_t global_cost_dl(void);           /* .. and global_cost */
-static uint32_t part_notes(int part);           /* the budget's number of notes for the part, 1 .. NOTES_MAX (0: a part that never sounds) */
-static uint8_t part_notes_shown(int part);      /* what the UI shows: the same number, with the engine's own voice limit */
-static uint8_t part_notes_reason(int part);     /* NR_*: what limits it */
+static uint32_t part_notes(void);           /* the budget's number of notes for the part, 1 .. NOTES_MAX (0: a part that never sounds) */
+static uint8_t part_notes_shown(void);      /* what the UI shows: the same number, with the voice's own limit */
+static uint8_t part_notes_reason(void);     /* NR_*: what limits it */
 static void budget_poll(void);                  /* main loop, every frame: hands the numbers to the note-on path (voice.c trk_nvoice) */
 static uint32_t bd_two_now(void);               /* L/RRY 1.1 item 90: 1 = the two-core rule is in force (core 1 up, no fault, jobs not paused), 0 = the one-core rule */
 

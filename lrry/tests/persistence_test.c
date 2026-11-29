@@ -29,6 +29,18 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "../firmware/src/panel.c"
 #include "../firmware/src/ui.c"
 #include "../firmware/src/menu_items.c"
+/* (ui_input.c is not built here: the two MIDI channel accessors the settings rows use, as ui_input.c has them) */
+static uint32_t midi_ch_get(void) { uint32_t b = ui_midi_p1; return b >= 1u && b <= 16u ? b - 1u : 0u; }
+static void midi_ch_put(uint32_t ch)
+{
+    uint8_t *b = &ui_midi_p1;
+    if (ch > 15u || *b == (uint8_t)(ch + 1u))
+        return;
+    *b = (uint8_t)(ch + 1u);
+    midi_pch = (uint8_t)ch;
+    ui.mset_dirty = 1;
+    ui.mset_t = fm1_ms;
+}
 static void panel_setup(void) {}
 
 static uint8_t nor[0x100000], flash_ok = 1;
@@ -93,7 +105,7 @@ static void reset(void)
 {
     memset(nor, 0xFF, sizeof nor);
     memset(&song, 0, sizeof song);
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     memset(&persist_saved, 0, sizeof persist_saved);
     memset(&settings, 0, sizeof settings);
     memset(&ui, 0, sizeof ui);
@@ -123,21 +135,18 @@ static void as_run(uint32_t ms)                          /* the main loop for ms
 }
 static void as_power_on(void)                            /* RAM lost: the defaults, then main.c's restore */
 {
-    uint32_t k;
-    memset(trk, 0, sizeof trk);
+    memset(&trk, 0, sizeof trk);
     memset(&motion, 0, sizeof motion);
     memset(motion_active, 0, sizeof motion_active);
     memset(&as, 0, sizeof as);
     memset(&ui, 0, sizeof ui);
     proj_name[0] = 0;
     host_tracks_init();
-    for (k = 0; k < NTRK; k++)
-        trk[k].eng_req = trk[k].engine = (uint8_t)TRK_DEF[k][0];
 }
 static void as_edit(uint32_t i)                          /* a change a project holds: step i's note (always another) */
 {
     static uint32_t n;
-    track_t *t = &trk[i % NTRK];
+    track_t *t = &trk;
     step_t *s = &t->step[i % 16u];
     s->time = ST_NOTE;
     s->n = 1;
@@ -164,10 +173,6 @@ static int autosave_test(void)
                  ok && as.writes == 1u && as_erases == 1u && st_load(OBJ_AUTOSAVE, &raw, sizeof raw) == (int)sizeof raw);
     as_run(600000u);
     bad += check("autosave: 10 min unchanged after it: no more writes", as.writes == 1u && as_erases == 1u);
-    song.g[G_SLOT] = 3;                                  /* (the PROJECT page's pick, the selected track: not the music) */
-    song.sel = 2;
-    as_run(120000u);
-    bad += check("autosave: the selected track / PROJECT's slot pick alone: no write", as.writes == 1u);
     song.g[G_BPM] = 133;
     song.playing = 1;
     as_run(300000u);
@@ -182,10 +187,10 @@ static int autosave_test(void)
     as_run(60000u);
     ok = as.writes == 2u;
     fm1_in.notes = 0;
-    trk[1].v[0].active = 1;                              /* .. its release still sounding */
+    trk.v[0].active = 1;                              /* .. its release still sounding */
     as_run(20000u);
     ok &= as.writes == 2u;
-    trk[1].v[0].active = 0;
+    trk.v[0].active = 0;
     as_run(9000u);
     ok &= as.writes == 2u;
     as_run(1500u);
@@ -216,21 +221,21 @@ static int autosave_test(void)
     /* power-on: restored */
     as_edit(6);
     song.g[G_BPM] = 97;
-    song.bm = 5;                                           /* BASS MONO: the autosave carries it, a multi does not (0.2.21) */
+    song.bm = 5;                                           /* BASS MONO: the autosave carries it (0.2.21) */
     song.g[G_TUNE] = 4321;                                 /* MASTER TUNE (0.2.22): 432.1 Hz, the project's: the autosave carries it */
     str_cpy(proj_name, "MY TUNE", sizeof proj_name);
     as_run(70000u);
-    memcpy(st, trk[0].step, sizeof st);
+    memcpy(st, trk.step, sizeof st);
     b0 = as_erases;
     as_power_on();
-    ok = memcmp(st, trk[0].step, sizeof st) != 0 && song.g[G_BPM] != 97;
-    ok &= autosave_boot(1) == 1 && !memcmp(st, trk[0].step, sizeof st) && song.g[G_BPM] == 97 && str_eq(proj_name, "MY TUNE") &&
+    ok = memcmp(st, trk.step, sizeof st) != 0 && song.g[G_BPM] != 97;
+    ok &= autosave_boot(1) == 1 && !memcmp(st, trk.step, sizeof st) && song.g[G_BPM] == 97 && str_eq(proj_name, "MY TUNE") &&
           ui.msg_t && str_eq(ui.msg, "RESTORED");
     as_run(300000u);
     bad += check("autosave: power-on restores it (steps, tempo, name; RESTORED); no write after (unchanged)",
                  ok && !as.writes && as_erases == b0);
     bad += check("autosave: MASTER TUNE (A4 in 0.1 Hz) comes back with it (432.1 Hz)", song.g[G_TUNE] == 4321);
-    bad += check("autosave: BASS MONO (a master effect, project byte 65) comes back with it (5); a multi load (M01) leaves it as it is", song.bm == 5 && (project_load(0), song.bm == 5));
+    bad += check("autosave: BASS MONO (a master effect, project byte 65) comes back with it (5)", song.bm == 5);
     as_power_on();
     ok = autosave_boot(0) == 0 && song.g[G_BPM] != 97;
     as_run(60000u);
@@ -242,25 +247,25 @@ static int autosave_test(void)
     as_run(300000u);
     bad += check("autosave: RESTORE LAST OFF: none restored, none written", ok && !as.writes && as_erases == b0);
     ui_prefs &= (uint8_t)~PREF_RESTORE_OFF;
-    {   /* 0.2.7: a matrix routed to the new destinations (a bus value, the part's LEVEL, an engine slot) is restored as it was */
+    {   /* 0.2.7: a matrix routed to the new destinations (a bus value, the part's LEVEL) is restored as it was */
         as_power_on();
         autosave_boot(1);
-        trk[0].p[P_M3SRC] = MS_LFO2, trk[0].p[P_M3DST] = MD_RDAMP, trk[0].p[P_M3AMT] = -33;
-        trk[1].p[P_M7SRC] = MS_VEL, trk[1].p[P_M7DST] = MD_LEVEL, trk[1].p[P_M7AMT] = 21;
-        trk[1].p[P_M1SRC] = MS_AT, trk[1].p[P_M1DST] = MD_E1 + 4, trk[1].p[P_M1AMT] = 40;
+        trk.p[P_M3SRC] = MS_LFO2, trk.p[P_M3DST] = MD_O1PAN, trk.p[P_M3AMT] = -33;
+        trk.p[P_M7SRC] = MS_VEL, trk.p[P_M7DST] = MD_LEVEL, trk.p[P_M7AMT] = 21;
+        trk.p[P_M1SRC] = MS_AT, trk.p[P_M1DST] = MD_O2P2, trk.p[P_M1AMT] = 40;
         as_run(11000u);
         as_power_on();
-        ok = autosave_boot(1) == 1 && trk[0].p[P_M3DST] == MD_RDAMP && trk[0].p[P_M3AMT] == -33 && trk[1].p[P_M7DST] == MD_LEVEL &&
-             trk[1].p[P_M7SRC] == MS_VEL && trk[1].p[P_M1DST] == MD_E1 + 4 && trk[1].p[P_M1AMT] == 40;
-        bad += check("autosave: matrix slots routed to REVERB DAMP, LEVEL, an engine slot (0.2.7): restored as they were", ok);
+        ok = autosave_boot(1) == 1 && trk.p[P_M3DST] == MD_O1PAN && trk.p[P_M3AMT] == -33 && trk.p[P_M7DST] == MD_LEVEL &&
+             trk.p[P_M7SRC] == MS_VEL && trk.p[P_M1DST] == MD_O2P2 && trk.p[P_M1AMT] == 40;
+        bad += check("autosave: matrix slots routed to OSC 1 PAN, LEVEL, OSC 2 P2 (0.2.7): restored as they were", ok);
     }
     {   /* mute is cleared by a restore: the autosave holds a muted part 1 (the owner's report), power-on is audible */
         as_power_on();
         autosave_boot(1);
-        trk[0].p[P_MUTE] = 1;
+        trk.p[P_MUTE] = 1;
         as_run(11000u);
         as_power_on();
-        ok = autosave_boot(1) == 1 && trk[0].p[P_MUTE] == 0 && trk[1].p[P_MUTE] == 0;
+        ok = autosave_boot(1) == 1 && trk.p[P_MUTE] == 0;
         bad += check("autosave: a muted part 1 in the autosave: restored UNMUTED at power-on", ok);
     }
     {   /* a damaged copy: the other one (A/B); both damaged: none */
@@ -285,8 +290,8 @@ static int autosave_test(void)
         as_power_on();
         bad += check("autosave: a record that is no project: ignored", autosave_boot(1) == 0 && song.g[G_BPM] != 97);
     }
-    {   /* L/RRY 0.2.14: an autosave of before (0.2.13's FUN11: revision 0, the hash right; Felucca's FUN10) is ignored at power-on: nothing restored, nothing crashes,
-         * and the power-on state is what the unit writes from then on */
+    {   /* an autosave of an older revision (the hash right) or of another magic is ignored at power-on: nothing restored, nothing crashes,
+         * and the power-on state is what the unit writes from then on (PROJ_REV 8: every older revision is refused) */
         static uint8_t buf[3840];
         uint32_t sum, magic = 0x46554E41u, n;
         memset(nor + 0xE5000u, 0xFF, 0x2000u);
@@ -296,18 +301,18 @@ static int autosave_test(void)
         song.g[G_BPM] = 97;
         as_run(11000u);                                  /* (a valid autosave, tempo 97) */
         n = (uint32_t)st_load(OBJ_AUTOSAVE, buf, sizeof buf);
-        buf[67] = 0;
+        buf[67] = 7;                                     /* (the revision before End B was stored as its values) */
         sum = proj_hash(buf, sizeof buf - 4u); memcpy(buf + sizeof buf - 4u, &sum, 4);
         ok = n == sizeof buf && st_save(OBJ_AUTOSAVE, buf, sizeof buf) == 0;
         as_power_on();
         ok &= autosave_boot(1) == 0 && song.g[G_BPM] != 97;
         memcpy(buf, &magic, 4);
-        buf[67] = 1;
+        buf[67] = PROJ_REV;
         sum = proj_hash(buf, sizeof buf - 4u); memcpy(buf + sizeof buf - 4u, &sum, 4);
         ok &= st_save(OBJ_AUTOSAVE, buf, sizeof buf) == 0;
         as_power_on();
         ok &= autosave_boot(1) == 0 && song.g[G_BPM] != 97;
-        bad += check("autosave: a FUN11 of before 0.2.14 (revision 0) or a FUN10 is ignored at power-on, nothing restored", ok);
+        bad += check("autosave: an older revision (7) or another magic (FUN10) is ignored at power-on, nothing restored", ok);
     }
     /* a power cut in the middle of a write: the copy before stays in charge */
     memset(nor + 0xE5000u, 0xFF, 0x2000u);
@@ -321,26 +326,27 @@ static int autosave_test(void)
     fail_after = -1;
     ok = as.err;
     as_power_on();
-    ok &= autosave_boot(1) == 1 && song.g[G_BPM] != 150 && trk[0].step[8].n == 1u;
+    ok &= autosave_boot(1) == 1 && song.g[G_BPM] != 150 && trk.step[8].n == 1u;
     bad += check("autosave: a write cut short (power off): the copy before is restored", ok);
     /* wear: a 4-hour session: 3 h of editing (a change every 3 s), pauses and playing it back, then an hour away */
     as_power_on();
-    {   /* the cloud plan's job A: the 16 extension slots of both parts are part of the music: a change of one alone is autosaved, and they come back at power-on */
+    {   /* the cloud plan's job A: the extension slots of the part are part of the music: a change of one alone is autosaved, and they come back at power-on */
         uint32_t w0 = as.writes, k2;
         for (k2 = 0; k2 < NX; k2++) {
-            XV(&trk[0], k2) = (int16_t)(k2 * 5u) - 30;
-            XV(&trk[1], k2) = (int16_t)(100 - 6 * (int)k2);
+            XV(&trk, k2) = (int16_t)(XTP[k2].def < XTP[k2].max ? XTP[k2].def + 1 : XTP[k2].def - 1);   /* (off its default, inside its range) */
         }
         as_run(70000u);
         ok = as.writes == w0 + 1u;
         as_power_on();
         ok &= autosave_boot(1) == 1;
-        for (k2 = 0; k2 < NX; k2++)
-            ok &= XV(&trk[0], k2) == (int)(k2 * 5u) - 30 && XV(&trk[1], k2) == 100 - 6 * (int)k2;
+        for (k2 = 0; k2 < NX; k2++)                     /* (2026-11-27: not the three retired FILTER ENV DEST cards, X_E2BLD / X_E2DADRV / X_E2RES: owner 2026-11-23, a load moves their value into a
+                                                         * matrix route and sets them to 0 (mod.c mod_legacy_move), so they come back as routes, by design) */
+            if (k2 != X_E2BLD && k2 != X_E2DADRV && k2 != X_E2RES)
+                ok &= XV(&trk, k2) == (XTP[k2].def < XTP[k2].max ? XTP[k2].def + 1 : XTP[k2].def - 1);
         as_run(300000u);
-        bad += check("autosave: the extension slots (XV) of both parts are written when they change (alone) and come back at power-on", ok && as.writes == 0u);
+        bad += check("autosave: the extension slots (XV) of the part are written when they change (alone) and come back at power-on", ok && as.writes == 0u);
         w0 = as.writes;
-        XV(&trk[1], X_SUBLVL) = 5;
+        XV(&trk, X_SUBLVL) = 5;
         as_run(70000u);
         bad += check("  and a change of one slot alone is a new autosave (the signature covers them)", as.writes == w0 + 1u);
     }
@@ -411,8 +417,8 @@ static int defaults_0214_test(void)
          rp_get(RP_LEVEL) == 1u && rp_get(RP_COUNTIN) == 0u && !(ui_prefs & ~(uint32_t)(PREF_ACCEL | PREF_SERIAL_OFF)) &&
          ui_prefs2 == (PREF_DEFAULTS >> 16);
     settings_save(); settings_poll();
-    ok &= !persist_pending && st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q && (q.favorites.factory[15][24] & 0x80u) &&
-          (q.favorites.factory[15][30] & (PREF_ACCEL | PREF_SERIAL_OFF)) == (PREF_ACCEL | PREF_SERIAL_OFF) && (q.favorites.factory[15][28] & 3u) == 1u;
+    ok &= !persist_pending && st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q && (q.favorites.snd[15][24] & 0x80u) &&
+          (q.favorites.snd[15][30] & (PREF_ACCEL | PREF_SERIAL_OFF)) == (PREF_ACCEL | PREF_SERIAL_OFF) && (q.favorites.snd[15][28] & 3u) == 1u;
     bad += check("0.2.14 a new unit: KNOB ACCEL ON, CLICK REC, USB SERIAL OFF, the flag set; saved so", ok);
     /* the user's choices on a 0.2.14 unit stick: ACCEL OFF, CLICK OFF, USB SERIAL ON, saved, a power cycle */
     menu_put(MI_ACCEL, 0); menu_put(MI_CLICK, 0); menu_put(MI_SERIAL, 0);
@@ -420,6 +426,9 @@ static int defaults_0214_test(void)
     d14_boot();
     ok = first_boot_pending == 0u && !(ui_prefs & PREF_ACCEL) && !(ui_prefs & PREF_SERIAL_OFF) && rp_get(RP_CLICK) == 0u &&
          (ui_prefs2 & 0x80u);
+    settings_save(); settings_poll();                    /* (2026-11-27: the test builds start on the legacy MIDI MAP list, CC 7 on the retired MIXER LEVEL: this first boot moved that line to
+                                                         * PATCH LEVEL (map_sanitize, owner 2026-11-23), which is saved once here. The device's shipped list has it on PATCH LEVEL already) */
+    d14_boot();
     e0 = erases;
     settings_save(); settings_poll();
     ok &= erases == e0;                                  /* (nothing changed: no write) */
@@ -430,10 +439,10 @@ static int defaults_0214_test(void)
     reset();
     d14_boot();
     settings_export(&p);
-    p.favorites.factory[15][30] = 8u;        /* (ACCEL clear, SERIAL clear = ON, the retired bit 8 (was USB LEVEL FIXED): kept as it is) */
-    p.favorites.factory[15][28] = 2u << 4;               /* CLICK OFF, LEVEL MID, COUNT-IN 2 BARS */
-    p.favorites.factory[15][24] = 0x40u | 0x02u;         /* MODE RECALL ON, STEP PREVIEW ON; the flag clear */
-    p.favorites.factory[15][10] = 0xFFu;                 /* ANIM IDLE (bit 0) and bits 1-7 set */
+    p.favorites.snd[15][30] = 8u;        /* (ACCEL clear, SERIAL clear = ON, the retired bit 8 (was USB LEVEL FIXED): kept as it is) */
+    p.favorites.snd[15][28] = 2u << 4;               /* CLICK OFF, LEVEL MID, COUNT-IN 2 BARS */
+    p.favorites.snd[15][24] = 0x40u | 0x02u;         /* MODE RECALL ON, STEP PREVIEW ON; the flag clear */
+    p.favorites.snd[15][10] = 0xFFu;                 /* ANIM IDLE (bit 0) and bits 1-7 set */
     ok = st_save(OBJ_SETTINGS, &p, sizeof p) == 0;
     d14_boot();
     ok &= first_boot_pending == 0u && d14_new() && (ui_prefs & 8u) && rp_get(RP_COUNTIN) == 2u &&
@@ -446,12 +455,12 @@ static int defaults_0214_test(void)
     ok &= settings_import(&q, (int)sizeof q) == 1 && !memcmp(&q, &persist_saved, sizeof persist_saved) && persist_is_saved(&q);   /* (importing twice changes nothing) */
     bad += check("0.2.14 an older record: ACCEL ON, CLICK OFF -> REC, USB SERIAL ON -> OFF once; the rest kept, [15][10] bits 1-7 cleared", ok);
     /* .. with CLICK ON / REC and USB SERIAL OFF stored: kept (only the old default changes) */
-    p.favorites.factory[15][28] = 2u;                    /* CLICK ON */
-    p.favorites.factory[15][30] = PREF_SERIAL_OFF | PREF_ACCEL;
+    p.favorites.snd[15][28] = 2u;                    /* CLICK ON */
+    p.favorites.snd[15][30] = PREF_SERIAL_OFF | PREF_ACCEL;
     st_save(OBJ_SETTINGS, &p, sizeof p);
     d14_boot();
     ok = rp_get(RP_CLICK) == 2u && (ui_prefs & PREF_SERIAL_OFF) && (ui_prefs & PREF_ACCEL) && (ui_prefs2 & 0x80u);
-    p.favorites.factory[15][28] = 1u;                    /* CLICK REC */
+    p.favorites.snd[15][28] = 1u;                    /* CLICK REC */
     st_save(OBJ_SETTINGS, &p, sizeof p);
     d14_boot();
     ok &= rp_get(RP_CLICK) == 1u;
@@ -494,55 +503,51 @@ static int endb_same(const int8_t *a, const int8_t *b)
     }
     return 1;
 }
-/* cloud job G (EDITABLE B): End B, as saved, survives a power cycle through the autosave (PROJ_REV 7's block), and so do the values set by hand */
+/* EDITABLE B: End B, as saved, survives a power cycle through the autosave (PROJ_REV 8's End B section), and so do the values set by hand */
 static int editb_power_test(void)
 {
     int bad = 0, ok;
-    uint32_t seed0, w;
     int8_t b0[P_COUNT], bx0[NX];
-    xb_edit_t ed[XB_MAX], ed0[XB_MAX];
-    uint32_t ne0;
+    static xb_endb_t eb0, eb1;
+    int16_t v44 = 0, v3 = 0;
     reset();
     as_power_on();
-    memset(mph, 0, sizeof mph);
+    memset(&mph, 0, sizeof mph);
     memset(&morph, 0, sizeof morph);
-    song.sel = 0;
-    morph_set_target(0);
-    trk[0].user = 3;                                        /* a loaded user patch: slot 3, preset 0 (up_load) */
-    trk[0].preset = 0;
+    
+    trk.user = 3;                                        /* a loaded user patch: slot 3, preset 0 (up_load) */
+    trk.preset = 0;
     morph_rebase_all();
-    morph_roll_seed(0, 1, 4321);                            /* End B as the patch saved it */
+    morph_roll_seed(1, 4321);                            /* End B as the patch saved it */
     morph_set_fader(127);
-    morph_b_set(0, P_E6, 44);                               /* two values by hand */
-    morph_b_set(0, P_LD_FLT, 3);
+    morph_b_set(P_FREEB, 44);                            /* two values by hand: filter A's RES and CUT (live ids End B can hold: morph_b_can; P_E0 .. P_E7 are no sound values, End B never saves them) */
+    morph_b_set(P_FREEA, 3);
     morph_set_fader(0);
-    seed0 = morph_seed_of(0, 1);
-    memcpy(b0, morph_cur(&mph[0], 1), P_COUNT);
-    memcpy(bx0, morph_curx(&mph[0], 1), NX);
-    ne0 = morph_edits(0, ed0);
+    memcpy(b0, morph_cur(&mph, 1), P_COUNT);
+    memcpy(bx0, morph_curx(&mph, 1), NX);
+    morph_b_get(&eb0);                                   /* End B as it will be saved: every value where it differs from the Original */
     as_edit(0);
     as_run(30000u);
-    ok = as.writes == 1u && ne0 == 2u;
-    memset(mph, 0, sizeof mph);                             /* the power cycle: RAM gone, the morph too */
+    ok = as.writes == 1u && eb0.amt && xb_endb_get(&eb0, P_FREEB, &v44) && v44 == 44 && xb_endb_get(&eb0, P_FREEA, &v3) && v3 == 3;
+    memset(&mph, 0, sizeof mph);                             /* the power cycle: RAM gone, the morph too */
     memset(&morph, 0, sizeof morph);
     as_power_on();
     ok &= autosave_boot(1) == 1;
-    morph_ready(0);                                         /* (the first use of the morph) */
-    bad += check("EDITABLE B: a power cycle (autosave): End B comes back as it was (the seed, the whole end)",
-                 ok && morph_seed_of(0, 1) == seed0 && endb_same(b0, morph_cur(&mph[0], 1)) && !memcmp(bx0, morph_curx(&mph[0], 1), NX) && mph[0].fader == 0u);
-    ok = morph_edits(0, ed) == 2u && ed[0].wid == ed0[0].wid && ed[0].val == ed0[0].val && ed[1].wid == ed0[1].wid && ed[1].val == ed0[1].val;
-    bad += check("  .. and the two values set by hand with it", ok);
+    morph_ready();                                         /* (the first use of the morph) */
+    morph_b_get(&eb1);                                     /* End B saved again: full values (xb_endb_t), no seed (the restore does not roll: the values are End B) */
+    bad += check("EDITABLE B: a power cycle (autosave): End B comes back as it was (the full values, the whole end)",
+                 ok && !memcmp(&eb0, &eb1, sizeof eb0) && endb_same(b0, morph_cur(&mph, 1)) && !memcmp(bx0, morph_curx(&mph, 1), NX) && mph.fader == 0u);
+    ok = !memcmp(&eb0, &eb1, sizeof eb0) && xb_endb_get(&eb1, P_FREEB, &v44) && v44 == 44 && xb_endb_get(&eb1, P_FREEA, &v3) && v3 == 3;
+    bad += check("  .. and the two values set by hand with it (End B saved again: the same values, the same AMOUNT)", ok);
     as_run(300000u);
     bad += check("  .. nothing is written after the restore (the music is unchanged)", as.writes == 0u);
     as_edit(1);
     as_run(30000u);
     ok = as.writes == 1u;
     morph_set_fader(127);
-    morph_b_set(0, P_E1, 12);
+    morph_b_set(P_FREEC, 12);                             /* (filter A's MODE: End B's own value, a change the signature covers) */
     as_run(70000u);                                         /* (a minute's gap after the write before) */
     bad += check("  .. a B edit alone (nothing else changed) is a change the autosave writes", ok && as.writes == 2u);
-    for (w = 0; w < 4u; w++)
-        ed[w].val = 0;
     return bad;
 }
 
@@ -603,13 +608,18 @@ int main(void)
         ok = ed_rep[0] == 4 && settings_hold == 3u && erases == 2;
         rest();
         ok &= erases == 3 && st_load(OBJ_SETTINGS, &q, sizeof q) == (int)sizeof q &&
-              hold_from_stored(q.bold) == 3u && (q.favorites.factory[15][30] & PREF_ACCEL) && leds_from_stored(q.zoom) == LEDS_OFF;
+              hold_from_stored(q.bold) == 3u && (q.favorites.snd[15][30] & PREF_ACCEL) && leds_from_stored(q.zoom) == LEDS_OFF;
         bad += check("MENU_SET stopped, HOLD (4 values): rc 4, saved once it rested, the others kept", ok);
         before = erases;
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, hold_06, 3);
         rest();
         bad += check("repeating an unchanged MENU_SET: rc 0, no erase", ed_rep[0] == 0 && erases == before);
-        /* T0227: the editor's BASS MONO slider dragged over every value with nothing sounding: no erase while it moves, ONE when it rests */
+        /* T0227: the editor's BASS MONO slider dragged over every value with nothing sounding: no erase while it moves, ONE when it rests.
+         * (2026-11-27: with EFFECTS GLOBAL, where BASS MONO and WIDTH are the unit's own settings; switched first, its own write let rest) */
+        fx_mode_put(2u);
+        ms_sync();
+        settings_save();
+        rest();
         before = erases;
         ok = 1;
         ui.force = 0;
@@ -625,20 +635,31 @@ int main(void)
         ok &= erases == before + 1u;
         bad += check("BASS MONO dragged OFF..400 Hz (stopped, quiet): no erase per step, no forced redraw, one erase 2 s after the last", ok);
         before = erases;
-        for (k = 0; k < 20u; k++) {                      /* WIDTH, COMP THRESH, SIDECHAIN P1 NOTE: the same */
+        for (k = 0; k < 20u; k++) {                      /* WIDTH: the same */
             const uint8_t wd[] = {42, (uint8_t)((100u + k + 8192u) & 127u), (uint8_t)((100u + k + 8192u) >> 7)};
-            const uint8_t th[] = {34, (uint8_t)((8192u - 30u + k) & 127u), (uint8_t)((8192u - 30u + k) >> 7)};
-            const uint8_t sn[] = {39, (uint8_t)((30u + k + 8192u) & 127u), (uint8_t)((30u + k + 8192u) >> 7)};
             ed_repn = 0; ed_menu_handle(ED_MENU_SET, wd, 3);
-            ed_repn = 0; ed_menu_handle(ED_MENU_SET, th, 3);
-            ed_repn = 0; ed_menu_handle(ED_MENU_SET, sn, 3);
             fm1_ms += 30u;
             settings_poll();
         }
         ok = erases == before && !ui.force;
         rest();
         ok &= erases == before + 1u;
-        bad += check("WIDTH, COMP THRESH, SIDECHAIN NOTE dragged: one erase once they rest", ok);
+        bad += check("WIDTH dragged: one erase once they rest", ok);
+        fx_mode_put(1u);                                 /* (2026-11-27) EFFECTS PATCH, the default: WIDTH and BASS MONO are the patch's, nothing of the unit's settings written */
+        ms_sync();
+        settings_save();
+        rest();
+        before = erases;
+        for (k = 0; k < 20u; k++) {
+            const uint8_t wd[] = {42, (uint8_t)((60u + k + 8192u) & 127u), (uint8_t)((60u + k + 8192u) >> 7)};
+            const uint8_t bm[] = {33, (uint8_t)((k % (BM_N + 1u) + 8192u) & 127u), (uint8_t)((k % (BM_N + 1u) + 8192u) >> 7)};
+            ed_repn = 0; ed_menu_handle(ED_MENU_SET, wd, 3);
+            ed_repn = 0; ed_menu_handle(ED_MENU_SET, bm, 3);
+            fm1_ms += 30u;
+            settings_poll();
+        }
+        rest();
+        bad += check("EFFECTS PATCH: WIDTH and BASS MONO dragged (as a patch load sets them): no erase at all, they are the patch's", erases == before);
         erase_error = 1;
         ed_repn = 0; ed_menu_handle(ED_MENU_SET, leds_off, 3);   /* unchanged: still rc 0 (no write) */
         ok = ed_rep[0] == 0;
@@ -665,7 +686,7 @@ int main(void)
     settings.palette = 3;
     settings.zoom = 1;
     persist_saved.bold = 1;                       /* (an earlier firmware's font weight: kept as saved) */
-    favorites.factory[8][0] = 1;
+    favorites.snd[8][0] = 1;
     favorites.user = 1u << 31;
     song.playing = 1;
     settings_save();
@@ -681,7 +702,7 @@ int main(void)
     bad += check("STOP: latest settings saved and request cleared", !persist_pending && erases == 1u &&
                   st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p && p.palette == palette_to_stored(2) &&
                   p.zoom == 1u && p.bold == 1u &&
-                  p.favorites.factory[8][0] == 1 && p.favorites.user == (1u << 31) &&
+                  p.favorites.snd[8][0] == 1 && p.favorites.user == (1u << 31) &&
                   !memcmp(&p.panel, &panel, sizeof panel));
     settings_save();
     bad += check("unchanged settings do not erase", !persist_pending && erases == 1u);
@@ -702,15 +723,15 @@ int main(void)
                   st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p && p.palette == palette_to_stored(1));
 
     {   /* L/RRY 0.2.11: a settings write (an erase stops the audio ~40 ms) waits for silence, not only for the transport: the
-         * one-time "layer seen" bit (ui_layer.c layer_opened, favorites.factory[15][31]) on a layer's first open while played */
-        uint8_t seen0 = favorites.factory[15][31];
+         * one-time "layer seen" bit (ui_layer.c layer_opened, favorites.snd[15][31]) on a layer's first open while played */
+        uint8_t seen0 = favorites.snd[15][31];
         before = erases;
         song.playing = 0; transport_req = 0; fm1_in.notes = 0; fm1_in.buttons = 0;
-        favorites.factory[15][31] = (uint8_t)(seen0 | 0x10u);
-        trk[1].v[1].active = 1;                               /* a voice sounding (stopped transport) */
+        favorites.snd[15][31] = (uint8_t)(seen0 | 0x10u);
+        trk.v[1].active = 1;                               /* a voice sounding (stopped transport) */
         settings_save();
         bad += check("a voice sounding: seen bit queued, no erase", persist_pending && erases == before);
-        trk[1].v[1].active = 0; fm1_in.notes = 1u << 5;       /* a key held */
+        trk.v[1].active = 0; fm1_in.notes = 1u << 5;       /* a key held */
         settings_poll();
         bad += check("a key held: still no erase", persist_pending && erases == before);
         fm1_in.notes = 0; fm1_in.buttons = 1u << 3;           /* a button held (the long press that opened the layer) */
@@ -719,11 +740,10 @@ int main(void)
         fm1_in.buttons = 0;
         settings_poll();
         bad += check("silent: written once, the seen bit saved", !persist_pending && erases == before + 1u &&
-                      st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p && (p.favorites.factory[15][31] & 0x10u));
-        favorites.factory[15][31] = seen0; settings_save();   /* (put back, saved: later checks start clean) */
+                      st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p && (p.favorites.snd[15][31] & 0x10u));
+        favorites.snd[15][31] = seen0; settings_save();   /* (put back, saved: later checks start clean) */
         before = erases;
     }
-    /* (L/RRY: the PROJECT slots and the user preset banks are gone; their failed-save flows are not tested here any more) */
     before = erases;
     song.playing = 0; transport_req = 1; irq_start_race = 1;
     settings.palette = 4;

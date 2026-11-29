@@ -19,7 +19,8 @@
 #define SC_ADC_CON_KEY 0x204Fu      /* [V] the CON word of a key reading: start delay 2 in bits 15..12, bit 3 set, clock divider 7 in bits 2..0 (Velo's documented working
                                      * pair, fm1_adc.h header; the blocking read's divider is 6 = 0x4E). Not yet tried on a unit (~60 us per conversion must fit the 100 us tick) */
 #define SC_ADC_CON_SLOW 0xF04Eu     /* [D] the pot and the battery (high impedance sources): the blocking read's word, as before */
-#define SC_DRIVE_LEVEL 2u           /* [V] the row's drive strength while a held key is read (0 .. 3; Velo's default 2) */
+#define SC_DRIVE_LEVEL 1u           /* [V] the row's drive strength while a held key is read (0 .. 3). Velo's default is its DRIVE 2 = strength 1 (hal/fm1_input.h: fm1__row_drive(row, drive - 1),
+                                     * HD0 set; README: "DRIVE 2, the default, repeats firm presses within +-5 counts"; its DRIVE 3 = strength 2 "was inconsistent"). Was 2 (a misread), owner 2026-11-25: as Velo */
 #define SC_CH_PA7 0u                /* [G] converter channel of row PA7 (notes 9 .. 19); Velo: rows PA7, PA8 are channels 0, 1 */
 #define SC_CH_PA8 1u                /* [G] converter channel of row PA8 (notes 0 .. 8, the OCT buttons) */
 #define SC_POT_EVERY 16u            /* [D] the MASTER pot is read once every this many frames (~18 ms; it is smoothed per UI frame) */
@@ -35,7 +36,12 @@
 #define SC_VEL_WIN_US 6000u         /* [D] a driven reading later than this after the landing no longer measures the landing */
 #define SC_GATE_MAX_US 12000u       /* [D] a key the digital scan has closed waits at most this long for its velocity */
 #define SC_VEL_UNKNOWN 100u         /* [D] velocity when nothing could be measured (a gap, a late reading): today's fixed one */
-#define SC_TOP_VEL 100u             /* [D] the top 7 keys (notes 20 .. 26): fixed */
+#define SC_TOP_VEL 100u             /* [D] the top 7 keys (notes 20 .. 26) when nothing could be read */
+#define SC_NTOP 7u                  /* the top 7 keys, notes 20 .. 26: row PA6, no converter of their own; read through PA10 (sense_probe, owner 2026-11-25, after Velo) */
+#define SC_CH_PA10 2u               /* [G] converter channel 2: PA10, the LED line of row PA6 (Velo notes/01-lab.md: the AC79 SARADC map) */
+#define SC_TOP_LO 20u               /* [V] the probe's rise above its open baseline that means velocity 1 (Velo: any contact ~20) */
+#define SC_TOP_HI 48u               /* [V] .. and 127 (Velo: a light hold 25..34, a squeeze 40..46; TOP LOW 20 / TOP HIGH 48) */
+#define SC_TOP_N 3u                 /* [D] probe readings after the contact before a top key's note starts (one every 3 frames: ~10 ms, as Velo's wait for the debounce) */
 
 /* ---- readings that can mean something ---- */
 #define SC_D_MIN 250u               /* [G] a driven reading below this is the hardest press (clamped to it; the recording's lowest driven reading with a key down is 671, none below) */

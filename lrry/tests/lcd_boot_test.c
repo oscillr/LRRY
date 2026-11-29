@@ -4,7 +4,7 @@
  * The REAL hal/fm1_lcd_hw.h and src/lcd.c with their registers as host variables (FM1_LCD_HOST_REGS): every byte the
  * SPI sends is logged with the level of PA2 at that moment (PA2 = the backlight, active low, and the key matrix 595's /OE).
  * Built twice (host_tests.sh lcdboot):
- *   -DFM1_LCD_BL_LATE=1 (the main firmware, src/felucca.c): PA2 an output and HIGH (dark) from fm1_lcd_hw_init through
+ *   -DFM1_LCD_BL_LATE=1 (the main firmware, src/lrry.c): PA2 an output and HIGH (dark) from fm1_lcd_hw_init through
  *     SWRESET, SLPOUT, the setup, the whole black fill and DISPON; LOW (lit) when lcd_init returns, and nothing sent after it.
  *   plain (the update loader, loader/loader.c + ldr_screen.c, which turns the backlight on itself after lcd_init): PA2
  *     LOW from fm1_lcd_hw_init on, every command and pixel with it lit, exactly as before item 163.

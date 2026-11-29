@@ -1,4 +1,4 @@
-# Building Felucca
+# Building L/RRY
 
 The build makes three files in `build/`:
 
@@ -65,11 +65,6 @@ Build options (environment, `0` or `1`; defaults in `firmware/src/lrry.c`, `core
 `LRRY_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
 `firmware/src/usb.c`.
 
-## Samples
-
-None (L/RRY 0.2.9): the SAMPLE, GRAIN and SLICE engines are removed, and with them the built-in sample sets, their CC0
-source files and their tools (`gen_samples.py`, `fetch_cc0.py`, `fm1_sample_upload.py`). A stored sound of a removed engine
-plays silent and the screen says NO ENGINE.
 
 ## Browser emulator
 
@@ -80,10 +75,9 @@ python3 -m http.server -d build/emu 8790     # open http://localhost:8790/
 ```
 
 `web/emu/lrry_web.c` builds the firmware's sources as the host tests do, against a simulated FM-1, and
-Emscripten compiles it to WebAssembly (`build/emu/felucca.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
+Emscripten compiles it to WebAssembly (`build/emu/lrry.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
 keeps the flash's storage sectors (projects, user presets, settings) in the browser. Not emulated: USB (audio,
-MIDI out, the editor, updates) and TRS MIDI. A build of it is on the site:
-<https://hugelton.github.io/Felucca/webapp/try/>.
+MIDI out, the editor, updates) and TRS MIDI.
 
 ## Tests
 
@@ -96,7 +90,7 @@ Runs the host tests and, with Node.js, the web page tests (and, with Emscripten 
 user presets, projects of every format, backup, the keys and knobs, MIDI (USB, TRS, clock,
 control), USB audio, the update entry and loader, the command-line installer, the UI (the real
 drawing code against stubs: every screen in every palette is rendered and checked for clipped or
-overlapping text; PNGs land in `build/ui_new/`), every engine (DRUM, NOISE, PHYS, FM6, the
+overlapping text; PNGs land in `build/ui_new/`), every engine (DRUM, NOISE, PHYS, the
 DIGITAL conversion), the chord keys, the modulation matrix, the FX layer, the reverbs, the SLICER
 and swing. With `DAISYSP` pointing at a DaisySP checkout, the PHYS models are also compared with
 their floating-point originals; without it that test is skipped.
@@ -109,8 +103,7 @@ does the same for the cost files.
 
 ## Install
 
-Use the web installer in Chrome or Edge:
-<https://hugelton.github.io/Felucca/webapp/installer/>. It installs the released package.
+Use the web installer (`web/install/`) in Chrome or Edge. It installs the released package.
 
 From the command line (needs `pip3 install mido python-rtmidi`):
 
@@ -123,8 +116,8 @@ Or, to install your own build from the web installer, make a local copy of the s
 (Web MIDI needs a secure context):
 
 ```
-python3 web/make_site.py build/lrry.fwsc dev /tmp/felucca-site
-cd /tmp/felucca-site && python3 -m http.server 8000
+python3 web/make_site.py build/lrry.fwsc dev /tmp/lrry-site
+cd /tmp/lrry-site && python3 -m http.server 8000
 # open http://localhost:8000/webapp/installer/
 ```
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// L/RRY editor: drag and drop and file helpers for the library (PATCHES, WAVETABLES, the part columns). Text from a file is only ever set with textContent.
+// L/RRY editor: drag and drop and file helpers for the library (PATCHES, the part column). Text from a file is only ever set with textContent.
 // A drop zone counts enter / leave (a child element fires its own), marks itself with the class "dropping" while a file (or a slot) is over it, and hands the
 // drop to its handler. The page also stops the browser from opening a file that is dropped anywhere else.
 export const SLOT_TYPE = "application/x-lrry-slot";
@@ -27,7 +27,7 @@ export function dropZone(el, { accept = hasFiles, onDrop, onState = () => {} }) 
 export function guardPage(say) {
   const stop = (e) => { if (hasFiles(e)) e.preventDefault(); };
   window.addEventListener("dragover", stop);
-  window.addEventListener("drop", (e) => { if (hasFiles(e) && !e.defaultPrevented) { e.preventDefault(); say?.("Drop a patch file, a DX7 .syx file or a WAV on the PATCHES or WAVETABLES tab, or on a part to load it there.", "warn"); } });
+  window.addEventListener("drop", (e) => { if (hasFiles(e) && !e.defaultPrevented) { e.preventDefault(); say?.("Drop a patch file on the PATCHES tab, or on the part to load it there.", "warn"); } });
   // while a file is dragged over the page the columns say where it can go
   let depth = 0;
   window.addEventListener("dragenter", (e) => { if (hasFiles(e) && depth++ === 0) document.body.classList.add("dragfiles"); });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // L/RRY editor: the SysEx link. One request in flight (the unit drops a frame that arrives while it answers another), a queue for every request
-// (keep-alive PING included), push frames (CHANGED 23, RELOAD 24, STEP_CHANGED 26, TRACK_CHANGED 32) handed to onpush at any time.
+// (keep-alive PING included), push frames (CHANGED 23, RELOAD 24, STEP_CHANGED 26, TRACK_CHANGED 32, MORPH_CHANGED 91) handed to onpush at any time.
 // The same interface is implemented by MockLink (mockunit.js) so the editor runs without a unit: request([cmd, args], {timeout}) -> reply args.
-export const PUSH = new Set([23, 24, 26, 32]);
+export const PUSH = new Set([23, 24, 26, 32, 91]);
 
 export class Link {
   constructor(input, output) {

@@ -1,4 +1,4 @@
-"""Firmware Hub card for an L/RRY update (DUELL's tools/hub_card.py, orange): the square L/RRY hub card background
+"""Firmware Hub card for an L/RRY update (orange): the square L/RRY hub card background
 (1024 x 1024) with the version right-aligned on the "by OSCILL/R" line and the
 highlight capsules centred in the empty area below it, saved at 1024 x 1024 (the Hub maximum).
 
@@ -8,7 +8,7 @@ Each argument is one row of capsules, capsules in a row separated by "|".
 Example (0.1.0 beta):
   python3 hub_card.py "0.1.0 beta" "Panning Oscillators|Two Filters, Two Dirt" lrry-card.jpg
 
-Background: assets/hub card background.png (the L/RRY word, descriptor and byline of the owner's splash v3 over orange lines, placed as on DUELL's card).
+Background: assets/hub card background.png (the L/RRY word, descriptor and byline of the owner's splash v3 over orange lines).
 Layout (measured on that background, 1024 px space): text margins left 62,
 right 962; author line baseline 617, its text ends at 626. The widest capsule
 row reaches the right margin; the capsule block sits in the middle between the

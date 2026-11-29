@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca UI input: LEDs, knobs and buttons, SEQ step entry, panel setup. */
+/* L/RRY UI input: LEDs, knobs and buttons, SEQ step entry, panel setup. */
 #include "ui_name.c"                                    /* NAME: naming user presets and projects */
 /* ----------------------------------------------------------- LEDs --- */
 /* The LED picture is built off-line and copied one byte per column: clearing
@@ -42,14 +42,13 @@ static uint32_t cur_fam(void) { return cur_page()->fam; }
 
 static int layer_set_open(void);                       /* (ui_layer.c) */
 static int ly_keys(uint32_t l);                        /* (ui_layer.c: layer l takes the keys; 0: they stay notes, the QUICK EDIT layers) */
-static void glo_knob(uint32_t k, int32_t s);            /* (ui_layer.c: GLO's MIXER page and QUICK GLO: KNOB 1 LEVEL 1, 2 LEVEL 2, 3 PAN 1, 4 PAN 2) */
 /* the OCT LEDs, bit 0 OCT- lit, bit 1 OCT+ lit, OCT_BREATH OCT+ breathing (can be pressed: dark .. ~60 %,
  * hal/fm1_input.h fm1_led_breath, #119). In the dialogs and on action pages OCT- (back) is lit and OCT+ breathes
  * while it would do something; the menu: on a value row OCT- and OCT+ both breathe while that way has a value to go to,
  * on CALIBRATION / ABOUT OCT+ breathing alone (opens), in ABOUT OCT- lit (back); elsewhere the octave shift */
 #define OCT_BREATH 4u
 #define OCT_BREATH_DN 8u                                /* OCT- breathing (the menu: the previous value) */
-/* (MOMENTARY, Felucca 1.2's LFO held + a knob = a temporary change, is gone in L/RRY 0.2.9: LFO held is the QUICK LFO layer now,
+/* (MOMENTARY, the original firmware's LFO held + a knob = a temporary change, is gone in L/RRY 0.2.9: LFO held is the QUICK LFO layer now,
  * ui_layer.c) */
 static uint32_t oct_leds(void)
 {
@@ -57,11 +56,8 @@ static uint32_t oct_leds(void)
         return 1u | OCT_BREATH;
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing */
         return 1u;
-    if (ui.menu && !ui.confirm)
-        return ui.menu >= 2u ? 1u :                    /* (TEST, ABOUT: OCT- back, lit) */
-               !menu_valued(ui.menu_sel) ? OCT_BREATH :  /* BUTTON MAP / TEST / ABOUT / ERASE DATA: OCT+ opens */
-               (menu_step(ui.menu_sel, -1) != menu_get(ui.menu_sel) ? OCT_BREATH_DN : 0u) |   /* a value: each */
-               (menu_step(ui.menu_sel, 1) != menu_get(ui.menu_sel) ? OCT_BREATH : 0u);         /* way it can go */
+    if (ui.menu && !ui.confirm)                         /*  the list: OCT+ opens; a section, TEST, ABOUT, MIDI LEARN: OCT- back, lit; OCT+ opens a row that opens */
+        return ui.menu == 6u ? OCT_BREATH : 1u | (ui.menu == 1u && !menu_valued(ui.menu_sel) ? OCT_BREATH : 0u);
     if (ui.confirm || act_cols())
         return 1u | (ui.confirm || act_ready() ? OCT_BREATH : 0u);
     return (song.octave < 0 ? 1u : 0u) | (song.octave > 0 ? 2u : 0u);
@@ -71,9 +67,10 @@ static uint32_t oct_leds(void)
  * 2 no ARP playing */
 static uint32_t arp_led(void)
 {
-    uint32_t k, on = 0, b = beat_samples();
-    for (k = 0; k < NPART; k++)
-        on |= arp_mode(&trk[k]) && trk[k].nheld;      /* (0.2.14: as it plays now: MODULES' ARP OFF, no flash) */
+    uint32_t on = 0, b = beat_samples();
+    {
+on |= arp_mode(&trk) && trk.nheld;
+}      /* (0.2.14: as it plays now: MODULES' ARP OFF, no flash) */
     return !on ? 2u : beat_pos < (beat_n ? b / 6u : b / 2u);
 }
 
@@ -84,7 +81,7 @@ static uint32_t arp_led(void)
 static uint32_t midi_leds(const track_t *t)
 {
     uint32_t k, note, m = 0, seen[4] = {0, 0, 0, 0};
-    if (!midi_owners[trk_index(t)])
+    if (!midi_owners)
         return 0;
     for (k = 0; k < 27u; k++) {
         note = kb_map(t, k);
@@ -230,6 +227,10 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     uint32_t c;
     if (br)
         *br = 0;
+#if LRRY_VELO_CAPTURE
+    if (vc.led)                                      /* the guided key session (velocap.c `velocap led N`): only the key to press is lit */
+        return 1u << (vc.led - 1u);
+#endif
     c = name_on() && !ui.menu ? name_leds() : ly_keys(ui.layer) ? layer_leds(br) :
         (fm1_in.notes & ~kb_layer) | play_leds() | step_leds() | chord_leds();   /* (chord_leds: chord mode's other chord notes) */
     return c;
@@ -245,7 +246,7 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
  * MEDIUM (default) the idle ones at the mid level (lit 1 frame in 4, 25 %), LOW the minimum glow (~1/60, fm1_led_dim_level),
  * OFF no glow (as 1.0); MAX turns it around, as the stock firmware: the idle ones fully lit, the
  * active ones dark, no glow (the ARP beat: lit / dark). The keys' own maps (keys_own) stay lit or dark in every mode: their
- * dark keys read as dark. (L/RRY 0.2.14: the DRUM grid's beat LEDs, and the HAL's high level they used, are gone.) 0.2.5, SCALE LEDS AUTO (scale_leds; the scale not CHROMATIC, not over a map of the keys' own): the keys outside the scale are completely dark with OFF-SCALE SNAP (they play a scale note) and glow
+ * dark keys read as dark. 0.2.5, SCALE LEDS AUTO (scale_leds; the scale not CHROMATIC, not over a map of the keys' own): the keys outside the scale are completely dark with OFF-SCALE SNAP (they play a scale note) and glow
  * with PLAY (they play as they are), the scale's keys are lit at one level (fm1_led_scl), the root's at a higher one,
  * steady at full power (fm1_led_root; 0.2.11), and a key held or playing pulsing at ~0.9 Hz (fm1_led_ktop).
  * 0.2.9 rev. 2 (owner: LEDS is one brightness for everything, the keys too): the keyboard's levels per LEDS mode, KEY_LV
@@ -412,26 +413,15 @@ static int rec_is_hold(void)
 {
     return !(ui.layer == LAYER_SEQ || (!page_over && cur_page()->fam == FAM_SEQ));
 }
-/* the parts the keys play (0.2.11): the selected part only (L/RRY). REC as HOLD acts on all of them */
-static uint32_t hold_parts(void)
+static int hold_any(void)                               /* 1: HOLD is on */
 {
-    return 1u << song.sel;
-}
-static int hold_any(void)                               /* 1: any part the keys play has HOLD on */
-{
-    uint32_t m = hold_parts(), i;
-    for (i = 0; i < NPART; i++)                         /* (L/RRY: one part) */
-        if (((m >> i) & 1u) && arp_hold(&trk[i]))      /* (0.2.14: as HOLD acts now: HOLD ARP with MODULES' ARP OFF latches nothing) */
-            return 1;
-    return 0;
+    return arp_hold(&trk) != 0;                         /* (0.2.14: as HOLD acts now: HOLD ARP with MODULES' ARP OFF latches nothing) */
 }
 static void rec_hold_tap(void)
 {
-    uint32_t m = hold_parts(), i, off = (uint32_t)hold_any();   /* one direction for all: any on -> all off, else all on */
-    for (i = 0; i < NPART; i++) {                       /* (L/RRY: one part) */
-        track_t *t = &trk[i];
-        if (!((m >> i) & 1u))
-            continue;
+    uint32_t off = (uint32_t)hold_any();                /* one direction: on -> off, else on */
+    {
+        track_t *t = &trk;
         t->p[P_AHOLD] = (int16_t)(off ? 0 : arp_mode(t) != AM_OFF ? 1 : 2);   /* (its own arp state: ARP or ALL; 0.2.14: the arp as it plays
                                                          * now, so with MODULES' ARP OFF the keys latch: OFF <-> ALL) */
         motion_capture(t, P_AHOLD, t->p[P_AHOLD]);
@@ -441,7 +431,7 @@ static void rec_hold_tap(void)
 }
 static int rec_tap(void)                                /* 1: the arming changed */
 {
-    uint8_t bit = (uint8_t)(1u << song.sel);
+    uint8_t bit = 1u;
     if (rec_is_hold()) {
         rec_hold_tap();
         return 1;
@@ -463,7 +453,7 @@ static int rec_tap(void)                                /* 1: the arming changed
 /* live recording into the selected track now: the STEP page's key entry pauses meanwhile */
 static int live_rec_sel(void)
 {
-    return ((song.rec >> song.sel) & 1u) && (song.playing || transport_req == 1u || seq_counting());
+    return (song.rec & 1u) && (song.playing || transport_req == 1u || seq_counting());
 }
 
 /* the OCT- / OCT+ dialog (ui_draw.c draws it); trk: the track or the slot it is about */
@@ -485,7 +475,7 @@ static void cursor_move(int32_t c)
     cursor_set(c);
     if ((ui_prefs2 & (PREF_PREVIEW >> 16)) && !song.playing && !seq_counting() && transport_req != 1u &&
         song.seq_mode && cur_page()->graph == GR_ROLL)
-        aud_req = (uint16_t)((uint32_t)ui.cursor << 8 | (song.sel + 1u));
+        aud_req = (uint16_t)((uint32_t)ui.cursor << 8 | 1u);
 }
 
 /* ------------------------------------------------- parameter locks --- */
@@ -559,16 +549,15 @@ static void step_edit(uint32_t slot, int32_t steps)
 }
 
 /* ------------------------------------------------------- MORPH (4b) --- */
-/* HOME's MORPH pages (SPEC 3.4, 3.4a, 3.5; morph.c). MORPH (v3, 2026-10-11): KNOB 1 the fader 0..127 (A .. B), 2 ROLL
+/* HOME's MORPH pages (SPEC 3.4, 3.4a, 3.5; morph.c). MORPH (v3, 2026-10-11): KNOB 1 CUTOFF (2026-11-22, fx.c lrry_cut_on; the fader 0..127 is ALGORITHM's), 2 ROLL
  * (a turn left past the detent rolls end A, right end B), 3 UNDO (a turn left past the detent undoes end A's last roll, right end B's),
  * 4 AMOUNT 0..100 %; SAVE held saves the patch (patch_save_ask; a
  * press of SAVE opens the SAVE pages as everywhere). MORPH SET: KNOB 1 SMART (right ON, left WILD), 2 ARP, 3 PITCH,
- * KNOB 4 an empty column (0.2.9: TARGET left the page, ALGORITHM's BOTH is it: algo_step below). Each control acts on the parts of
- * morph_mask: the selected part (ALGORITHM), or with BOTH both parts. MIDI's CCs (midi_control.c midi_morph) do the same
+ * KNOB 4 an empty column (0.2.9: TARGET left the page, ALGORITHM's BOTH is it: algo_step below). Each control acts on the parts of MIDI's CCs (midi_control.c midi_morph) do the same
  * through the queue morph_poll runs, with the same messages */
 #define MORPH_DET 3                                     /* detents a twist needs: one or two are a nudge, nothing */
 #define MORPH_REST_MS 400u                              /* .. a knob at rest this long: the gesture is over */
-/* the gesture of KNOB 2 ROLL (g 0) / KNOB 3 UNDO (g 1) / GLO's KNOB 1 MUTE 1 (g 2) / KNOB 2 MUTE 2 (g 3) turned s now: -1 / +1 when it fires (once), 0 not (yet). A nudge below the
+/*A nudge below the
  * detent left alone fades (the rest); a reversal starts anew; a gesture that fired swallows its further detents until
  * the knob rests, so one twist is one action however far it turns */
 static int32_t gesture_det(uint32_t g, int32_t s, int32_t det)
@@ -599,19 +588,15 @@ static int32_t morph_pending(uint32_t g)
     return ui.mg.acc[g] < 0 ? -1 : 1;
 }
 static void morph_say_end(const char *a, uint32_t e) { ui_say(a, e ? "B" : "A"); }
-/* an action on the parts of mask its message; from the page or MIDI */
-static void morph_act(uint32_t kind, uint32_t mask, uint32_t v, uint32_t pi)
+/* an action and its message; from the page or MIDI */
+static void morph_act(uint32_t kind, uint32_t v)
 {
     uint32_t r;
-    if (kind == MQ_TARGET && v < 2u)
-        track_select(v);                                /* (a learned CC for MORPH TARGET, which has no shipped number: PART 1 / PART 2; BOTH keeps the part the other pages edit) */
-    r = morph_do(kind, mask, v);
+    r = morph_do(kind, v);
     if (kind == MQ_ROLL)
         morph_say_end("ROLLED ", v);
     else if (kind == MQ_UNDO)
         morph_say_end(r ? "UNDO " : "NO UNDO ", v);
-    else if (kind == MQ_TARGET)                         /* (ALGORITHM's words: a learned MORPH TARGET CC is the same selector) */
-        ui_message(v >= 2u ? "BOTH" : "SOUND");
     else if (kind == MQ_SMART)
         ui_message(v ? "SMART ON" : "WILD");
     else if (kind == MQ_ARP)
@@ -619,14 +604,14 @@ static void morph_act(uint32_t kind, uint32_t mask, uint32_t v, uint32_t pi)
     else if (kind == MQ_PITCH)
         ui_message(v ? "PITCH ON" : "PITCH OFF");
 }
-/* ALGORITHM (L/RRY: one part, so the PART 1 / BOTH / PART 2 selector had nothing to pick and the knob did nothing; phase 56, owner test2: it turns what MENU > CONTROL >
+/*phase 56, owner test2: it turns what MENU > CONTROL >
  * ALGORITHM KNOB names (menu_items.c algo_code), on every page: MORPH (the default, owner 2026-11-11; KNOB 1, the fader), MORPH AMOUNT (HOME's MORPH page KNOB 4, the same message as there) or
  * one parameter of the matrix's destination list, the stored value the card of that parameter edits, the same way a card's knob does (its acceleration, EDITABLE B at the
  * fader's B end, MIDI LEARN's pick, the motion recorder). The header says the name and the new value. A destination the sound's selection makes do nothing (mod.c
  * mod_dst_why: the MODEL has no such control, the TWIN FILTER or the dirt unit is OFF; its card is hidden) is not moved: the header says why */
 static void algo_input(int32_t s)
 {
-    uint32_t c = algo_code(), pi = song.sel, mask = morph_mask(pi), id, bm = 0, d;
+    uint32_t c = algo_code(), id, bm = 0, d;
     const param_desc_t *pd;
     const char *why, *unit = "";
     char m[48], val[PV_LEN];
@@ -634,13 +619,13 @@ static void algo_input(int32_t s)
     int32_t v;
     if (c == ALGO_AMOUNT || c == ALGO_FADER) {
         if (c == ALGO_AMOUNT) {
-            morph_act(MQ_AMOUNT, mask, (uint32_t)clamp((int32_t)morph_amount_of(pi) + accel(EN_ALGO, s, 100), 0, 100), pi);
-            fmt_int(val, (int32_t)morph_amount_of(pi));
+            morph_act(MQ_AMOUNT, (uint32_t)clamp((int32_t)morph_amount_of() + accel(EN_ALGO, s, 100), 0, 100));
+            fmt_int(val, (int32_t)morph_amount_of());
             unit = "%";
         } else {
             uint32_t f;
-            morph_act(MQ_FADER, mask, (uint32_t)clamp((int32_t)morph_fader_of(pi) + accel(EN_ALGO, s, 127), 0, 127), pi);
-            f = morph_fader_of(pi);
+            morph_act(MQ_FADER, (uint32_t)clamp((int32_t)morph_fader_of() + accel(EN_ALGO, s, 127), 0, 127));
+            f = morph_fader_of();
             if (f == 0u || f == 127u)                   /* (as the MORPH card: its ends by their letters) */
                 str_cpy(val, f ? "B" : "A", sizeof val);
             else
@@ -664,14 +649,12 @@ static void algo_input(int32_t s)
         vp = &TSEL->p[id];
         if (!pd || pd->max == pd->min)
             return;
-        bm = morph_b_mode(pi, id);
+        bm = morph_b_mode(id);
         if (bm == 1u) {                                 /* (EDITABLE B, as edit_param: the turn starts from End B's value, A stays) */
-            int32_t cur = morph_view(pi, id);
+            int32_t cur = morph_view(id);
             v = param_turn(pd, cur, accel(EN_ALGO, s, pd->fmt == F_ENUM ? 0 : pd->max - pd->min));
-            if (v != cur && morph_b_set(pi, id, v)) {
-                ui_message("B FULL: 32 VALUES");
-                return;
-            }
+            if (v != cur)
+                morph_b_set(id, v);
         } else {
             v = param_turn(pd, *vp, accel(EN_ALGO, s, pd->fmt == F_ENUM ? 0 : pd->max - pd->min));
             *vp = (int16_t)v;
@@ -679,7 +662,7 @@ static void algo_input(int32_t s)
         }
         if (id < P_COUNT)
             ml_knob(TSEL, id);                          /* (MIDI LEARN: picked) */
-        param_format(pd, morph_view(pi, id), val, &unit);
+        param_format(pd, morph_view(id), val, &unit);
     }
     str_cpy(m, algo_name(c, 1), sizeof m);
     str_cpy(m + str_len(m), " ", sizeof m - str_len(m));
@@ -694,32 +677,31 @@ static void algo_input(int32_t s)
 }
 static void morph_knob(uint32_t slot, int32_t s)
 {
-    uint32_t pi = song.sel, mask = morph_mask(pi);
     int32_t d;
     if (cur_page()->graph == GR_MORPHSET) {             /* SMART ARP PITCH: right on; KNOB 4 nothing (0.2.9: TARGET is ALGORITHM's BOTH) */
         uint32_t on = s > 0;
         if (slot == 0u && on != !(morph.cfg & MC_WILD))
-            morph_act(MQ_SMART, mask, on, pi);
+            morph_act(MQ_SMART, on);
         else if (slot == 1u && on != ((morph.cfg & MC_ARP) != 0u))
-            morph_act(MQ_ARP, mask, on, pi);
+            morph_act(MQ_ARP, on);
         else if (slot == 2u && on != ((morph.cfg & MC_PIT) != 0u))
-            morph_act(MQ_PITCH, mask, on, pi);
+            morph_act(MQ_PITCH, on);
         return;
     }
     switch (slot) {
-    case 0:
-        morph_act(MQ_FADER, mask, (uint32_t)clamp((int32_t)morph_fader_of(pi) + accel(EN_K1, s, 127), 0, 127), pi);
+    case 0:                                             /* KNOB 1 CUTOFF (owner 2026-11-22: the MORPH fader is ALGORITHM's; fx.c lrry_cut_on) */
+        lrry_mcut = (int8_t)clamp((int32_t)lrry_mcut + accel(EN_K1, s, 100), -100, 100);
         break;
     case 1:                                             /* (v3: ROLL on KNOB 2, UNDO on 3, AMOUNT on 4) */
         if ((d = gesture_det(0, s, 1)) != 0)           /* (one detent: a roll is instant) */
-            morph_act(MQ_ROLL, mask, d > 0, pi);
+            morph_act(MQ_ROLL, d > 0);
         break;
     case 2:
         if ((d = morph_gesture(1, s)) != 0)
-            morph_act(MQ_UNDO, mask, d > 0, pi);
+            morph_act(MQ_UNDO, d > 0);
         break;
     default:
-        morph_act(MQ_AMOUNT, mask, (uint32_t)clamp((int32_t)morph_amount_of(pi) + accel(EN_K4, s, 100), 0, 100), pi);
+        morph_act(MQ_AMOUNT, (uint32_t)clamp((int32_t)morph_amount_of() + accel(EN_K4, s, 100), 0, 100));
         break;
     }
 }
@@ -733,18 +715,17 @@ static uint32_t mset_enc(uint32_t a) { return a == MORPH_AMOUNT_DEF ? 0u : a + 1
 static void morph_settings(void)
 {
     uint8_t *b = ui_morph_set, w[3];
-    uint32_t pi;
     if (!ui.mset_ok || b[0] != ui.mset_seen[0] || b[1] != ui.mset_seen[1] || ui_morph_cfg != ui.mset_seen[2]) {
         morph.cfg = (uint8_t)(ui_morph_cfg & MC_SET);
-        for (pi = 0; pi < NSHOWN; pi++) {
-            morph_part_t *mp = &mph[pi];
-            uint32_t was = mp->n[0], a = mset_dec(b[pi]);
+        {
+            morph_part_t *mp = &mph;
+            uint32_t was = mp->n[0], a = mset_dec(b[0]);
             mp->aset = mp->amount = (uint8_t)a;
             mp->apre = 1;
-            morph_ready(pi);                            /* (first use: rebased and rolled at this AMOUNT) */
+            morph_ready();                              /* (first use: rebased and rolled at this AMOUNT) */
             if (was) {                                  /* (first use: the sound's own AMOUNT stands; the settings' is the player's own) */
                 mp->amount = (uint8_t)a;
-                morph_roll_cfg(pi, 1u, morph_new_seed(), a, morph_cfg_of(pi));
+                morph_roll_cfg(1u, morph_new_seed(), a, morph_cfg_of());
             }
         }
         ui.mset_seen[0] = b[0];
@@ -753,8 +734,8 @@ static void morph_settings(void)
         ui.mset_ok = 1;
         return;
     }
-    w[0] = (uint8_t)((b[0] & 0x80u) | mset_enc(mph[0].n[0] ? mph[0].aset : MORPH_AMOUNT_DEF));
-    w[1] = b[1];                                        /* (L/RRY: part 2 does not exist; its AMOUNT byte stays as stored) */
+    w[0] = (uint8_t)((b[0] & 0x80u) | mset_enc(mph.n[0] ? mph.aset : MORPH_AMOUNT_DEF));
+    w[1] = b[1];
     w[2] = (uint8_t)(morph.cfg & MC_SET);
     if (w[0] != b[0] || w[1] != b[1] || w[2] != ui_morph_cfg) {
         b[0] = ui.mset_seen[0] = w[0];
@@ -768,25 +749,14 @@ static void morph_settings(void)
     }
 }
 /* SAVE held, from any page (SPEC 3.5, 2026-10-15): the OVERWRITE #NN NAME? dialog for the selected part's sound: the slot it came from is
- * offered and K1 picks another (the slot is written and what it held is gone); with ALGORITHM's BOTH on the MORPH page both parts', each over its own
- * (0.2.9: not MORPH SET any more) (OCT+ saves: upreset.c patch_save_do; OCT- cancels). Every slot always holds something (a saved record or the
- * factory sound), so this is the only way to save: no 'new' sound, no NAME screen, no 'full'. It replaces the undo of
+ * offered and K1 picks another (the slot is written and what it held is gone); (0.2.9: not MORPH SET any more) (OCT+ saves: upreset.c patch_save_do; OCT- cancels). Every slot always holds something (a saved record or the
+ * unit's sound), so this is the only way to save: no 'new' sound, no NAME screen, no 'full'. It replaces the undo of
  * the last load SAVE held was (ui.c undo_swap: still the EDIT layer's OCT-) */
 static void patch_save_ask(void)
 {
     if (cur_page()->graph == GR_PATS) {     /* PATTERNS (L/RRY 0.2.2): the pattern slot picked, the part's pattern over it (the slot's */
         uint32_t ps = pat_pick();                       /* under its name; every slot holds a pattern) */
         confirm_open(CF_HOLD_PSLOT, ps);
-        return;
-    }
-    if (cur_page()->graph == GR_SLOTS) {    /* MULTIS: the multi picked, the music over it under its name (an empty slot: NAME) */
-        uint32_t k = (uint32_t)(song.g[G_SLOT] - 1) % MU_SLOTS;
-        if (transport_busy())
-            ui_message("STOP TO SAVE");
-        else if (project_used(k))
-            confirm_open(CF_HOLD_MULTI, k);
-        else
-            name_open(NK_PROJ_SAVE, k);
         return;
     }
     if (transport_busy()) {                             /* (up_put refuses too: no dialog to say so later) */
@@ -796,18 +766,9 @@ static void patch_save_ask(void)
     if (cur_page()->graph == GR_BROWSE)
         pl_commit();                                    /* (an accelerated K1 step still waiting loads first) */
     {
-        uint32_t trk2 = morph.target == MT_BOTH && cur_page()->graph == GR_MORPH ? 2u : song.sel;   /* (0.2.9: the MORPH page
-                                                         * only, where the header shows both; was MORPH SET too) */
-        if (trk2 >= 2u) {                               /* both parts, each over its own slot: the same slot twice would lose one */
-            if (NTRK > 1 && slot_home(&trk[0]) == slot_home(&trk[1])) {
-                ui_message("SAME SLOT");
-                return;
-            }
-        } else {
-            ui.svs = (uint8_t)slot_home(&trk[trk2 % NTRK]);   /* K1 in the dialog picks another */
-        }
+        ui.svs = (uint8_t)slot_home(&trk);   /* K1 in the dialog picks another */
         save_nm[0] = 0;
-        confirm_open(CF_SAVE_OVER, trk2);
+        confirm_open(CF_SAVE_OVER, 0u);
     }
 }
 /* every pass (before the screen's own input; the screen dark too): MIDI's queued actions in order, the settings */
@@ -815,8 +776,7 @@ static void morph_poll(void)
 {
     uint32_t q[MQ_N], n = morph_pop(q), i;
     for (i = 0; i < n; i++) {
-        uint32_t pi = (q[i] >> 8) & 0xFFu;
-        morph_act(q[i] & 0xFFu, pi == MQ_PART_ALL ? (1u << NSHOWN) - 1u : morph_mask(pi), q[i] >> 16, pi);   /* (ALL: LAYER's wheel) */
+        morph_act(q[i] & 0xFFu, q[i] >> 16);
     }
     morph_settings();
 }
@@ -825,12 +785,15 @@ static void morph_poll(void)
 
 #if LRRY_TEST_MODE
 /* MENU > SYSTEM > TEST (ui_menu.c graph_test): KNOB 1 MORPH and KNOB 2 ROLL are the MORPH page's (the same code: the morph fader of the part(s) the
- * MORPH TARGET names; ROLL A|B with its twist gesture), KNOB 3 LOAD MULTI steps through the used multis M01..M16 (clamped at the
- * ends, empty slots skipped) and loads the one it stops on at once (no dialog; playing goes on), KNOB 4 RESET clears the peak hold, the
- * missed count and restarts the average window */
+ * MORPH TARGET names; ROLL A|B with its twist gesture), KNOB 3 nothing, KNOB 4 RESET clears the peak hold, the missed count and restarts
+ * the average window */
 static void test_knob(uint32_t slot, int32_t s)
 {
-    if (slot < 2u) {
+    if (slot == 0u) {                                   /* (the MORPH page's KNOB 1 is CUTOFF now: the fader itself here) */
+        morph_act(MQ_FADER, (uint32_t)clamp((int32_t)morph_fader_of() + accel(EN_K1, s, 127), 0, 127));
+        return;
+    }
+    if (slot == 1u) {
         morph_knob(slot, s);
         return;
     }
@@ -839,67 +802,33 @@ static void test_knob(uint32_t slot, int32_t s)
         ui_message("RESET");
         return;
     }
-    {
-        int32_t k = (int32_t)test_slot(), dir = s > 0 ? 1 : -1, n = s > 0 ? s : -s, to = k;
-        char b[24];
-        if (k >= (int32_t)MU_SLOTS) {
-            ui_message("NO MULTI SAVED");
-            return;
-        }
-        for (; n > 0; n--) {
-            int32_t j = to + dir;
-            while (j >= 0 && j < (int32_t)MU_SLOTS && !project_used((uint32_t)j))
-                j += dir;
-            if (j < 0 || j >= (int32_t)MU_SLOTS)
-                break;
-            to = j;
-        }
-        if (to == k)
-            return;
-        test_pick = (uint8_t)to;
-        project_load((uint32_t)to);
-        if (project_cur_slot() != (uint32_t)to)        /* (empty or damaged: its own message stands) */
-            return;
-        str_cpy(b, "LOADED ", sizeof b);
-        mu_label(b + 7, (uint32_t)to);
-        str_cpy(b + str_len(b), " ", 2);
-        project_cur_name(b + str_len(b));
-        ui_message(b);
-        test_t = 0;                                    /* (the meter's window starts over with the new load) */
-    }
 }
 #endif
 
-/* GLO > MIDI: the parts' MIDI channels (seq.c midi_pch) <-> their settings bytes (ui.c ui_midi_p1 / ui_midi_p2: 0 = the default, part 1
- * channel 1, part 2 channel 2; else the channel 1..16). A byte changed from outside (power-on, a settings import) is read here; a change
- * made on the page is written and saved ~2 s after the last one (morph_settings' timer) */
-static uint32_t midi_ch_get(uint32_t k)
+/* the part's MIDI channel (seq.c midi_pch) <-> its settings byte (ui.c ui_midi_p1: 0 = the default, channel 1; else the channel 1..16). A byte
+ * changed from outside (power-on, a settings import) is read here; a change made on the page is written and saved ~2 s after the last one
+ * (morph_settings' timer) */
+static uint32_t midi_ch_get(void)
 {
-    uint32_t b = k ? ui_midi_p2 : ui_midi_p1;
-    return b >= 1u && b <= 16u ? b - 1u : k;
+    uint32_t b = ui_midi_p1;
+    return b >= 1u && b <= 16u ? b - 1u : 0u;
 }
 static void midi_ch_sync(void)
 {
-    uint32_t k;
-    for (k = 0; k < 2u; k++)
-        if (midi_pch[k] != midi_ch_get(k))
-            midi_pch[k] = (uint8_t)midi_ch_get(k);
-    for (k = 0; k < 4u; k++)
-        if (sc_midi[k] != sc_get(k))
-            sc_midi[k] = (uint8_t)sc_get(k);
+    if (midi_pch != midi_ch_get())
+        midi_pch = (uint8_t)midi_ch_get();
 }
-static void midi_ch_put(uint32_t k, uint32_t ch)
+static void midi_ch_put(uint32_t ch)
 {
-    uint8_t *b = k ? &ui_midi_p2 : &ui_midi_p1;
+    uint8_t *b = &ui_midi_p1;
     if (ch > 15u || *b == (uint8_t)(ch + 1u))
         return;
     *b = (uint8_t)(ch + 1u);
-    midi_pch[k] = (uint8_t)ch;
+    midi_pch = (uint8_t)ch;
     ui.mset_dirty = 1;
     ui.mset_t = fm1_ms;
 }
-/* GLO's MIDI pages. MIDI (owner 2026-10-25, item 86): KNOB 1, 2 PART 1 CHANNEL, PART 2 CHANNEL (1..16, clamped, always adjustable, never faded), KNOB 3 MIDI IN (right = ANY CHANNEL,
- * left = PART CHANNEL: the project's G_ROUTE, stored as before: 0 PART, 1 ANY), KNOB 4 none (CLK is on TEMPO). MIDI LEARN: KNOB 1 right = ON, left = OFF; KNOB 2 right = CLEAR every learned CC (SIDECHAIN's two
+/* GLO's MIDI pages. left = PART CHANNEL: the project's G_ROUTE, stored as before: 0 PART, 1 ANY), KNOB 4 none (CLK is on TEMPO). MIDI LEARN: KNOB 1 right = ON, left = OFF; KNOB 2 right = CLEAR every learned CC (SIDECHAIN's two
  * knobs are the DUCK parameters': the generic path) */
 /* TEMPO's KNOB 2 TAP (was the GLO layer's F key): each detent, either way, is one tap. The tempo of the last 4 taps (their mean interval; two taps
  * are enough) is set at once; 2 s without a tap starts over. The internal clock only (an external clock sets the tempo) */
@@ -944,12 +873,12 @@ static void clock_knob(int32_t steps)
 static void clock_poll(void)
 {
 }
-/* L/RRY 0.2.14 GLO > MODULES (core.h MODS_*, ui.c mods_put): K1 ARP, K2 SEQ, K3 SENDS, K4 PART FX, each a switch: right ON, left OFF (a
+/* L/RRY 0.2.14 GLO > MODULES (core.h MODS_*, ui.c mods_put): K1 ARP, K2 SEQ, K3 SENDS, each a switch: right ON, left OFF (a
  * detent switches, as MIDI IN). The header says what the change does; MIDI LEARN cannot learn them (device switches, no CC) */
 static void mods_knob(uint32_t slot, int32_t steps)
 {
     uint32_t k = slot & 3u, bit = 1u << k, off = steps < 0;
-    if (!steps || MODS_HIDDEN(k))                       /* (L/RRY phase 53: PART FX's cell is hidden, its knob does nothing: ui_draw.c slot_hidden) */
+    if (!steps || MODS_HIDDEN(k))                       /* (the fourth cell is empty, its knob does nothing: ui_draw.c slot_hidden) */
         return;
     if (k < 2u) {                                       /* L/RRY 1.1: ARP and SEQ have three values, left to right OFF, FOLLOWS PATCH, KEEPS RUNNING */
         uint32_t was = mods_run_get(k), now = (uint32_t)clamp((int32_t)was + steps, 0, 2);
@@ -975,19 +904,6 @@ static void midi_knob(uint32_t slot, int32_t steps)
             ui_message(ml_clear_all() ? "LEARN CLEARED" : "NOTHING LEARNED");
         return;
     }
-    if (cur_page()->graph == GR_SCHAIN) {              /* 0.2.22 SIDECHAIN: K1 P1 CH, K2 P1 NOTE (L/RRY: K3, K4 none) (any SRC: a device setting). PART FX OFF: the ducker is skipped, no cards */
-        uint32_t n;
-        if ((mods_off & MODS_PFX) || !steps || slot >= 2u)   /* (L/RRY: one part, K3 and K4 have no card) */
-            return;
-        if (slot & 1u) {
-            n = (uint32_t)clamp((int32_t)sc_get(slot) + accel(EN_K1 + slot, steps, 127), 0, 127);
-            sc_put(slot, n);
-        } else {
-            n = (uint32_t)clamp((int32_t)sc_get(slot) + steps, 0, 15);
-            sc_put(slot, n);
-        }
-        return;
-    }
     if (cur_page()->graph != GR_MIDI)
         return;
     {
@@ -1006,8 +922,8 @@ static void midi_knob(uint32_t slot, int32_t steps)
     }
     if (slot < 1u) {
         uint32_t ch;
-        ch = (uint32_t)clamp((int32_t)midi_ch_get(slot) + steps, 0, 15);
-        midi_ch_put(slot, ch);
+        ch = (uint32_t)clamp((int32_t)midi_ch_get() + steps, 0, 15);
+        midi_ch_put(ch);
     }
 }
 
@@ -1027,9 +943,8 @@ static void scale_knob(uint32_t slot, int32_t steps)
 }
 
 static void fxsum_knob(uint32_t slot, int32_t steps);     /* (below, after the knobs' quiet-time state) */
-static void schain_jump(uint32_t knob, int32_t steps);
 /* the matrix's DEST knob (0.2.25, owner: the hide rule for modulation; release_drafts/MATRIX_DESTINATIONS.md): from `was`, the turn param_turn made to v
- * goes on in its direction past every destination the selected part does not offer now (mod.c mod_dst_offered: the removed EQ gains and list engine slots,
+ * goes on in its direction past every destination the selected part does not offer now (mod.c mod_dst_offered: the removed EQ gains and list slots,
  * the slots and the SHAPE the current wave does not use, ..); with none left that way it stays where it was. A stored route to one stays and plays: the knob
  * only does not stop on it (turning away from it leaves it) */
 static int32_t dst_turn(const param_desc_t *d, int32_t was, int32_t v)
@@ -1067,10 +982,6 @@ static void edit_param(uint32_t slot, int32_t steps)
         scale_knob(slot, steps);
         return;
     }
-    if (pg->graph == GR_GLO) {                            /* GLO's MIXER page: LEVEL 1, LEVEL 2, PAN 1, PAN 2 (ui_layer.c glo_knob) */
-        glo_knob(slot, steps);
-        return;
-    }
     uint32_t knob = slot;                                 /* (the knob turned; slot: the page's card it addresses) */
     if (page_compacts(pg)) {                              /* T0227 (owner): the cards that show moved left: knob k is the k-th of them (ui_draw.c page_cards) */
         slot = knob_slot(pg, slot);
@@ -1099,21 +1010,12 @@ static void edit_param(uint32_t slot, int32_t steps)
         fxsum_knob(slot, steps);
         return;
     }
-    if (slot == 3u && duck_midi_page(pg)) {               /* 0.2.22 DUCK 1/2 with SRC MIDI: K4 jumps to GLO > SIDECHAIN (the MIDI setup lives there) */
-        schain_jump(knob, steps);
-        return;
-    }
     if (pg->graph == GR_EVENTS) {                         /* PARAMETER LOCKS (ui_events.c) */
         ev_knob(slot, steps);
         return;
     }
     if (pg->scope == SC_STEP) {
         step_edit(slot, steps);
-        return;
-    }
-    if (pg->graph == GR_ENGINE && slot == 0u) {           /* EDIT's first page (SPEC 1.2; T0227): KNOB 1 the next / previous engine (the PRESETS order, as the PRESETS */
-        select_engine(eng_step(TSEL->eng_req, steps));    /* page's KNOB 2: select_engine); KNOB 2..4 the engine's first three controls (below, as any parameter card) */
-        preset_hinted();
         return;
     }
     if (pg->graph == GR_BROWSE) {                         /* PATCHES: KNOB 1 the patch (the slot), KNOB 2 TYPE, */
@@ -1145,32 +1047,27 @@ static void edit_param(uint32_t slot, int32_t steps)
             ui.ppick = (uint8_t)clamp((int32_t)pat_pick() + steps, 0, (int32_t)pat_count() - 1);
         return;
     }
-    if (fop_page(pg->graph)) {                           /* FM6's operators: KNOB 1 OP, 2..4 its bytes (ui_fm6op.c) */
-        fop_knob(slot, steps);
-        return;
-    }
     if (pg->graph == GR_MOD && slot == 0u) {             /* MOD: KNOB 1 the slot, 2..4 its SRC DST AMT */
-        mod_ui_slot = (uint8_t)clamp((int32_t)mod_ui_slot + (steps > 0 ? 1 : -1), 0, 3);
+        mod_ui_slot = (uint8_t)clamp((int32_t)mod_ui_slot + (steps > 0 ? 1 : -1), 0, (int32_t)NMSLOT - 1);   /* (owner 2026-11-24: all 8 slots on one page) */
         return;
     }
     d = page_desc(pg, slot, &vp);
-    if (!d || !vp || d->max == d->min || (d->label && d->label[0] == '-'))   /* (a blank "-" card: no knob acts on it; a retired engine's) */
+    if (!d || !vp || d->max == d->min || (d->label && d->label[0] == '-'))   /* (a blank "-" card: no knob acts on it) */
         return;
     if (card_hidden_vp(vp))                              /* a card the selection makes inapplicable (ui_draw.c): not shown, its knob does nothing */
         return;
     int32_t was = *vp;
     uint32_t bm = 0, bwid = 0;                           /* EDITABLE B (cloud job G): at the fader's B end a knob on a value the morph can move sets End B's (1); a value both ends share moves both (2) */
-    if (pg->scope != SC_GLOBAL && vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {
+    if (vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {
         bwid = (uint32_t)(vp - TSEL->p);
-        bm = morph_b_mode(song.sel, bwid);
+        bm = morph_b_mode(bwid);
     }
     if (bm == 1u) {                                      /* the turn starts from what is heard and shown, End B's value; A stays as it is, nothing is recorded or learned from it but the pick */
-        int32_t cur = morph_view(song.sel, bwid);
+        int32_t cur = morph_view(bwid);
         v = param_turn(d, cur, accel(EN_K1 + knob, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
         if (v != cur) {
-            if (morph_b_set(song.sel, bwid, v))
-                ui_message("B FULL: 32 VALUES");
-            else if (rec_on(TSEL) && morph_b_say(3u, bwid))
+            morph_b_set(bwid, v);
+            if (rec_on(TSEL) && morph_b_say(3u, bwid))
                 ui_message("B: NOT RECORDED");
         }
         if (bwid < P_COUNT)
@@ -1181,15 +1078,13 @@ static void edit_param(uint32_t slot, int32_t steps)
     if (d->names == N_MDST && pg->scope != SC_GLOBAL)
         v = dst_turn(d, was, v);                         /* 0.2.25: the matrix DEST passes what is not offered (mod.c mod_dst_offered) */
     if (vp == &TSEL->p[P_TWTYPE])
-        twin_type_set(TSEL, v == TT_COMB && (TSEL->eng_req == ENGI_WAVE || TSEL->eng_req == ENGI_PHYS) ? TT_LADDER : v);   /* cloud job H: filter 2's TYPE (COMB is not in the list on WAVE and PHYS: the knob ends at LADDER, and twin_type_set refuses it anyway; entering or leaving COMB gives RES and CUTOFF 2 the new kind's defaults) */
+        twin_type_set(TSEL, v);                          /* cloud job H: filter B's TYPE (entering or leaving COMB gives RES and CUTOFF 2 the new kind's defaults) */
     else if (vp == &XV(TSEL, X_LINK))
         twin_link_set(TSEL, v);                          /* .. and LINK keeps the sound (CUTOFF 2 converted between OFFSET and CUTOFF) */
     else
         *vp = (int16_t)v;
     if (bm == 2u && v != was && morph_b_say(2u, bwid))
         ui_message("SAME ON A AND B");
-    if (vp == &TSEL->p[P_DKSRC])
-        duck_set_part(song.sel);                         /* DUCK SRC PART on one part only: the other part's ducker goes OFF (params.c) */
     if (vp == &song.g[G_DMODE]) {                        /* the MODE in full in the header; into RANDOM / OCT UP with CHANCE at 0: it starts at DMD_CHANCE_DEF, said too (params.c dly_mode_changed) */
         if (dly_mode_changed(was))   /* (the full word OCTAVE UP + ": CHANCE 40 %" is 154 px, over the header message room of 150: that one message keeps OCT UP) */
             ui_say(song.g[G_DMODE] == DMD_OCTUP ? "OCT UP" : dly_mode_full(), ": CHANCE 40%");
@@ -1198,11 +1093,11 @@ static void edit_param(uint32_t slot, int32_t steps)
     } else if (vp == &song.g[G_DMDEP]) {
         dmd_auto = 0;                                    /* (a turn of the DEPTH / CHANCE card: the value is the player's) */
     }
-    if (pg->scope != SC_GLOBAL && vp >= TSEL->p && vp < TSEL->p + P_COUNT && mod_is_src((uint32_t)(vp - TSEL->p)) && !*vp) {   /* 0.2.24: a matrix SRC set to OFF: the slots after it move up (mod.c mod_compact); the cursor stays: it shows the slot that moved in */
+    if (vp >= TSEL->p && vp < TSEL->p + P_COUNT && mod_is_src((uint32_t)(vp - TSEL->p)) && !*vp) {   /* 0.2.24: a matrix SRC set to OFF: the slots after it move up (mod.c mod_compact); the cursor stays: it shows the slot that moved in */
         mod_compact(TSEL);
         ui.force = 1;
     }
-    if (pg->scope != SC_GLOBAL && vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {   /* (a global's: no automation or learn) */
+    if (vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {   /* (a global's: no automation or learn) */
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);   /* (record on: a lock, motion.c motion_knob_lock; L/RRY 1.0: the extension
                                                          * slots too, so SUB LEVEL, a matrix destination, is recorded as well) */
         if (vp < TSEL->p + P_COUNT)
@@ -1217,7 +1112,7 @@ static void edit_param(uint32_t slot, int32_t steps)
  * not held) is unchanged. OCT- used so is a modifier: its release moves no octave (oct_rel). The reset goes through the same writes as a turn
  * (motion capture, MIDI LEARN) so automation and learn see a move to the default.
  * Where OCT- keeps its other meaning there is no reset (the press never began as a plain OCT-, oct_pend bit 0): the dialogs, NAME, the menu,
- * the action pages (act_cols: PATTERNS, MULTIS, TOOLS, the SAVE / LOAD / CLEAR / INIT pages, PARAMETER LOCKS), a SET layer (put back), MIDI LEARN
+ * the action pages (act_cols: PATTERNS, TOOLS, the SAVE / LOAD / CLEAR / INIT pages, PARAMETER LOCKS), a SET layer (put back), MIDI LEARN
  * (clear) and any layer button held (the layer's knobs are the layer's). 0.2.10: the QUICK EDIT layers (EDIT, LFO, ENV, ARP held) do reset their
  * cards (ui_layer.c layer_quick_reset); in QUICK FILTER a plain OCT- (no knob turned) still puts back */
 #define KR_QUIET_MS 300u
@@ -1236,52 +1131,30 @@ static void fxsum_knob(uint32_t slot, int32_t steps)
         return;
     want = FXSUM_TO[slot];
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == FAM_GLO && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == want)
+        if (PAGES[i].fam == FAM_FX && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == want)   /* (2026-11-22: the effect pages are FX's) */
             break;
     if (i >= NPAGES)
         return;
     ui.page = (uint8_t)i;
-    ui.fam_last[FAM_GLO] = ui.page;
+    ui.fam_last[FAM_FX] = ui.page;
     kr_on[slot] = 1;
     kr_t[slot] = fm1_ms;
     page_entered();
 }
 
-/* DUCK 1/2 (FX) while the part's SRC is MIDI: K4 is a link card to GLO > SIDECHAIN (params.c duck_midi_page) */
-static void schain_jump(uint32_t knob, int32_t steps)
+/* a twist that jumps to a SETTINGS section opens SETTINGS there (t its section, MTAB_*: the row last picked in it); the rest of the twist is swallowed (kr_on), as after fxsum_knob */
+static void menu_jump(uint32_t knob, int32_t steps, uint32_t t)
 {
-    uint32_t i;
     if (!steps)
         return;
-    for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == FAM_GLO && PAGES[i].graph == GR_SCHAIN)
-            break;
-    if (i >= NPAGES)
-        return;
-    ui.page = (uint8_t)i;
-    ui.fam_last[FAM_GLO] = ui.page;
+    ui.confirm = 0;
+    song.seq_mode = 0;
+    menu_open_sec(t);
     kr_on[knob & 3u] = 1;                               /* (the knob that jumped: its further detents are swallowed) */
     kr_t[knob & 3u] = fm1_ms;
-    page_entered();
 }
-
-/* item 125: a twist of any knob of a page whose module is OFF (ui.c off_module, the notice of ui_graph.c graph_off) jumps to GLO > MODULES; the rest of that twist is swallowed (kr_on) as after fxsum_knob */
-static void off_knob(uint32_t knob, int32_t steps)
-{
-    uint32_t i;
-    if (!steps)
-        return;
-    for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == FAM_GLO && PAGES[i].scope == SC_MODS)
-            break;
-    if (i >= NPAGES)
-        return;
-    ui.page = (uint8_t)i;
-    ui.fam_last[FAM_GLO] = ui.page;
-    kr_on[knob & 3u] = 1;
-    kr_t[knob & 3u] = fm1_ms;
-    page_entered();
-}
+/* item 125: a twist of any knob of a page whose module is OFF (ui.c off_module, the notice of ui_graph.c graph_off) jumps to SETTINGS > MODULES (was GLO > MODULES) */
+static void off_knob(uint32_t knob, int32_t steps) { menu_jump(knob, steps, MTAB_MODULES); }
 
 /* 0: no reset on this card (the turn goes on as ever); 1: reset (said); 2: the card is not shown (a selection makes it inapplicable): nothing */
 static int reset_desc(const param_desc_t *d, int16_t *vp, track_t *t, const char *name)
@@ -1291,23 +1164,27 @@ static int reset_desc(const param_desc_t *d, int16_t *vp, track_t *t, const char
     if (card_hidden_vp(vp))                             /* a card that is not shown (ui_draw.c card_hidden_vp): its knob does nothing */
         return 2;
     int32_t was = *vp, want = d->def;
-    if (t && fm6_env_knob(t, vp) >= 0)
-        want = fm6_env_value(t, (uint32_t)fm6_env_knob(t, vp));   /* (L/RRY 1.1: FM6's AMP ENV knob goes back on the number its patch gives) */
     if (t && vp == &t->p[P_TWTYPE])
         twin_type_set(t, d->def);                       /* (cloud job H: TYPE and LINK reset through their setters) */
     else if (t && vp == &XV(t, X_LINK))
         twin_link_set(t, d->def);
     else
         *vp = (int16_t)want;
-    if (t && vp >= t->p && vp < t->p + P_COUNT && morph_view_on((uint32_t)(t - trk))) {   /* 0.2.24 (owner: on AMP ENV the reset "did not work"): under a live morph the card shows
+    if (t && vp >= t->p && vp < t->p + P_COUNT && morph_view_on()) {   /* 0.2.24 (owner: on AMP ENV the reset "did not work"): under a live morph the card shows
                                                          * live + (blend - Original) (morph.c morph_view), so the stored default is not what is heard or shown. The reset means the SOUNDING value:
                                                          * the stored one is moved by the difference (a continuous value: once; a stepped one: up to three tries), clamped to the range */
         uint32_t id = (uint32_t)(vp - t->p), tries;
         for (tries = 0; tries < 3u; tries++) {
-            int32_t shown = morph_view((uint32_t)(t - trk), id);
+            int32_t shown = morph_view(id);
             if (shown == want)
                 break;
             *vp = (int16_t)clamp(*vp + (want - shown), d->min, d->max);
+        }
+        if (morph_view(id) != want && morph_editable(&mph, id, 1)) {   /* (2026-11-27, owner: the reset lands on the default) the stored value at its end of the range and End B
+                                                         * still pulling the blend away (ATK 0, End B higher: 11 for a default of 10 at the fader's middle): the reset is the default at
+                                                         * BOTH ends then, End B's value too (as the reset at the B end does, morph_b_set), so the card sounds its default at every fader position */
+            *vp = (int16_t)want;
+            morph_b_set(id, want);
         }
     }
     if (vp == &song.g[G_DMODE])
@@ -1330,7 +1207,6 @@ static int reset_say(const char *name)
 static int knob_reset(uint32_t k)
 {
     const page_t *pg = cur_page();
-    track_t *t;
     int16_t *vp;
     const param_desc_t *d;
     if (act_cols())
@@ -1339,12 +1215,12 @@ static int knob_reset(uint32_t k)
     case SC_MORPH:
         if (pg->graph == GR_MORPHSET)
             return 0;
-        if (k == 0u) {                                  /* the fader to A, as PERFORM's MORPH */
-            morph_act(MQ_FADER, morph_mask(song.sel), 0u, song.sel);
-            return reset_say("MORPH");
+        if (k == 0u) {                                  /* CUTOFF to the middle: the patch's own */
+            lrry_mcut = 0;
+            return reset_say("CUTOFF");
         }
         if (k == 3u) {
-            morph_act(MQ_AMOUNT, morph_mask(song.sel), MORPH_AMOUNT_DEF, song.sel);
+            morph_act(MQ_AMOUNT, MORPH_AMOUNT_DEF);
             return reset_say("AMOUNT");
         }
         return 0;
@@ -1358,18 +1234,15 @@ static int knob_reset(uint32_t k)
             return reset_say("ROOT");
         }
         return 0;
-    case SC_MIDI:                                       /* 0.2.22 SIDECHAIN: that channel or note to its default (channel 10, note C2) */
-        if (pg->graph != GR_SCHAIN || (mods_off & MODS_PFX) || k >= 2u)
-            return 0;
-        sc_put(k, (k & 1u) ? SC_NOTE_DEF : SC_CH_DEF);
-        return reset_say(k == 0u ? "P1 SC CH" : "P1 SC NOTE");
+    case SC_MIDI:
+        return 0;
     case SC_STEP:
     case SC_TEST:
     case SC_FXSUM:                                      /* (0.2.21: nothing to reset; the knob only jumps) */
         return 0;
     case SC_MODS:                                       /* 0.2.14 GLO > MODULES: the switch to its default, ON */
         if (MODS_HIDDEN(k & 3u))
-            return 2;                                   /* (L/RRY phase 53: no PART FX card, nothing to reset) */
+            return 2;                                   /* (no card there, nothing to reset) */
         if ((k & 3u) < 2u)
             mods_run_put(k & 3u, 1u);                   /* (ARP, SEQ: FOLLOWS PATCH) */
         else
@@ -1378,30 +1251,66 @@ static int knob_reset(uint32_t k)
     default:
         break;
     }
-    if (pg->graph == GR_GLO) {                          /* GLO's MIXER (0.2.25; the knobs as QUICK GLO's, 0.2.24; item 117, TEMPLATE 4): K1 LEVEL 1, K2 LEVEL 2, K3 PAN 1, K4 PAN 2 (PAN in DUEL: no card, no reset) */
-        static const char *const GN[4] = {"LEVEL 1", "LEVEL 2", "PAN 1", "PAN 2"};
-        uint32_t id = (k >> 1) & 1u ? P_PAN : P_LEVEL;
-        if (k & 1u)
-            return 2;                                   /* (L/RRY: no part 2, no card: the knob does nothing, OCT- was a modifier) */
-        t = &trk[k & 1u];
-        return reset_desc(&TP[id], &t->p[id], t, GN[k & 3u]);
-    }
     if (page_compacts(pg)) {                            /* T0227: knob k is the k-th card that shows (ui_draw.c page_cards); none: nothing to reset */
         k = knob_slot(pg, k);
         if (k > 3u)
             return 2;
     }
-    if (pg->graph == GR_EVENTS || (pg->graph == GR_ENGINE && k == 0u) || pg->graph == GR_BROWSE || pg->graph == GR_PATS ||
-        (pg->graph == GR_MOD && k == 0u) || fop_page(pg->graph) ||
+    if (pg->graph == GR_EVENTS || pg->graph == GR_BROWSE || pg->graph == GR_PATS ||
+        (pg->graph == GR_MOD && k == 0u) ||
         (pg->graph == GR_TEMPO && k == TEMPO_TAP_SLOT) || (pg->scope == SC_MIDI && pg->id[k & 3u] == 0xFFu))
         return 0;
     d = page_desc(pg, k, &vp);
-    if (d && vp && pg->scope != SC_GLOBAL && vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN && d->max != d->min && !(d->label && d->label[0] == '-') && !card_hidden_vp(vp) &&
-        morph_b_mode(song.sel, (uint32_t)(vp - TSEL->p)) == 1u) {   /* EDITABLE B: at the B end the reset is End B's value to the default, A stays */
-        morph_b_set(song.sel, (uint32_t)(vp - TSEL->p), d->def);
+    if (d && vp && vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN && d->max != d->min && !(d->label && d->label[0] == '-') && !card_hidden_vp(vp) &&
+        morph_b_mode((uint32_t)(vp - TSEL->p)) == 1u) {   /* EDITABLE B: at the B end the reset is End B's value to the default, A stays */
+        morph_b_set((uint32_t)(vp - TSEL->p), d->def);
         return 1;
     }
-    return reset_desc(d, vp, pg->scope == SC_GLOBAL ? 0 : TSEL, 0);
+    return reset_desc(d, vp, vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN ? TSEL : 0, 0);   /* (2026-11-23: the MIX cards on the effect pages are the part's) */
+}
+
+/* OCT- held + the ALGORITHM knob (owner 2026-11-23): what the knob turns goes to its default, once, as OCT- + a knob (knob_reset): MORPH (the fader) to the
+ * A end, the patch as saved; MORPH AMOUNT to MORPH_AMOUNT_DEF; a matrix destination to its parameter's default (EDITABLE B at the B end: End B's value, A stays;
+ * a destination the sound's selection makes do nothing is left, as algo_input leaves it). The header says it, as algo_input does after a turn */
+static uint8_t algo_kr;                                 /* a reset happened: the ALGORITHM knob's detents are ignored while it goes on (KR_QUIET_MS) */
+static uint32_t algo_kr_t;
+static void algo_reset(void)
+{
+    uint32_t c = algo_code(), d, id;
+    const param_desc_t *pd;
+    const char *unit = "";
+    char m[48], val[PV_LEN];
+    if (c == ALGO_FADER) {
+        morph_act(MQ_FADER, 0u);
+        str_cpy(val, "A", sizeof val);
+    } else if (c == ALGO_AMOUNT) {
+        morph_act(MQ_AMOUNT, MORPH_AMOUNT_DEF);
+        fmt_int(val, (int32_t)morph_amount_of());
+        unit = "%";
+    } else {
+        d = c - ALGO_DST0;
+        if (mod_dst_why(TSEL, (int32_t)d))
+            return;
+        id = mod_lock_id(d);
+        pd = track_desc(TSEL, id);
+        if (!pd || pd->max == pd->min)
+            return;
+        if (morph_b_mode(id) == 1u)
+            morph_b_set(id, pd->def);
+        else
+            (void)reset_desc(pd, &TSEL->p[id], TSEL, 0);
+        param_format(pd, morph_view(id), val, &unit);
+    }
+    str_cpy(m, algo_name(c, 1), sizeof m);              /* (the header as after a turn, algo_input: the name and the value) */
+    str_cpy(m + str_len(m), " ", sizeof m - str_len(m));
+    str_cpy(m + str_len(m), val, sizeof m - str_len(m));
+    if (unit[0] && unit[0] != '%')
+        str_cpy(m + str_len(m), " ", sizeof m - str_len(m));
+    str_cpy(m + str_len(m), unit, sizeof m - str_len(m));
+    for (d = 0; m[d]; d++)
+        if (m[d] == '\n')
+            m[d] = ' ';
+    ui_message(m);
 }
 
 /* OCT- / OCT+ on a normal page act on RELEASE (0.2.9; the dialogs, menu and action pages act on release as before: oct_taps). Called each
@@ -1436,7 +1345,7 @@ static void oct_rel(int blocked)
  * are dropped once done. Flash writes only while stopped; over the user's data: the dialog */
 static void act_do(void)
 {
-    uint32_t c = act_col(), id, k = (uint32_t)song.g[G_SLOT] - 1u;
+    uint32_t c = act_col(), id;
     if (!c--)
         return;
     if (cur_page()->graph == GR_EVENTS) {
@@ -1447,13 +1356,13 @@ static void act_do(void)
         if (c > 2u)
             return;
         if (!act_ready()) {                               /* nothing there to clear */
-            ui_message(c == 2u ? "ALL FACTORY" : "NOTHING TO CLEAR");
+            ui_message(c == 2u ? "NOTHING TO REVERT" : "NOTHING TO CLEAR");
             return;
         }
         if (c == 2u && transport_busy())                  /* (RESTORE ALL writes flash) */
             ui_message("STOP TO SAVE");
         else
-            confirm_open(c == 0u ? CF_CLEAR_SEQ : c == 1u ? CF_INIT_SOUND : CF_RESTORE_ALL, song.sel);
+            confirm_open(c == 0u ? CF_CLEAR_SEQ : c == 1u ? CF_INIT_SOUND : CF_RESTORE_ALL, 0u);
         return;
     }
     if (cur_page()->graph == GR_PATS) {                   /* LOAD (1), SAVE (2): the slot picked */
@@ -1461,24 +1370,9 @@ static void act_do(void)
         if (c == 2u) {
             confirm_open(CF_OVR_PSLOT, ps);               /* (replaces what the slot holds: the dialog, then the NAME screen) */
         } else if (pat_needs_confirm(TSEL)) {             /* the user's steps: the dialog */
-            confirm_open(CF_LOAD_PAT, song.sel);
+            confirm_open(CF_LOAD_PAT, 0u);
         } else {                                          /* empty, or a pattern loaded and untouched */
             pat_load_ui(TSEL, ps);
-        }
-        return;
-    }
-    if (cur_page()->graph == GR_SLOTS) {                  /* MULTI: 1 LOAD (stays picked), 2 SAVE (NAME first) */
-        if (c != 1u)
-            ui.act = 0;
-        if (c == 1u) {
-            project_load(k);                              /* (no dialog, as PROJECT's LOAD; playing: it goes on) */
-        } else if (c == 2u) {
-            if (transport_busy())
-                ui_message("STOP TO SAVE");
-            else if (project_used(k))
-                confirm_open(CF_OVR_PROJ, k);             /* OVERWRITE M05? */
-            else
-                name_open(NK_PROJ_SAVE, k);
         }
         return;
     }
@@ -1486,10 +1380,10 @@ static void act_do(void)
     ui.act = 0;
     switch (id) {
     case G_CLRSEQ:
-        confirm_open(CF_CLEAR_SEQ, song.sel);
+        confirm_open(CF_CLEAR_SEQ, 0u);
         break;
     default:                                              /* G_INITSND */
-        init_sound();                                     /* engine defaults + its first preset (the steps stay), KEY TRK at its new-sound default */
+        init_sound();                                     /* the defaults + the first preset (the steps stay), KEY TRK at its new-sound default */
         ui_message("SOUND INIT");
         ui.force = 1;
         break;
@@ -1619,8 +1513,8 @@ static void presets_turn(int32_t s)
     const page_t *pg = cur_page();
     uint32_t g = pg->graph;
     if (g == GR_BROWSE) {
-        pl_step(0xFFu, s);                                /* PATCHES: the same as KNOB 1, one place a read */
-    } else if (g == GR_ROLL || g == GR_SLOTS || g == GR_PATS || g == GR_EVENTS) {
+        pl_step(EN_PRESET, s);                            /* PATCHES: the same as KNOB 1, accelerated by KNOB ACCEL (owner 2026-11-27: "if it's on in the menu, it should be going") */
+    } else if (g == GR_ROLL || g == GR_PATS || g == GR_EVENTS) {
         /* SPEC 1.1a: no second way to move the cursor / the row / the slot (KNOB 1 is it): nothing */
     } else if (g != GR_TOOLS) {
         preset_step(s);
@@ -1629,8 +1523,7 @@ static void presets_turn(int32_t s)
 
 /* PLAY STOP (label: it plays and stops): running, a press stops at once; stopped, a short press starts on its RELEASE (a press never starts
  * anything: held 0.6 s it is STOP ALL and nothing starts); a second press within 300 ms (the first starts on release: a blip at most) or
- * a hold of 0.6 s STOP ALL: seq.c stop_all (transport and arps stopped, every voice faded out at once, held-note state cleared, All Sound
- * Off + All Notes Off out on both parts' channels). The hold fires once while the button is down; letting go does nothing more */
+ * a hold of 0.6 s STOP ALL: seq.c stop_all (transport and arps stopped, every voice faded out at once, held-note state cleared, All Sound. The hold fires once while the button is down; letting go does nothing more */
 #define PLAY_DBL_TICKS (300u * 1000u * FM1_TICKS_PER_US)
 #define PLAY_HOLD_TICKS (600u * 1000u * FM1_TICKS_PER_US)
 static void play_stop_all(void)
@@ -1714,7 +1607,7 @@ static void fx_default(void);
 static int layer_play(void);
 static int layer_set_open(void);
 static uint32_t layer_oct(uint32_t pressed, uint32_t oct);
-static int layer_glo_oct(uint32_t b);                   /* (0.2.24: OCT- / OCT+ with GLO held: MUTE 1 / MUTE 2) */
+static int layer_glo_oct(uint32_t b);                   /* (0.2.24: OCT- with GLO held: MUTE) */
 static int layer_glo_held(void);                        /* (0.2.24: GLO down: OCT- / OCT+ are the mutes, nobody's taps) */
 static void layer_oct_open(uint32_t pressed);
 static int layer_allowed(void);
@@ -1747,7 +1640,7 @@ static int page_tap(uint32_t b)
         ev_delete();
         return 1;
     }
-    /* (SAVE > PATCHES / MULTIS: EDIT used to rename; it said NOT STORED / EMPTY PLACE and stayed, so the SAVE pages could not
+    /* (SAVE > PATCHES: EDIT used to rename; it said NOT STORED / EMPTY PLACE and stayed, so the SAVE pages could not
      * be left with EDIT. Every page button leaves them now, saving nothing.) */
     for (f = FAM_HOME + 1u; f < FAM_COUNT; f++)        /* (GLO SEQ SAVE ..: HOME is ui_input's, home_tap) */
         if (FAM_BTN[f] == b && b != B_HOME) {
@@ -1757,36 +1650,12 @@ static int page_tap(uint32_t b)
     return 0;
 }
 
-/* a track on a retired engine (L/RRY 0.2.9: a stored SAMPLE / GRAIN / SLICE sound, engines.c eng_gone_on; it plays silent): the no-file
- * icon and NO ENGINE (ui.c MSG_NO_ENGINE). Once per track and engine: at power-on, a sound, multi or project load; again after another
- * engine or a project load. One a frame; after a message already showing (LOADED) as the second message. Not on notes */
-static void gone_notice(void)
-{
-    uint32_t k, code;
-    for (k = 0; k < NSHOWN; k++) {
-        code = 0;
-        if (!eng_gone_on(&trk[k], &code)) {
-            snd_said[k] = 0;
-            continue;
-        }
-        if (snd_said[k] == code)
-            continue;
-        snd_said[k] = (uint8_t)code;
-        if (ui.msg_t)
-            str_cpy(ui.msg2, MSG_NO_ENGINE, sizeof ui.msg2);
-        else
-            ui_message(MSG_NO_ENGINE);
-        return;
-    }
-}
-
 /* messages of things that happened elsewhere (a load, the editor, MIDI in): after this frame's own */
 static void ui_notices(void)
 {
     static uint32_t midi_t, midi_last;
-    gone_notice();
 #if LRRY_TWOCORE
-    if (tc_say) {                                       /* L/RRY 1.1 (owner 2026-10-25): the second core is not playing part 2 (a fault, a pause, or it did not start): fewer voices; said once each time */
+    if (tc_say) {                                       /*said once each time */
         tc_say = 0;
         if (ui.msg_t)
             str_cpy(ui.msg2, "ONE CORE ONLY: FEWER VOICES", sizeof ui.msg2);
@@ -1817,15 +1686,14 @@ static void splash_input(uint32_t pressed, uint32_t notes)
         splash_end();
 }
 
-/* L/RRY 0.1: the first start of a unit with no valid settings (ui.c first_boot_pending): once the settings bytes are synced (morph_settings has run), factory multi M01 is loaded exactly as SAVE > MULTIS' LOAD does it
- * (project_load(0): the factory record, both parts, the mode, tempo and globals the multi holds, nothing hard-coded here). The settings are
- * saved at once (settings_save, 2 s after the changes at the latest), so the next start finds valid settings and starts as any other */
+/* L/RRY 0.1: the first start of a unit with no valid settings (ui.c first_boot_pending): once the settings bytes are synced (morph_settings has run), the
+ * settings are saved at once (settings_save, 2 s after the changes at the latest), so the next start finds valid settings and starts as any other. The
+ * music is the power-on's (main.c: the first sound, an empty pattern) */
 static void first_boot_poll(void)
 {
     if (!first_boot_pending || !ui.mset_ok)
         return;
     first_boot_pending = 0;
-    project_load(0);                                    /* (a new unit takes all of M01; L/RRY: no MODE to set first) */
     settings_save();
 }
 
@@ -1840,13 +1708,12 @@ static void ui_input(void)
     if (bench_input(pressed, notes))                    /* (bench builds: the BENCH screen takes the frame, its keys and knobs; src/bench.c) */
         return;
 #endif
-    fm6_poll();                                         /* FM6: PTCH turned -> its patch */
     morph_poll();                                       /* L/RRY 4b: MIDI's MORPH actions, AMOUNT / TARGET's settings */
     pc_poll();                                          /* L/RRY: MIDI's PROGRAM CHANGEs (ui.c) */
     pl_poll();                                          /* L/RRY 0.2.16: PATCHES' accelerated K1 loads the sound it settled on (ui.c) */
     scale_sync();                                       /* L/RRY: the global SCALE / ROOT / OFF-SCALE <-> their settings bytes (ui.c) */
     midi_ch_sync();                                     /* L/RRY step 6: GLO > MIDI' parts' channels and their settings bytes */
-    first_boot_poll();                                  /* L/RRY 0.1: a new unit starts with M01 */
+    first_boot_poll();                                  /* L/RRY 0.1: a new unit's settings saved at once */
     clock_poll();                                       /* L/RRY 0.2.14: CLK AUTO's switch said in the header */
 #if LRRY_VELO
     sense_enable(keyvel_on());
@@ -1856,7 +1723,6 @@ static void ui_input(void)
 #endif
     scope_mix = 0;                                      /* (0.2.14: MENU > SCOPE is gone, the scope always draws OUT; a stored MIX bit is ignored) */
     rp_apply();                                         /* (MENU > CLICK, CLICK LEVEL, COUNT-IN: click.c, seq.c) */
-    cmp_sync();                                         /* (0.2.21 GLO > COMP: song.cp[] <-> the settings word, fx.c cmp_cfg for the audio side) */
     ms_sync();                                          /* (0.2.23 GLO > WIDTH: song.ms[] <-> the settings bytes, fx.c wd_sel for the audio side) */
     bm_sel = (uint8_t)(song.bm > 0 && song.bm <= (int16_t)BM_N ? song.bm : 0);   /* (0.2.19 MASTER > BASS MONO: fx.c; the editor take effect here too) */
     mods_apply();                                       /* (0.2.14 GLO > MODULES: the four switches to the audio side, core.h mods_off) */
@@ -1941,7 +1807,7 @@ static void ui_input(void)
         if (ui.menu) {
             menu_close();
         } else {
-            ui.menu = 1;                                /* (at the tab and row it was left at) */
+            ui.menu = 6;                                /* (the list of the sections, at the section it was left at) */
             ui.confirm = 0;                             /* (a clear dialog is cancelled, NAME too) */
             name_close();
             ui.force = 1;
@@ -2000,31 +1866,25 @@ static void ui_input(void)
             uint32_t kind = ui.confirm;
             ui.confirm = 0;
             ui.force = 1;
-            if (kind == CF_OVR_PROJ) {                  /* overwrite: the NAME screen writes it */
-                name_open(NK_PROJ_SAVE, ui.confirm_trk % 16u);
-            } else if (kind == CF_HOLD_PSLOT) {         /* SAVE held on PATTERNS: straight into the slot, its name kept */
+            if (kind == CF_HOLD_PSLOT) {         /* SAVE held on PATTERNS: straight into the slot, its name kept */
                 char tag[4], pn[13];
                 pat_label(ui.confirm_trk % PS_SLOTS, tag, pn);
                 pslot_save_ui(ui.confirm_trk % PS_SLOTS, pn);
-            } else if (kind == CF_HOLD_MULTI) {         /* SAVE held on MULTIS: straight into the slot, its name kept */
-                char pn[13];
-                project_name(ui.confirm_trk % MU_SLOTS, pn);
-                project_save_as(ui.confirm_trk % MU_SLOTS, pn);
             } else if (kind == CF_RESTORE_ALL) {
                 patch_restore_all_do();
             } else if (kind == CF_LOAD_PAT) {
-                pat_load_ui(&trk[ui.confirm_trk % NTRK], pat_pick());
+                pat_load_ui(&trk, pat_pick());
             } else if (kind == CF_CLEAR_MOTION) {
-                track_t *t = &trk[ui.confirm_trk % NTRK];
+                track_t *t = &trk;
                 load_begin(t, UNDO_PAT); motion_clear(t); load_end(t); ui_message("PARAMETER LOCKS CLEARED");
             } else if (kind == CF_OVR_PSLOT) {
                 name_open(NK_PATTERN, ui.confirm_trk % PS_SLOTS);
             } else if (kind == CF_SAVE_OVER) {
-                patch_save_do(ui.confirm_trk >= 2u);
+                patch_save_do();
             } else if (kind == CF_INIT_SOUND) {
                 init_sound(); ui_message("SOUND INIT");
             } else {
-                track_t *t = &trk[ui.confirm_trk % NTRK];
+                track_t *t = &trk;
                 load_begin(t, UNDO_PAT);
                 track_defaults_steps(t);
                 load_end(t);
@@ -2081,7 +1941,7 @@ static void ui_input(void)
         case B_OCTDN:
         case B_OCTUP: {
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
-            if (layer_glo_oct(b))                       /* (0.2.24: GLO held: OCT- mutes part 1, OCT+ part 2; no octave, no pending tap) */
+            if (layer_glo_oct(b))                       /* (0.2.24: GLO held: OCT- mutes the part, OCT+ is taken; no octave, no pending tap) */
                 break;
             if (act_cols() || layer_set_open() || ui.ml.on)   /* action pages: enter / back (below); SET layers: OCT-; */
                 break;                                  /* MIDI LEARN: clear / done (below) */
@@ -2119,7 +1979,7 @@ static void ui_input(void)
     }
     song.grid = (uint8_t)keys_mode();                 /* (seq.c: NAME's keys are silent) */
     if (song.seq_mode && cur_page()->graph == GR_ROLL) {   /* STEP */
-        if (live_rec_sel() || !((song.rec >> song.sel) & 1u))   /* armed and playing: the keys record live, not
+        if (live_rec_sel() || !(song.rec & 1u))   /* armed and playing: the keys record live, not
                                                          * into the cursor step too; not armed (1.2, #133): they
                                                          * only play, being on STEP writes nothing */
             ui.entry_open = 0;
@@ -2134,8 +1994,19 @@ static void ui_input(void)
     if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
         presets_turn(s);
     }
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0)        /* ALGORITHM: the part on every page (one part: nothing to pick) */
-        algo_input(s);
+    if (!lay && (s = panel_enc(EN_ALGO)) != 0) {      /* ALGORITHM: the part on every page (one part: nothing to pick) */
+        if (algo_kr && fm1_ms - algo_kr_t < KR_QUIET_MS)
+            algo_kr_t = fm1_ms;                         /* (after an OCT- reset: the rest of the turn is swallowed, as the four knobs' kr_on) */
+        else if ((oct_pend & 1u) && ((fm1_in.buttons >> panel.btn[B_OCTDN]) & 1u) && !((fm1_in.buttons >> panel.btn[B_OCTUP]) & 1u)) {
+            algo_reset();                               /* owner 2026-11-23: OCT- held + ALGORITHM = its reset, as OCT- + a knob */
+            oct_mod = 1;
+            algo_kr = 1;
+            algo_kr_t = fm1_ms;
+        } else {
+            algo_kr = 0;
+            algo_input(s);
+        }
+    }
     if ((s = panel_enc(EN_SELECT)) != 0 && !lay) {      /* SELECT: the previous / next sub-page of the screen (SPEC 1.2); never the tempo */
         page_select(s);
     }
@@ -2170,16 +2041,15 @@ static void ui_input(void)
         }
         if (pg->scope == SC_STEP || page_desc(pg, k, &hv) ||
             (pg->scope == SC_MORPH && !(pg->graph == GR_MORPHSET && k == 3u)) || pg->scope == SC_MIDI || pg->scope == SC_TEST || pg->scope == SC_MODS || pg->graph == GR_GLO ||
-            (k == 3u && duck_midi_page(pg)) || (pg->scope == SC_SCALE && k < 3u) || (pg->scope == SC_FXSUM && k < 3u) ||            /* (SCALE: K1 SCALE, K2 ROOT, K3 OFF-SCALE; K4 is an empty column) */
+            (pg->scope == SC_SCALE && k < 3u) || (pg->scope == SC_FXSUM && k < 3u) ||            /* (SCALE: K1 SCALE, K2 ROOT, K3 OFF-SCALE; K4 is an empty column) */
             (pg->graph == GR_TEMPO && k == TEMPO_TAP_SLOT) ||
-            ((pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)
-            || fop_page(pg->graph)) {   /* (not an empty
+            ((pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)) {   /* (not an empty
                                                                                                           * column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
         }
         knob_rec_begin(k);                              /* (record on: a lockable parameter's turn records a lock, motion.c) */
-        edit_param(k, s);                               /* (song.sel's part only: ALGO_BOTH_EDIT_HOOK, algo_step) */
+        edit_param(k, s);                               /* (0u's part only: ALGO_BOTH_EDIT_HOOK, algo_step) */
         knob_rec_end();
     }
     ui_notices();
@@ -2204,7 +2074,7 @@ static void setup_title(void)
         cv_text(x + 22, HEAD_MY, &AF_M, t, T_TEXT);
         cv_blit(0, 5);
     }
-    draw_text_box(0, 32, 240, &AF_S, "TEACH EACH BUTTON AND KNOB", T_MID, 1);
+    draw_text_box(0, 32, 240, &AF_S, "Teach each button and knob", T_MID, 1);
     draw_text_box(0, 206, 240, &AF_S, "ANY KEY: CANCEL", T_DIM, 1);
 }
 static void setup_show(const char *what, const char *name)     /* "PRESS" / "TURN RIGHT", the control */

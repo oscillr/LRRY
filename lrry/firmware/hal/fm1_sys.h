@@ -100,8 +100,8 @@ static void fm1_wdt_stop(void) { fm1_p33_write(FM1_P3_WDT_CON, 0); }
  * fm1_cpu1_halt: core 1 held (C1_CON bit 1 set, then bit 3 cleared), first in every reset path below and in the fault report, so a core 1 left
  * running never executes what the ROM, the SPL or the update loader put in RAM. The bus-invalid traps are off around the hold: holding core 1
  * cuts the read it has on the bus and the chip flags that as an AXI read invalid (DBG_MSG bit 4) a few instructions later; with the traps on,
- * core 0 would take that as a crash. This order (traps off, hold, wait, clear the flag, traps back) is Felucca 1.6.1's finding (hal/fm1_sys.h,
- * github.com/hugelton/Felucca, GPL-3.0-only, Leo Kuroshita / Huegelton Instruments); written again here for L/RRY, register facts only.
+ * core 0 would take that as a crash. This order (traps off, hold, wait, clear the flag, traps back) is Hügelton Instruments' firmware 1.6.1's finding (hal/fm1_sys.h,
+ * GPL-3.0-only, Leo Kuroshita / Huegelton Instruments); written again here for L/RRY, register facts only.
  * fm1_supply_stock: M-VAVE's stock supply levels, raised one level per 100 us, VDC14 first (SYSVDD is regulated from it): VDC14 (P33 ANA_CON6
  * [2:0], 1.25 V + 50 mV a level) to 7 = 1.60 V, then SYSVDD (ANA_CON9 [3:0], the core and SRAM rail, 0.93 V + 30 mV a level) to 15 = 1.38 V. Up only,
  * never above. The levels and the order are those X0X 1.0.9 (github.com/charlesvestal/fm1-x0x, GPL-3.0-only: hal/fm1_sys.h fm1_vdc14_raise /

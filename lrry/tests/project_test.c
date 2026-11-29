@@ -1,21 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Host test of the project format (firmware/src/project.c, -DPROJ_HOST part). L/RRY 0.2.14 reads one format only: FUN11 ("FUNB",
- * 3840 bytes, parts A and B, P_COUNT parameters, revision 6: memory trim 1 (two parts, no song chain block) and the cloud plan's job A (per part the NX extension slots and the hand-set B edit list after the values)). What it checks:
- *  - a project round trips (globals, selection, values, steps with RATCH / NUDGE / chance, locks and automation, the FM6 patches, the name),
- *    tracks 3..4 load with their power-on sound;
- *  - damaged ones are refused (hash, a byte of the name or a patch, ranges), and a step or patch that cannot be packed is not packed;
- *  - a track on a retired engine (DIGITAL 1, SAMPLE 4, GRAIN 8, DRUM 10, SLICE 13) loads as stored, nothing converted;
- *  - every OLD format is refused, with a valid hash: the FUN11 of 0.2.13 and before (revision 0), Felucca's FUN10 (its magic), FUN9, FUN8
- *    and FUN7 as firmware 1.0 .. 1.5 wrote them (tests/old_pack.h), an old length, a project whose P_COUNT, NPART or PHYS byte is another;
- *    the project in a longer, retained slot; garbage.
+/* Host test of the project format (firmware/src/project.c, -DPROJ_HOST part). L/RRY reads one format only: FUN11 ("FUNB",
+ * 3840 bytes, ONE part, P_COUNT parameters, revision 8: per part the NX extension slots, then End B as its values (AMOUNT + 1, the 24-byte bitmap, a byte a value; up_xb.h)). What it checks:
+ *  - a project round trips (globals, selection, values, steps with RATCH / NUDGE / chance, locks and automation, the name, End B);
+ *  - damaged ones are refused (hash, a byte of the name, ranges, End B's bitmap), and a step that cannot be packed is not packed;
+ *  - every OLD revision is refused, with a valid hash, and so is a project whose P_COUNT, part count or PHYS byte is another; garbage.
  * Run by host_tests.sh "project". */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
-#define PROJ_HOST 1                             /* (trk_def_engine: engines.c, through hostsim.c) */
+#define PROJ_HOST 1
 #include "../firmware/src/project.c"
-#include "old_pack.h"                         /* (FUN10 .. FUN7 as firmware before 0.2.14 wrote them) */
 
 static int check(const char *what, int ok)
 {
@@ -31,20 +26,16 @@ static void base_project(project_t *a)
 {
     uint32_t t, i;
     memset(a, 0, sizeof *a);
-    a->magic = PROJ_MAGIC; a->size = sizeof *a; a->parts = NPART; a->phys = PROJ_PHYS;
+    a->magic = PROJ_MAGIC; a->size = sizeof *a; a->parts = PROJ_NTRK; a->phys = PROJ_PHYS;
     for (i = 0; i < G_COUNT; i++)
         a->g[i] = (int16_t)(100 + i);
     a->g[G_RTYPE] = 1;
-    a->sel = 1;
-    for (t = 0; t < NTRK; t++) {
-        for (i = 0; i < P_COUNT; i++)
-            a->t[t].p[i] = (int16_t)(param_desc_of(0, i)->def);
-        a->t[t].engine = 0;
-        a->t[t].preset = (uint8_t)(t + 3u);
-        for (i = 0; i < NSTEP; i++)
-            a->t[t].step[i].time = ST_REST;
-        memcpy(a->fm6[t], FM6_INIT, FM6_PACKED);
-    }
+    a->res = 0;
+    for (i = 0; i < P_COUNT; i++)
+        a->t[0].p[i] = (int16_t)(param_desc_of(i)->def);
+    a->t[0].preset = 3u;
+    for (i = 0; i < NSTEP; i++)
+        a->t[0].step[i].time = ST_REST;
     a->sum = proj_sum(a);
 }
 
@@ -53,17 +44,15 @@ int main(void)
     int bad = 0, ok;
     uint32_t t, i, k;
     project_t a, c, d;
-    static project_store_t st, st2, slot;
-    static uint8_t old[3840];
+    static project_store_t st, st2, slot, st_e;
 
-    bad += check("layout: name at 3824, A B's patches at 3568, 1642 spare before them (no edits; item 138: NX 28), P_COUNT 127 at byte 66, revision 7, two parts, no song chain",
-                 PROJ_NAME_OFF == 3824u && PROJ_FM6_OFF == 3568u && PROJ_NTRK == 2u && P_COUNT == 127u && PROJ_REV == 7u && NPART == 2u &&
-                 68u + PROJ_NTRK * (P_COUNT + 1u + NX + 1u + 2u + NSTEP * 9u) + sizeof(motion_store_t) + 1642u == PROJ_FM6_OFF);
+    bad += check("layout: name at 3824, P_COUNT 127 at byte 66, revision 8, one part, no song chain; a part with no End B (one byte) and the motion fit before the name",
+                 PROJ_NAME_OFF == 3824u && PROJ_NTRK == 1u && P_COUNT == 127u && PROJ_REV == 8u &&
+                 68u + PROJ_NTRK * (P_COUNT + 1u + NX + 1u + 1u + 1u + NSTEP * 9u) + sizeof(motion_store_t) <= PROJ_NAME_OFF);
 
     /* a round trip */
     base_project(&a);
-    for (i = 0; i < P_COUNT; i++) { a.t[0].p[i] = (int16_t)(i % 100u); a.t[1].p[i] = (int16_t)(-(int32_t)(i % 60u)); }
-    a.t[1].engine = ENGI_FM6;
+    for (i = 0; i < P_COUNT; i++) a.t[0].p[i] = (int16_t)(i % 100u);
     for (k = 0; k < NSTEP; k++) {
         step_t *s = &a.t[0].step[k];
         s->note[0] = (uint8_t)(36u + k); s->note[1] = (uint8_t)(48u + k % 7u); s->n = (uint8_t)(1u + k % 2u); s->time = ST_NOTE;
@@ -72,21 +61,20 @@ int main(void)
         step_set_nudge(s, (int32_t)(k % 16u) - 8);
         step_set_chance(s, k % 3u ? 100u : 30u + k % 40u);
     }
-    for (k = 0; k < FM6_PACKED; k++) { a.fm6[0][k] = (uint8_t)(k * 3u & 127u); a.fm6[1][k] = (uint8_t)(k * 5u & 127u); }
-    a.motion.count = 4; a.motion.on = 3;
-    a.motion.event[0] = (motion_event_t){0u << 6 | 1u, P_REV, 90};
-    a.motion.event[1] = (motion_event_t){1u << 6 | 2u, (uint8_t)(P_REV | MOTION_LOCK), 40};
-    a.motion.event[2] = (motion_event_t){1u << 6 | 6u, (uint8_t)(P_E5 | MOTION_LOCK), -3};
-    a.motion.event[3] = (motion_event_t){0u << 6 | 7u, P_E3, 21};
+    a.motion.count = 4; a.motion.on = 1;
+    a.motion.event[0] = (motion_event_t){0u << 6 | 1u, P_ATK, 90};
+    a.motion.event[1] = (motion_event_t){0u << 6 | 2u, (uint8_t)(P_ATK | MOTION_LOCK), 40};
+    a.motion.event[2] = (motion_event_t){0u << 6 | 6u, (uint8_t)(P_DEC | MOTION_LOCK), -3};
+    a.motion.event[3] = (motion_event_t){0u << 6 | 7u, P_SUS, 21};
     memcpy(a.name, "lofi jam", 8);
     a.sum = proj_sum(&a);
     ok = proj_pack(&st, &a) && ((uint32_t *)st.raw)[0] == 0x46554E42u && st.raw[66] == P_COUNT && st.raw[67] == PROJ_REV && proj_import(&c, &st, sizeof st);
     bad += check("FUN11 round trip: packs and imports", ok);
-    ok = ok && c.sel == 1 && !memcmp(c.g, a.g, sizeof a.g) && !memcmp(c.t, a.t, NSHOWN * sizeof a.t[0]) &&
-         !memcmp(&c.motion, &a.motion, sizeof a.motion) && !memcmp(c.fm6, a.fm6, NSHOWN * sizeof a.fm6[0]) &&
+    ok = ok && c.res == 0 && !memcmp(c.g, a.g, sizeof a.g) && !memcmp(c.t, a.t, sizeof a.t) &&
+         !memcmp(&c.motion, &a.motion, sizeof a.motion) &&
          !memcmp(c.name, "LOFI JAM\0\0\0\0", 12) && !memcmp(st.raw + PROJ_NAME_OFF, "LOFI JAM\0\0\0\0", 12) && proj_ok(&c);
-    bad += check("  globals, selection, both parts' values / steps (RATCH, NUDGE, chance), locks, automation, FM6 patches, the name (upper case)", ok);
-    bad += check("  two parts exist and are stored (NPART 2: no hidden tracks 3..4, no song chain)", NTRK == 2u && sizeof c.t == 2u * sizeof c.t[0] && st.raw[63] == 2u);
+    bad += check("  globals, selection, the part's values / steps (RATCH, NUDGE, chance), locks, automation, the name (upper case)", ok);
+    bad += check("  one part exists and is stored (one part: no part B, no hidden tracks, no song chain)", sizeof c.t == sizeof c.t[0] && st.raw[63] == 1u);
     bad += check("  imported and packed again: the same bytes", proj_pack(&st2, &c) && !memcmp(&st, &st2, sizeof st));
 
     /* the name */
@@ -105,17 +93,8 @@ int main(void)
     bad += check("a name byte outside 32..126: the project loads, no name", proj_import(&c, &st2, sizeof st2) && !c.name[0]);
 
     /* damage */
-    st.raw[PROJ_FM6_OFF + 5] ^= 1u;
-    bad += check("an FM6 patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
-    st.raw[PROJ_FM6_OFF + 5] ^= 1u;
-    bad += check("  put back: loads again", proj_import(&c, &st, sizeof st));
-    st2 = st; st2.raw[PROJ_FM6_OFF + 5] = 200u; rehash(&st2);
-    bad += check("an FM6 patch byte above 127 (hash right): the project loads, the byte masked", proj_import(&c, &st2, sizeof st2) &&
-                 c.fm6[0][5] == (200u & 127u));
-    base_project(&d);
-    for (i = 0; i < FM6_PACKED; i++) d.fm6[1][i] = (uint8_t)(i | 0x80u);
-    d.sum = proj_sum(&d);
-    bad += check("a patch byte above 127 cannot be packed", !proj_pack(&st2, &d));
+    st2 = st; st2.raw[100] ^= 1u;
+    bad += check("a value byte changed: the hash refuses the project", !proj_import(&c, &st2, sizeof st2));
     base_project(&d);
     d.t[0].step[3].n = 1; d.t[0].step[3].time = ST_NOTE; d.t[0].step[3].note[0] = 200; d.t[0].step[3].note[2] = 128; d.t[0].step[3].vel = 255;
     d.sum = proj_sum(&d);
@@ -128,57 +107,34 @@ int main(void)
     bad += check("a value that does not fit a byte (-64..127) cannot be packed", !proj_pack(&st2, &d));
     st2 = st; st2.raw[68] = 250; rehash(&st2);
     bad += check("a value byte above 191 (hash right): refused", !proj_import(&c, &st2, sizeof st2));
-    st2 = st; st2.raw[68u + P_COUNT + 2u + NX + PROJ_MB_N] = NENGINES; rehash(&st2);
-    bad += check("an engine number past the last (hash right): refused", !proj_import(&c, &st2, sizeof st2));
     bad += check("one byte short, or none: refused", !proj_import(&c, &st, sizeof st - 1u) && !proj_import(&c, &st, 0));
 
-    /* retired engines: loaded as stored */
-    {
-        static const uint8_t GONE[5] = {1, 4, 8, 10, 13};
-        base_project(&d);
-        for (t = 0; t < NTRK; t++)
-            d.t[t].engine = GONE[t];
-        d.t[1].p[P_E0] = 4;                             /* (SAMPLE SET 4, PERC: stays that) */
-        d.t[1].p[P_LEVEL] = 77;
-        d.t[1].step[0] = (step_t){{36, 42, 0, 0}, 2, ST_NOTE, SF_ACCENT, 100};
-        d.motion.count = 2;
-        d.motion.event[0] = (motion_event_t){1u << 6 | 3u, P_E4, 20};
-        d.motion.event[1] = (motion_event_t){0u << 6 | 3u, P_E4, 70};
-        d.sum = proj_sum(&d);
-        ok = proj_pack(&st2, &d) && proj_import(&c, &st2, sizeof st2);
-        for (t = 0; t < NSHOWN; t++)
-            ok &= c.t[t].engine == GONE[t] && !memcmp(c.t[t].p, d.t[t].p, sizeof d.t[t].p) && !memcmp(c.t[t].step, d.t[t].step, sizeof d.t[t].step);
-        bad += check("tracks on retired engines (1, 4): loaded as stored, nothing converted, the motion kept",
-                     ok && c.motion.count == 2u && motion_valid(&c.motion) && proj_ok(&c));
-    }
-
-    /* PROJ_REV 6: per part the NX extension slots (dense) and the hand-set B edit list, after the values */
+    /* PROJ_REV 8: per part the NX extension slots (dense), then End B (AMOUNT + 1, the bitmap, a byte a value), after the values */
     {
         project_t e, c0;
-        uint32_t at = 68u + P_COUNT, ins = at + 1u + NX, j;       /* part A: the byte nx, the NX slots, then the byte ne */
+        uint32_t at = 68u + P_COUNT, ins = at + 1u + NX, j;       /* the part: the byte nx, the NX slots, then End B's AMOUNT + 1 */
         base_project(&e);
-        for (j = 0; j < NX; j++) { e.t[0].x[j] = (int16_t)((j * 7u) % 170u) - 50; e.t[1].x[j] = (int16_t)(127 - 3 * (int)j); }   /* (item 138: NX 28: j * 7 - 50 ran past 127 from slot 26 on) */
+        for (j = 0; j < NX; j++) { e.t[0].x[j] = (int16_t)((j * 7u) % 170u) - 50; }   /* (NX 28: j * 7 - 50 ran past 127 from slot 26 on) */
         e.t[0].x[3] = -64; e.t[0].x[4] = 127;
-        e.xe_n[0] = XB_MAX; e.xe_n[1] = 3;
-        for (j = 0; j < XB_MAX; j++) { e.xe[0][j].wid = (uint8_t)(j < 31u ? j * 4u : 128u + 5u); e.xe[0][j].val = (int16_t)(j * 5) - 64; }
-        e.xe[1][0] = (xb_edit_t){2, 127}; e.xe[1][1] = (xb_edit_t){126, -64}; e.xe[1][2] = (xb_edit_t){255, 0};
-        for (j = 0; j < PROJ_MB_N; j++) { e.mb[0][j] = (uint8_t)(0x4Du + j * 3u); e.mb[1][j] = (uint8_t)(j ? 0x11u * j : 0x4Du); }   /* (PROJ_REV 7: End B's block, any 7 bytes: the morph checks them when it uses them) */
+        e.endb[0].amt = 41;
+        for (j = 0; j < XB_BV_MAX; j++)
+            (void)xb_endb_add(&e.endb[0], j + (j >= 127u ? 1u : 0u), (int)((j * 5u) % 190u) - 63);   /* every value End B can hold (127 left out) */
         e.sum = proj_sum(&e);
         ok = proj_pack(&st, &e) && proj_import(&c0, &st, sizeof st);
-        bad += check("rev 5: the extension slots and 32 + 3 hand-set B edits round trip (both parts)", ok && !memcmp(c0.t[0].x, e.t[0].x, sizeof e.t[0].x) &&
-                     !memcmp(c0.t[1].x, e.t[1].x, sizeof e.t[1].x) && c0.xe_n[0] == XB_MAX && c0.xe_n[1] == 3u &&
-                     !memcmp(c0.xe[0], e.xe[0], sizeof e.xe[0]) && !memcmp(c0.xe[1], e.xe[1], 3u * sizeof e.xe[1][0]) && proj_ok(&c0));
+        st_e = st;
+        bad += check("the extension slots and an End B with every value round trip", ok && !memcmp(c0.t[0].x, e.t[0].x, sizeof e.t[0].x) &&
+                     !memcmp(&c0.endb[0], &e.endb[0], sizeof e.endb[0]) && c0.endb[0].n == XB_BV_MAX && proj_ok(&c0));
         bad += check("  imported and packed again: the same bytes", proj_pack(&st2, &c0) && !memcmp(&st, &st2, sizeof st));
-        bad += check("  nx on the wire is NX, ne is the list's length", st.raw[at] == NX && st.raw[ins] == XB_MAX);
-        bad += check("rev 7: End B's 7-byte block of each part round trips and sits right after the part's edit list", !memcmp(c0.mb, e.mb, sizeof e.mb) &&
-                     !memcmp(st.raw + ins + 1u + 2u * XB_MAX, e.mb[0], PROJ_MB_N) && PROJ_MB_N == 7u);
+        bad += check("  nx on the wire is NX, End B starts with AMOUNT + 1", st.raw[at] == NX && st.raw[ins] == 41u);
+        bad += check("End B of the part (the bitmap, then a byte a value) sits right after the AMOUNT + 1 byte", !memcmp(st.raw + ins + 1u, e.endb[0].bm, XB_BM) &&
+                     !memcmp(st.raw + ins + 1u + XB_BM, e.endb[0].v, XB_BV_MAX));
         base_project(&e);
         ok = proj_pack(&st, &e) && proj_import(&c0, &st, sizeof st);
         for (j = 0; j < NX; j++) ok &= c0.t[0].x[j] == e.t[0].x[j];
-        bad += check("  no slot set, no edit: round trips (the base project's slots), ne 0", ok && !c0.xe_n[0] && !c0.xe_n[1] && st.raw[ins] == 0u);
+        bad += check("  no slot set, no End B: round trips (the base project's slots), AMOUNT + 1 byte 0", ok && !c0.endb[0].amt && st.raw[ins] == 0u);
         /* a newer firmware's longer list: the extra bytes are ignored, everything after them is read from where it moved to */
         st2 = st;
-        memmove(st2.raw + ins + 4u, st2.raw + ins, PROJ_FM6_OFF - ins - 4u);
+        memmove(st2.raw + ins + 4u, st2.raw + ins, PROJ_NAME_OFF - ins - 4u);
         st2.raw[at] = NX + 4u;
         memset(st2.raw + ins, 0x6B, 4);
         rehash(&st2);
@@ -186,39 +142,36 @@ int main(void)
                      proj_import(&c, &st2, sizeof st2) && !memcmp(&c, &c0, sizeof c));
         /* an older, shorter list: the slots it does not hold are their defaults */
         st2 = st;
-        memmove(st2.raw + at + 1u + 10u, st2.raw + ins, PROJ_FM6_OFF - ins);
+        memmove(st2.raw + at + 1u + 10u, st2.raw + ins, PROJ_NAME_OFF - ins);
         st2.raw[at] = 10u;
         for (j = 0; j < NX; j++) st2.raw[at + 1u + j] = (uint8_t)(j < 10u ? 64 + 20 + j : 0xEE);   /* (bytes past nx are the next fields now: overwritten below) */
-        memcpy(st2.raw + at + 1u + 10u, st.raw + ins, PROJ_FM6_OFF - ins);
-        memset(st2.raw + PROJ_FM6_OFF - 6u, 0, 6);
+        memcpy(st2.raw + at + 1u + 10u, st.raw + ins, PROJ_NAME_OFF - ins);
+        memset(st2.raw + PROJ_NAME_OFF - (NX - 10u), 0, NX - 10u);
         rehash(&st2);
         ok = proj_import(&c, &st2, sizeof st2);
         for (j = 0; j < NX; j++) ok &= c.t[0].x[j] == (j < 10u ? (int16_t)(20 + j) : (int16_t)xb_def(j) - 64);
-        bad += check("a shorter slot list (nx = 10, an older firmware): loads, the other six are their defaults", ok && c.t[1].x[15] == c0.t[1].x[15]);
-        st2 = st; st2.raw[ins] = XB_MAX + 1u; rehash(&st2);
-        bad += check("a list of 33 edits (hash right): refused", !proj_import(&c, &st2, sizeof st2));
-        e.xe_n[0] = 2; e.xe[0][0] = (xb_edit_t){9, 3}; e.xe[0][1] = (xb_edit_t){9, 4};
-        e.sum = proj_sum(&e);
-        ok = proj_pack(&st2, &e);
-        st2.raw[ins] = 2; st2.raw[ins + 1] = 9; st2.raw[ins + 2] = 67; st2.raw[ins + 3] = 9; st2.raw[ins + 4] = 68; rehash(&st2);
-        bad += check("an edit id twice (hash right): refused", !proj_import(&c, &st2, sizeof st2));
-        st2.raw[ins + 3] = 127; rehash(&st2);
-        bad += check("wide id 127 in an edit (hash right): refused", !proj_import(&c, &st2, sizeof st2));
-        st2.raw[ins + 3] = 10; st2.raw[ins + 4] = 192; rehash(&st2);
-        bad += check("an edit value byte above 191 (hash right): refused", !proj_import(&c, &st2, sizeof st2));
-        st2 = st; st2.raw[at + 1u + 5u] = 192; rehash(&st2);
+        bad += check("a shorter slot list (nx = 10, an older firmware): loads, the others are their defaults", ok);
+        st2 = st_e; st2.raw[ins] = 102; rehash(&st2);
+        bad += check("an End B AMOUNT + 1 above 101 (hash right): refused", !proj_import(&c, &st2, sizeof st2));
+        st2 = st_e; st2.raw[ins + 1u + 127u / 8u] |= 0x80u; rehash(&st2);
+        bad += check("wide id 127 in End B's bitmap (hash right): refused", !proj_import(&c, &st2, sizeof st2));
+        st2 = st_e; st2.raw[ins + 1u + XB_BM] = 192; rehash(&st2);
+        bad += check("an End B value byte above 191 (hash right): refused", !proj_import(&c, &st2, sizeof st2));
+        st2 = st_e; st2.raw[at + 1u + 5u] = 192; rehash(&st2);
         bad += check("a slot value byte above 191 (hash right): refused", !proj_import(&c, &st2, sizeof st2));
-        e.xe_n[0] = XB_MAX + 1u;
-        bad += check("33 edits cannot be packed", !proj_pack(&st2, &e));
-        e.xe_n[0] = 1; e.xe[0][0] = (xb_edit_t){127, 0};
-        bad += check("an edit with wide id 127 cannot be packed", !proj_pack(&st2, &e));
-        e.xe[0][0] = (xb_edit_t){9, 0}; e.t[0].x[2] = 128;
+        e.endb[0].amt = 102;
+        bad += check("an End B AMOUNT + 1 above 101 cannot be packed", !proj_pack(&st2, &e));
+        e.endb[0].amt = 41; e.endb[0].n = XB_BV_MAX + 1u;
+        bad += check("an End B with more values than it can hold cannot be packed", !proj_pack(&st2, &e));
+        xb_endb_clear(&e.endb[0]); e.endb[0].amt = 41; e.endb[0].bm[127 / 8] |= 0x80u; e.endb[0].n = 1; e.endb[0].v[0] = 70;
+        bad += check("an End B with wide id 127 cannot be packed", !proj_pack(&st2, &e));
+        xb_endb_clear(&e.endb[0]); e.t[0].x[2] = 128;
         bad += check("a slot value outside -64..127 cannot be packed", !proj_pack(&st2, &e));
     }
 
     /* every old format is refused (with a valid hash) and changes nothing */
     base_project(&a);
-    a.sel = 0;
+    a.res = 0;
     a.sum = proj_sum(&a);
     memset(&c, 0x5A, sizeof c);
     d = c;
@@ -234,43 +187,31 @@ int main(void)
     st2 = st; st2.raw[67] = 4; rehash(&st2);
     bad += check("  a FUN11 of 0.2.22 .. 0.2.25 (revision 4: four parts, the song chain block, no extension slots; valid hash): refused", !proj_import(&c, &st2, sizeof st2));
     st2 = st; st2.raw[67] = 5; rehash(&st2);
-    bad += check("  a FUN11 of revision 5 (either memory trim 1's two-part format or job A's slots alone; valid hash): refused", !proj_import(&c, &st2, sizeof st2));
+    bad += check("  a FUN11 of revision 5 (valid hash): refused", !proj_import(&c, &st2, sizeof st2));
     st2 = st; st2.raw[67] = 6; rehash(&st2);
     bad += check("  a FUN11 of revision 6 (job A's lists, no End B block; valid hash): refused", !proj_import(&c, &st2, sizeof st2));
-    st2 = st; st2.raw[67] = 8; rehash(&st2);
+    st2 = st; st2.raw[67] = 7; rehash(&st2);
+    bad += check("  a FUN11 of revision 7 (the hand-set B edit list and the 7-byte block; valid hash): refused", !proj_import(&c, &st2, sizeof st2));
+    st2 = st; st2.raw[67] = 9; rehash(&st2);
     bad += check("  a revision above this firmware's: refused", !proj_import(&c, &st2, sizeof st2));
-    st2 = st; st2.raw[63] = 4; rehash(&st2);
-    bad += check("  `parts` 4 (the hidden parts 3 and 4 of 0.2.25 and before; valid hash): refused", !proj_import(&c, &st2, sizeof st2));
+    st2 = st; st2.raw[63] = 2; rehash(&st2);
+    bad += check("  `parts` 2 (a two-part project; valid hash): refused", !proj_import(&c, &st2, sizeof st2));
     st2 = st; st2.raw[66] = (uint8_t)(P_COUNT - 5u); rehash(&st2);
     bad += check("  a FUN11 of fewer parameters (122, 119, 113, 111 were mapped by count): refused", !proj_import(&c, &st2, sizeof st2));
     st2 = st; st2.raw[66] = (uint8_t)(P_COUNT + 1u); rehash(&st2);
     bad += check("  .. of more: refused", !proj_import(&c, &st2, sizeof st2));
     st2 = st; st2.raw[63] = 0; rehash(&st2);
-    bad += check("  `parts` 0 (the GM drum part era): refused", !proj_import(&c, &st2, sizeof st2));
+    bad += check("  `parts` 0: refused", !proj_import(&c, &st2, sizeof st2));
     st2 = st; st2.raw[64] = 0; rehash(&st2);
-    bad += check("  `phys` 0 (PHYS with DUST): refused", !proj_import(&c, &st2, sizeof st2));
+    bad += check("  `phys` 0: refused", !proj_import(&c, &st2, sizeof st2));
     {
-        project_t f = a;
-        f.motion.count = 2;
-        f.motion.event[0] = (motion_event_t){0u << 6 | 1u, P_REV, 90};
-        f.motion.event[1] = (motion_event_t){1u << 6 | 3u, P_E3, 50};
-        f.sum = proj_sum(&f);
-        bad += check("OLD: FUN10 (Felucca 1.2 .. 1.5, four tracks) as it wrote it: refused", old_pack10(old, &f, 111u) == 3840u &&
-                     !proj_import(&c, old, 3840));
-        bad += check("OLD: FUN10 of 104 parameters: refused", old_pack10(old, &f, 104u) == 3840u && !proj_import(&c, old, 3840));
-        bad += check("OLD: FUN9 (1.1, 3648 bytes): refused", old_pack(old, &f, OLD_FUN9, 99u) == 3648u && !proj_import(&c, old, 3648));
-        bad += check("OLD: FUN8 (1.0.x, 3584 bytes): refused", old_pack(old, &f, OLD_FUN8, 91u) == 3584u && !proj_import(&c, old, 3584));
-        bad += check("OLD: FUN7 (3388 bytes): refused", old_pack(old, &f, OLD_FUN7, 91u) == 3388u && !proj_import(&c, old, 3388));
-        memset(&slot, 0xA5, sizeof slot);
-        memcpy(slot.raw, old, 3388);
-        bad += check("OLD: a retained 3840-byte slot holding a FUN7 record: refused", !proj_import(&c, &slot, sizeof slot));
         memset(&slot, 0xA5, sizeof slot);
         bad += check("a slot of garbage is no project", !proj_import(&c, &slot, sizeof slot));
         memset(&slot, 0, sizeof slot);
         bad += check("a slot of zeros is no project", !proj_import(&c, &slot, sizeof slot));
     }
     bad += check("refused imports change nothing in the project they were given", !memcmp(&c, &d, sizeof c));
-    bad += check("the in-RAM struct form (the old retained slot) is no stored project", !proj_import(&c, &a, (int)sizeof a));
+    bad += check("the in-RAM struct form is no stored project", !proj_import(&c, &a, (int)sizeof a));
 
     printf("%s\n", bad ? "PROJECT FORMAT TEST FAILED" : "project format test passed");
     return bad != 0;

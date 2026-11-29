@@ -2,9 +2,9 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
  * The design (the device clock driven by the audio the worklet asks for, the exports below, the saved
  * flash handed back before boot) follows X0X's browser build, web/emu/x0x_web.c of charlesvestal/fm1-x0x
- * (GPL-3.0), a Felucca fork. */
-/* Felucca in the browser: the firmware's sources, as the host tests build them (tests/hostsim.c: libc,
- * engines, voices, FX, sequencer; then the UI, main.c, storage and projects, in src/lrry.c's order),
+ * (GPL-3.0). */
+/* L/RRY in the browser: the firmware's sources, as the host tests build them (tests/hostsim.c: libc,
+ * the voice, FX, sequencer; then the UI, main.c, storage and projects, in src/lrry.c's order),
  * compiled to WebAssembly and run in an AudioWorklet against a simulated FM-1:
  *   - the device clock: TIMER4 ticks (24 MHz) and fm1_ms advance with the audio the worklet asks for; the
  *     audio ISR (audio.c fm1_alnk0_irq, the real one) renders each I2S half (HALF_FRAMES) as the DMA would
@@ -13,11 +13,11 @@
  *   - the panel: buttons and encoders by their printed labels (panel.c's table maps them to the matrix),
  *     the keys as fm1_in.notes, the LEDs read back from fm1_led / fm1_led_dim through the key matrix;
  *   - the screen: lcd_fill / lcd_blit into a 240 x 240 RGB565 frame (the panel's byte order);
- *   - the flash: a 1 MiB NOR image behind storage.c's hooks (settings, multis, patches, pattern slots); the page keeps its
+ *   - the flash: a 1 MiB NOR image behind storage.c's hooks (settings, patches, pattern slots); the page keeps its
  *     storage sectors and gives them back at boot.
  * Not here: USB (MIDI, audio, the editor, updates), TRS MIDI, the serial console, the battery (full), the
  * crash / UBOOT paths. Nothing of the firmware changes for this file.
- *   web/emu/build.sh  ->  build/emu/{felucca.wasm, worklet.js, index.html} */
+ *   web/emu/build.sh  ->  build/emu/{lrry.wasm, worklet.js, index.html} */
 #include <stdint.h>
 
 #define LRRY_WEB 1
@@ -169,6 +169,21 @@ static void lcd_init(void) {}
 
 #include "../../firmware/src/gfx.c"
 #include "../../firmware/src/panel.c"
+/* the screen reader (announce.c, included by ui.c), as on the unit but without USB: the page's reader SysEx goes in through
+ * web_sysex, what the device says (whole F0..F7 frames) collects in web_said_buf until the worklet takes it. After X0X's web/emu/x0x_web.c */
+#define ANN_HOOKED 1
+#define ANN_NAME LRRY_VERSION_STR
+#include "ann_words.h"
+static uint8_t said_buf[4096], sx_in[64];
+static uint32_t said_n;
+static int ann_wire_send(const uint8_t *p, uint32_t n)
+{
+    if (said_n + n > sizeof said_buf)
+        return -1;                                     /* (nobody took it: not sent, as a full USB queue) */
+    memcpy(said_buf + said_n, p, n);
+    said_n += n;
+    return 0;
+}
 #include "../../firmware/src/ui.c"
 #include "../../firmware/src/menu_items.c"
 #include "../../firmware/src/icons.c"
@@ -251,7 +266,7 @@ static void cdc_task(void) {}
 #define usb_start() ((void)0)
 #define usb_retry(ms) ((void)(ms))
 #define usb_detach() ((void)0)
-#include "../../firmware/src/bootguard.h"   /* main.c uses its BG_ macros (lrry.c includes it in the firmware build; as DUELL's felucca_web.c) */
+#include "../../firmware/src/bootguard.h"   /* main.c uses its BG_ macros (lrry.c includes it in the firmware build) */
 #include "../../firmware/src/master.c"
 #include "../../firmware/src/main.c"
 #undef usb_poll
@@ -296,12 +311,12 @@ static void web_frame(void)
         fm1_reboot();
     lrry_dbg.ui_frames++;
     ui_input();
-    wave_service();                                       /* main.c: a frame of a WAVE table build */
-    vcap_poll();                                          /* main.c: the VOICE CAP (0.2.11) */
     settings_poll();
     autosave_poll();
     ui_leds();
     ui_draw();
+    ui_speak();                                           /* main.c: the screen reader */
+    ann_tick(fm1_ms);
 }
 
 /* output ring, stereo float, filled by web_ms, drained by web_render */
@@ -339,7 +354,6 @@ static void web_ms(void)
         web_frame();
     } else {
         ui_input();                                       /* main.c's wait loop */
-        wave_service();
     }
 }
 
@@ -469,28 +483,18 @@ EXPORT uint8_t *web_anim_levels(void)
     return lv;
 }
 
-/* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the tracks (as hostsim's
- * renders set them): T1 FM6 PAD, T2 PHYS DRONE STRING (SYMP), T3 WAVE SAW PAD (GRAIN CLOUD PAD until 0.2.8), 4-note chords on all 16
- * steps, held; T4 DRUM, kick snare and hats. PLAY is the page's (or the test's) to press */
+/* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the part (as hostsim's renders set it):
+ * sound 1 (a wide pad), POLY, 4-note chords on all 16 steps, held. PLAY is the page's (or the test's) to press */
 EXPORT void web_test_heavy(void)
 {
-    static const uint8_t ENG[3][2] = {{12, 4}, {ENGI_PHYS, 7}, {ENGI_WAVE, 0}};
     static const uint8_t CH[4][4] = {{48, 55, 60, 64}, {45, 52, 57, 60}, {41, 48, 53, 57}, {43, 50, 55, 59}};
-    uint32_t p, i;
-    for (p = 0; p < NTRK; p++) {                /* (cloud wave 3: NTRK is 2 since memory trim 1; the loop ran to 3 and wrote trk[2] and trk[3] past the array, and the drums below trk[3]: harmless until job F's statics moved what lies after trk) */
-        track_t *t = &trk[p];
-        for (i = 0; i < P_E0; i++)                /* (0.2.13: the part's own values at their defaults first: the song must not depend on what the */
-            t->p[i] = TP[i].def;                  /* first start's M01 left there; REESE SWAMP's SEQUENCER arp and TRN -24 silenced it) */
-        host_preset(t, ENG[p][0], ENG[p][1]);
-        t->p[P_VOICE] = V_POLY;
-        t->p[P_SUS] = 127;
-        for (i = 0; i < 16u; i++) {
-            uint8_t n[4], k;
-            for (k = 0; k < 4u; k++)
-                n[k] = (uint8_t)(CH[i / 4u][k] + 12u * p);
-            put_step(t, i, 4, n, ST_NOTE, 0);
-        }
-    }
+    track_t *t = &trk;
+    uint32_t i;
+    host_ds_load(t, 1);
+    t->p[P_VOICE] = V_POLY;
+    t->p[P_SUS] = 127;
+    for (i = 0; i < 16u; i++)
+        put_step(t, i, 4, CH[i / 4u], ST_NOTE, 0);
     ui.force = 1;
 }
 
@@ -498,6 +502,12 @@ EXPORT uint32_t web_test_user_preset(uint32_t i) { return (uint32_t)up_used(i); 
 
 EXPORT uint16_t *web_screen(void) { return web_fb; }
 EXPORT uint32_t web_screen_draws(void) { return web_draws; }
+/* the screen reader's SysEx (the bytes between F0 and F7) in; what the device said out */
+EXPORT uint8_t *web_sysex_in(void) { return sx_in; }
+EXPORT void web_sysex(uint32_t n) { ann_frame(sx_in, n > sizeof sx_in ? sizeof sx_in : n, fm1_ms); }
+EXPORT uint8_t *web_said_buf(void) { return said_buf; }
+EXPORT uint32_t web_said_len(void) { return said_n; }
+EXPORT void web_said_clear(void) { said_n = 0; }
 EXPORT uint32_t web_now_ms(void) { return fm1_ms; }
 EXPORT uint32_t web_playing(void) { return song.playing; }
 EXPORT uint32_t web_guide(void) { return 0; }   /* 0.2.11: the first-start GUIDE's page shown (0: none; emu_test.mjs). L/RRY: the guide is removed (phase 4.1c), always 0 */

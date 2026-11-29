@@ -151,17 +151,17 @@ async function connect() { const m = new MockUnit(), u = new Unit(new MockLink(m
 }
 // ---- the hide-rule state
 {
-  const u = { parts: [{ p: Array(L.P_COUNT).fill(0) }, { p: Array(L.P_COUNT).fill(0) }], menu: [{ id: 28, names: ["OFF", "ON"], value: 1, min: 0 }, { id: 29, names: ["OFF", "ON"], value: 1, min: 0 }] };
+  const u = { parts: [{ p: Array(L.P_COUNT).fill(0) }], menu: [{ id: 28, names: ["OFF", "ON"], value: 1, min: 0 }, { id: 29, names: ["OFF", "ON"], value: 1, min: 0 }] };
   ok(JSON.stringify(R.seqState(u, 0)) === '{"arpSeq":false,"arpOff":false,"seqOff":false}', "state: ARP and SEQ ON, arp MODE OFF: the steps play by themselves");
   u.menu[1].value = 0; ok(R.seqState(u, 0).seqOff === true, "state: MODULES SEQ OFF: no step plays (editing still works)");
-  u.parts[1].p[ID.P_AMODE] = R.AM_SEQ; u.menu[0].value = 0;
-  ok(R.seqState(u, 1).arpSeq && R.seqState(u, 1).arpOff && !R.seqState(u, 0).arpSeq, "state: arp MODE SEQ: the steps are the arp's offsets; MODULES ARP OFF: they play nothing");
-  ok(R.seqState({ parts: u.parts }, 1).seqOff === false, "state: before the MODULES are read nothing is called OFF");
+  u.parts[0].p[ID.P_AMODE] = R.AM_SEQ; u.menu[0].value = 0;
+  ok(R.seqState(u, 0).arpSeq && R.seqState(u, 0).arpOff, "state: arp MODE SEQ: the steps are the arp's offsets; MODULES ARP OFF: they play nothing");
+  ok(R.seqState({ parts: u.parts }, 0).seqOff === false, "state: before the MODULES are read nothing is called OFF");
 }
-// ---- the layout: a PIANO ROLL tab per part
+// ---- the layout: a PIANO ROLL tab
 {
-  const rl = PART_TABS.filter((t) => !t.only).at(-1);
-  ok(rl.key === "roll" && rl.label === "SEQ" && uncoveredPages().length === 0, "layout: the part columns have a SEQ tab (the last one of every engine) and every firmware page is still covered");
+  const rl = PART_TABS.at(-1);
+  ok(rl.key === "common" && rl.pages.includes("STEP") && uncoveredPages().length === 0, "layout (2026-11-23): the piano roll is COMMON's SEQUENCE tab (the last key) and every firmware page is still covered");
 }
 // ---- the simulated unit's step commands (the same rules as the unit)
 {
@@ -174,10 +174,10 @@ async function connect() { const m = new MockUnit(), u = new Unit(new MockLink(m
   ok(parseStep(legacy).chance === 100 && parseStep(legacy).hits.join() === "0,0,0", "mock: the 8-byte legacy step leaves the hits, chance, ratchet and nudge as they were");
   const refuses = async (args) => { try { await u.req(CMD.STEP_SET, args); return false; } catch { return true; } };
   ok(await refuses([1, 5, 0, 0, 0, 0, 0, 0, 100]) && await refuses([1, 1, 60, 0, 0, 0, 0, 0, 100, 0, 0, 0, 101]) && await refuses([1, 1, 60, 0, 0, 0, 0, 0, 100, 0, 0, 0, 100, 5]) && await refuses([1, 1, 60, 0, 0, 0, 0, 0, 100, 0, 0, 0, 100, 1, 16]) && await refuses([1, 1, 200, 0, 0, 0, 0, 0, 100]), "mock: more than 4 notes, chance above 100, ratchet 5, nudge above 15 and a byte above 127 get no reply");
-  const t = await u.req(CMD.TRACK_STEP, [1, 8]);
-  ok(t[0] === 1 && t[1] === 8 && t[2] === 2, "mock: TRACK_STEP reads part 2 without selecting it");
-  let pushed = null; u.on("step", (d) => { pushed = d; }); m.deviceStep(1, 3, { n: 1, notes: [70, 0, 0, 0], time: 0 });
-  ok(pushed?.index === 3 && pushed.part === 1, "mock: a step edited on the unit's panel is pushed as STEP_CHANGED with its part");
+  const t = await u.req(CMD.TRACK_STEP, [0, 8]);
+  ok(t[0] === 0 && t[1] === 8 && t[2] === 3 && t[3] === 48, "mock: TRACK_STEP reads the part's step 8 (as the STEP_SET above wrote it: three notes from 48)");
+  let pushed = null; u.on("step", (d) => { pushed = d; }); m.deviceStep(0, 3, { n: 1, notes: [70, 0, 0, 0], time: 0 });
+  ok(pushed?.index === 3 && pushed.part === 0, "mock: a step edited on the unit's panel is pushed as STEP_CHANGED with its part");
 }
 // ---- the store: live writes, gestures, undo / redo, send live off, copy / paste between parts, the unit's own edits
 {
@@ -213,13 +213,6 @@ async function connect() { const m = new MockUnit(), u = new Unit(new MockLink(m
   await st.revert();
   ok(st.pending === 0 && m.steps[0][7].n === 0 && st.steps[7].n === 0 && !st.canUndo, "store: Revert throws the waiting edits away and reads the unit again");
   st.setLive(true);
-  // copy / paste between parts
-  st.edit("add", R.addNote(st.steps, st.len, 2, 61)); await st.idle();
-  const n = st.copy(); const st2 = new R.PatternStore(u, 1); await st2.load();
-  st2.paste(); await st2.idle();
-  ok(n === 16 && m.steps[1][2].notes[0] === 61 && m.steps[1][6].notes[0] === 70 && m.steps[1][0].n === 0, "paste: the pattern copied on PART 1 is pasted over PART 2's (written to the unit)");
-  ok(await (async () => { st2.clear(); await st2.idle(); return m.steps[1].slice(0, 16).every((x) => x.n === 0 && x.time === 2); })(), "clear: PART 2's pattern is emptied on the unit");
-  st2.undo(); await st2.idle(); ok(m.steps[1][2].notes[0] === 61, "clear: and undo brings it back");
   // the unit's panel edits a step: the store follows (STEP_CHANGED), a waiting local edit is not overwritten
   u.on("step", (d) => { if (d.part === 0) st.external(d.index); });
   m.deviceStep(0, 12, { n: 1, notes: [77, 0, 0, 0] }); await new Promise((r) => setTimeout(r, 30));

@@ -7,8 +7,7 @@ void *memset(void *d, int c, unsigned n) { return mf_memset(d, c, n); }
 void *memcpy(void *d, const void *s, unsigned n) { return mf_memcpy(d, s, n); }
 
 /* 64-bit division (the EQ coefficients, fx.c: 7 divisions a band, 21 a part, every time a value of the EQ moves): the firmware links no
- * compiler runtime. The first version shifted and subtracted 64 times (about 1050 pi32 instructions a division, 44 k for both parts'
- * EQs at once, in the audio interrupt). Now Hacker's Delight divlu / udivdi3: the pi32 divides 32 by 32 in hardware, so a 64-bit
+ * compiler runtime. EQs at once, in the audio interrupt). Now Hacker's Delight divlu / udivdi3: the pi32 divides 32 by 32 in hardware, so a 64-bit
  * division is two or three of those and a few multiplications (about 100 instructions), the same exact quotient (tests/loadcost_test.c
  * checks it against the compiler's on a few million operands). */
 static inline unsigned div_nlz32(uint32_t x)

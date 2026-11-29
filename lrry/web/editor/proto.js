@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // L/RRY editor: the editor protocol's encodings (web/EDITOR_PROTOCOL.md). Pure functions, no I/O.
 export const CMD = {
-  INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 7, PRESET: 8, PROJECT: 9, NAMES: 10,
+  INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 7, PRESET: 8, NAMES: 10,
   UP_LIST: 16, UP_GET: 17, UP_PUT: 18, UP_STORE: 19, UP_LOAD: 20, UP_ERASE: 21, WATCH: 22, CHANGED: 23, RELOAD: 24, PING: 25, STEP_CHANGED: 26,
-  FM6_GET: 68, FM6_PUT: 69, PATCH_RAW: 84, BYPASS: 89, MOTION: 64,   // BYPASS: built in 1.1.0-test1 (INFO tag 5B); MOTION: ops 9..11 for target ids past 127 (1.1.0-test2, INFO tag 4C bit 1)
+  PATCH_RAW: 84, BYPASS: 89, MORPH: 90, MORPH_CHANGED: 91, MOTION: 64,   // MORPH: the MORPH fader (INFO tag 5C, L/RRY 2026-11-24)
+    // BYPASS: built in 1.1.0-test1 (INFO tag 5B); MOTION: ops 9..11 for target ids past 127 (1.1.0-test2, INFO tag 4C bit 1)
   TRACK: 27, TRACK_MIX: 28, TRACK_DUMP: 29, TRACK_STEP: 30, TRACK_PARAM: 31, TRACK_CHANGED: 32, MENU_DESC: 72, MENU_SET: 73, LEARN_GET: 78, LEARN_SET: 79,
 };
 export const v14 = (v) => { const x = v + 8192; return [x & 127, x >> 7 & 127]; };
@@ -12,18 +13,17 @@ export const asc = (s) => [...s].map((c) => c.charCodeAt(0) & 127);
 export const cstr = (s) => [...asc(s), 0];
 export function rstr(a, pos) { let s = ""; while (pos < a.length && a[pos]) s += String.fromCharCode(a[pos++]); return [s, pos + 1]; }
 
-// INFO: version, counts, engine names, tagged blocks
-const TAG_LEN = { 0x55: 3, 0x4d: 4, 0x42: 3, 0x46: 4, 0x53: 3, 0x50: 3, 0x4e: 3, 0x52: 3, 0x4c: 3, 0x41: 4, 0x54: 3, 0x56: 3, 0x43: 3, 0x57: 3, 0x58: 4, 0x59: 3, 0x5a: 3, 0x5b: 3, 0x4b: 3, 0x4f: 3 };
+// INFO: version, counts, (a count of names that is 0 now), tagged blocks
+const TAG_LEN = { 0x55: 3, 0x4d: 4, 0x42: 3, 0x46: 4, 0x53: 3, 0x50: 3, 0x4e: 3, 0x52: 3, 0x4c: 3, 0x41: 4, 0x54: 3, 0x56: 3, 0x43: 3, 0x57: 3, 0x58: 4, 0x59: 3, 0x5a: 3, 0x5b: 3, 0x4b: 3, 0x4f: 3, 0x5c: 3, 0x5d: 3 };   /* 5D 01: the official version this unit takes back (installer page) */
 export function parseInfo(a) {
   let [version, pos] = rstr(a, 0);
   if (pos < 1 || pos > a.length) throw new Error("The unit sent an unreadable INFO");
-  const nEng = a[pos], pcount = a[pos + 1], gcount = a[pos + 2], nstep = a[pos + 3], pe0 = a[pos + 4]; pos += 5;
-  const engines = [];
-  for (let i = 0; i < nEng; i++) { const [s, n] = rstr(a, pos); engines.push(s); pos = n; }
-  const ntrk = a[pos]; pos += 2;
+  const nNames = a[pos], pcount = a[pos + 1], gcount = a[pos + 2], nstep = a[pos + 3], pe0 = a[pos + 4]; pos += 5;
+  for (let i = 0; i < nNames; i++) pos = rstr(a, pos)[1];   // (the unit sends 0 names; a longer list is stepped over)
+  const nparts = a[pos]; pos += 2;
   const tags = {};
   while (pos < a.length && TAG_LEN[a[pos]]) { tags[a[pos]] = a.slice(pos + 2, pos + TAG_LEN[a[pos]]); pos += TAG_LEN[a[pos]]; }
-  return { version, nEng, pcount, gcount, nstep, pe0, engines, ntrk, tags, caps: tags[0x42]?.[0] ?? null, menuCount: tags[0x4e]?.[0] ?? null, learn: !!tags[0x43],
+  return { version, pcount, gcount, nstep, pe0, nparts, tags, caps: tags[0x42]?.[0] ?? null, menuCount: tags[0x4e]?.[0] ?? null, learn: !!tags[0x43],
            patchCap: tags[0x58] ? tags[0x58][0] | tags[0x58][1] << 7 : null,
            // patchCap: the patch store's capacity (tag 58 01 lo hi, 0.2.15; null: a unit without it); patchRaw: tag 5A 01 caps bit 0 (0.2.19) = PATCH_RAW (cmd 84)
            patchRaw: !!((tags[0x5a]?.[0] ?? 0) & 1),
@@ -34,52 +34,55 @@ export function parseInfo(a) {
            // morphView: tag 4F 01 bit 0 (item 159): a part's values are read AS SHOWN at the MORPH fader (the unit's cards) and written as its knob writes; TRACK_DUMP's byte 1 and
            // TRACK_PARAM's scope + 4 read and write the stored Original (the librarian's copy); WATCH bit 2: TRACK_CHANGED for every value of the other part
            morphView: !!((tags[0x4f]?.[0] ?? 0) & 1),
+           // morphFader: tag 5C 01 bit 0 (L/RRY 2026-11-24): the MORPH fader can be read and set (cmd 90) and is pushed when it moves on the unit (cmd 91)
+           morphFader: !!((tags[0x5c]?.[0] ?? 0) & 1),
            // locks: tag 4C 01 caps (the sequencer's parameter locks, MOTION ops 5..7; bit 1 = targets past 127, ops 9..11); motionMax: tag 41 01 lo hi (the motion capacity, 128: op 8 lists them all), else 64
            locks: tags[0x4c] ? tags[0x4c][0] & 127 : null, lockWide: !!((tags[0x4c]?.[0] ?? 0) & 2), motionMax: tags[0x41] ? tags[0x41][0] | tags[0x41][1] << 7 : 64 };
 }
 
-export function parseTrackQuery(a, ntrk = 4) {      // TRACK reply: selected, NTRK, per track: engine, preset, level v14, mute, armed
+export function parseTrackQuery(a, nparts = 1) {    // TRACK reply: selected, NPART, per part: reserved (0), preset, level v14, mute, armed
   const out = { selected: a[0], tracks: [] };
-  for (let t = 0; t < Math.min(a[1], ntrk); t++) { const o = 2 + t * 6; out.tracks.push({ eng: a[o], preset: a[o + 1], level: rv14(a, o + 2), mute: a[o + 4], armed: a[o + 5] }); }
+  for (let t = 0; t < Math.min(a[1], nparts); t++) { const o = 2 + t * 6; out.tracks.push({ preset: a[o + 1], level: rv14(a, o + 2), mute: a[o + 4], armed: a[o + 5] }); }
   return out;
 }
-export function parseTrackDump(a, pcount) {         // track, engine, preset, P_COUNT x v14
+export function parseTrackDump(a, pcount) {         // track, reserved (0), preset, P_COUNT x v14 [, in a slot (1/0), slot 0..127] (2026-11-26: the patch the unit plays; undefined: an older unit)
   const p = []; for (let i = 0; i < pcount; i++) p.push(rv14(a, 3 + 2 * i));
-  return { track: a[0], eng: a[1], preset: a[2], p };
+  const e = 3 + 2 * pcount;
+  return { track: a[0], preset: a[2], p, slot: a.length >= e + 2 ? (a[e] ? a[e + 1] : null) : undefined };
 }
-export function parseDump(a, pcount, gcount) {      // engine, preset, P_COUNT x v14, G_COUNT x v14 (selected track and globals)
+export function parseDump(a, pcount, gcount) {      // reserved (0), preset, P_COUNT x v14, G_COUNT x v14 (selected track and globals)
   const p = [], g = [];
   for (let i = 0; i < pcount; i++) p.push(rv14(a, 2 + 2 * i));
   for (let i = 0; i < gcount; i++) g.push(rv14(a, 2 + 2 * pcount + 2 * i));
-  return { eng: a[0], preset: a[1], p, g };
+  return { preset: a[1], p, g };
 }
-export function parseNames(a) {                     // engine, count, names..., two page titles
+export function parseNames(a) {                     // reserved (0), count, names...
   const names = []; let pos = 2;
   for (let i = 0; i < a[1]; i++) { const [s, n] = rstr(a, pos); names.push(s); pos = n; }
-  return { eng: a[0], names };
+  return { names };
 }
-// UP_LIST: start, count, total, per slot (1 = it holds a sound, engine, name: every slot of 0.2.17 does, its saved record or else its factory sound),
-// then one category byte per slot, then (0.2.17) one SAVED byte per slot: 1 = a saved record (RESTORE applies), 0 = the factory sound. A unit that
+// UP_LIST: start, count, total, per slot (1 = it holds a sound, reserved (0), name: every slot of 0.2.17 does, its saved record or else its sound),
+// then one category byte per slot, then (0.2.17) one SAVED byte per slot: 1 = a saved record (RESTORE applies), 0 = the unit's sound. A unit that
 // sends no SAVED bytes (before 0.2.17) is read with saved = used.
 export function parseUpList(a) {
   const start = a[0], count = a[1], total = a[2], slots = []; let pos = 3;
-  for (let i = 0; i < count; i++) { const used = a[pos], eng = a[pos + 1]; const [name, n] = rstr(a, pos + 2); pos = n; slots.push({ slot: start + i, used: !!used, eng, name }); }
+  for (let i = 0; i < count; i++) { const used = a[pos]; const [name, n] = rstr(a, pos + 2); pos = n; slots.push({ slot: start + i, used: !!used, name }); }
   slots.forEach((s, i) => { s.cat = a[pos + i] ?? 0; });
   const hasSaved = a.length >= pos + 2 * count;
   slots.forEach((s, i) => { s.saved = hasSaved ? !!a[pos + count + i] : s.used; });
   return { start, count, total, slots };
 }
-// UP_GET: slot, used, engine, name, P_COUNT x v14, 16 x (note, flags), kind (0), category, SAVED. A factory slot: its sound's values, no pattern.
+// UP_GET: slot, used, reserved (0), name, P_COUNT x v14, 16 x (note, flags), kind (0), category, SAVED. A slot with no saved patch: its sound's values, no pattern.
 export function parseUpGet(a, pcount) {
   const [name, p0] = rstr(a, 3); let pos = p0;
   const values = []; for (let i = 0; i < pcount; i++, pos += 2) values.push(rv14(a, pos));
   const notes = []; for (let i = 0; i < 16; i++, pos += 2) notes.push([a[pos], a[pos + 1]]);
   pos++;                                           // kind
-  return { slot: a[0], used: !!a[1], eng: a[2], name, values, notes, cat: a[pos] ?? 0, saved: a[pos + 1] == null ? !!a[1] : !!a[pos + 1] };
+  return { slot: a[0], used: !!a[1], name, values, notes, cat: a[pos] ?? 0, saved: a[pos + 1] == null ? !!a[1] : !!a[pos + 1] };
 }
-// UP_PUT arguments for a sound: slot, engine, name, values, 16 steps, kind 0 + 16 zero bytes (the unit's grid slot), category
-export const upPutArgs = (slot, eng, name, values, cat = 0, notes = null) =>
-  [slot, eng, ...cstr(name), ...values.flatMap(v14), ...Array.from({ length: 16 }, (_, i) => notes?.[i] ?? [0, 0]).flat(), 0, ...new Array(16).fill(0), cat];
+// UP_PUT arguments for a sound: slot, reserved (0), name, values, 16 steps, kind 0 + 16 zero bytes (the unit's grid slot), category
+export const upPutArgs = (slot, name, values, cat = 0, notes = null) =>
+  [slot, 0, ...cstr(name), ...values.flatMap(v14), ...Array.from({ length: 16 }, (_, i) => notes?.[i] ?? [0, 0]).flat(), 0, ...new Array(16).fill(0), cat];
 export function parseMenu(a) {                      // index, id, kind, value, min, max, name, names|unit, tab, tabname
   if (a[1] === 127) return null;
   const o = { index: a[0], id: a[1], kind: a[2], value: rv14(a, 3), min: rv14(a, 5), max: rv14(a, 7) };

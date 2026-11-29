@@ -331,7 +331,7 @@ int main(int argc, char **argv)
             }
         }
         printf("   interval between a key's readings: %u .. %u us\n", best, worst);
-        check("  all 20 analog keys are read, 2.2 ms apart (+- one tick)", !bad && best >= 2150u && worst <= 2250u);
+        check("  all 20 analog keys are read, 3.3 ms apart (+- one tick; owner 2026-11-25: every third frame is the top row's probe, as Velo)", !bad && best >= 3250u && worst <= 3350u);
     }
     check("  the pot and the battery are read too", fm1_an.pot == pot_val && fm1_an.batt == batt_val);
     check("  nothing is driven while no key is held", n_start_driven == 0u && rows_out_ticks == 0u);
@@ -381,9 +381,13 @@ int main(int argc, char **argv)
         }
     }
 
-    printf("-- a held key is read with its row driven, one reading in two\n");
+    {   /* (owner 2026-11-24: a driven row dimmed the button LED on the same wire; with AFTERTOUCH OFF only the landing is driven, sense.c sense_want_drive) */
+    uint32_t atm;
+    for (atm = 0; atm < 2u; atm++) {
+    printf("-- a held key, AFTERTOUCH %s: %s\n", atm ? "ON" : "OFF", atm ? "read with its row driven, one reading in two" : "driven only for its landing");
     reset();
     on();
+    sense_at_enable(atm);
     pl_rng = 0x4242u;
     keys_make();
     press_add(&H, 10, 150000u, 400000u, 0.6, 0.7);
@@ -397,7 +401,10 @@ int main(int argc, char **argv)
             if (t_key_upd[10][i] >= 150000u)
                 reads++;
         printf("   key 10 from the contact to 300 ms on: %u readings, %u of them driven\n", reads, drives);
-        check("  about half of the held key's readings were driven", drives * 100u >= reads * 42u && drives * 100u <= reads * 58u);
+        if (atm)
+            check("  about half of the held key's readings were driven", drives * 100u >= reads * 42u && drives * 100u <= reads * 58u);
+        else
+            check("  only the landing was driven (at least one, under 5 % of the readings)", drives >= 1u && drives * 100u < reads * 5u);
     }
     run_until(150000u + 400000u + 40000u);
     check("  after the release: the row is on its pull-up again, drives stopped", (host_reg[FM1_PA][FM1_DIR / 4u] & (3u << 7)) == (3u << 7));
@@ -405,6 +412,9 @@ int main(int argc, char **argv)
         uint32_t d0 = n_start_driven;
         run_until(sim_us + 30000u);
         check("  .. and nothing is driven any more", n_start_driven == d0);
+    }
+    }
+    sense_at_enable(0);
     }
 
     printf("-- the digital scan with the stage on: the same hand, the setting ON, the pull-up recovering at once / not at all\n");
@@ -509,7 +519,7 @@ int main(int argc, char **argv)
         on();
         slow_us = 250u;                                     /* the pot and the battery take 2.5 ticks */
         run_until(sim_us + 100000u);
-        check("  a slow pot / battery reading (250 us) still arrives, the keys lose a slot or two", fm1_an.pot == pot_val && fm1_an.batt == batt_val && fm1_an.keys > 800u);
+        check("  a slow pot / battery reading (250 us) still arrives, the keys lose a slot or two", fm1_an.pot == pot_val && fm1_an.batt == batt_val && fm1_an.keys > 520u);   /* (800 when the keys were read every 2.2 ms; 2/3 of it since the top row's probe, owner 2026-11-25) */
         reset();
         on();
         slow_us = 900u;                                     /* longer than FM1_AN_SLOW_MAX ticks: dropped */

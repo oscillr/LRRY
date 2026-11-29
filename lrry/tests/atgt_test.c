@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* L/RRY ARP TARGET (SPEC 2.3, P_ATGT; seq.c atg_fire, voice.c atg_voice, the engines' units), same sources as the firmware
+/* L/RRY ARP TARGET (SPEC 2.3, P_ATGT; seq.c atg_fire, voice.c atg_voice), same sources as the firmware
  * (hostsim.c). build/host/atgt_test (host_tests.sh atgt):
- * 1. ANALOG mask B: one voice for the held key, OSC A (MIX 0, sine) measured at the root on every arp step, OSC B (MIX 127)
+ * 1. TARGET OSC 2: one voice for the held key, OSC 1 (MIX 0, sine) measured at the root on every arp step, OSC 2 (MIX 127)
  *    at the arp's note (zero crossings over each step).
- * 2. FM6 mask OP2: the carrier OP1's frequency stays the root's on every step, OP2's follows the arp (x2 an octave up).
  * 3. ALL: the classic arp (a voice per arp note, no root voice).
- * 4. old stores: id 86 retired for Felucca's layout (today's default ALL), the default ALL, a short store -> ALL.
- * (Mask ALL bit for bit as before: regress's golden renders.) */
+ * 4. the default ALL.
+ * (TARGET ALL bit for bit as before: regress's golden renders.) */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -17,17 +16,8 @@ static void check(const char *what, int ok)
     printf("atgt: %-90s %s\n", what, ok ? "ok" : "FAIL");
     bad += !ok;
 }
-static uint32_t eng_by_name(const char *n)
+static void fresh(void)
 {
-    uint32_t e;
-    for (e = 0; e < NENGINES; e++)
-        if (str_eq(ENGINES[e]->name, n))
-            return e;
-    return 0;
-}
-static void fresh(uint32_t e)
-{
-    uint32_t k;
     memset(dly_buf, 0, sizeof dly_buf);
     memset(cho_buf, 0, sizeof cho_buf);
     memset(rev_comb, 0, sizeof rev_comb);
@@ -35,15 +25,19 @@ static void fresh(uint32_t e)
     memset(&fx, 0, sizeof fx);
     vage = 0;
     rng_state = 0x1234567u;
-    memset(trk, 0, sizeof trk);
-    memset(&trk[0].mdw, 0, sizeof trk[0].mdw);
+    memset(&trk, 0, sizeof trk);
+    memset(&trk.mdw, 0, sizeof trk.mdw);
     host_tracks_init();
-    for (k = 0; k < NPART; k++)
-        host_preset(&trk[k], k ? 0u : e, 0);
-    for (k = 1; k < NPART; k++)
-        trk[k].p[P_MUTE] = 1;
-    song.sel = 0;
-    trk[0].p[P_DIST] = trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = 0;
+    host_ds_load(&trk, 0);
+    
+    trk.p[P_CHOR] = trk.p[P_DLY] = trk.p[P_REV] = 0;
+    {   /* (2026-11-27: the first patch is #1 BABEL VINE since the one numbering: its AMP ENV to PITCH, matrix routes and ANALOG DRIFT moved the pitch the test reads; a plain voice) */
+        uint32_t k;
+        trk.p[P_ED_PIT] = trk.p[P_LD_PIT] = trk.p[P_DRIFT] = trk.p[P_TRANS] = 0;
+        XV(&trk, X_E2PIT) = 0;
+        for (k = 0; k < NMSLOT; k++)
+            trk.p[MSLOT_ID(k) + 2u] = 0;
+    }
 }
 static void arp_setup(track_t *t, int32_t mask)
 {
@@ -95,15 +89,16 @@ static double hz(uint32_t note) { return 440.0 * pow(2.0, ((double)note - 69.0) 
 
 static void analog_b(void)
 {
-    uint32_t e = eng_by_name("ANALOG"), i, nv, ok, moves, mix;
+    uint32_t i, nv, ok, moves, mix;
     for (mix = 0; mix < 2u; mix++) {
-        track_t *t = &trk[0];
-        fresh(e);
-        t->p[P_E0] = 3;                               /* SIN */
-        t->p[P_E1] = 0;                               /* DTN 0 */
-        t->p[P_E2] = mix ? 127 : 0;                   /* MIX: OSC A alone / OSC B alone */
-        t->p[P_E3] = t->p[P_E5] = t->p[P_E6] = t->p[P_E7] = 0;
-        t->p[P_E4] = 127;
+        track_t *t = &trk;
+        fresh();
+        XV(t, X_O1MODEL) = LM_SINE; XV(t, X_O2MODEL) = LM_SINE;     /* L/RRY's voice: two SINE oscillators */
+        XV(t, X_O1COARSE) = XV(t, X_O2COARSE) = 0; XV(t, X_O1FINE) = XV(t, X_O2FINE) = 0;
+        XV(t, X_O1LVL) = mix ? 0 : 127;               /* OSC 1 alone / OSC 2 alone */
+        XV(t, X_O2LVL) = mix ? 127 : 0;
+        XV(t, X_SUBLVL) = 0; XV(t, X_NZLVL) = 0; XV(t, X_RGLVL) = 0;
+        t->p[P_TWTYPE] = 0;
         t->p[P_SUS] = 127;
         arp_setup(t, 2);                              /* B */
         input_on(t, 60, 100);
@@ -116,49 +111,19 @@ static void analog_b(void)
             if (!near(seg_hz[i], hz(mix ? seg_note[i] : 60)))
                 printf("  seg %u note %u: %.1f Hz\n", i, seg_note[i], seg_hz[i]);
         }
-        check(mix ? "ANALOG mask B: OSC B on the arp's note every step (60 / 72)"
-                  : "ANALOG mask B: OSC A on the root (60) every step, one voice for the key",
+        check(mix ? "TARGET OSC 2: OSC 2 on the arp's note every step (60 / 72)"
+                  : "TARGET OSC 2: OSC 1 on the root (60) every step, one voice for the key",
               ok && moves >= 2u && (mix || (nv == 1u && t->v[0].note == 60)));
         input_off(t, 60);
     }
 }
 
-static void fm6_op2(void)
-{
-    uint32_t e = eng_by_name("FM6"), b, i, ok = 1, n60 = 0, n72 = 0;
-    int32_t car = 0, m60 = 0, m72 = 0;
-    track_t *t = &trk[0];
-    static int32_t o[2 * CTL];
-    fresh(e);
-    arp_setup(t, 2);                                  /* OP2: patch index 4 (OP1 = 5) */
-    input_on(t, 60, 100);
-    for (b = 0; b < FS * 2u / CTL; b++) {
-        fm6_note_t *n;
-        mix_block(o, CTL);
-        for (i = 0; i < NVOICE && !(t->v[i].active && t->v[i].gate); i++)
-            ;
-        if (i == NVOICE || !(n = fm6_note_of(t, &t->v[i])) || !n->live)
-            continue;
-        if (!car)
-            car = n->op[5].freq;
-        ok &= n->op[5].freq == car;                   /* (no LFO / pitch env in the patch: exactly) */
-        if (t->atg_note == 60) { m60 = n->op[4].freq; n60++; }
-        if (t->atg_note == 72) { m72 = n->op[4].freq; n72++; }
-    }
-    if ((fm6_eff[0].p[4 * FP_OP + FP_MODE] & 1u))
-        printf("  (OP2 of this patch is fixed-frequency)\n");
-    printf("  OP1 %d, OP2 at 60 %d, at 72 %d (ratio %.4f)\n", car, m60, m72, m60 ? (double)m72 / m60 : 0.0);
-    check("FM6 mask OP2: OP1 (carrier) constant on the root, OP2 x2 on the arp's octave",
-          ok && car && n60 && n72 && m60 && (double)m72 / m60 > 1.99 && (double)m72 / m60 < 2.01);
-    input_off(t, 60);
-}
-
 static void classic(void)
 {
     uint32_t b, i, seen72 = 0, ok = 1;
-    track_t *t = &trk[0];
+    track_t *t = &trk;
     static int32_t o[2 * CTL];
-    fresh(eng_by_name("ANALOG"));
+    fresh();
     arp_setup(t, 0);                                  /* ALL */
     input_on(t, 60, 100);
     for (b = 0; b < FS * 2u / CTL; b++) {
@@ -176,14 +141,12 @@ static void classic(void)
 
 static void stores(void)
 {
-    /* (0.2.14: stores of Felucca's layout are no longer read, so nothing maps P_ATGT on id 86, DRUM's lane in that layout, by count) */
-    check("P_ATGT on id 86: default ALL (0), range 0..8", P_ATGT == 86 && TP[P_ATGT].def == 0 && TP[P_ATGT].max == 8);
+    check("P_ATGT on id 86: default ALL (0), range 0..5 (ALL, OSC 1, OSC 2, NOISE, SUB, RING: params.c N_ATG)", P_ATGT == 86 && TP[P_ATGT].def == 0 && TP[P_ATGT].min == 0 && TP[P_ATGT].max == 5);
 }
 
 int main(void)
 {
     analog_b();
-    fm6_op2();
     classic();
     stores();
     printf("atgt: %s\n", bad ? "FAIL" : "all ok");

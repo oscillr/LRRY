@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Felucca 1.2: the SEQ TOOLS layer's actions (ui_layer.c: SEQ held, on every page). Included by ui_layer.c. The white
+/* the original firmware: the SEQ TOOLS layer's actions (ui_layer.c: SEQ held, on every page). Included by ui_layer.c. The white
  * keys from F3 (TL_*):
  *   F3 CLEAR  G3 REVERSE  A3 SHIFT <  B3 SHIFT >       the whole sequence
  *   C4 RANDOM D4 COOK                                    new / a little changed
  *   E4 TRANS + F4 TRANS -                                every note of the pattern one semitone up / down per press (owner 2026-10-28; clamped to 1..127)
- * (L/RRY 0.2.14: the DRUM engine is gone, and with it E4 BEAT and the four lane tools G4..C5)
+ * (no BEAT and no lane tools)
  * Each works on the selected track's steps 1..LEN (the steps past LEN stay) and is one undo: SAVE held swaps back
  * the copy taken just before it (ui.c undo, UNDO_PAT; unlike a load the track's automation stays), so after a few
  * COOKs SAVE held takes back the last one only; the layer's OCT- puts back the track as the layer opened (tl_open).
@@ -26,21 +26,15 @@ static int tl_cell(uint32_t p) { return p < TL_N; }
 /* the undo copy of t as it is now (ui.c load_begin, but the automation is copied and stays): one action */
 static void tl_undo_take(track_t *t)
 {
-    uint32_t i = trk_index(t);
-    undo.trk = (uint8_t)(i + 1u);
+    undo.has = 1u;
     undo.what = UNDO_PAT;
     undo.keep = 0;                                      /* (the next load or action takes its own copy) */
-    undo.eng = t->eng_req;
     undo.preset = t->preset;
     undo.user = t->user;
     memcpy(undo.p, t->p, sizeof undo.p);
     memcpy(undo.step, t->step, sizeof undo.step);
-    memcpy(undo.fm6, fm6_patch[i], FP_SIZE);
-    undo.fm6_slot = fm6_slot[i];
-    undo.pat = pat_sig[i];
-    undo.from = pat_from[i];
-    undo.from_h = pat_from_h[i];
-    undo.patn = pat_last[i];
+    undo.pat = pat_sig;
+    undo.patn = pat_last;
     motion_snapshot_track(t, &undo.motion_backup);
 }
 
@@ -66,7 +60,7 @@ static void tl_unlock(track_t *t, uint64_t was, uint32_t len)
 static void tl_order(track_t *t, uint32_t len, const uint8_t *src)
 {
     uint8_t to[NSTEP];
-    uint32_t j, k = trk_index(t), f;
+    uint32_t j, k = 0u, f;
     for (j = 0; j < len; j++) {
         t->step[j] = undo.step[src[j]];
         to[src[j]] = (uint8_t)j;

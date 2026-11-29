@@ -4,49 +4,23 @@
 // editor/?mock=1 (try the page without a unit). It is NOT the firmware: the C tests (tests/backup_test.c) cover that.
 import { BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc } from "../fm1backup.js";
 import { PS as PATS, buildPatObject, nslotOf } from "./patslot.js";
-import { checkObject, LRRY_IDS, decodeMultis, OLD_PATCH_IDS, CAPS_PATCH_RECORDS, PATCH_ID, PATCH_PAGE, PATCH_PAGES, PATCH_MAX } from "./lrrybackup.js";
-import { WT, buildObject, parseObject, cleanName, ampToByte } from "./wavetable.js";
+import { checkObject, LRRY_IDS, CAPS_PATCH_RECORDS, PATCH_ID, PATCH_PAGE, PATCH_PAGES, PATCH_MAX } from "./lrrybackup.js";
 import { CMD, v14, rv14, cstr, rstr } from "./proto.js";
-import { L, ID, X, NX, descOf, xdescOf, xDefaults, clampTo, P_E0 } from "./layout.js";
+import { L, ID, X, NX, descOf, xdescOf, xDefaults, clampTo } from "./layout.js";
 import { dstOfTarget, VIRT_DESC, SUB_SLOT } from "./locks.js";
-import { buildRecord, parseRecord, recordProblem, storeDefaults, engineIndex, FIX as REC_FIX, WORST as REC_WORST, NX as REC_NX } from "./patchrecord.js";
+import { buildRecord, parseRecord, recordProblem, storeDefaults, FIX as REC_FIX, WORST as REC_WORST, NX as REC_NX } from "./patchrecord.js";
 // the demo (demo11.js) has more extension slots than a patch record holds (16): a record carries the first 16, the other slots are at their defaults after a load
 const fullX = (x) => { const d = xDefaults(); return x ? d.map((v, i) => x[i] ?? v) : d; };
-import { FM6 } from "./fm6voice.js";
 
 const put16 = (b, o, v) => { b[o] = v & 255; b[o + 1] = v >> 8 & 255; };
 const putName = (b, o, s) => { for (let i = 0; i < 12; i++) b[o + i] = i < s.length ? s.charCodeAt(i) : 0; };
-export const MOCK_ENGINES = L.ENG.map((e) => e.name);   // the firmware's own list (layout.json)
-const FM6_E = engineIndex("FM6"), INIT128 = Uint8Array.from(FM6.INIT_PK);
 const PIECE = 112;
 
-// builders for the objects the unit stores (the same layouts as the firmware: upreset.c, multi.c, patslot.c)
-export function buildPatchRecord({ name, engine = 0, cat = 0, values = null, ...more }) {   // a patch record for tests (patchrecord.js buildRecord; the sparse 20 byte stub when only a name and engine are given); slot and revision 0
-  return buildRecord({ engine, name, cat, values: values ?? storeDefaults(engine), ...more });
+// builders for the objects the unit stores (the same layouts as the firmware: upreset.c, patslot.c)
+export function buildPatchRecord({ name, cat = 0, values = null, ...more }) {   // a patch record for tests (patchrecord.js buildRecord; the sparse 20 byte stub when only a name is given); slot and revision 0
+  return buildRecord({ name, cat, values: values ?? storeDefaults(), ...more });
 }
 // the physical chunk of the patch store of an OLDER firmware (0.2.14 .. 0.2.25, no caps bit 5): the unit of such a caps value still has them, for the installer's backup (fm1backup.js)
-export function buildLegacyPatchChunk(records) {      // [{slot, rev, name, engine, cat}] (a 20 byte stub each) or [{bytes}] (a whole record, its slot and revision set by the caller)
-  const b = new Uint8Array(4 + records.reduce((n, r) => n + (r.bytes ? r.bytes.length : 20), 0));
-  b[0] = 0x50; b[1] = 0x54; b[2] = 2;   // the chunk version 2 (0.2.22, upreset.c PT_VER)
-  let o = 4;
-  for (const r of records) {
-    if (r.bytes) { b.set(r.bytes, o); o += r.bytes.length; continue; }
-    put16(b, o, 20); b[o + 2] = r.slot; b[o + 3] = r.rev ?? 1; b[o + 5] = r.engine ?? 0; b[o + 6] = r.cat ?? 0; putName(b, o + 7, r.name);
-    o += 20;
-  }
-  return b;
-}
-const legacyChunkOk = (b) => !b.length || (b.length >= 4 && b[0] === 0x50 && b[1] === 0x54 && b[2] === 2);
-export function buildMultiObject(names) {              // [nameA | null, nameB | null]
-  const recs = names.map((n) => {
-    if (n == null) return new Uint8Array(0);
-    const r = new Uint8Array(40); r[0] = 7; r[1] = 127; putName(r, 8, n); r[20] = 7; return r;
-  });
-  const b = new Uint8Array(8 + recs[0].length + recs[1].length);
-  b[0] = 0x4D; b[1] = 0x55; b[2] = 0x4C; b[3] = 0x31; put16(b, 4, recs[0].length); put16(b, 6, recs[1].length);
-  b.set(recs[0], 8); b.set(recs[1], 8 + recs[0].length);
-  return b;
-}
 // The unit's 32 default patterns (engines.c PATTERNS[]: name, LEN, DIV; PATTERNS_PROPOSAL.md) as the objects 21..23 hold them (PTS3, patslot.js). The steps here are simple stand-ins (the
 // unit's own notes are in the firmware); the format, the names and the 11 + 11 + 10 split are the unit's.
 const DEFAULT_PATTERNS = [["MORODER OCT", 16, 2], ["ACID LINE", 16, 2], ["OFFBEAT", 16, 2], ["TECHNO RUMBL", 16, 2], ["TRANCE ROLL", 16, 2], ["8TH PULSE", 16, 2], ["GLASS LOOP", 16, 2], ["BERLIN RUN", 16, 2],
@@ -72,27 +46,22 @@ const MENU = [   // MENU_DESC items, 0.2.14 (EDITOR_PROTOCOL.md "MENU settings")
   [15, "RESTORE LAST", 0, ["ON", "OFF"], 0, 1, 0, 3], [16, "SCALE LEDS", 0, ["AUTO", "OFF"], 0, 1, 0, 0],
   [17, "SCREEN OFF", 0, ["NEVER", "5 MIN", "15 MIN", "30 MIN", "60 MIN"], 0, 4, 0, 0], [19, "STEP PREVIEW", 0, ["OFF", "ON"], 0, 1, 0, 1],
   [20, "STEP KEYS", 0, ["WRITE", "ADD"], 0, 1, 0, 1], [22, "TUNE", 2, "Hz", 4153, 4662, 4400, 2],   // 0.2.22: kind 2, A4 in 0.1 Hz (415.3 .. 466.2 Hz)
-  [25, "HOME OPENS", 0, ["MORPH", "MODE"], 0, 1, 0, 1],
-  [27, "MULTI LOAD", 0, ["KEEPS MODE", "SETS MODE"], 0, 1, 0, 1],
   [28, "ARP", 0, ["OFF", "FOLLOWS PATCH", "KEEPS RUNNING"], 0, 2, 1, 4], [29, "SEQ", 0, ["OFF", "FOLLOWS PATCH", "KEEPS RUNNING"], 0, 2, 1, 4],   // DEMO ONLY: the three values OFF / FOLLOWS PATCH / KEEPS RUNNING (owner, 2026-10-25) on the ids 28 and 29 until the firmware names its two menu ids; FOLLOWS PATCH is the old ON      // GLO > MODULES (ids 28..31, tab 4 "MODULES": no MENU tab on the unit)
-  [30, "SENDS", 0, ["OFF", "ON"], 0, 1, 1, 4], [31, "PART FX", 0, ["OFF", "ON"], 0, 1, 1, 4],
-  [32, "PERF LEAVE", 0, ["FADE", "KEEP"], 0, 1, 0, 1],                                       // CONTROL: PERFORM's SPACE and KILL on leaving / a sound load
+  [30, "EFFECTS", 0, ["OFF", "PATCH", "GLOBAL"], 0, 2, 1, 4],   // (2026-11-22: was SENDS OFF / ON; firmware editor_menu.c)
   [33, "BASS MONO", 0, ["OFF", "40Hz", "50Hz", "63Hz", "80Hz", "100Hz", "125Hz", "160Hz", "200Hz", "250Hz", "315Hz", "400Hz"], 0, 11, 0, 5],   // MASTER (0.2.19, tab 5 "MASTER": the unit's GLO > BASS MONO (MASTER) page, no MENU tab): the master mono below the corner; the unit does not run it in DUEL
-  [34, "THRESH", 1, "dB", -40, 0, -17, 5], [35, "RATIO", 0, ["OFF", "1.5:1", "2:1", "3:1", "4:1", "6:1", "8:1", "12:1", "INF"], 0, 8, 0, 5],   // COMP (0.2.21, ids 34..37, tab 5 "MASTER": GLO > COMP): the master compressor, a device setting
-  [36, "ATTACK", 1, "", 0, 120, 80, 5], [37, "RELEASE", 1, "", 0, 80, 40, 5],   // 0.2.24: ATTACK and RELEASE are numbers, the index of 40 steps a decade (editor_menu.c: the editor formats them from layout.json's COMP)
-  [38, "P1 CH", 1, "", 1, 16, 10, 6], [39, "P1 NOTE", 1, "", 0, 127, 36, 6], [40, "P2 CH", 1, "", 1, 16, 10, 6], [41, "P2 NOTE", 1, "", 0, 127, 36, 6],   // SIDECHAIN (0.2.22, ids 38..41, tab 6 "SIDECHAIN": GLO > SIDECHAIN): the ducker's MIDI channel and note per part, a device setting (no patch, multi or project holds it)
-  [42, "WIDTH", 1, "%", 0, 200, 100, 5],   // WIDTH (0.2.23, id 42, tab 5 "MASTER": GLO > WIDTH): a device setting (0.2.25: id 43, DRIVE, the saturator, is removed); the unit does not run them in DUEL
+  [42, "WIDTH", 1, "%", 0, 200, 100, 5],
+  [64, "HISS", 0, ["OFF", "ON"], 0, 1, 1, 5],   // the chorus's HISS (the CHORUS box; project byte 65)   // WIDTH (0.2.23, id 42, tab 5 "MASTER": GLO > WIDTH): a device setting (0.2.25: id 43, DRIVE, the saturator, is removed)
 ];
-const TABS = ["DISPLAY", "CONTROL", "AUDIO", "SYSTEM", "MODULES", "MASTER", "SIDECHAIN"];
+const TABS = ["DISPLAY", "CONTROL", "AUDIO", "SYSTEM", "MODULES", "MASTER"];
 const KEEP = new Set([0, 39, 40]);                       // a sound load keeps the MIXER LEVEL (0.2.19: the sound's loudness is P_TRIM, which it sets), PAN, MUTE (and the arp / sequencer ids 17..32)
 const keepsOnLoad = (id) => KEEP.has(id) || (id >= 17 && id <= 32);
 
-export function defaultPart(eng, old) {
+export function defaultPart(old) {
   const p = [];
-  for (let i = 0; i < L.P_COUNT; i++) p.push(i < P_E0 ? L.TP[i].def : L.ENG[eng].edit[i - P_E0].def);
-  if (old) for (let i = 0; i < P_E0; i++) if (keepsOnLoad(i)) p[i] = old.p[i];
+  for (let i = 0; i < L.P_COUNT; i++) p.push(i < L.P_E0 ? L.TP[i].def : 0);   // (the E slots P_E0.. are spare: 0, as params.c gives them)
+  if (old) for (let i = 0; i < L.P_COUNT; i++) if (keepsOnLoad(i)) p[i] = old.p[i];
   preselectMatrix(p);                             // (1.1: the matrix preselection, amount 0: as the unit gives a sound that loads)
-  return { eng, preset: 0, p, x: xDefaults() };   // (byp, the volatile module bypass mask, is not here: every load of a sound clears it; x: the extension slots, all at their defaults after a sound load: params.c ext_defaults)
+  return { preset: 0, p, x: xDefaults() };   // (byp, the volatile module bypass mask, is not here: every load of a sound clears it; x: the extension slots, all at their defaults after a sound load: params.c ext_defaults)
 }
 // 1.1 MATRIX preselection (EDITOR_PROTOCOL.md, "MATRIX preselection"; the unit: as a sound loads, every EMPTY slot (SRC OFF, DST OFF, AMT 0) is given the next pair of this list that the sound does not
 // already hold in any slot, at amount 0. A used slot is never touched.) src / dst by the firmware's short names (layout.json TP 49 / 50).
@@ -112,86 +81,57 @@ export function preselectMatrix(p) {
 // the range the unit clamps a TRACK_PARAM / SET to: the stored one (editor.c ed_tdesc: CUTOFF 2 and RES 2 keep the range of all their meanings, the page card's is narrower)
 const storedDesc = (q, id) => (id === ID.P_CUT2 || id === ID.P_RES2 ? L.TP[id] : descOf(q, id));
 
-// 0.2.17: slot i holds its saved record or else the factory sound at browse position i. The browse order is the firmware's (layout.json BROWSE, from
-// sounds.c DS_LIST: category, then engine in the order of L.ORDER, then name; the numbers of docs/PATCH_NUMBERS.md are position + 1)
-export function factoryBrowse() {
-  const fb = L.BROWSE.map(([eng, idx]) => ({ eng, idx, name: L.ENG[eng].sounds[idx][0], cat: L.ENG[eng].sounds[idx][1] }));
-  // L/RRY: fewer factory sounds than slots; a slot past them is an INIT sound, as the unit's (upreset.c sl_fac / sl_name / sl_cat / sl_load: engine 0, factory index 0, name INIT, category OTHER)
-  while (fb.length < 128) fb.push({ eng: 0, idx: 0, name: "INIT", cat: 8 });
+// 0.2.17: slot i holds its saved record or else the sound at position i of L/RRY's own list (layout.json SOUNDS: name, category, in slot order; sounds.c)
+export function unitBrowse() {
+  const fb = L.SOUNDS.map(([name, cat], idx) => ({ idx, name, cat }));
+  // L/RRY: fewer sounds than slots; a slot past them is an INIT sound, as the unit's (upreset.c sl_fac / sl_name / sl_cat / sl_load: index 0, name INIT, category OTHER)
+  while (fb.length < 128) fb.push({ idx: 0, name: "INIT", cat: 8 });
   return fb;
 }
-const BROWSE = factoryBrowse();
+const BROWSE = unitBrowse();
 
 const twRound = (x) => (x < 0 ? -Math.floor(-x + 0.5) : Math.floor(x + 0.5));   // C's (x * m + 2048) / 4096 for the sign-symmetric rounding
 export class MockUnit {
-  constructor({ caps = 63, playing = false, version = "FELUCCA L/RRY 0.2.25 bet", seed = true, savedFlags = true, patchRaw = true, scope2 = true, pat32 = false, bypassCap = true, locksCap = true, morphView = false, ntrk = 4 } = {}) {
-    this.ntrk = ntrk;   // the tracks the unit reports (INFO, TRACK): 4 (the older firmware); L/RRY 1 (core.h NTRK = NPART = 1: a track past it gets no reply, editor.c a[0] >= NTRK)
-    this.morphView = morphView; this.shift = [new Map(), new Map()];   // item 159 (INFO 4F 01): the values read AS SHOWN at the MORPH fader; shift: a part's fader offset per id (shown = stored + offset)
+  constructor({ caps = 63, playing = false, version = "L/RRY 0.2.25 bet", seed = true, savedFlags = true, patchRaw = true, scope2 = true, pat32 = false, bypassCap = true, locksCap = true, morphView = false, morphFader = true } = {}) {
+    this.nparts = 1;   // the parts the unit reports (INFO, TRACK): L/RRY has one (core.h NPART = 1: a part past it gets no reply, editor.c a[0] >= NPART)
+    this.morphFader = morphFader; this.fader = 0; this.faderOn = false;   // the MORPH fader (INFO 5C 01, cmds 90 / 91): faderOn once the editor has sent MORPH
+    this.morphView = morphView; this.shift = [new Map()];   // item 159 (INFO 4F 01): the values read AS SHOWN at the MORPH fader; shift: a part's fader offset per id (shown = stored + offset)
     this.locksCap = locksCap; this.motion = []; this.bypassCap = bypassCap; this.pat32 = pat32; this.scope2 = scope2; this.savedFlags = savedFlags; this.patchRaw = patchRaw; this.prStage = null; this.version = version; this.caps = caps; this.playing = playing;
-    this.tables = [null, null, null]; this.wtStage = null;    // the user wavetables {name, data} (caps bit 3, cmds 81..83)
     this.objs = new Map(); this.log = []; this.fail = null; this.listed = false; this.staged = null; this.settingsSize = 584;
-    this.parts = [defaultPart(0), defaultPart(12)];
-    this.parts[1].p[ID.P_PAN] = 20;
+    this.parts = [defaultPart()];
     this.g = L.GP.map((d) => d.def); this.selected = 0; this.watching = false; this.onpush = null; this.watchTime = 0;
-    this.patches = new Map(); this.multiStored = Array(16).fill(null); this.multiUsedExtra = new Set();
-    this.menu = MENU.map((m) => m.slice()); this.learn = []; this.steps = [0, 1].map(() => Array.from({ length: 64 }, (_, i) => ({ index: i, n: i % 4 === 0 ? 1 : 0, notes: [i % 4 === 0 ? 48 + (i % 12) : 0, 0, 0, 0], time: i % 4 === 0 ? 0 : 2, flags: 0, vel: 100, hits: [0, 0, 0], chance: 100, ratchet: 1, nudge: 8 })));
+    this.patches = new Map();
+    this.menu = MENU.map((m) => m.slice()); this.learn = []; this.steps = [0].map(() => Array.from({ length: 64 }, (_, i) => ({ index: i, n: i % 4 === 0 ? 1 : 0, notes: [i % 4 === 0 ? 48 + (i % 12) : 0, 0, 0, 0], time: i % 4 === 0 ? 0 : 2, flags: 0, vel: 100, hits: [0, 0, 0], chance: 100, ratchet: 1, nudge: 8 })));
     for (const st of this.steps) {      // a few things to look at: a chord held over two TIEs, a SLIDE, a RATCHET, a CHANCE, an accent
       Object.assign(st[8], { n: 2, notes: [55, 59, 0, 0], time: 0, vel: 90 }); Object.assign(st[9], { n: 0, notes: [0, 0, 0, 0], time: 1 }); Object.assign(st[10], { n: 0, notes: [0, 0, 0, 0], time: 1 });
       Object.assign(st[12], { flags: 2, notes: [52, 0, 0, 0] }); Object.assign(st[13], { n: 1, notes: [57, 0, 0, 0], time: 0, vel: 70 });
       Object.assign(st[4], { notes: [50, 0, 0, 0], flags: 1, vel: 127 }); Object.assign(st[14], { n: 1, notes: [60, 0, 0, 0], time: 0, ratchet: 3, chance: 60, vel: 80 });
     }
-    this.objs.set(0, filler(3840, 1, [0x42, 0x4E, 0x55, 0x46])); { const o = this.objs.get(0); o[63] = 2; o[66] = 127; o[67] = 7; }   // (the music: 2 parts, 127 values, revision 7)
+    this.objs.set(0, filler(3840, 1, [0x42, 0x4E, 0x55, 0x46])); { const o = this.objs.get(0); o[63] = 1; o[66] = 127; o[67] = 8; }   // (the music: 1 part, 127 values, revision 8)
     this.objs.set(1, filler(this.settingsSize, 2, [0x34, 0x52, 0x45, 0x50]));
     if (seed) {
-      for (const [slot, name, eng, cat] of [[0, "WARM PAD", 0, 3], [1, "SUB BASS", 0, 1], [5, "BELL", 12, 5], [64, "WAVE LEAD", 14, 2]])
-        this.patches.set(slot, { name, eng, cat, ...defaultPart(eng) });
-      if (caps & 8) this.tables[1] = { name: "SEED SAW", data: Uint8Array.from({ length: WT.BYTES }, (_, i) => ampToByte(1 / (1 + i % WT.HARMONICS))) };
-      if (caps & 4) {
-        this.multiStored[2] = "TESTONE"; this.multiStored[3] = "TESTTWO"; this.multiStored[11] = "LIVE SET";
-      }
+      for (const [slot, name, cat] of [[0, "WARM PAD", 3], [1, "SUB BASS", 1], [5, "BELL", 5], [64, "HIGH LEAD", 2]])
+        this.patches.set(slot, { name, cat, ...defaultPart() });
     }
-    this.rebuild();
     if (caps & 4) for (let o = 0; o < PATS.NOBJ; o++) this.objs.set(21 + o, buildPatternObject(o, seed && !pat32 && o === 0 ? { 2: { name: "PAT THREE", len: 12, changed: 1 } } : {}));   // (the unit never lists an empty pattern object: 32 slots, each a pattern)
-  }
-  // the objects the unit would list for its multis and wavetables (the patches are records: slot -> this.patches, LIST page / GET 40 / PUT 40)
-  rebuild() {
-    if (!this.records) {                                // an older firmware: the 16 chunks of 8 slots hold whole records; the two chunks of the oldest keep 20 byte stubs
-      const real = (this.caps & 16) !== 0;
-      const rec = (lo, hi) => [...this.patches].filter(([s]) => s >= lo && s < hi).sort((a, b) => a[0] - b[0]).map(([slot, v]) => (real ? { bytes: this.withPos(slot, v) } : { slot, name: v.name, engine: v.eng, cat: v.cat }));
-      const chunks = real ? OLD_PATCH_IDS.map((id, c) => [id, rec(8 * c, 8 * c + 8)]) : [[6, rec(0, 64)], [7, rec(64, 128)]];
-      for (const [id, r] of chunks) if (r.length) this.objs.set(id, buildLegacyPatchChunk(r)); else this.objs.delete(id);
-    }
-    if (this.caps & 8) this.tables.forEach((t, u) => { if (t) this.objs.set(24 + u, buildObject(t.name, t.data)); else this.objs.delete(24 + u); });
-    if (this.caps & 4) for (let o = 0; o < 8; o++) {
-      const n = [this.multiStored[2 * o], this.multiStored[2 * o + 1]];
-      if (n[0] == null && n[1] == null) this.objs.delete(13 + o); else this.objs.set(13 + o, buildMultiObject(n));
-    }
   }
   // the stored record of a saved slot (built from the entry when it has none yet), as the unit holds it: slot and revision set
   recordOf(v) {
     if (!v.rec) {
       let vals = v.p.slice(); for (let i = 0; i < vals.length; i++) vals[i] = Math.max(-64, Math.min(127, vals[i]));
-      v.rec = buildRecord({ engine: v.eng, name: v.name, cat: v.cat, values: vals, ext: v.x ? v.x.slice(0, REC_NX) : null, patch128: v.eng === FM6_E && v.fm6 !== null ? (v.fm6 || INIT128) : null });
+      v.rec = buildRecord({ name: v.name, cat: v.cat, values: vals, ext: v.x ? v.x.slice(0, REC_NX) : null });
     }
     return v.rec;
   }
   withPos(slot, v) { const b = this.recordOf(v).slice(); b[2] = slot; b[3] = v.rev ?? 0; return b; }
   setRecord(slot, bytes) {                              // a record written whole (PATCH_RAW, a restored chunk): the entry follows it
     const r = parseRecord(bytes), old = this.patches.get(slot);
-    this.patches.set(slot, { name: r.name, eng: r.engine, cat: r.cat, p: r.values.slice(), x: fullX(r.xv), preset: 0, fm6: r.fm6 ? Uint8Array.from(r.fm6) : null, rec: Uint8Array.from(bytes).fill(0, 2, 4), rev: old ? ((old.rev ?? 0) + 1) & 255 : 0 });
-  }
-  // a BACKUP_PUT committed object id: take the multis / wavetables from the objects
-  fromObjects(id) {
-    if (id >= 24 && id <= 26) { const b = this.objs.get(id); this.tables[id - 24] = b && b.length ? parseObject(b) : null; }
-    if (id >= 13 && id <= 20) {
-      this.multiStored = Array(16).fill(null);
-      for (const m of decodeMultis([...Array(8).keys()].map((o) => this.objs.get(13 + o) || null))) this.multiStored[+m.label.slice(1) - 1] = m.name;
-    }
+    this.patches.set(slot, { name: r.name, cat: r.cat, p: r.values.slice(), x: fullX(r.xv), preset: 0, rec: Uint8Array.from(bytes).fill(0, 2, 4), rev: old ? ((old.rev ?? 0) + 1) & 255 : 0 });
   }
   info() {
     const s = (t) => [...t].map((c) => c.charCodeAt(0)).concat(0);
-    return [...s(this.version), MOCK_ENGINES.length, L.P_COUNT, L.G_COUNT, L.NSTEP, L.P_E0, ...MOCK_ENGINES.flatMap(s), this.ntrk, 0, 0x55, 1, 9, 0x4d, 1, 64, 1, 0x42, 1, this.caps,
-      0x46, 1, 8, 0, 0x53, 1, 3, 0x50, 1, 3, 0x4e, 1, this.menu.length, 0x43, 1, 16, ...(this.caps & 16 ? [0x58, 1, this.capacity & 127, this.capacity >> 7] : []), ...(this.patchRaw ? [0x5a, 1, 1] : []), ...(this.scope2 ? [0x59, 1, NX] : []), ...(this.locksCap ? [0x4c, 1, 3, 0x41, 1, 0, 1] : []), ...(this.bypassCap ? [0x5b, 1, 1] : []), ...(this.morphView ? [0x4f, 1, 1] : [])];
+    return [...s(this.version), 0, L.P_COUNT, L.G_COUNT, L.NSTEP, L.P_E0, this.nparts, 0, 0x55, 1, 9, 0x4d, 1, 64, 1, 0x42, 1, this.caps,
+      0x46, 1, 8, 0, 0x53, 1, 3, 0x50, 1, 3, 0x4e, 1, this.menu.length, 0x43, 1, 16, ...(this.caps & 16 ? [0x58, 1, this.capacity & 127, this.capacity >> 7] : []), ...(this.patchRaw ? [0x5a, 1, 1] : []), ...(this.scope2 ? [0x59, 1, NX] : []), ...(this.locksCap ? [0x4c, 1, 3, 0x41, 1, 0, 1] : []), ...(this.bypassCap ? [0x5b, 1, 1] : []), ...(this.morphView ? [0x4f, 1, 1] : []), ...(this.morphFader ? [0x5c, 1, 1] : [])];
   }
   shown(t, id) { return this.parts[t].p[id] + (this.morphView ? this.shift[t].get(id) ?? 0 : 0); }   // part t's value as its card shows it (item 159)
   // the unit's MORPH fader moved (item 159): part t's shown values are its stored ones + offs ({id: offset}); pushed as the unit does (CHANGED for the selected part, TRACK_CHANGED with WATCH bit 2 for the other)
@@ -200,37 +140,32 @@ export class MockUnit {
     this.shift[t] = new Map(Object.entries(offs).map(([k, v]) => [+k, v]));
     for (const id of ids) {
       if (t === this.selected) this.push(CMD.CHANGED, [0, id, ...v14(this.shown(t, id))]);
-      else if (this.watchBits & 4) this.push(CMD.TRACK_CHANGED, [t, id, ...v14(this.shown(t, id))]);
     }
   }
   get capacity() { return this.caps & 16 ? 128 : 48; }                // the patches the unit holds (INFO tag 58 01 with caps bit 4)
   get records() { return (this.caps & CAPS_PATCH_RECORDS) !== 0; }    // caps bit 5: the patches go one at a time as records (editor_backup.c); without it the unit is an older firmware: no pages, GET / PUT of 40 answer rc 1
-  has(id) { return [0, 1, 2, 3, 4, 5, 8, 32, 33, 34].includes(id) || (OLD_PATCH_IDS.includes(id) ? !this.records && (id < 27 || (this.caps & 16) !== 0) : id >= 24 ? (this.caps & 8) !== 0 && id <= 26 : id >= 13 && id <= 23 && (this.caps & 4) !== 0); }
+  has(id) {
+    const pat = id >= 21 && id <= 23 && (this.caps & 4) !== 0;
+    return id === 0 || id === 1 || pat;
+  }
   patchBytes(slot) { const v = slot < 128 ? this.patches.get(slot) : null; return v ? this.recordOf(v).slice().fill(0, 2, 4) : null; }   // the saved record as the store gives it out (up_raw_get): slot and revision 0
   push(cmd, args) { if (this.watching && this.onpush) this.onpush(cmd, args); }
   // ---- what the unit's panel does (tests and the page's "turn a knob on the unit" button)
   deviceTurn(part, id, v) {
     this.parts[part].p[id] = v;
     if (part === this.selected) this.push(CMD.CHANGED, [0, id, ...v14(v)]);
-    else if (id === 0 || id === 39 || id === 40) this.push(CMD.TRACK_CHANGED, [part, id, ...v14(v)]);
   }
-  // a multi load (0.2.25): both parts change (the stored snapshot, else two factory sounds of the slot); the unit pushes RELOAD for its SELECTED part only (editor.c ed_poll)
   // DEMO ONLY (demo11.js seedDemo sets demoTwin): a sound that loads gets the TWIN FILTER on (LADDER) when it has none, so the TWIN cards (FILTER BLEND, FILTER DRIVE, TWIN CUTOFF, TWIN RES) show in the demo as they do with a real TWIN sound.
   demoTwinOn(q) { if (this.demoTwin && !q.p[ID.P_TWTYPE]) q.p[ID.P_TWTYPE] = 5; }
-  loadMultiParts(slot) {
-    const snap = this.multiSnap?.[slot];
-    this.parts = snap ? snap.map((q) => ({ ...q, byp: 0, p: q.p.slice(), x: (q.x ?? xDefaults()).slice() })) : [0, 1].map((k) => { const f = BROWSE[(slot * 2 + k) % BROWSE.length], q = defaultPart(f.eng); q.preset = f.idx; q.p[ID.P_TRIM] = 90 + slot + k; return q; });
-    this.parts.forEach((q) => this.demoTwinOn(q));
-  }
-  deviceLoadMulti(slot) { this.loadMultiParts(slot); this.push(CMD.RELOAD, [this.parts[this.selected].eng, this.parts[this.selected].preset, this.selected]); }
-  deviceSelect(part) { this.selected = part; this.push(CMD.RELOAD, [this.parts[part].eng, this.parts[part].preset, part]); }
+  deviceMorph(f) { this.fader = f; if (this.faderOn) this.push(CMD.MORPH_CHANGED, [f]); }   // the fader moved on the unit (the knob, MIDI, a load)
+  deviceSelect(part) { this.selected = part; this.push(CMD.RELOAD, [0, this.parts[part].preset, part]); }
+  deviceLoadSlot(slot) { this.edit(CMD.UP_LOAD, [slot]); this.push(CMD.RELOAD, [0, this.parts[this.selected].preset, this.selected]); }   // PATCHES on the unit: a patch loaded there (2026-11-26)
   devicePalette(i) { this.menu.find((m) => m[0] === 0)[6] = i; }   // MENU > COLOR on the panel (the page finds it by polling MENU_DESC)
   deviceMenu(id, v) { this.menu.find((m) => m[0] === id)[6] = v; }   // a MENU / device setting turned on the panel (WIDTH, BASS MONO, COMP ...): the unit pushes nothing, the editor finds it by polling MENU_DESC
   deviceGlobalQuiet(id, v) { this.g[id] = v; }                          // a global changed on the panel whose CHANGED push was lost (the editor's global dump poll finds it)
   deviceGlobal(id, v) { this.g[id] = v; this.push(CMD.CHANGED, [1, id, ...v14(v)]); }
   async request([cmd, a], opt = {}) {
     this.log.push(`cmd ${cmd}`);
-    if (cmd >= WT.CMD.LIST && cmd <= WT.CMD.PUT && (this.caps & 8)) return this.wavetable(cmd, a);
     if (cmd <= 100 && cmd !== 65 && cmd !== 66 && cmd !== 67) { const r = this.edit(cmd, a); if (r !== undefined) return r; }
     if (cmd === 1) return this.info();
     if (cmd === BACKUP_CMD.LIST && a.length === 1) {   // a page of the saved patches (caps bit 5); the plain LIST before, else rc 5
@@ -242,8 +177,7 @@ export class MockUnit {
       if (a.length) return [1, 1, 0];
       if (this.playing) return [1, 3, 0];
       this.listed = true;
-      const ids = this.records ? [0, 1, 2, 3, 4, 5, 8, ...(this.caps & 4 ? [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] : []), ...(this.caps & 8 ? [24, 25, 26] : []), 32, 33, 34]   // (24 in all with caps 63)
-        : [...Array(13).keys(), ...(this.caps & 4 ? [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] : []), ...(this.caps & 8 ? [24, 25, 26] : []), ...(this.caps & 16 ? [27, 28, 29, 30, 31] : []), 32, 33, 34, ...(this.caps & 16 ? [35, 36, 37, 38, 39] : [])];   // an older firmware lists its patch chunks
+      const ids = [0, 1, ...(this.caps & 4 ? [21, 22, 23] : [])];   // (editor_backup.c ED_BK_IDS: 0, 1, 21..23)
       return [1, 0, ids.length, ...ids.flatMap((id) => { const v = this.objs.get(id); return [id, ...bkU32(v ? v.length : 0), ...bkU32(v && v.length ? bkCrc(v) : 0)]; })];
     }
     if (cmd === BACKUP_CMD.GET) {
@@ -293,10 +227,10 @@ export class MockUnit {
       case CMD.PING: return [0];
       case CMD.WATCH: this.watching = !!(a[0] & 1); this.watchBits = a[0] & (this.morphView ? 7 : 3); return [this.watchBits];
       case CMD.TRACK:
-        if (a.length) { if (a[0] >= this.ntrk) return undefined; this.selected = a[0]; }
-        return [this.selected, this.ntrk, ...[0, 1, 2, 3].slice(0, this.ntrk).flatMap((t) => { const q = this.parts[t] || this.parts[1]; return [q.eng, q.preset, ...v14(q.p[0]), q.p[40], 0]; })];
-      case CMD.TRACK_DUMP: { const t = a[0]; if (t >= this.ntrk) return undefined; const q = this.parts[Math.min(t, 1)]; return [t, q.eng, q.preset, ...dump(Math.min(t, 1), this.morphView && a[1] === 1)]; }   // (item 159: byte 1 = the stored Original)
-      case CMD.DUMP: return [part().eng, part().preset, ...dump(this.selected), ...this.g.flatMap((x) => v14(x))];
+        if (a.length) { if (a[0] >= this.nparts) return undefined; this.selected = a[0]; }
+        return [this.selected, this.nparts, ...[0].flatMap((t) => { const q = this.parts[t]; return [0, q.preset, ...v14(q.p[0]), q.p[40], 0]; })];
+      case CMD.TRACK_DUMP: { const t = a[0]; if (t >= this.nparts) return undefined; const q = this.parts[t]; return [t, 0, q.preset, ...dump(t, this.morphView && a[1] === 1), ...(this.noSlot ? [] : [q.slot != null ? 1 : 0, q.slot ?? 0])]; }   // (2026-11-26: then the patch slot it plays, as editor.c; noSlot: an older unit)   // (item 159: byte 1 = the stored Original)
+      case CMD.DUMP: return [0, part().preset, ...dump(this.selected), ...this.g.flatMap((x) => v14(x))];
       case CMD.GET:
         if (a[0] > 2) return undefined;
         if (a[0] === 2) return this.scope2 && a[1] < NX ? [2, a[1], ...v14(part().x[a[1]])] : undefined;
@@ -305,90 +239,69 @@ export class MockUnit {
       case CMD.TRACK_PARAM: {
         const t = a[0], id = a[1], sb = a.length & 1 ? a[a.length - 1] : 0;   // a scope byte last (3 or 5 bytes): 0 or 2 (item 159, INFO 4F: + 4 = the stored Original)
         const raw = this.morphView && (sb & 4) !== 0, sc = raw ? sb & ~4 : sb;
-        if (t >= this.ntrk || (sc !== 0 && sc !== 2) || id >= (sc === 2 ? NX : P) || a.length > 5 || (sc === 2 && !this.scope2)) return undefined;
-        const q = this.parts[Math.min(t, 1)];
+        if (t >= this.nparts || (sc !== 0 && sc !== 2) || id >= (sc === 2 ? NX : P) || a.length > 5 || (sc === 2 && !this.scope2)) return undefined;
+        const q = this.parts[t];
         if (sc === 2) {
           if (a.length === 5) this.putX(q, id, rv14(a, 2), t === this.selected);
           return [t, id, ...v14(q.x[id]), 2];
         }
-        const off = raw ? 0 : this.shown(Math.min(t, 1), id) - q.p[id];   // (a write of the shown value moves the stored one by the difference, as the unit's knob)
+        const off = raw ? 0 : this.shown(t, id) - q.p[id];   // (a write of the shown value moves the stored one by the difference, as the unit's knob)
         if (a.length >= 4) this.putP(q, id, rv14(a, 2) - off, t === this.selected);
-        return [t, id, ...v14(raw ? q.p[id] : this.shown(Math.min(t, 1), id)), ...(a.length & 1 ? [sb] : [])];
+        return [t, id, ...v14(raw ? q.p[id] : this.shown(t, id)), ...(a.length & 1 ? [sb] : [])];
       }
       case CMD.DESC: {
         if (a[0] > 2 || (a[0] === 2 && !(this.scope2 && a[1] < NX))) return undefined;
         const d = a[0] === 2 ? xdescOf(part(), a[1]) : a[0] ? L.GP[a[1]] : descOf(part(), a[1]);
         return [a[0], a[1], d.fmt, ...v14(d.min), ...v14(d.max), ...v14(d.def), ...cstr(d.label), ...cstr(d.unit || ""), ...(d.names ? d.names.flatMap(cstr) : [])];
       }
-      case CMD.NAMES: { const e = L.ENG[a[0]]; return [a[0], e.sounds.length, ...e.sounds.flatMap(([n]) => cstr(n)), ...cstr(e.titles[0]), ...cstr(e.titles[1])]; }
-      case CMD.PRESET: { const q = defaultPart(a[0], part()); q.preset = a[1]; this.demoTwinOn(q); this.parts[this.selected] = q; return [a[0], a[1]]; }
+      case CMD.NAMES: return [0, L.SOUNDS.length, ...L.SOUNDS.flatMap(([n]) => cstr(n))];   // reserved (0), the count, the names of L/RRY's sounds
+      case CMD.PRESET: { this.fader = 0; const q = defaultPart(part()); q.preset = a[1]; const r = BROWSE.findIndex((f) => f.idx === a[1]); q.slot = r >= 0 && !this.patches.has(r) ? r : null; this.demoTwinOn(q); this.parts[this.selected] = q; return [0, a[1]]; }   // (slot: as upreset.c slot_of, the sound's own slot while it holds that sound)   // reserved (0), sound -> 0, sound
       case CMD.UP_LIST: {                              // every slot holds a sound; then the categories, then (0.2.17) SAVED per slot
         const start = a[0], count = Math.min(a[1], 16, 128 - start), rows = [], cats = [], saved = [];
         for (let i = 0; i < count; i++) {
           const v = this.patches.get(start + i), f = BROWSE[start + i];
-          rows.push([1, v ? v.eng : f.eng, ...cstr(v ? v.name : f.name)]); cats.push(v ? v.cat : f.cat); saved.push(v ? 1 : 0);
+          rows.push([1, 0, ...cstr(v ? v.name : f.name)]); cats.push(v ? v.cat : f.cat); saved.push(v ? 1 : 0);
         }
         return [start, count, 127, ...rows.flat(), ...cats, ...(this.savedFlags ? saved : [])];   // (savedFlags false: a unit that predates the SAVED bytes)
       }
-      case CMD.UP_LOAD: {                              // the slot's record, else its factory sound
+      case CMD.UP_LOAD: {                              // the slot's record, else its sound
         if (a[0] > 127) return [a[0], 1];
+        this.fader = 0;                                // (a load puts the MORPH fader at A)
         const v = this.patches.get(a[0]);
-        if (!v) { const f = BROWSE[a[0]], q = defaultPart(f.eng, part()); q.preset = f.idx; this.demoTwinOn(q); this.parts[this.selected] = q; return [a[0], 0]; }
+        if (!v) { const f = BROWSE[a[0]], q = defaultPart(part()); q.preset = f.idx; q.slot = a[0]; this.demoTwinOn(q); this.parts[this.selected] = q; return [a[0], 0]; }
         // a record: every parameter but the part's own (ui.c param_kept: the mixer LEVEL (0.2.19), PAN, MUTE, the arp and sequencer ids 17..32, CHRD, VOIC, QNT); the sound's loudness is its TRIM
         const cur = part(), kept = (i) => i === 0 || i === 39 || i === 40 || (i >= 17 && i <= 32 && i !== 28) || i === 81 || i === 82 || i === 94;   // (1.1: TRANSPOSE, id 28, comes with the patch)
-        const q = { ...defaultPart(v.eng, cur), p: v.p.map((x, i) => (kept(i) ? cur.p[i] : x)), x: fullX(v.x) };
-        q.eng = v.eng; preselectMatrix(q.p);            // (a stored record: its empty slots are filled as it loads; a used slot never)
-        if (v.eng === FM6_E) q.fm6 = v.fm6 ? Uint8Array.from(v.fm6) : INIT128.slice();
-        this.demoTwinOn(q); this.parts[this.selected] = q; return [a[0], 0];
+        const q = { ...defaultPart(cur), p: v.p.map((x, i) => (kept(i) ? cur.p[i] : x)), x: fullX(v.x) };
+        preselectMatrix(q.p);            // (a stored record: its empty slots are filled as it loads; a used slot never)
+        q.slot = a[0]; this.demoTwinOn(q); this.parts[this.selected] = q; return [a[0], 0];
       }
       case CMD.UP_STORE: {                             // over a slot: it holds the part's sound now (no 'full': every slot can be written)
         if (this.playing || a[0] > 127) return [a[0], 2];
         const [nm] = rstr(a, 1), q = part();
         if (nm.length > 12) return [a[0], 1];
-        this.patches.set(a[0], { name: nm || `${L.ENG[q.eng].name} ${String(a[0] + 1).padStart(2, "0")}`, eng: q.eng, cat: 8, eng2: q.eng, p: q.p.map((v, i) => (i === ID.P_LEVEL ? L.TP[i].def : v)), x: q.x.slice(), preset: q.preset, fm6: q.eng === FM6_E ? (q.fm6 ? Uint8Array.from(q.fm6) : INIT128.slice()) : null, rev: (this.patches.get(a[0])?.rev ?? -1) + 1 & 255 });
-        this.log.push(`store ${a[0]}`); this.rebuild(); return [a[0], 0];
+        this.patches.set(a[0], { name: nm || `PATCH ${String(a[0] + 1).padStart(2, "0")}`, cat: 8, p: q.p.map((v, i) => (i === ID.P_LEVEL ? L.TP[i].def : v)), x: q.x.slice(), preset: q.preset, rev: (this.patches.get(a[0])?.rev ?? -1) + 1 & 255 });
+        q.slot = a[0]; this.log.push(`store ${a[0]}`); return [a[0], 0];
       }
-      case CMD.UP_ERASE:                               // RESTORE: the saved record is removed, the factory sound is back (rc 0 and no write when it was never saved)
+      case CMD.UP_ERASE:                               // RESTORE: the saved record is removed, the unit's sound is back (rc 0 and no write when it was never saved)
         if (a[0] > 127) return [a[0], 1];
         if (!this.patches.has(a[0])) return [a[0], 0];
         if (this.playing) return [a[0], 2];
-        this.patches.delete(a[0]); this.log.push(`restore ${a[0]}`); this.rebuild(); return [a[0], 0];
-      case CMD.UP_GET: {                               // slot -> slot, used, engine, name, P_COUNT x v14, 16 x (note, flags), kind 0, category, SAVED
+        this.patches.delete(a[0]); this.log.push(`restore ${a[0]}`); return [a[0], 0];
+      case CMD.UP_GET: {                               // slot -> slot, used, reserved (0), name, P_COUNT x v14, 16 x (note, flags), kind 0, category, SAVED
         if (a.length !== 1 || a[0] > 127) return undefined;
-        const v = this.patches.get(a[0]), f = BROWSE[a[0]], e = v || { eng: f.eng, name: f.name, cat: f.cat, p: defaultPart(f.eng).p };
-        return [a[0], 1, e.eng, ...cstr(e.name), ...e.p.flatMap(v14), ...new Array(32).fill(0), 0, e.cat, v ? 1 : 0];
+        const v = this.patches.get(a[0]), f = BROWSE[a[0]], e = v || { name: f.name, cat: f.cat, p: defaultPart().p };
+        return [a[0], 1, 0, ...cstr(e.name), ...e.p.flatMap(v14), ...new Array(32).fill(0), 0, e.cat, v ? 1 : 0];
       }
-      case CMD.UP_PUT: {                               // slot, engine, name, values, 16 steps [, kind 0, 16 x 0, category]: lossy by design (no End B, no arp block, no FM6 patch)
+      case CMD.UP_PUT: {                               // slot, reserved (0), name, values, 16 steps [, kind 0, 16 x 0, category]: lossy by design (no End B, no arp block)
         const n = L.P_COUNT, [nm, at] = rstr(a, 2), end = at + 2 * n + 32, ret = (rc) => [a[0], rc];
-        if (a[0] > 127 || a[1] >= L.NENGINES || !/^[ -~]{1,12}$/.test(nm) || (a.length !== end && !((a.length === end + 17 || a.length === end + 18) && a[end] === 0))) return ret(1);
+        if (a[0] > 127 || !/^[ -~]{1,12}$/.test(nm) || (a.length !== end && !((a.length === end + 17 || a.length === end + 18) && a[end] === 0))) return ret(1);
         const vals = Array.from({ length: n }, (_, i) => rv14(a, at + 2 * i));
         if (vals.some((x) => x < -64 || x > 127)) return ret(1);
         if (this.playing) return ret(2);
-        this.patches.set(a[0], { name: nm, eng: a[1], cat: a.length === end + 18 ? a[end + 17] : 0, p: vals, preset: 0, fm6: null, rev: (this.patches.get(a[0])?.rev ?? -1) + 1 & 255 });
-        this.log.push(`put ${a[0]}`); this.rebuild(); this.listed = false; return ret(0);
+        this.patches.set(a[0], { name: nm, cat: a.length === end + 18 ? a[end + 17] : 0, p: vals, preset: 0, rev: (this.patches.get(a[0])?.rev ?? -1) + 1 & 255 });
+        this.log.push(`put ${a[0]}`); this.listed = false; return ret(0);
       }
       case CMD.PATCH_RAW: return this.patchRaw ? this.rawCmd(a) : undefined;
-      case CMD.FM6_GET: case CMD.FM6_PUT: {            // target 0 (a part's own patch) only
-        if (a[0] !== 0 || a[1] > 3) return [a[0], a[1], 1];
-        const q = this.parts[Math.min(a[1], 1)];
-        if (cmd === CMD.FM6_GET) return [a[0], a[1], 0, ...(q.fm6 || INIT128)];
-        if (a.length !== 130) return [a[0], a[1], 1];
-        q.fm6 = Uint8Array.from(a.slice(2)); q.p[P_E0 + 7] = 8; return [a[0], a[1], 0];
-      }
-      case CMD.PROJECT: {
-        if (a[1] > 15) return undefined;
-        const used = this.multiStored[a[1]] != null || a[1] < 16 || this.multiUsedExtra.has(a[1]);   // (0.2.23: all sixteen slots hold a factory multi)
-        if (a[0] === 2) return [2, a[1], used ? 1 : 0];
-        if (a[0] === 1) {
-          if (this.playing) throw new Error("mock unit: no reply (playing)");
-          if (this.multiStored[a[1]] == null) this.multiStored[a[1]] = `MULTI ${a[1] + 1}`;
-          this.multiSaved = { part0: this.parts[0], part1: this.parts[1] };
-          (this.multiSnap ||= [])[a[1]] = this.parts.map((q) => ({ ...q, byp: 0, p: q.p.slice(), x: q.x.slice(), fm6: q.fm6 ? q.fm6.slice() : q.fm6 }));
-          this.rebuild(); return [1, a[1], 1];
-        }
-        if (a[0] === 0) { this.loadMultiParts(a[1]); return [0, a[1], used ? 1 : 0]; }   // (the editor's own load: it reads everything after it)
-        return undefined;
-      }
       case CMD.MENU_DESC: {
         const m = this.menu[a[0]]; if (!m) return [a[0], 127];
         return [a[0], m[0], m[2], ...v14(m[6]), ...v14(m[4]), ...v14(m[5]), ...cstr(m[1]), ...(m[2] === 0 ? m[3].flatMap(cstr) : cstr(m[3])), m[7], ...cstr(TABS[m[7]])];
@@ -396,6 +309,11 @@ export class MockUnit {
       case CMD.MENU_SET: {
         const m = this.menu.find((x) => x[0] === a[0]); if (!m) return [1, a[0], ...v14(rv14(a, 1))];
         m[6] = Math.min(m[5], Math.max(m[4], rv14(a, 1))); return [0, m[0], ...v14(m[6])];
+      }
+      case CMD.MORPH: {                                // (nothing) -> fader; fader 0..127 -> fader as held; else no reply
+        if (!this.morphFader || a.length > 1 || (a.length === 1 && a[0] > 127)) return undefined;
+        if (a.length === 1) this.fader = a[0];
+        this.faderOn = true; return [this.fader];
       }
       case CMD.BYPASS: {                               // a proposal (EDITOR_PROTOCOL.md "BYPASS (proposal)"): op 0 GET: 0 -> 0, lo1, hi1, lo2, hi2, shared; op 1 SET: 1, part, lo, hi -> 1, part, lo, hi; op 2 SET shared: 2, mask -> 2, mask.
         if (!this.bypassCap) return undefined;   // Volatile: part.byp (cleared by every load of a sound into that part) and this.bypG (the shared effect mask: NOT cleared by a sound load, owner 2026-10-25)
@@ -417,7 +335,7 @@ export class MockUnit {
         }
         return [0, ...this.learnReply(false)];
       }
-      case CMD.TRACK_STEP: return a[0] >= this.ntrk ? undefined : this.stepCmd(Math.min(a[0], 1), a[0], a.slice(1), 1);
+      case CMD.TRACK_STEP: return a[0] >= this.nparts ? undefined : this.stepCmd(a[0], a[0], a.slice(1), 1);
       case CMD.STEP_GET: case CMD.STEP_SET: return this.stepCmd(this.selected, this.selected, a, 0);
       default: return undefined;
     }
@@ -441,7 +359,7 @@ export class MockUnit {
       const len = a[2] | a[3] << 7;
       if (a.length !== 9 || a[8] > 15 || len < REC_FIX || len > REC_WORST) return ret(1);
       if (this.playing) return ret(3);
-      this.prStage = { slot, len, crc: bkR32(a, 4), bytes: new Uint8Array(len), pos: 0 }; this.staged = null; this.wtStage = null;
+      this.prStage = { slot, len, crc: bkR32(a, 4), bytes: new Uint8Array(len), pos: 0 }; this.staged = null;
       return ret(0);
     }
     const st = this.prStage;
@@ -462,7 +380,7 @@ export class MockUnit {
     if (st.pos !== st.len || bkCrc(st.bytes) !== st.crc) return ret(2);
     if (recordProblem(st.bytes)) return ret(1);       // (pt_rec_ok and up_put_raw: the structure, the extension block, a printable 0-padded name, the values)
     this.setRecord(slot, st.bytes);
-    this.log.push(`raw write ${slot}`); this.rebuild(); this.listed = false;
+    this.log.push(`raw write ${slot}`); this.listed = false;
     return ret(0);
   }
   // STEP_GET / STEP_SET (the selected part) and TRACK_STEP (any part): [index] or [index, n, note0..3, time, flags, vel [, hits x3 [, chance [, ratchet [, nudge + 8]]]]].
@@ -486,20 +404,6 @@ export class MockUnit {
   setScoped(scope, id, v) {
     if (scope === 1) {
       if (id >= L.G_COUNT) return undefined;
-      if (id === ID.G_ENGSEL) {                        // 0.2.24: as the unit (ui.c set_engine_of): the common values stay, the engine's own eight are the new engine's defaults, or carry over where the label and format match
-        const e0 = clampTo(L.GP[id], v), e = L.ENG[e0].name === "-" ? 0 : e0, cur = this.parts[this.selected];
-        if (e !== cur.eng) {
-          const was = cur.p.slice(P_E0), q = { eng: e, preset: 0, p: cur.p.slice(0, P_E0), x: cur.x, name: cur.name, byp: cur.byp };
-          for (let k = 0; k < 8; k++) {
-            const d = L.ENG[e].edit[k]; let val = d.def;
-            const j = L.ENG[cur.eng].edit.findIndex((o) => o.label && o.label[0] !== "-" && o.label === d.label && o.fmt === d.fmt && !!o.names === !!d.names && (!d.names || (o.min === d.min && o.max === d.max && o.names.join() === d.names.join())));
-            if (j >= 0) val = clampTo(d, was[j]);
-            q.p.push(val);
-          }
-          this.parts[this.selected] = q;
-        }
-        this.g[id] = this.parts[this.selected].eng; return [1, id, ...v14(this.parts[this.selected].eng)];
-      }
       this.g[id] = clampTo(L.GP[id], v); return [1, id, ...v14(this.g[id])];
     }
     if (scope === 2) {                                 // an extension slot of the selected part
@@ -526,8 +430,7 @@ export class MockUnit {
     q.x[X.X_LINK] = on;
     if (push && this.parts[this.selected] === q) this.push(CMD.CHANGED, [0, ID.P_CUT2, ...v14(q.p[ID.P_CUT2])]);
   }
-  twinType(q, type, push) {                            // twin_type_set: COMB is refused on WAVE and PHYS; entering or leaving COMB resets RES 2 and CUTOFF 2
-    if (type === L.TW.COMB && ["WAVE", "PHYS"].includes(L.ENG[q.eng].name)) return;
+  twinType(q, type, push) {                            // twin_type_set: entering or leaving COMB resets RES 2 and CUTOFF 2
     if ((q.p[ID.P_TWTYPE] === L.TW.COMB) !== (type === L.TW.COMB)) {
       q.p[ID.P_RES2] = 0; q.p[ID.P_CUT2] = type === L.TW.COMB || q.x[X.X_LINK] ? 0 : 82;
       if (push && this.parts[this.selected] === q) { this.push(CMD.CHANGED, [0, ID.P_RES2, ...v14(0)]); this.push(CMD.CHANGED, [0, ID.P_CUT2, ...v14(q.p[ID.P_CUT2])]); }
@@ -537,48 +440,6 @@ export class MockUnit {
   deviceTurnX(part, k, v) {                            // the panel changes an extension slot: the unit pushes CHANGED scope 2 for the selected part
     this.parts[part].x[k] = v;
     if (part === this.selected) this.push(CMD.CHANGED, [2, k, ...v14(v)]);
-  }
-  // the user wavetables (editor_wtab.c): WT_LIST 81, WT_GET 82, WT_PUT 83 with the unit's rules and rc
-  wavetable(cmd, a) {
-    if (cmd === WT.CMD.LIST) {
-      return [WT.SLOTS, WT.FRAMES, WT.HARMONICS, ...this.tables.flatMap((t) => [t ? 1 : 0, ...[...(t ? t.name : "")].map((c) => c.charCodeAt(0)), 0, ...bkU32(t ? bkCrc(t.data) : 0)])];
-    }
-    if (cmd === WT.CMD.GET) {
-      const [slot, lo, hi, n] = a, off = lo | hi << 7, t = this.tables[slot];
-      const rc = a.length !== 4 || !t || !n || n > 127 || off > WT.BYTES || n > WT.BYTES - off ? 1 : 0;
-      return [slot, rc, lo, hi, rc ? 0 : n, ...(rc ? [] : bkPack(t.data.subarray(off, off + n)))];
-    }
-    const [op, slot] = a, ret = (rc) => [op, slot, rc];
-    if (a.length < 2 || op > 4 || slot >= WT.SLOTS) return ret(1);
-    if (this.fail && this.fail.cmd === 83 && this.fail.op === op) return ret(this.fail.rc);
-    if (op === 0) {
-      if (a.length !== 15 || a[14] > 15 || a.slice(2, 10).some((c) => c && (c < 32 || c > 126))) return ret(1);
-      if (this.playing) return ret(3);
-      this.wtStage = { slot, name: String.fromCharCode(...a.slice(2, 10).filter(Boolean)), crc: bkR32(a, 10), data: new Uint8Array(WT.BYTES), pos: 0 };
-      this.staged = null;
-      return ret(0);
-    }
-    if (op === 4) { if (a.length !== 2) return ret(1); if (this.playing) return ret(3); this.wtStage = null; this.tables[slot] = null; this.rebuild(); this.log.push(`wt erase ${slot}`); return ret(0); }
-    const st = this.wtStage;
-    if (!st || st.slot !== slot) return ret(5);
-    if (op === 3) { this.wtStage = null; return ret(a.length === 2 ? 0 : 1); }
-    if (op === 1) {
-      const off = a[2] | a[3] << 7;
-      if (a.length < 6 || off !== st.pos) return ret(1);
-      let bytes; try { bytes = bkUnpack(a.slice(4), Math.floor((a.length - 4) / 8) * 7 + Math.max(0, (a.length - 4) % 8 - 1)); } catch { return ret(1); }
-      if (!bytes.length || bytes.length > WT.BYTES - st.pos) return ret(1);
-      if (this.playing) return ret(3);
-      st.data.set(bytes, st.pos); st.pos += bytes.length;
-      return ret(0);
-    }
-    if (a.length !== 2) return ret(1);
-    if (this.playing) return ret(3);
-    this.wtStage = null;
-    if (st.pos !== WT.BYTES || bkCrc(st.data) !== st.crc || !st.data.some((b) => b)) return ret(2);
-    this.tables[slot] = { name: cleanName(st.name), data: st.data };
-    this.log.push(`wt write ${slot}`);
-    this.rebuild(); this.listed = false;
-    return ret(0);
   }
   put(a) {
     const [op, id] = a, ret = (rc) => [op, id, rc];
@@ -591,10 +452,10 @@ export class MockUnit {
         this.staged = { id, slot, size, crc, bytes: new Uint8Array(size), pos: 0 };
         return ret(0);
       }
-      if (!RETIRED_IDS.includes(id) && ((!LRRY_IDS.includes(id) && !OLD_PATCH_IDS.includes(id)) || !this.has(id))) return ret(1);   // (the retired ids 2..5 and 8 are accepted and dropped, as editor_backup.c does for an older archive)
+      if (!LRRY_IDS.includes(id) || !this.has(id)) return ret(1);   // (the firmware refuses every id it does not list)
       const size = bkR32(a, 2), crc = bkR32(a, 7);
       const bad = size > 3840 || (id === 0 && size !== 3840) || (id === 1 && size !== this.settingsSize) ||
-        (id >= 13 && id <= 20 && size && size < 8) || (id >= 21 && id <= 23 && size && (size < 8 || size > 3584)) || (id >= 24 && id <= 26 && size && size !== WT.OBJ);
+        (id >= 21 && id <= 23 && size && (size < 8 || size > 3584));
       if (bad) return ret(1);
       if (this.playing) return ret(3);
       this.staged = { id, size, crc, bytes: new Uint8Array(size), pos: 0 };
@@ -614,25 +475,22 @@ export class MockUnit {
     if (op === 2) {
       this.staged = null;
       if (st.pos !== st.size || (st.size ? bkCrc(st.bytes) : 0) !== st.crc) return ret(2);
-      if (RETIRED_IDS.includes(id)) { this.listed = false; return ret(0); }   // (dropped)
       if (id === PATCH_ID) {                            // the store's own check (pt_rec_ok, up_put_raw): the slot and revision bytes of the record are not looked at
         if (st.size && recordProblem(st.bytes)) return ret(2);
         if (st.size) { this.setRecord(st.slot, st.bytes); this.log.push(`write patch ${st.slot}`); } else { this.patches.delete(st.slot); this.log.push(`remove patch ${st.slot}`); }
         this.listed = false;
         return ret(0);
       }
-      if (OLD_PATCH_IDS.includes(id) ? !legacyChunkOk(st.bytes) : checkObject(id, st.bytes)) return ret(2);      // (the content check)
+      if (checkObject(id, st.bytes)) return ret(2);      // (the content check)
       this.log.push(`write ${id}`);
       if (st.size) this.objs.set(id, st.bytes); else if (id >= 21 && id <= 23) this.objs.set(id, buildPatternObject(id - 21)); else this.objs.delete(id);   // (length 0 on a pattern object: its slots get their defaults, as the unit does)
-      this.fromObjects(id);
       this.listed = false;                              // (a write reuses the staging RAM: the next GET wants a fresh LIST)
       return ret(0);
     }
     return ret(1);
   }
 }
-const RETIRED_IDS = [2, 3, 4, 5, 8];
-const CATS = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER"];
+const CATS = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];
 
 // A link to a MockUnit with the real link's interface (editor/?mock=1 and the tests): request(), keepAlive(), close(), onpush.
 export class MockLink {

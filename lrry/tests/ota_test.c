@@ -3,7 +3,11 @@
 /* Host test of firmware/src/ota.c: a fake M-UPGRADE serves a real .fwsc over
  * the SysEx protocol (pack7, cmd 0x30 reads, 0xE0000000 -> "success") and a
  * simulated NOR plays the flash.
- *   cc -o ota_test tests/ota_test.c && ./ota_test FILE.fwsc
+ *   cc -o ota_test tests/ota_test.c && ./ota_test FILE.fwsc [UNIT.fwsc]
+ * UNIT.fwsc (2026-11-29, GitHub #1 / #3; owner: "Same area only"): the unit's start-up area is that package's (a unit that came with official
+ * V15 receiving FILE = official V16): an official package whose start-up area is not the unit's is refused (-5). For an official FILE the test
+ * also builds the Open V14 workbench's kind of head (FILE's own with isd_config.ini rewritten, both CRCs right): let through; with a wrong data
+ * CRC or one more byte changed elsewhere: refused.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -19,11 +23,12 @@ static uint8_t *logical;
 static size_t logical_len;
 static uint8_t rx[1024];                 /* one pending host frame (7-bit bytes) */
 static uint32_t rx_len, rx_full;
-static uint32_t now_ms, requests, ident_replies, mute_after = 0xFFFFFFFFu, bad_erase;
+static uint32_t now_ms, requests, head_reads, ident_replies, mute_after = 0xFFFFFFFFu, bad_erase;
 static int committed;
 static uint8_t committed_parm[112];
 static int32_t last_code;
 static uint8_t *corrupt_at;              /* flip a served byte (loader body) */
+static uint8_t *unit_head;               /* the unit's start-up area [0, 0x4000), NULL = the package's own */
 
 static uint32_t pack7(const uint8_t *in, uint32_t n, uint8_t *out)
 {
@@ -67,6 +72,8 @@ static int ota_wire_send(const uint8_t *p, uint32_t n)
     len = u[11] | u[12] << 8 | u[13] << 16;
     if (++requests > mute_after)
         return 0;                                         /* host gone */
+    if (addr >= 0x400u && addr < 0x4400u)
+        head_reads++;                                     /* (flash.bin's first 16 KB: the start-up area) */
     memcpy(m, "\x00\x59\x30", 3);
     m[3] = (uint8_t)(len + 8); m[4] = (uint8_t)((len + 8) >> 8); m[5] = 0;
     m[6] = 0;
@@ -146,8 +153,8 @@ static int area_erased(void)
 static void reset_dev(void)
 {
     memset(nor, 0xFF, sizeof nor);
-    memcpy(nor, logical + 0x400, 0x4000);                 /* device flash head = package flash.bin head */
-    rx_full = 0; requests = 0; ident_replies = 0; committed = 0; last_code = 0;
+    memcpy(nor, unit_head ? unit_head : logical + 0x400, 0x4000);   /* device flash head = package flash.bin head (or UNIT.fwsc's) */
+    rx_full = 0; requests = 0; head_reads = 0; ident_replies = 0; committed = 0; last_code = 0;
     mute_after = 0xFFFFFFFFu; corrupt_at = NULL; bad_erase = 0;
 }
 
@@ -185,7 +192,14 @@ int main(int argc, char **argv)
     rc = ota_session();
     printf("  %u requests\n", requests);
     bad += check("session commits", rc == 0 && committed);
-    bad += check("headers + loader + confirm, no head reads", requests >= 10 && requests <= 30);
+    {   /* (2026-11-29: was "10 .. 30 requests", stale since the loader grew (31): the point is the start-up area, read whole for the official loader only) */
+        uint8_t b0[512];
+        memcpy(b0, logical + ota_body_off() - 0x20u, 512);
+        if ((b0[0] | b0[1] << 8) == OTA_LDR_HCRC)
+            bad += check("official loader: the whole start-up area compared", head_reads == 0x4000u / 512u);
+        else
+            bad += check("own loader: no start-up area reads", head_reads == 0);
+    }
     {
         uint8_t *h = nor + 0xE0000, *p = committed_parm;
         bad += check("staged body == the package's loader", !memcmp(nor + 0xE0020, logical + ota_body_off(), 64));
@@ -220,6 +234,70 @@ int main(int argc, char **argv)
         bad += check("no 'success' -> -13, no commit, area clean", rc == -13 && !committed && area_erased());
     }
 
+    if ((logical[ota_body_off() - 0x20u] | logical[ota_body_off() - 0x1Fu] << 8) == OTA_LDR_HCRC) {   /* (only the official loader writes the head) */
+        static uint8_t uh[0x4000];
+        uint8_t e[32];
+        uint32_t at = 0, io, isz, k;
+        memcpy(uh, logical + 0x400, 0x4000);              /* the package's own head ... */
+        if (!ota_isd_find(uh, &at, e)) { bad += check("the package's head lists isd_config.ini", 0); goto done; }
+        io = ota_rd32(e + 4); isz = ota_rd32(e + 8);
+        for (k = 0; k < 34u && k < isz; k++)               /* ... with its chip settings rewritten, as the workbench does (fm1-x0x #55: 34 bytes) */
+            uh[io + k] ^= 0x5Au;
+        ota_wr16(e + 2, ota_crc16(uh + io, isz, 0));
+        ota_wr16(e, ota_crc16(e + 2, 30, 0));
+        ota_jl_enc(e, 32);
+        memcpy(uh + at, e, 32);
+        {   /* the hint for the installer page (ota_head_kind, INFO 5D 01): the package's own head and the workbench's give the same CRC */
+            int32_t own_crc, wb_crc;
+            reset_dev();
+            own_crc = ota_head_crc();
+            unit_head = uh;
+            reset_dev();
+            wb_crc = ota_head_crc();
+            printf("  start-up area CRC (OTA_HEAD_V1x): 0x%04X\n", (unsigned)own_crc);
+            bad += check("start-up area hint: valid, workbench head the same", own_crc >= 0 && wb_crc == own_crc);
+            bad += check("start-up area hint names V15 or V16", own_crc == (int32_t)OTA_HEAD_V15 || own_crc == (int32_t)OTA_HEAD_V16);
+        }
+        unit_head = uh;
+        reset_dev();
+        rc = ota_session();
+        bad += check("workbench chip settings on the unit: commits", rc == 0 && committed);
+        uh[io + isz - 1u] ^= 0x01;                         /* the settings changed once more, their CRC not: damaged */
+        reset_dev();
+        rc = ota_session();
+        bad += check("same, the settings' CRC wrong: -5, no commit", rc == -5 && !committed && area_erased());
+        uh[io + isz - 1u] ^= 0x01;
+        uh[0x1000] ^= 0x01;                                /* one more byte changed, in the boot program */
+        reset_dev();
+        rc = ota_session();
+        bad += check("same, the boot program changed: -5, no commit", rc == -5 && !committed && area_erased());
+        uh[0x1000] ^= 0x01;
+        unit_head = NULL;
+    }
+    if (argc > 2) {                                       /* the unit's start-up area from another package */
+        static uint8_t uh2[0x4000];
+        uint8_t *u = malloc(0x200000);
+        size_t un;
+        int other;
+        f = fopen(argv[2], "rb");
+        if (!f) { perror(argv[2]); return 2; }
+        un = fread(u, 1, 0x200000, f);
+        fclose(f);
+        if (un < 20 * 48 + 0x4400) { printf("%s: too short for a package\n", argv[2]); return 2; }
+        memcpy(uh2, u + 20 * 48 + (0x400 - 20 * 47), 0x4000);   /* logical 0x400 = raw 0x400 + 20 (the 20 marker bytes are in the first 960) */
+        other = memcmp(uh2, logical + 0x400, 0x4000) != 0;
+        unit_head = uh2;
+        reset_dev();
+        rc = ota_session();
+        printf("  unit head from %s: %d (%u requests)\n", argv[2], rc, requests);
+        if ((logical[ota_body_off() - 0x20u] | logical[ota_body_off() - 0x1Fu] << 8) == OTA_LDR_HCRC && other)
+            bad += check("official package, unit on another start-up area: -5", rc == -5 && !committed && area_erased());
+        else
+            bad += check("unit's start-up area kept by this package: commits", rc == 0 && committed);
+        unit_head = NULL;
+        free(u);
+    }
+done:
     printf("%s\n", bad ? "OTA TEST FAILED" : "ota test passed");
     return bad != 0;
 }

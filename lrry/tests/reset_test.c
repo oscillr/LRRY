@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* L/RRY 0.2.9: OCT- held + a knob turned = that card to its DEFAULT (ui_input.c knob_reset), and OCT- / OCT+ move the octave when LET GO (oct_rel).
- *   RESET      a plain parameter (AMP ENV ATK), PERFORM's four cards, MIXER's LEVEL 1 / LEVEL 2 / PAN 1 / PAN 2 (0.2.25: GLO's first page; item 117 order), MODE's BAL, TEMPO (BPM, SWG): to the table's default / the natural
+ *   RESET      a plain parameter (AMP ENV ATK), PERFORM's four cards, MIXER: OSC 1's LEVEL / PAN / BUS (layout A, 2026-11-24), TEMPO (BPM, SWG): to the table's default / the natural
  *              zero; once per gesture ("RESET .." in the header), the turn is not applied, further detents are ignored until the knob has been still ~300 ms
- *              (also after OCT- is let go); a card that is not drawn (MIXER PAN in DUEL mode) and an action page: nothing; normal turning is unchanged
+ *              (also after OCT- is let go); an action page: nothing; normal turning is unchanged
  *   OCTAVE     a tap moves it on release (not on press); OCT- used as a modifier moves no octave; both together still reset it to 0
  * Built and run by LRRY/host_tests.sh (name: reset): the UI sources against ui_test.c's stub display and knobs. */
 #define UI_TEST_NO_MAIN 1
@@ -81,61 +81,22 @@ int main(void)
     btn_down(B_OCTDN); frame(); btn_up(B_OCTDN); frame(); frame();
     expect("  .. the next tap is a tap again (the modifier flag is gone)", song.octave == -1);
 
-    /* PERFORM */
-    page("AMP ENV");
-    ui.perf = 1; frames(32);
-    morph_act(MQ_FADER, morph_mask(song.sel), 60u, song.sel);
-    perf_space = 40; perf_filt = -50; perf_depth = 30;
+    /* MIXER: OSC 1 (layout A, owner 2026-11-24: GLO's second page, after ROUTING: K1 LEVEL, K2 PAN, K3 BUS) */
+    page("MIXER: OSC 1");
+    XV(TSEL, X_O1LVL) = 40; XV(TSEL, X_O1PAN) = 20; XV(TSEL, X_O1BAL) = -30;
     btn_down(B_OCTDN); frame();
     turn(EN_K1, 1);
-    expect("PERFORM K1 MORPH: 0 (A)", morph_fader_of(song.sel) == 0u);
+    expect("MIXER: OSC 1 K1 LEVEL: its default", XV(TSEL, X_O1LVL) == XTP[X_O1LVL].def);
     quiet(); turn(EN_K2, 1);
-    expect("PERFORM K2 SPACE: 0", perf_space == 0);
-    quiet(); turn(EN_K3, -1);
-    expect("PERFORM K3 FILTER: 0", perf_filt == 0);
-    quiet(); turn(EN_K4, -1);
-    expect("PERFORM K4 DEPTH: 100", perf_depth == 100);
-    btn_up(B_OCTDN); frame(); frame();
-    quiet();
-    turn(EN_K3, 5);
-    expect("PERFORM without OCT-: normal turn", perf_filt == 5);
-    ui.perf = 0;
-
-    /* MIXER (0.2.25 layout round: GLO's first page, item 117 order K1 LEVEL 1, K2 LEVEL 2, K3 PAN 1, K4 PAN 2; the mutes are keys, SPACE is PERFORM's) */
-    page("MIXER");
-    lrry_mode_req = DM_STEREO;
-    trk[0].p[P_LEVEL] = 40; trk[0].p[P_PAN] = 20; trk[1].p[P_LEVEL] = 30; trk[1].p[P_PAN] = -20; trk[0].p[P_REV] = 60; perf_space = 40;
-    btn_down(B_OCTDN); frame();
-    turn(EN_K1, 1);
-    expect("MIXER K1 LEVEL 1: its default", trk[0].p[P_LEVEL] == TP[P_LEVEL].def);
-    quiet(); turn(EN_K2, 1);
-    expect("MIXER K2 LEVEL 2: its default", trk[1].p[P_LEVEL] == TP[P_LEVEL].def);
+    expect("MIXER: OSC 1 K2 PAN: its default", XV(TSEL, X_O1PAN) == XTP[X_O1PAN].def);
     quiet(); turn(EN_K3, 1);
-    expect("MIXER K3 PAN 1: centre", trk[0].p[P_PAN] == 0);
-    quiet(); turn(EN_K4, -1);
-    expect("MIXER K4 PAN 2: centre; SPACE and the REV send untouched", trk[1].p[P_PAN] == 0 && perf_space == 40 && trk[0].p[P_REV] == 60);
+    expect("MIXER: OSC 1 K3 BUS: its default", XV(TSEL, X_O1BAL) == XTP[X_O1BAL].def);
     btn_up(B_OCTDN); frame(); frame();
     expect("  .. (the hold was a modifier: no octave on release)", song.octave == 0);
     song.octave = 0;
-    lrry_mode_req = DM_SPLIT;
-    trk[0].p[P_PAN] = 20;
-    quiet();
-    btn_down(B_OCTDN); frame(); turn(EN_K3, 1); btn_up(B_OCTDN); frame(); frame();
-    expect("MIXER PAN 1 (K3) in DUEL mode (no card): nothing", trk[0].p[P_PAN] == 20 && song.octave == 0);
-    lrry_mode_req = DM_STEREO;
-    perf_space = 0;
-
-    /* MODE: K2 (item 157: no BALANCE card; nothing to reset; item 160: the balance is the two MIXER LEVELs, PERFORM's SELECT, not touched here) */
-    page("MODE");
-    trk[0].p[P_LEVEL] = 100, trk[1].p[P_LEVEL] = 112;
-    btn_down(B_OCTDN); frame(); turn(EN_K2, -1); btn_up(B_OCTDN); frame();
-    printf("reset: MODE OCT- + K2: octave after %d\n", (int)song.octave);
-    expect("MODE K2 (no card): OCT- + the knob resets nothing, the LEVELs stay", trk[0].p[P_LEVEL] == 100 && trk[1].p[P_LEVEL] == 112 && !said_reset());
-    trk[0].p[P_LEVEL] = trk[1].p[P_LEVEL] = 112;
-    song.octave = 0;
 
     /* the REVERB page's LOCUT (0.2.14): K4, to its default 75 (299 Hz; 61 = 88 Hz up to 0.2.21); and a turn is a turn, 1 step */
-    page("REVERB");
+    page("REVERB 1/2");
     song.g[G_RLOCUT] = 0;
     turn(EN_K4, 3);
     expect("REVERB K4 LOCUT: a plain turn moves it", song.g[G_RLOCUT] == 3 && !said_reset());
@@ -181,7 +142,7 @@ int main(void)
     btn_up(B_OCTDN); frame(); frame();
 
     /* 0.2.10: the QUICK EDIT layers reset their cards too (ui_layer.c layer_quick_reset); OCT- then neither puts back nor moves the octave */
-    page("MIXER");
+    page("MIXER: OSC 1");
     btn_down(B_ENV); frames(640);
     expect("QUICK ENV open", ui.layer == LAYER_ENV);
     TSEL->p[P_ATK] = 90; ui.msg_t = 0;
@@ -194,7 +155,7 @@ int main(void)
     btn_up(B_OCTDN); frame(); frame();
     expect("  .. OCT- let go: no octave", song.octave == 0);
     btn_up(B_ENV); frames(64); quiet();
-    page("MIXER");
+    page("MIXER: OSC 1");
     btn_down(B_ARP); frames(640);
     TSEL->p[P_AOCT] = (int16_t)(TP[P_AOCT].def + 2);
     btn_down(B_OCTDN); frame(); turn(EN_K4, -1); btn_up(B_OCTDN); frame(); frame();
@@ -202,27 +163,28 @@ int main(void)
     btn_down(B_OCTDN); frame(); btn_up(B_OCTDN); frame(); frame();
     expect("  .. a plain OCT- tap there is still the octave", song.octave == -1);
     btn_up(B_ARP); frames(64); quiet();
-    page("MIXER");
-    init_engine_of(TSEL, 2u);                                 /* PHASE: QUICK FILTER is the multimode filter's CUT RES MODE + AMP REL */
-    {
+    page("MIXER: OSC 1");
+    {   /* QUICK EDIT (layout A, owner 2026-11-24): K1 MULTI CUTOFF, K2 TWIN CUTOFF (filter 2 on) */
         int16_t c0, r0;
-        TSEL->p[P_FREEB] = (int16_t)(TP[P_FREEB].def + 20);
-        r0 = TSEL->p[P_FREEB];
+        TSEL->p[P_TWTYPE] = 1;
+        XV(TSEL, X_LINK) = 0;                           /* (LINK off: K2 is TWIN CUTOFF itself, not the OFFSET) */
+        TSEL->p[P_CUT2] = (int16_t)(track_desc(TSEL, P_CUT2)->def - 20);   /* (the card's own default: TWIN CUTOFF reads 82 with LINK off, tw_desc) */
+        r0 = TSEL->p[P_CUT2];
         c0 = TSEL->p[P_FREEA];
         btn_down(B_EDIT); frames(640);
-        expect("QUICK FILTER open", ui.layer == LAYER_EDIT);
+        expect("QUICK EDIT open", ui.layer == LAYER_EDIT);
         turn(EN_K1, -4);
-        expect("  CUT turned", TSEL->p[P_FREEA] != c0);
+        expect("  MULTI CUTOFF turned", TSEL->p[P_FREEA] != c0);
         quiet(); ui.msg_t = 0;
         btn_down(B_OCTDN); frame(); turn(EN_K2, 1);
-        expect("QUICK FILTER + OCT- + KNOB 2: RES to its default, said", TSEL->p[P_FREEB] == TP[P_FREEB].def);
+        expect("QUICK EDIT + OCT- + KNOB 2: TWIN CUTOFF to its default, said", TSEL->p[P_CUT2] == track_desc(TSEL, P_CUT2)->def);
         btn_up(B_OCTDN); frame(); frame();
-        expect("  .. OCT- let go after the reset: no put back (CUT stays turned), no octave",
-               TSEL->p[P_FREEA] != c0 && TSEL->p[P_FREEB] == TP[P_FREEB].def && song.octave == 0 && !msg_is("VALUES PUT BACK"));
+        expect("  .. OCT- let go after the reset: no put back (MULTI CUTOFF stays turned), no octave",
+               TSEL->p[P_FREEA] != c0 && TSEL->p[P_CUT2] == track_desc(TSEL, P_CUT2)->def && song.octave == 0 && !msg_is("VALUES PUT BACK"));
         quiet();
         btn_down(B_OCTDN); frame(); btn_up(B_OCTDN); frame(); frame();
-        expect("  .. a plain OCT- tap: put back as it opened (CUT and RES), no octave",
-               TSEL->p[P_FREEA] == c0 && TSEL->p[P_FREEB] == r0 && song.octave == 0 && msg_is("VALUES PUT BACK"));
+        expect("  .. a plain OCT- tap: put back as it opened (both cutoffs), no octave",
+               TSEL->p[P_FREEA] == c0 && TSEL->p[P_CUT2] == r0 && song.octave == 0 && msg_is("VALUES PUT BACK"));
         btn_up(B_EDIT); frames(64);
     }
 

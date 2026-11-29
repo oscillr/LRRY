@@ -32,7 +32,7 @@ export function createRollView(app, p, opts) {
   const cells = [];
   const inertSeq = (id) => () => (state().arpSeq ? "SEQ ARP" : null);                       // DIV, SWG, GATE: the arp's own RATE / GATE time the steps in the arp's SEQ mode
   const mk = (id, inert) => { const c = opts.cell(id, inert); cells.push(c); return c; };
-  const ctl = h("div", { class: "grid rollctl" }, [mk(ID.P_SLEN), mk(ID.P_SDIV, inertSeq(ID.P_SDIV)), mk(ID.P_SSWING, inertSeq(ID.P_SSWING)), mk(ID.P_SGATE, inertSeq(ID.P_SGATE))].map((c) => c.el));
+  const ctl = h("div", { class: "grid rollctl" }, [mk(ID.P_SLEN), mk(ID.P_SDIV, inertSeq(ID.P_SDIV)), mk(ID.P_SGATE, inertSeq(ID.P_SGATE))].map((c) => c.el));
   const btn = (text, title, fn, cls = "ghost small") => h("button", { type: "button", class: cls, text, title, onclick: fn });
   const bUndo = btn("Undo", "Undo the last edit (Ctrl+Z)", () => doUndo()), bRedo = btn("Redo", "Redo (Ctrl+Shift+Z or Ctrl+Y)", () => doRedo());
   const bCopy = btn("Copy", "Copy the pattern (the first LEN steps); Paste works on either part", () => { const n = st.copy(); say(`Copied ${n} steps of PART ${p + 1}.`, "good"); update(); });
@@ -389,8 +389,8 @@ export function createRollView(app, p, opts) {
     refresh() { if (!destroyed) update(); },
     attach() { ro?.observe(scroller); if (!timer) timer = setInterval(readModules, 3000); readModules(); if (!st.loaded || st.stale) st.load(); layout(); },
     focus() { grid.focus(); },
-    cellCenter(step, pitch) { reveal(step, pitch); const r = grid.getBoundingClientRect(); return { x: r.left + (step + 0.5) * cw, y: r.top + pitchY(pitch) + rh / 2, right: r.left + (step + 1) * cw }; },   // (the browser test)
-    laneCenter(step) { const r = laneGrid.getBoundingClientRect(); return { x: r.left + (step + 0.5) * cw, top: r.top, bottom: r.bottom }; },
+    cellCenter(step, pitch) { reveal(step, pitch); grid.closest('.rscroll')?.scrollIntoView({ block: 'nearest' }); const r = grid.getBoundingClientRect(); return { x: r.left + (step + 0.5) * cw, y: r.top + pitchY(pitch) + rh / 2, right: r.left + (step + 1) * cw }; },   // (the browser test)
+    laneCenter(step) { laneGrid.scrollIntoView({ block: 'nearest' }); const r = laneGrid.getBoundingClientRect(); return { x: r.left + (step + 0.5) * cw, top: r.top, bottom: r.bottom }; },
     pollModules: readModules,
     undo: doUndo, redo: doRedo,
     select: (start, pitch) => select({ start, pitch }),

@@ -43,10 +43,11 @@ static int lfo(void)
     track_t *t;
     double worst = 0;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     bad += check("LFO 2 defaults: SYNC OFF, TRIG FREE (0.2.2; was NOTE), POL BI; QUANTIZE ON",
-                 !TP[P_LSYNC].def && TP[P_LTRIG].def == 1 && !TP[P_LPOL].def && TP[P_SQNT].def == 1 && !t->p[P_LSYNC] &&
-                 t->p[P_LTRIG] == 1 && !t->p[P_LPOL] && t->p[P_SQNT] == 1);
+                 !TP[P_LSYNC].def && TP[P_LTRIG].def == 1 && !TP[P_LPOL].def && TP[P_SQNT].def == 1 && t->p[P_SQNT] == 1);   /* (2026-11-27: the defaults; the power-on patch's own
+                                                         * LFO 2 SYNC / TRIG / POL are that patch's (L/RRY's 128 patches set them), not the defaults) */
+    t->p[P_LWAVE] = 0;                               /* (SIN: the L/RRY INIT has TRI) */
     for (i = 0; i < 128u; i += 7u) {                 /* SYNC OFF: RATE's table, the value as before */
         uint32_t ph = 0x12345678u;
         t->p[P_LRATE] = (int16_t)i;
@@ -101,7 +102,8 @@ static int lfo(void)
     trk_note_on(t, 60, 100);
     ok = t->lfo_ph == 32u << 25 && t->lfo_fade == 0;
     trk_all_off(t);
-    for (b = 0; b < 2000u; b++) env_tick(t, &t->v[0]);
+    vs_block();                                      /* (the next block: the note-start stagger, VS_MAX 1, lets one new voice a block) */
+    for (b = 0; b < 2000u; b++) env_tick(t, &t->v[0], 4096);   /* (4096: no ANALOG DRIFT factor, the envelope as before; the third argument since 2026-11-26) */
     for (i = 0; i < NVOICE; i++) t->v[i].gate = 0;
     t->p[P_LTRIG] = 1;
     t->lfo_ph = 0x55555555u;
@@ -145,11 +147,11 @@ static int lfo(void)
         int32_t g[4];
         t->p[P_M1SRC] = MS_LFO; t->p[P_M1DST] = MD_AMP; t->p[P_M1AMT] = 63;
         t->lfo_fade = 32767;
-        /* (0.2.25: mapping probes: each value at once, not through the matrix's source slew: mx_sl[].ok cleared before each) */
-        t->p[P_LPOL] = 0; t->lfo_val = 0; mx_sl[0].ok = 0; mod_begin(t); g[0] = trk[0].mdw.gain; mod_end(t);
-        t->p[P_LPOL] = 1; t->lfo_val = 0; mx_sl[0].ok = 0; mod_begin(t); g[1] = trk[0].mdw.gain; mod_end(t);
-        t->lfo_val = 16384; mx_sl[0].ok = 0; mod_begin(t); g[2] = trk[0].mdw.gain; mod_end(t);
-        t->p[P_LPOL] = 0; t->lfo_val = -32768; mx_sl[0].ok = 0; mod_begin(t); g[3] = trk[0].mdw.gain; mod_end(t);
+        /* (0.2.25: mapping probes: each value at once, not through the matrix's source slew: mx_sl.ok cleared before each) */
+        t->p[P_LPOL] = 0; t->lfo_val = 0; mx_sl.ok = 0; mod_begin(t); g[0] = trk.mdw.gain; mod_end(t);
+        t->p[P_LPOL] = 1; t->lfo_val = 0; mx_sl.ok = 0; mod_begin(t); g[1] = trk.mdw.gain; mod_end(t);
+        t->lfo_val = 16384; mx_sl.ok = 0; mod_begin(t); g[2] = trk.mdw.gain; mod_end(t);
+        t->p[P_LPOL] = 0; t->lfo_val = -32768; mx_sl.ok = 0; mod_begin(t); g[3] = trk.mdw.gain; mod_end(t);
         bad += check("  the matrix's LFO > AMP: UNI 0 = BI -1 (closed), UNI 0.5 = BI 0", g[1] == g[3] && abs(g[2] - g[0]) < 64 &&
                      g[1] < 1000);
         t->p[P_M1SRC] = t->p[P_M1DST] = t->p[P_M1AMT] = 0;
@@ -157,9 +159,9 @@ static int lfo(void)
     }
     bad += check("LFO 2 is no automation (motion_param), its page TRIG PHS POL after LFO (LFO's family)",
                  !motion_param(P_LSYNC) && !motion_param(P_LTRIG) && !motion_param(P_LPOL) && !motion_param(P_SQNT) &&
-                 !motion_param(PL_LN7) && motion_param(P_E0) && PAGES[5].id[0] == P_LTRIG && !strcmp(PAGES[5].title, "LFO 1 TRIG") &&
+                 !motion_param(PL_LN7) && motion_param(P_ATK) && PAGES[5].id[0] == P_LTRIG && !strcmp(PAGES[5].title, "LFO 1 TRIG") &&
                  PAGES[5].fam == FAM_LFO && PAGES[4].graph == GR_LFO && !strcmp(PAGES[6].title, "LFO 1 DEST"));   /* (L/RRY:
-                                                          * ENV 2, ENV 2 DEST before them; Felucca's "LFO 2" page is LFO SYNC) */
+                                                          * ENV 2, ENV 2 DEST before them) */
     go_page(GR_LFO);
     page_entered();
     frame();
@@ -180,13 +182,15 @@ static track_t *seq1(uint32_t qntz)
 {
     track_t *t;
     ui_power_on();
-    t = &trk[0];
+    t = &trk;
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
     t->p[P_SDIV] = 2;
     t->p[P_SGATE] = 64;
     t->p[P_SSWING] = 0;
     t->p[P_VOICE] = V_POLY;
+    t->p[P_AMODE] = 0;                               /* (2026-11-27: the power-on patch plays its ARP; the sequencer and its recording are tested without it) */
+    t->p[P_ATGT] = 0;                                /* (and ARP TARGET ALL: where a case turns the arp on, it plays the notes, as the classic arp) */
     t->p[P_SQNT] = (int16_t)qntz;
     song.g[G_SWING] = 0;
     song.g[G_BPM] = 120;
@@ -234,7 +238,7 @@ static int nudge(void)
 
     /* live recording: the time of a note into a fresh step */
     t = seq1(1);
-    song.sel = 0;
+    
     song.rec = 1;
     seq_start();
     seq_tick(t, CTL);                                /* step 1 has started */
@@ -259,8 +263,8 @@ static int nudge(void)
     seq_stop();
     bad += check("REC: a note's time in its fresh step (+3/16, -4/16 into the next, rounded); a chord keeps the first's", ok);
     t = seq1(1);
-    song.sel = 0; song.rec = 1;
-    t->p[P_SSWING] = 100;                            /* even steps 1.4 x: a note just before the middle */
+    song.rec = 1;
+    song.g[G_SWING] = 100;                           /* even steps 1.4 x: a note just before the middle */
     seq_start();
     seq_tick(t, CTL);
     t->seq_pos = step_samples(t, P16, 0) / 2u - 4u;
@@ -269,7 +273,7 @@ static int nudge(void)
     seq_stop();
     bad += check("  a note 0.7 of a step late (SWING 100): +7, the most", step_nudge(&t->step[0]) == 7);
     t = seq1(1);
-    song.sel = 0; song.rec = 1;
+    song.rec = 1;
     t->p[P_AMODE] = 1;                               /* the ARP: what it plays, as it plays it */
     seq_start();
     seq_tick(t, CTL);
@@ -341,7 +345,7 @@ static int nudge(void)
                  !memcmp(nt, nt2, n));
     /* ... with SWING and a chance roll on the way: the shared generator called in the same order */
     t = seq1(1);
-    t->p[P_SSWING] = 60;
+    song.g[G_SWING] = 60;   /* (2026-11-24: one swing, TEMPO's) */
     for (i = 0; i < 16u; i++) {
         note_step(t, i, 50u + i, 0);
         step_set_chance(&t->step[i], 50);
@@ -362,16 +366,19 @@ static int nudge(void)
 
     /* live recording into a step whose nudged play is still to come: not played twice */
     t = seq1(0);
-    song.sel = 0; song.rec = 1;
+    song.rec = 1;
     note_step(t, 0, 60, 6);
     seq_start();
     {
         uint32_t v0 = vage, b, ons;
+        vs_block();
         seq_tick(t, CTL);                            /* step 1 starts; its play latched at 6/16 */
         input_on(t, 67, 100);                        /* (at 0: into step 1, a chord with 60) */
         ons = vage - v0;
-        for (b = 1; b < P16 / CTL; b++)
+        for (b = 1; b < P16 / CTL; b++) {
+            vs_block();                              /* (events_block's head: the note-start stagger counts a block) */
             seq_tick(t, CTL);
+        }
         ok = vage - v0 == 2u && ons == 1u && t->step[0].n == 2u;
         input_off(t, 67);
     }
@@ -380,7 +387,7 @@ static int nudge(void)
 
     /* the controls: SEQ > AUTOMATION's QUANTIZE and NUDGE rows, STEP with steps held + PRESETS */
     t = seq1(1);
-    song.sel = 0;
+    
     note_step(t, 3, 63, 0);
     {
         uint16_t rw[EV_ROWS];
@@ -421,7 +428,6 @@ static int nudge(void)
         bad += check("  EDIT: back to 0 (the row goes)", ok && ev_list(rw) == n);
         t->p[P_SQNT] = 1;
     }
-    /* (L/RRY: the DRUM grid on STEP, a step key held + the PRESETS knob, is gone with the DRUM engine) */
     return bad;
 }
 
@@ -431,15 +437,15 @@ static int motion128(void)
     int bad = 0, ok = 1;
     uint32_t i;
     track_t *t = seq1(1);
-    for (i = 0; i < MOTION_MAX - 1u; i++)            /* 127 on track 2 (L/RRY: two tracks; the 127 records need 64 steps x 2 ids) */
-        ok &= !motion_set_event(&trk[1], i % NSTEP, i / NSTEP ? P_DLY : P_REV, 5);
-    ok &= !motion_set_event(t, 3, P_REV, 90) && motion.count == MOTION_MAX && motion_set_event(t, 4, P_REV, 1) == 2;
+    for (i = 0; i < MOTION_MAX - 1u; i++)            /* 127 on the part (L/RRY: one part; 64 steps of DEC, 63 of SUS, the matrix's destinations) */
+        ok &= !motion_set_event(t, i % NSTEP, i / NSTEP ? P_SUS : P_DEC, 5);
+    ok &= !motion_set_event(t, 3, P_ATK, 90) && motion.count == MOTION_MAX && motion_set_event(t, 4, P_ATK, 1) == 2;
     seq_start();
     for (i = 0; i < 4u * P16 / CTL + 2u; i++)
         seq_tick(t, CTL);
-    ok &= t->seq_idx == 4u && t->p[P_REV] == 90;
+    ok &= t->seq_idx == 4u && t->p[P_ATK] == 90;
     seq_stop();
-    bad += check("MOTION: 128 records shared, the 128th (stored last) plays at its step; the 129th refused", ok);
+    bad += check("MOTION: 128 records, the 128th (stored last) plays at its step; the 129th refused", ok);
     return bad;
 }
 

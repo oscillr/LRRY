@@ -22,7 +22,7 @@
 #define DEP_AMT(a) MX_AMT(a)                        /* the direct depth cards (voice.c, chain_f2.c): the same rule */
 
 enum {                          /* slot numbers (the wide id is 128 + slot) */
-    X_ROUTE,                    /* X0  128  TWIN ROUTE: SERIES, PARALLEL = 0..1 (SERIES) */
+    X_ROUTE,                    /* X0  128  TWIN ROUTE: SERIES, PARALLEL = 0..1 (PARALLEL since 2026-11-21) */
     X_LINK,                     /* X1  129  TWIN LINK: OFF, ON = 0..1 (ON) */
     X_KTRK2,                    /* X2  130  TWIN KEY TRK 2: -63..+63 (0) */
     X_ENV2,                     /* X3  131  TWIN ENV 2 (to CUTOFF 2): -64..+63 (0) */
@@ -31,7 +31,7 @@ enum {                          /* slot numbers (the wide id is 128 + slot) */
     X_SUBLVL,                   /* X6  134  SUB LEVEL: 0..127 (0 = not run) */
     X_SUBOCT,                   /* X7  135  SUB OCTAVE: -2, -1, 0 stored 0..2 (-1) */
     X_SUBWAVE,                  /* X8  136  SUB WAVE: SINE, TRI, SQUARE, PULSE = 0..3 (SINE) */
-    X_SUBHARM,                  /* X9  137  SUB HARMONICS: 0..127 (0 = not run) */
+    X_SUBBAL,                   /* X9  137  SUB BAL (owner 2026-11-23): the SUB's A / B balance, 0..127, 0 = bus A only (the SUB's place before: every patch keeps its sound), 64 both, 127 bus B only. Was SUB HARMONICS, never played */
     X_CYMODE,                   /* X10 138  CYCLE MODE: LOOP, ONCE = 0..1 */
     X_CYRISE,                   /* X11 139  CYCLE RISE: 0..127 */
     X_CYFALL,                   /* X12 140  CYCLE FALL: 0..127 */
@@ -51,8 +51,7 @@ enum {                          /* slot numbers (the wide id is 128 + slot) */
     X_LFO1LVL,                  /* X25 153  LFO 1 LEVEL (its master depth): 0..127, default 127 = as before the card existed */
     X_LFO2LVL,                  /* X26 154  LFO 2 LEVEL: 0..127, default 127 */
     /* X27: STRUM (L/RRY 1.1 item 144, owner 2026-10-27): the CHORD page's K3, the time between the tones of a chord one key (or one MIDI note) plays, low to high: 0 = OFF (all
-     * tones at once, as before), 1..100 ms (seq.c strum_block). STORED WITH THE PATCH (no core id is free: P_COUNT is 127 and every store counts it; this slot was already in every record,
-     * multi, project and the editor protocol at its default 0, so no format changes). L/RRY 1.1 had the patch's KEY OFFSET here for a while (removed 2026-10-27, item 141) and then a spare;
+     * tones at once, as before), 1..100 ms (seq.c strum_block). STORED WITH THE PATCH (no core id is free: P_COUNT is 127 and every store counts it; this slot was already in every record,. L/RRY 1.1 had the patch's KEY OFFSET here for a while (removed 2026-10-27, item 141) and then a spare;
      * an older save that left a value here plays it as a STRUM time (no-backcompat rule) */
     X_STRUM,                    /* X27 155  STRUM: 0..100 ms (0 OFF) */
     /* L/RRY phase 4.3a (docs: LRRY/PARAM_LIST.md): the stereo voice's parameters that have no old id. Stored -64..+127 like every slot. The old ids that the voice keeps (cutoff, RES, MODE, SLOPE of
@@ -70,10 +69,15 @@ enum {                          /* slot numbers (the wide id is 128 + slot) */
     X_FAPAN, X_FBPAN,           /* X52 X53 180 181  FILTER A PAN, FILTER B PAN (the units' levels are fixed at unity: the slot budget, see below) */
     X_DATYPE, X_DAPAN, X_DALVL, /* X54..X56 182..184  DIRT A: TYPE (OFF SOFT HARD FOLD FUZZ CRUSH), PAN, LEVEL (127); its DRIVE is P_DRV2 (on CRUSH: the bit depth) */
     X_DBTYPE, X_DBDRV, X_DBPAN, X_DBLVL,   /* X57..X60 185..188  DIRT B: TYPE, DRIVE 0..127 (0), PAN, LEVEL */
-    X_DSER,                     /* X61 189  DIRT ROUTE: PARALLEL / SERIES (PARALLEL) */
+    X_E2PIT,                    /* X61 189  FILTER ENV to PITCH (owner 2026-11-23, FILTER ENV DEST K3), -64..+63 (0), the same scale as AMP ENV DEST's PITCH (voice.c). Was DIRT ROUTE (retired 2026-11-22, LAYOUT): an older save's 1 here is a small pitch depth (OWNER_RULES C8: old patches do not matter) */
     X_SUBPAN,                   /* X62 190  SUB PAN: -64..+63 (0), the SUB LAYER's pan (a mono source: the pan law). Phase 50; the slot was OUTPUT MID (removed) */
     X_RETIRED63                 /* X63 191  NOISE TYPE since PHASE58 (X_NZTYPE): WHITE PINK BROWN = 0..2 (0); was the retired OUTPUT SIDE. Never morphs or rolls, no matrix destination */
 };
+/* LAYOUT (X_ROUTE, owner 2026-11-22; lrry_voice.c LRRY_LAYOUT): the layouts where filter A feeds filter B (SANDWICH, CHAIN) and where both DIRT units are on one signal (FLT>DIRT, CHAIN),
+ * for the pictures and the MORPH checks that once read ROUTE SERIES / DIRT ROUTE SERIES */
+#define LAY_FSER(v) ((v) == 1 || (v) == 5)
+#define LAY_DSER(v) ((v) == 4 || (v) == 5)
+
 /* (2026-11-01, PHASE58: X63 is NOISE TYPE: WHITE PINK BROWN = 0..2, default 0. The old name stays the slot's name; the budget's MID / SIDE term below is gone) */
 #define X_NZTYPE X_RETIRED63
 /* NX is 64 at the most: the motion records name a target in one byte, the slots' wide ids 128 .. 128 + NX - 1 and the virtual targets 192 + the destination number (core.h MOTION_VBASE, 64 destinations,
@@ -103,11 +107,8 @@ _Static_assert(X_CYSYNC == 14 && X_LFO2LVL == 26 && X_STRUM == 27 && X_RETIRED63
  * (P_ALLOC, P_DKNOTE, P_ROOT, P_SCALE, P_FTYPE) no longer exist, so nothing can read a retired meaning by mistake. */
 _Static_assert(P_TWTYPE == 43 && P_CUT2 == 106 && P_RES2 == 25 && P_DRV2 == 26 && P_BLEND == 101, "ext.h: the five TWIN ids");
 int32_t cycle_value(track_t *t, voice_t *v);   /* the CYCLE source for voice v (job F fills it; job B's stub returns 0) */
-int twin_on(const track_t *t);                                   /* TWIN FILTER (job E, chain_f2.c) for the pages: TYPE is not OFF */
+int twin_on(const track_t *t);                                   /* TWIN FILTER for the pages (params.c): TYPE is not OFF */
 void twin_link_set(track_t *t, int on);                          /* LINK on / off, keeping the sound (CUTOFF 2 converted between OFFSET and CUTOFF with filter 1's knob) */
-void twin_type_set(track_t *t, int type);                        /* TYPE (TT_*): refuses COMB on WAVE / PHYS; resets RES 2 and CUTOFF 2 to the new kind's defaults on entering or leaving COMB */
+void twin_type_set(track_t *t, int type);                        /* TYPE (TT_*): resets RES 2 and CUTOFF 2 to the new kind's defaults on entering or leaving COMB */
 int32_t twin_graph_db(const track_t *t, int which, uint32_t hz); /* the graph: 1/16 dB of filter 1 (0), filter 2 (1) or the whole chain (2) at hz (twin_graph.c) */
-void chain_sub(track_t *t, voice_t *v, int32_t *tmp, uint32_t n, const vmod_t *m);                 /* chain stage: SUB (job F) */
-void chain_f2_pre(track_t *t, voice_t *v, int32_t *tmp, int32_t *dry, uint32_t n);                 /* chain stage: before filter 1, DRIVE in PARALLEL and the unfiltered signal kept in dry (job E) */
-void chain_f2(track_t *t, voice_t *v, int32_t *tmp, int32_t *dry, uint32_t n, const vmod_t *m, int32_t uc);     /* chain stage: filter 2 and DRIVE (job E; dry is chain_f2_pre's) */
 #endif

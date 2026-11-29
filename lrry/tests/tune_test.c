@@ -8,6 +8,9 @@
  *   4. the texts: '440.0' Hz in the descriptor, the menu row; a value out of range reads 440.0.
  *   build/host/tune_test            (LRRY/host_tests.sh "tune") */
 #define main hostsim_main
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "hostsim.c"
 #undef main
 
@@ -20,7 +23,7 @@ static void check(const char *what, int ok)
 
 static int32_t out_buf[2 * CTL];
 static uint64_t hash;
-static float ren_l[2 * FS];
+static float *ren_l;                                    /* (2 FS samples, shared with each render's child: mmap) */
 static void blocks(uint32_t n, int keep, uint32_t at)
 {
     uint32_t i, k;
@@ -50,30 +53,50 @@ static void fresh(void)
     vage = 0;
     rng_state = 0x1234567u;
     mod_seed = 0x2545F491u;
-    memset(trk, 0, sizeof trk);
-    memset(&trk[0].mdw, 0, sizeof trk[0].mdw);
+    memset(&trk, 0, sizeof trk);
+    memset(&trk.mdw, 0, sizeof trk.mdw);
     host_tracks_init();
-    for (k = 0; k < NPART; k++)
-        host_preset(&trk[k], k ? 0u : 0u, 0u);
-    song.sel = 0;
+    host_ds_load(&trk, 0u);
+    
     hash = 0xCBF29CE484222325ull;
 }
 
-/* ANALOG, a sine (WAVE 3), no sends, note n held 2.5 s; returns the hash of the whole render; ren_l holds the left channel from 0.4 s */
+static uint64_t sine_note_in(uint32_t note, int32_t tune);
+/* (2026-11-27) each render in a fork()ed child (as tests/velaccent_test.c): the parts of a sound that run on from one render to the next (LFO 2, ANALOG DRIFT's walk,
+ * the voices' states) made two renders of the same note in one process differ; fresh() clears what the test knew of. The firmware is unchanged */
+static uint64_t *sn_h;
 static uint64_t sine_note(uint32_t note, int32_t tune)
 {
-    track_t *t = &trk[0];
+    pid_t pid;
+    if (!sn_h) {
+        sn_h = mmap(0, sizeof *sn_h, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+        ren_l = mmap(0, 2u * FS * sizeof *ren_l, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    }
+    fflush(stdout);
+    if (!(pid = fork())) {
+        *sn_h = sine_note_in(note, tune);
+        _exit(0);
+    }
+    waitpid(pid, 0, 0);
+    return *sn_h;
+}
+/* ANALOG, a sine (WAVE 3), no sends, note n held 2.5 s; returns the hash of the whole render; ren_l holds the left channel from 0.4 s */
+static uint64_t sine_note_in(uint32_t note, int32_t tune)
+{
+    track_t *t = &trk;
     fresh();
     song.g[G_TUNE] = (int16_t)tune;
-    t->p[P_DIST] = t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = 0;
+    for (uint32_t i = 0; i < P_COUNT; i++)                /* an init part, not the sound's: every value at its default (no matrix route, vibrato, detune or glide moves the pitch) */
+        t->p[i] = param_desc_of(i)->def;
+    ext_defaults(t);
+    t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = 0;
     t->p[P_VOICE] = V_POLY;
-    t->p[P_E0] = 3;                                       /* SIN */
-    t->p[P_E1] = 0;
-    t->p[P_E2] = 0;
-    t->p[P_E4] = 127;
-    t->p[P_E5] = 0;
-    t->p[P_E3] = 0;
-    t->p[P_E6] = 0;
+    XV(t, X_O1MODEL) = LM_SINE;                           /* a pure sine: OSC 1 alone (L/RRY's voice: the oscillator models, ext.h X_O1MODEL), no sub, noise or ring */
+    XV(t, X_O1COARSE) = 0; XV(t, X_O1FINE) = 0;
+    XV(t, X_O1LVL) = 127; XV(t, X_O2LVL) = 0;
+    XV(t, X_SUBLVL) = 0; XV(t, X_NZLVL) = 0; XV(t, X_RGLVL) = 0;
+    t->p[P_TWTYPE] = 0;                                   /* (the TWIN filter off; MULTI FILTER A stays open at its default) */
+    t->p[P_AMODE] = 0;
     t->p[P_ED_FLT] = 0;
     t->p[P_ATK] = 0;
     t->p[P_SUS] = 127;
@@ -117,7 +140,7 @@ int main(void)
     h3 = sine_note(69, 4401);
     check("440.0 Hz renders bit for bit what a value outside the range (0, -5: the old TUNE 0) renders, and 440.1 differs", h0 == h1 && h0 == h2 && h0 != h3);
     f0 = (sine_note(69, TUNE_DEF), measure());
-    snprintf(msg, sizeof msg, "  the sine at 440.0 Hz plays A4 at %.3f Hz (the engine's own, the reference of the others)", f0);
+    snprintf(msg, sizeof msg, "  the sine at 440.0 Hz plays A4 at %.3f Hz (the reference of the others)", f0);
     check(msg, f0 > 438.0 && f0 < 442.0);
 
     /* 2. tune_get for every value */
