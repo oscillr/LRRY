@@ -128,7 +128,7 @@ function onePage() {
   ok(h.indexOf("Do not switch off or unplug") < h.indexOf('<button id="go"') && h.indexOf('<button id="go"') < h.indexOf("RETURN TO OFFICIAL FIRMWARE"), "install page: the line stands above the one Install button");
   ok(/<details id="backup-details">/.test(h) && h.includes('id="card-backup"') && /async function doBackup\(/.test(h) && /await doBackup\(up, "return"\)/.test(h), "install page: the Back up card is kept as a closed details; doBackup stays for the return");
   // kept, enforced by code (silent)
-  ok(/FM-1_9\\d(\\d|\{2,3\})/.test(h) && h.includes("L\\/RRY LOADER 1\\.0") && /if \(!\/\^FM-1_9/.test(h), "kept: package identity FM-1_9xx and the loader marker (L/RRY LOADER 1.0) are checked before a package is accepted");
+  ok(/FM-1_9\\d(\\d|\{2,3\})/.test(h) && h.includes("FELUCCA-LOADER-1|L\\/RRY LOADER 1\\.0") && /if \(!\/\^FM-1_9/.test(h), "kept: package identity FM-1_9xx and the loader marker (L/RRY LOADER 1.0) are checked before a package is accepted");
   ok(/addEventListener\("beforeunload"/.test(h) && /if \(busy\)/.test(h.split('addEventListener("beforeunload"')[1].split("\n")[0]), "kept: the beforeunload prompt while writing");
   ok(/fail\("model"/.test(ota) && /fail\("mismatch"/.test(ota), "kept: fm1ota.js refuses another device model and a device that reports another firmware afterwards");
   ok(uiState({ ...base, busy: "install" }).confirmUnload && !uiState({ ...base, busy: "install" }).buttons.backup.enabled, "kept: one action at a time and the unload prompt (uiState)");

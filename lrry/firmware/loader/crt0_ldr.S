@@ -7,7 +7,9 @@
 	.globl _start
 _start:
 	goto 1f
-	.ascii "L/RRY LOADER 1.0"	/* 16 bytes: the firmware recognises its loader in a package by this (ota.c) */
+	.ascii "FELUCCA-LOADER-1"	/* 16 bytes: the shared FM-1 loader marker. The firmware (ota.c) and the Firmware Hub recognise the update
+				 * loader in a package by it; the Hub lists only packages with Felucca's or M-VAVE's loader (2026-11-29).
+				 * 0.2.0's first package said "L/RRY LOADER 1.0" and the Hub left it out. */
 	.balign 2
 1:	cli
 	sp = _stack_top

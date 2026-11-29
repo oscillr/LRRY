@@ -32,7 +32,7 @@ UPGRADE = bytes([0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7])
 FINISH_CHECK, FINISH_WRITE = 0xE0000000, 0xF0000000
 MAXDATA = 512
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
-LOADER_MARKS = (b"L/RRY LOADER 1.0",)   # our loader's marker in a package
+LOADER_MARKS = (b"FELUCCA-LOADER-1", b"L/RRY LOADER 1.0")   # the update loader's marker in a package (the shared one; 0.2.0's first package had its own)
 # the unmodified official FM-1 V15 (FM-1.fwsc from M-VAVE): returning to it is allowed without --force,
 # as the web installer's "Return to official V15" (web/fm1pkg.js validateStockPackage)
 STOCK_V15_SHA256 = "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a"

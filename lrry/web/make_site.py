@@ -66,7 +66,7 @@ def check_package(pkg):
     product = product_of(raw)
     if not re.fullmatch(r"FM-1_9\d{2,3}", product):
         raise SystemExit(f"{pkg}: identity {product!r} is not a L/RRY package (FM-1_9xx or FM-1_9xxx; L/RRY is FM-1_9177 from 2026-11-13)")
-    if b"L/RRY LOADER 1.0" not in raw:   # never publish a package with vendor files
+    if b"FELUCCA-LOADER-1" not in raw and b"L/RRY LOADER 1.0" not in raw:   # never publish a package with vendor files
         raise SystemExit(f"{pkg}: no L/RRY loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")
     return raw, product

@@ -253,7 +253,7 @@ async function acceptPackage(bytes, source) {
   try {
     const id = productOf(bytes);
     if (!/^FM-1_9\d{2,3}$/.test(id)) throw new Error(`identity ${id || "(none)"} is not a L/RRY package (expected FM-1_9xx or FM-1_9xxx)`);
-    if (!/L\/RRY LOADER 1\.0/.test(new TextDecoder("latin1").decode(bytes)))   // our loader's marker
+    if (!/FELUCCA-LOADER-1|L\/RRY LOADER 1\.0/.test(new TextDecoder("latin1").decode(bytes)))   // the update loader's marker (the shared one; 0.2.0's first package had its own)
       throw new Error("no L/RRY update loader in this file (never install a package made from an official file)");
     image = logicalImage(bytes); product = id;
     document.querySelectorAll(".needpkg").forEach((e) => { e.hidden = false; }); $("notreleased").hidden = true;   // a package exists: show the install card
