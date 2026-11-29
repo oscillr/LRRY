@@ -3,9 +3,11 @@
 **Stereo-Field Morphing Synthesizer**  
 **by OSCILL/R**
 
-**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets two oscillators, a sub, noise and ring modulation, two filters and two dirt stages, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.2.0 beta**.
+**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.2.0 beta**.
 
 **Try it in your browser, no FM-1 needed:** <https://oscillr.github.io/LRRY/emu/>
+
+**Cheat sheet:** <https://oscillr.github.io/LRRY/cheatsheet/> · **Launch deck (PDF):** [docs/lrry-launch-deck.pdf](docs/lrry-launch-deck.pdf)
 
 **Best with headphones:** L/RRY lives in stereo, and the sound moves around you.
 
@@ -36,11 +38,12 @@ Every note plays through the whole chain below, in stereo.
 | **OSC 1, OSC 2** | Eight models each: SAW, TRI, SINE, PULSE, SYNC, SUPER (up to seven saws with detune and spread), FM and WAVEFOLD. COARSE, FINE and up to three model controls. |
 | **SUB OSC** | SINE, TRI, SQUARE or PULSE, an octave or two down, its own level and pan. |
 | **NOISE, RING** | White, pink or brown noise, and OSC 1 x OSC 2 ring modulation. |
-| **Every source** | Its own LEVEL, PAN and FILTER BALANCE (how much goes to the MULTI FILTER and how much to the TWIN FILTER). |
+| **Every source** | Its own LEVEL, PAN and BUS (A, both or B: which side of the filter routing it feeds). |
 | **MULTI FILTER** | LP, BP, HP or NOTCH, 12 or 24 dB, key tracking, envelope and LFO depth, its own pan. |
-| **TWIN FILTER** | OFF, LP, BP, HP, NOTCH, LADDER or COMB, its own cutoff or LINK to the MULTI FILTER, its own pan. SERIES or PARALLEL with the MULTI FILTER. |
-| **DIRT A, DIRT B** | SOFT, HARD, FOLD, FUZZ or CRUSH, each with DRIVE, LEVEL and its own pan. SERIES or PARALLEL. |
-| **MID / SIDE** | How wide the voice is, per patch. |
+| **TWIN FILTER** | OFF, LP, BP, HP, NOTCH, LADDER or COMB, its own cutoff or LINK to the MULTI FILTER, its own pan. |
+| **DIRT A, DIRT B** | Stereo SOFT, HARD, FOLD, FUZZ or CRUSH, each with DRIVE, LEVEL, DRY and its own pan. |
+| **Filter routings** | 9 routings for the 2 filters and 2 dirt stages: in series, side by side, or in two lanes, A and B. |
+| **ANALOG DRIFT, ANALOG WARMTH** | An analog feel for the digital sounds. |
 
 ### Movement
 - **AMP ENV**, **ENV 2** and the **CYCLE** envelope (it can loop and run as a modulation source).
@@ -52,7 +55,7 @@ Every note plays through the whole chain below, in stereo.
 POLY, MONO and LEGATO, glide, an arpeggiator, chords with STRUM, scales, and the 64-step sequencer with parameter locks. Key velocity and aftertouch.
 
 ### Effects
-A stereo **CHORUS**, a **DELAY** with four modes (DIGITAL, PING-PONG, RANDOM, OCTAVE UP) and six **REVERB** types (ROOM, SPRING, HALL, SHIMMER, RESONATOR, PLATE). The patch sets how much it sends to each on the FX page. **STEREO MASTER** has WIDTH and BASS MONO.
+A chain: the **BBD CHORUS** (the analog bucket-brigade chorus from DUELL), a **DELAY** with four modes (DIGITAL, PING-PONG, RANDOM, OCTAVE UP) and six **REVERB** types (ROOM, SPRING, HALL, SHIMMER, RESONATOR, PLATE), each with its own MIX. **WIDTH** and **BASS MONO** shape the whole stereo picture (GLO > MIXER: FILTER + STEREO).
 
 Effects cost voices. **GLO > MODULES > SENDS OFF** switches them off and gives every voice back.
 
@@ -60,14 +63,14 @@ Effects cost voices. **GLO > MODULES > SENDS OFF** switches them off and gives e
 Both cores of the FM-1 play voices. The number on the screen is always what really plays, and it never promises more than you hear.
 
 ### Patches
-**128 patches**: 6 BASS, 28 LEAD, 32 PAD, 4 PLUCK, 32 KEYS, 2 PERC, 24 FX. Every one uses both filters, both dirt stages and moving pans. Save your own into any of the 128 slots.
+**128 patches**: 18 BASS, 22 LEAD, 22 PAD, 6 PLUCK, 17 KEYS, 8 ARP, 5 PERC, 30 FX. Every one uses both filters, both dirt stages and moving pans. Save your own into any of the 128 slots.
 
 ### Editor
-A web editor for every page and the patch librarian: <https://oscillr.github.io/LRRY/editor/> (Chrome or Edge, USB).
+A refined web editor, with one page for sound design, and the patch librarian: <https://oscillr.github.io/LRRY/editor/> (Chrome or Edge, USB).
 
 ## Known limits in the beta
 - One part. L/RRY puts everything into one stereo voice instead of DUELL's two parts.
-- Panning every stage hard to opposite sides in SERIES can cancel the sound. That is the pan law doing what it says.
+- Panning every stage hard to opposite sides in a chained routing can cancel the sound. That is the pan law doing what it says.
 - When too many keys are held for the voices on screen, a voice fades out instead of crackling.
 
 ## Read more
