@@ -65,7 +65,7 @@ footer{margin-top:10px;font-size:12px;color:var(--mute)}
  <p class="tag"><i>Stereo-Field</i> Morphing Synthesizer</p>
  <p class="by">by OSCILL/R</p>
  <p class="sub">cheat sheet for the M-VAVE FM-1</p>
- <p class="stamp">checked against L/RRY 0.1.0 beta &middot; full details in SPEC.md</p>
+ <p class="stamp">checked against L/RRY 0.2.0 beta &middot; full details in SPEC.md</p>
  <p class="bar"><button type="button" onclick="window.print()">Print</button></p>
 </header>
 
@@ -85,7 +85,7 @@ footer{margin-top:10px;font-size:12px;color:var(--mute)}
 <section>
 <h2>Getting around</h2>
 <div class="row"><div class="g">Turn <b>SELECT</b></div><div class="e">Switches between the pages of a module; in lists and the menu it moves the row.</div></div>
-<div class="row"><div class="g">Tap <b>EDIT</b> / <b>FX</b> / <b>ENV</b> / <b>LFO</b> / <b>GLO</b> / <b>ARP</b> / <b>SEQ</b> / <b>SEL</b></div><div class="e">Switches between the modules. EDIT: the sources. FX: filters, dirt and the effects: CHORUS, DELAY, REVERB in a chain, each with its own MIX. GLO: mixer and pans.</div></div>
+<div class="row"><div class="g">Tap <b>EDIT</b> / <b>FX</b> / <b>ENV</b> / <b>LFO</b> / <b>GLO</b> / <b>ARP</b> / <b>SEQ</b> / <b>SEL</b></div><div class="e">Switches between the modules. EDIT: the sources, filters and dirt stages. FX: CHORUS, DELAY, REVERB in a chain, each with its own MIX. GLO: routing, mixer and pans.</div></div>
 <div class="row"><div class="g">Tap <b>HOME</b></div><div class="e">MORPH page; turn <b>SELECT</b> for MORPH SET.</div></div>
 <div class="row"><div class="g">Hold <b>HOME</b></div><div class="e">Opens the menu. <b>HOME</b> closes it.</div></div>
 <div class="row"><div class="g">Turn <b>ALGORITHM</b></div><div class="e">Moves the MORPH fader, from any page. MENU &gt; CONTROL &gt; ALGORITHM KNOB picks something else for it.</div></div>
@@ -105,7 +105,8 @@ footer{margin-top:10px;font-size:12px;color:var(--mute)}
 <section>
 <h2>Sound</h2>
 <div class="row"><div class="g">MORPH page</div><div class="e">Knob 1 CUTOFF moves both filter cutoffs; the middle is the patch as saved. Knob 2 ROLL: turn left to roll End A, right to roll End B. Knob 3 UNDO steps back. End B is saved exactly as it sounds, with the patch.</div></div>
-<div class="row"><div class="g">GLO &gt; MIXER, STAGE PAN</div><div class="e">Every source's level and pan, and the pans of both filters and both dirt stages, on a few pages.</div></div>
+<div class="row"><div class="g">GLO &gt; ROUTING</div><div class="e">The 9 filter routings for the 2 filters and 2 dirt stages, ANALOG DRIFT and ANALOG WARMTH.</div></div>
+<div class="row"><div class="g">GLO &gt; MIXER</div><div class="e">Every source's level, pan and bus, and the pans of both filters and both dirt stages.</div></div>
 <div class="row"><div class="g">GLO &gt; MODULES &gt; SENDS OFF</div><div class="e">Switches chorus, delay and reverb off and gives their voices back.</div></div>
 </section>
 
@@ -126,7 +127,7 @@ footer{margin-top:10px;font-size:12px;color:var(--mute)}
 <section>
 <h2>Good to know</h2>
 <ul>
-<li>Each patch's own level is <b>TRIM</b> (EDIT &gt; VOICE 2/2); it's saved with the patch.</li>
+<li>Each patch's own level is <b>PATCH LEVEL</b> (GLO &gt; VOICE 2/2); it's saved with the patch.</li>
 <li><b>KEY VELOCITY</b> and <b>AFTERTOUCH</b> are in MENU &gt; CONTROL.</li>
 <li>Teach a CC with MIDI LEARN on the unit (GLO &gt; MIDI LEARN). CC1 mod wheel, CC11 expression, CC64 sustain pedal are inputs.</li>
 <li><b>Best with headphones:</b> L/RRY lives in stereo.</li>
@@ -135,7 +136,7 @@ footer{margin-top:10px;font-size:12px;color:var(--mute)}
 </section>
 
 </div>
-<footer>L/RRY &middot; Stereo-Field Morphing Synthesizer &middot; by OSCILL/R &middot; checked against L/RRY 0.1.0 beta.</footer>
+<footer>L/RRY &middot; Stereo-Field Morphing Synthesizer &middot; by OSCILL/R &middot; checked against L/RRY 0.2.0 beta.</footer>
 </main>
 </body>
 </html>
