@@ -2,8 +2,7 @@
    sideways or down: it fits 1920 x 1080, 1440 x 900 and 1280 x 720 (the room inside the browser: about 1920 x 940, 1440 x 780, 1280 x 600); below 1260 x 600 app.js fitPage
    draws the whole page smaller. One font size smaller than before, more space between texts (4 px at least, a label never touches its control), titles as tinted tabs.
    Below 1500 px the GLOBAL column is a view of its own (the PARTS / GLOBAL switch). The colours are the defaults; a connected unit's COLOR setting overrides them (theme.js). */
-:root { --bg: #fff; --fg: #000; --dim: #666; --line: #ccc; --warn: #b00020; --ok: #0a6b2d; --panel: #f4f4f4; --acc: #000; --accfg: #fff; }
-@media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; --ok: #62d98a; --panel: #141414; --acc: #fff; --accfg: #000; } }
+:root { --bg: #0c0b0b; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; --ok: #62d98a; --panel: #141414; --acc: #fff; --accfg: #000; }   /* (owner 2026-11-29: every page black, whatever the computer's light or dark mode) */
 /* the sizes (the list's table 1.6): 1080 (room 880 px high and more), 900 (700 .. 879), 720 (below 700) */
 :root { --fs: 13px; --tabfs: 12px; --ttlfs: 11px; --labfs: 11px; --valfs: 13px; --unitfs: 9px; --ctlfs: 11px; --namefs: 12px;
   --sl: 20px; --ch: 24px; --rg: 12px; --cg: 20px; --lv: 8px; --cpx: 10px; --cpb: 10px; --cgap: 12px; --ttlh: 18px; --top: 40px; --cols: 4; }

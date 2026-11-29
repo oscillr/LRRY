@@ -12,9 +12,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>L/RRY installer</title>
 <style>
-  :root { --bg: #fff; --fg: #000; --dim: #666; --line: #ccc; --warn: #b00020; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; } }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  :root { --bg: #0c0b0b; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; }   /* (owner 2026-11-29: every page black, whatever the computer's light or dark mode) */
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
   main { max-width: 600px; margin: 0 auto; padding: 40px 16px 64px; }
   h1 { font-size: 30px; font-weight: 700; margin: 0; letter-spacing: .02em; }
   .tag { margin: 0 0 4px; color: var(--dim); }
@@ -42,7 +41,7 @@
   .card.install { border: 3px solid var(--fg); }
   .card.return { border: 3px solid #e08a00; }
   .card.return h2 { color: #b35f00; }
-  @media (prefers-color-scheme: dark) { .card.return { border-color: #ffb347; } .card.return h2 { color: #ffb347; } }
+  .card.return { border-color: #ffb347; } .card.return h2 { color: #ffb347; }
   .card .bar { width: 100%; height: 8px; margin: 8px 0; }
   .card .status { min-height: 1.6em; margin: 4px 0; font-weight: 700; }
   .card .result { min-height: 1.2em; margin: 4px 0 8px; }
@@ -62,7 +61,7 @@
 
   <div class="box" id="notreleased">
     <p><b>L/RRY firmware is not yet released.</b></p>
-    <p>Web emulator: coming soon · <a href="https://github.com/oscillr/LRRY">Source code</a></p>
+    <p><a href="../emu/">Web emulator</a> · <a href="https://github.com/oscillr/LRRY">Source code</a></p>
   </div>
 
   <p class="small" id="risknote">Installing is at your own risk. If something goes wrong, the way back is the official firmware (the last card below, "Go back to the official firmware"); the <a href="https://github.com/oscillr/LRRY/blob/main/docs/RECOVERY.md">recovery notes</a> explain it. L/RRY is not affiliated with M-VAVE.</p>

@@ -7,9 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>L/RRY - Stereo-Field Morphing Synthesizer by OSCILL/R</title>
 <style>
-  :root { --bg: #fff; --fg: #000; --dim: #666; --line: #ccc; --warn: #b00020; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; } }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  :root { --bg: #0c0b0b; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; }   /* (owner 2026-11-29: every page black, whatever the computer's light or dark mode) */
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
   main { max-width: 600px; margin: 0 auto; padding: 48px 16px 64px; }
   h1 { font-size: 40px; font-weight: 700; margin: 0; letter-spacing: .02em; }
   .tag { margin: 0 0 24px; color: var(--dim); }
@@ -31,13 +30,13 @@
 
 <header class="brandhead"><img class="logo" src="editor/img/lrry-logo-white.png" alt="L/RRY"><img class="desc" src="editor/img/stereo-field-morphing-white.png" alt="Stereo-Field Morphing Synthesizer by OSCILL/R"></header>
 <main>
-  <p><b>Every sound moves around you.</b> L/RRY is free, open-source firmware for the M-VAVE FM-1. Each note gets two oscillators, a sub, noise and ring modulation, two filters and two dirt stages, and every one of them has its own place left and right. A morph glides between two versions of every sound.</p>
+  <p><b>Every sound moves around you.</b> L/RRY is free, open-source firmware for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. A morph glides between two versions of every sound.</p>
 
   <p><b><a href="emu/">Try it in your browser</a></b>, no FM-1 needed. <b>Best with headphones:</b> L/RRY lives in stereo.</p>
 
   <p><b>A personal note.</b> L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.</p>
   <div class="box">
-    <p><b>0.1.0 beta: the firmware for the FM-1, the web editor and the web emulator are available now. This is a beta: tell us what you find.</b></p>
+    <p><b>0.2.0 beta: the firmware for the FM-1, the web editor and the web emulator are available now. This is a beta: tell us what you find.</b></p>
     <p>The firmware has been run on one real FM-1 by its author. The way back to the official firmware has worked about three times, on the author's unit, and has not been tried on others. Installing is at your own risk: read the install guide and the recovery notes first.</p>
   </div>
 
