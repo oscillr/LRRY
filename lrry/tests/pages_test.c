@@ -537,7 +537,7 @@ static void test_graphs(void)
     XV(TSEL, X_SUBLVL) = 100;
     frames(64);
     h1 = graph_hash();
-    XV(TSEL, X_SUBBAL) = 100;
+    XV(TSEL, X_SUBBAL) = 40;
     frames(64);
     h2 = graph_hash();
     ok = h0 != h1 && h1 == h2;                  /* (HARM is disabled since 0.2.31: a stored value draws no octave copies) */

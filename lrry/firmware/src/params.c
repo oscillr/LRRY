@@ -227,7 +227,7 @@ static const param_desc_t XTP[NX] = {
     [X_SUBLVL] = PD("LEVEL", F_PCT, 0, 127, 0),    /* SUB LEVEL: 0 = not run */
     [X_SUBOCT] = PE("OCTAVE", N_SUBOCT, 1),        /* -2, -1, 0 stored 0..2; -1 */
     [X_SUBWAVE] = PE("WAVE", N_SUBWAVE, 0),
-    [X_SUBBAL] = PD("BAL", F_BUS, 0, 127, 0),     /* SUB BAL (owner 2026-11-23): the SUB's A / B balance, 0 = bus A only (as before), 100 % bus B only; was SUB HARMONICS (never played) */
+    [X_SUBBAL] = PD("BAL", F_BUS, -64, 63, 0),   /* SUB BAL: the SUB's A / B balance like every other source's BUS, 0 = the middle, both buses (owner 2026-11-29: "Make the sub oscillator in the middle"; was 0..127 with 0 = bus A only, 2026-11-23); was SUB HARMONICS (never played) */
     [X_CYMODE] = PE("MODE", N_CYMODE, 0),          /* LOOP (the cycling one) / ONCE */
     [X_CYRISE] = PD("RISE", F_TIME, 0, 127, 10),   /* the ATK time table; note values with SYNC on (xdesc) */
     [X_CYFALL] = PD("FALL", F_TIME, 0, 127, 70),   /* the DEC time table */

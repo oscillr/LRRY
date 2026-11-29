@@ -89,7 +89,7 @@ static void t_tables(void)
 {
     static const struct { int16_t mn, mx, df; } X[15] = {
         [X_ROUTE] = {0, 8, 0}, [X_LINK] = {0, 1, 1}, [X_KTRK2] = {-63, 63, 0}, [X_ENV2] = {-64, 63, 0}, [X_LFO1] = {-64, 63, 0}, [X_LFO2] = {-64, 63, 0},
-        [X_SUBLVL] = {0, 127, 0}, [X_SUBOCT] = {0, 2, 1}, [X_SUBWAVE] = {0, 3, 0}, [X_SUBBAL] = {0, 127, 0},
+        [X_SUBLVL] = {0, 127, 0}, [X_SUBOCT] = {0, 2, 1}, [X_SUBWAVE] = {0, 3, 0}, [X_SUBBAL] = {-64, 63, 0},
         [X_CYMODE] = {0, 1, 0}, [X_CYRISE] = {0, 127, 10}, [X_CYFALL] = {0, 127, 70}, [X_CYCURVE] = {-64, 63, 0}, [X_CYSYNC] = {0, 1, 0},
     };
     uint32_t k, ok = 1, okl = 1, okv = 1, okt = 1, oki = 1, okx = 1, j;

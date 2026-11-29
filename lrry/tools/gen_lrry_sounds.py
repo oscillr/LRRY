@@ -274,6 +274,8 @@ def build(data):
         for key in ("idx", "name", "cat", "p"):
             if key not in s:
                 die(f"{where}: no '{key}'")
+        if not any(k in s["p"] for k in ("X_SUBBAL", "SUBBAL", "SUB BAL")):   # (owner 2026-11-29: the SUB BUS's new default is the middle, the patches stay as they are: bus A, -64)
+            s = dict(s, p=dict(s["p"], X_SUBBAL=-64))
         unknown = set(s) - {"idx", "name", "cat", "p", "mono", "recipe", "bamt", "bseed", "fx", "bend"}
         if unknown:
             die(f"{where}: unknown keys {sorted(unknown)}")

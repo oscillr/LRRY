@@ -206,7 +206,7 @@ static const mtag_t MT[P_E0] = {
 static const mtag_t MTX[NX] = {
     [X_ROUTE] = T_HARD, [X_LINK] = T_HARD,
     [X_KTRK2] = T_CF(MF_CAP, 32), [X_ENV2] = T_C, [X_LFO1] = T_CF(MF_CAP, 32), [X_LFO2] = T_CF(MF_CAP, 32),
-    [X_SUBLVL] = T_CF(MF_RISE, 48), [X_SUBOCT] = T_HARD, [X_SUBWAVE] = T_HARD, [X_SUBBAL] = T_CF(MF_RISE, 48),
+    [X_SUBLVL] = T_CF(MF_RISE, 48), [X_SUBOCT] = T_HARD, [X_SUBWAVE] = T_HARD, [X_SUBBAL] = T_C,   /* (owner 2026-11-29: the SUB's BUS morphs like every source's BUS) */
     [X_CYMODE] = T_HARD, [X_CYRISE] = T_CL, [X_CYFALL] = T_CL, [X_CYCURVE] = T_C, [X_CYSYNC] = T_HARD,
     /* The L/RRY 1.1 DEST cards X15 .. X24 (owner, 2026-10-28: SMART rolls smooth values, also from 0). They roll on the TWIN stream (morph_twin_roll), appended after X14, so no value rolled before moves.
      * Ranges as the nearest existing sibling: an envelope depth is free (as ENV 2 to MULTI CUTOFF), an LFO depth at most 32 steps (as LFO 2 to TWIN CUTOFF). CYCLE to PITCH (X21) stays T_EX: a pitch depth,
@@ -246,7 +246,7 @@ static mtag_t morph_osc_tag(int32_t model, uint32_t k)
     return TOSC[model >= 0 && model < MO_N ? model : 0][k < 3u ? k : 0u];
 }
 #define MORPH_OSCP(id) (((id) >= XW_BASE + X_O1P1 && (id) <= XW_BASE + X_O1P3) || ((id) >= XW_BASE + X_O2P1 && (id) <= XW_BASE + X_O2P3))
-#define MORPH_GATE_B(id) ((id) == XW_BASE + X_O1BAL || (id) == XW_BASE + X_O2BAL || (id) == XW_BASE + X_NZBAL || (id) == XW_BASE + X_RGBAL || (id) == XW_BASE + X_FBPAN)
+#define MORPH_GATE_B(id) ((id) == XW_BASE + X_O1BAL || (id) == XW_BASE + X_O2BAL || (id) == XW_BASE + X_NZBAL || (id) == XW_BASE + X_RGBAL || (id) == XW_BASE + X_SUBBAL || (id) == XW_BASE + X_FBPAN)
 #define MORPH_GATE_DA(id) ((id) == P_DRV2 || (id) == XW_BASE + X_DAPAN || (id) == XW_BASE + X_DALVL || (id) == XW_BASE + X_E2DADRV)   /* (L/RRY phase 51: and the DEST cards that drive a dirt unit) */
 #define MORPH_GATE_DB(id) ((id) == XW_BASE + X_DBDRV || (id) == XW_BASE + X_DBPAN || (id) == XW_BASE + X_DBLVL || (id) == XW_BASE + X_EDBDRV)
 #define MORPH_OLD(id) ((id) == P_RES2 || (id) == P_DRV2 || (id) == P_TWTYPE || (id) == P_BLEND || (id) == P_CUT2)   /* the five ids the TWIN FILTER took over */
@@ -319,7 +319,7 @@ static mtag_t morph_twin_gate(mtag_t g, const int8_t *o, uint32_t id)
         mtag_t n = T_EX;
         return o[P_TWTYPE] ? g : n;
     }
-    if (id == XW_BASE + X_SUBBAL)                      /* SUB HARMONICS (no card since 2026-10-21): never rolled (owner, 2026-10-28), the draw stays */
+    if (id == XW_BASE + X_SUBBAL)                      /* SUB BUS: the fader glides it between End A and End B like every BUS (T_C); ROLL leaves it (2026-11-29: rolling it made a cliff in the morph test's loudness walk, to look at) */
         return !(mrc & MC_LIST) ? x : g;
     if (id >= XW_BASE + X_SUBLVL && id <= XW_BASE + X_SUBBAL)   /* SUB LEVEL rolls also from 0 (owner, 2026-10-28) */
         return g;
@@ -1034,7 +1034,7 @@ static void morph_pan_stage(int64_t *e, int32_t q)       /* a balance: panned ri
 static int64_t morph_pan_energy(const int8_t *r)
 {
     static const uint8_t lv[5] = {X_O1LVL, X_O2LVL, X_NZLVL, X_RGLVL, X_SUBLVL}, pn[5] = {X_O1PAN, X_O2PAN, X_NZPAN, X_RGPAN, X_SUBPAN};
-    static const int8_t bl[5] = {X_O1BAL, X_O2BAL, X_NZBAL, X_RGBAL, -1};
+    static const int8_t bl[5] = {X_O1BAL, X_O2BAL, X_NZBAL, X_RGBAL, X_SUBBAL};
     const int8_t *x = r + XW_BASE;
     int32_t twin = r[P_TWTYPE] > TT_OFF, ser = !twin || LAY_FSER(x[X_ROUTE]), dser = LAY_DSER(x[X_ROUTE]);   /* (LAYOUT, an estimate: the lanes as SERIES / PARALLEL) */
     int32_t qa = x[X_DATYPE] ? x[X_DAPAN] * clamp(x[X_DALVL], 0, 127) / 127 : 0, qb = x[X_DBTYPE] ? x[X_DBPAN] * clamp(x[X_DBLVL], 0, 127) / 127 : 0;

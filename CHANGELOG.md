@@ -3,13 +3,13 @@
 ## 0.2.0 beta (2026-11-29)
 
 ### New
-- Effects as a chain (CHORUS, DELAY, REVERB, each with its own MIX); the analog-style chorus from DUELL.
-- ANALOG DRIFT and ANALOG WARMTH per patch.
+- Filter routings: 9 routings for the 2 filters and 2 dirt stages.
+- BBD CHORUS, the analog bucket-brigade chorus from DUELL.
+- Effects as a chain (BBD CHORUS, DELAY, REVERB, each with its own MIX).
+- ANALOG DRIFT and ANALOG WARMTH: an analog feel for the digital sounds.
+- Refined web editor: cleaner interface, one page for sound design; it follows the patch chosen on the unit.
+- Refined UI.
 - Screen reader over USB, with a reader page; the emulator speaks too.
-- MORPH value in the rings' centre; the MORPH page's CUTOFF covers the full range.
-- ARP SEQUENCE DIRECTION; ARP TARGET plays NOISE, SUB and RING.
-- FILTER ENV DEST (MULTI CUTOFF, TWIN CUTOFF, PITCH, TIMBRE) and SUB BAL.
-- Editor: one SOUND page, one MATRIX page; the editor follows the patch chosen on the unit.
 
 ### Changed
 - Leaving L/RRY works again (#1, #2, #3): the USB port is called "FM-1 LRRY"; the installer's return to the official firmware shows the one version the unit takes (V15 or V16); DUELL installs from the installer; L/RRY accepts the shared FM-1 update loader again.

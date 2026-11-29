@@ -158,9 +158,9 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     P->sub_tg[0] = P->sub_tg[1] = LRRY_ONE;             /* SUB PAN (phase 50): a mono source, the pan law; the centre applies no gain */
     if (pq[LS_N])
         lrry_pan_mono(pq[LS_N], &P->sub_tg[0], &P->sub_tg[1]);
-    {                                                   /* SUB BAL (owner 2026-11-23): stored 0..127, 0 = bus A only (where the SUB went before: every patch keeps its sound), 64 both, 127 bus B only;
-                                                         * the sources' law (serial: the share sent on to B). FILTER BLEND does not move it: the SUB stayed on bus A under BLEND before */
-        int32_t b = LRRY_PAN_Q15(clamp(XV(t, X_SUBBAL), 0, 127) - 64) * 8192;
+    {                                                   /* SUB BAL: -64 bus A only, 0 both (the middle, as every source's BUS; owner 2026-11-29), 63 bus B only;
+                                                         * the sources' law (serial: the share sent on to B). FILTER BLEND does not move it */
+        int32_t b = LRRY_PAN_Q15(clamp(XV(t, X_SUBBAL), -64, 63)) * 8192;
         P->sub_ab[0] = b <= 0 ? LRRY_ONE : LRRY_ONE - b;
         P->sub_ab[1] = P->f_serial ? (b > 0 ? b : 0) : (b >= 0 ? LRRY_ONE : LRRY_ONE + b);
     }

@@ -515,7 +515,7 @@ int main(void)
         /* all slots off default, End B values: SAVE, a power cycle, up_rec and a LOAD */
         for (i = 0; i < NX; i++)
             XV(t, i) = (int16_t)(i * 9u % 120u) - 60;
-        XV(t, X_SUBBAL) = 127; XV(t, X_CYCURVE) = -64;
+        XV(t, X_SUBBAL) = 63; XV(t, X_CYCURVE) = -64;
         xb_endb_clear(&eb);                                           /* End B: four values, in wide id order (0, P_REL, 126, XWID(X_SUBLVL)) */
         xb_endb_add(&eb, 0, 0); xb_endb_add(&eb, P_REL, 99); xb_endb_add(&eb, 126, -64); xb_endb_add(&eb, XWID(X_SUBLVL), 127);
         eb.amt = 41u;
@@ -528,7 +528,7 @@ int main(void)
         t = &trk;
         r = *up_rec(42u);
         for (i = 0; i < NX; i++)
-            ok &= up_xval(&r, i) == (i == X_SUBBAL ? 127 : i == X_CYCURVE ? -64 : (int)(i * 9u % 120u) - 60);
+            ok &= up_xval(&r, i) == (i == X_SUBBAL ? 63 : i == X_CYCURVE ? -64 : (int)(i * 9u % 120u) - 60);
         ok &= eb_same(&r.endb, &eb) && r.endb.amt == 41u && r.endb.n == 4u && eb_has(&r.endb, P_REL, 99) && eb_has(&r.endb, 126, -64) &&
               eb_has(&r.endb, XWID(X_SUBLVL), 127) && eb_has(&r.endb, 0, 0) && pt_rd16(pt_raw(42u)) == was_n;
         ck("  all slots off default and 4 End B values: after SAVE and a power cycle up_rec has every slot and every End B value, AMOUNT too (wide ids 0, 126, 128+)", ok);
