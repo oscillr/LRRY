@@ -71,7 +71,10 @@ typedef struct {
     uint8_t map_tail[64];                 /* reserved, zero */
 } persist_t;
 _Static_assert(sizeof(persist_t) == sizeof(persist_head_t) + 2u * MAP_N + 64u, "persist_head_t is the record before the map");
-#define PERSIST_MAGIC 0x50455234u
+#define PERSIST_MAGIC 0x4C525931u          /* "LRY1": L/RRY's own mark (owner 2026-11-30). Until now L/RRY used "PER4", the mark DUELL writes in the same form, so after
+                                                 * DUELL L/RRY took DUELL's settings as its own (VIOLET, DUELL's favourite stars, its MIDI map). A "PER4" record is no record: the unit
+                                                 * starts as a new one (ORANGE, the defaults; patches and the velocity calibration are other objects and stay) */
+#define PERSIST_MAGIC_SHARED 0x50455234u   /* "PER4": DUELL's and L/RRY's up to 0.2.0; only an editor backup the user restores on purpose is still taken (editor_backup.c) */
 #define MAP_REC_VER 1u                    /* favorites.snd[14][0] */
 /* before the map: 4 words, the panel, bold, the favourites (16 x 32 bytes and 5 words); after it: + the 128 lines and the 64-byte tail, the 16 learn slots' 32 bytes now the header */
 _Static_assert(sizeof(persist_t) == 4u * 4u + sizeof(panel_t) + 4u + 16u * 32u + 4u * 5u + 2u * MAP_N + 64u, "persist_t: the settings record's size is fixed (tests/settings_test.c, tests/midimap_test.c)");

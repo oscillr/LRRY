@@ -60,7 +60,7 @@ export function checkObject(id, b) {
     if (b[63] !== MUSIC_PARTS || b[66] !== P_COUNT || b[67] !== MUSIC_REV) return "the music of an older L/RRY version; make a new backup with this version";
     return null;
   }
-  if (id === 1) return n >= 64 && u32(b, 0) === 0x50455234 ? null : "not a settings record";
+  if (id === 1) return n >= 64 && (u32(b, 0) === 0x4C525931 || u32(b, 0) === 0x50455234) ?  /* "LRY1" (L/RRY 0.2.1 on), "PER4" (older backups) */ null : "not a settings record";
   if (isPatchKey(id)) {                                // a patch record: as the unit reads it (up_put_raw, pt_rec_ok), and in the form PATCH_RAW moves (slot and revision 0)
     if (n < REC_FIX || n > PATCH_MAX) return "not a patch record (its size)";
     if (b[2] || b[3]) return "not a patch record as it is backed up (the slot and revision bytes are not 0)";

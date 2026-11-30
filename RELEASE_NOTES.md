@@ -1,4 +1,4 @@
-# L/RRY 0.2.0 beta
+# L/RRY 0.2.1 beta
 
 **Try it first in your browser:** <https://oscillr.github.io/LRRY/emu/>  
 **Best with headphones:** L/RRY lives in stereo.  
@@ -6,7 +6,11 @@
 
 > **A personal note.** L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.
 
-## New
+## Changed in 0.2.1
+- L/RRY keeps its own settings, apart from DUELL's: after DUELL it starts in ORANGE with its own defaults, stars and MIDI map.
+- Updating from 0.2.0 starts the settings fresh once (colour, MENU settings, favourite stars, MIDI map) and the first-start guide shows. Your patches stay. A settings backup made in the editor can be restored.
+
+## New in 0.2.0
 - **Filter routings:** 9 routings for the 2 filters and 2 dirt stages.
 - **BBD CHORUS:** the analog bucket-brigade chorus from DUELL.
 - **Effects as a chain:** BBD CHORUS, then DELAY, then REVERB, each with its own MIX.
@@ -15,7 +19,7 @@
 - **Refined UI.**
 - **Screen reader:** the unit speaks over USB with a reader page, and the emulator speaks too.
 
-## Changed
+## Changed in 0.2.0
 - Leaving L/RRY works again: back to the official firmware or to DUELL, right from the installer (#1, #2, #3). Thanks to Suerivren, remixcerdo and kononov190280-bit for reporting it.
 - TEMPO sits with the sequencer; one swing (TEMPO's).
 - One patch order.

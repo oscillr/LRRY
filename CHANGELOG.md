@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 beta (2026-11-30)
+
+### Changed
+- L/RRY saves its settings under its own mark. DUELL writes its settings in the same form, so after DUELL L/RRY took them as its own (VIOLET, DUELL's favourite stars, its MIDI map); now it starts in ORANGE with its own defaults.
+
+### Compatibility
+- Updating from 0.2.0 starts the settings fresh once (colour, MENU settings, favourite stars, MIDI map); the first-start guide shows. Patches, patterns and the velocity calibration stay. Settings backups made with 0.2.0 still restore in the editor.
+
 ## 0.2.0 beta (2026-11-29)
 
 ### New

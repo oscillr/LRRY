@@ -119,7 +119,9 @@ static uint32_t ed_bk_commit(void)
         if (!ed_bk_len) return 2;
         return project_restore_runtime(&proj_scratch) ? 2u : 0u;
     } else if (ed_bk_id == 1u) {
-        const persist_t *p = (const persist_t *)raw;
+        persist_t *p = (persist_t *)(void *)raw;
+        if (ed_bk_len == sizeof *p && p->magic == PERSIST_MAGIC_SHARED)
+            p->magic = PERSIST_MAGIC;               /* a backup made with L/RRY 0.2.0 or older ("PER4"): restored on purpose, so taken, saved with L/RRY's own mark */
         if (ed_bk_len != sizeof *p || p->magic != PERSIST_MAGIC || !palette_stored_ok(p->palette) ||
             !leds_stored_ok(p->zoom) || !hold_stored_ok(p->bold) || p->favorites.filter > 1u || !ed_bk_panel_valid(&p->panel)) return 2;
         obj = OBJ_SETTINGS;

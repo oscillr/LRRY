@@ -26,6 +26,9 @@ int main(void)
     assert(settings_import(&q, 3) == 0 && settings_import(&q, -1) == 0 && settings_import(&q, sizeof q - 1) == 0);
     q.magic ^= 1u;
     assert(settings_import(&q, sizeof q) == 0);
+    /* refused: DUELL's record ("PER4", the mark L/RRY shared up to 0.2.0): after DUELL, L/RRY starts as a new unit (owner 2026-11-30) */
+    q = rec; q.magic = PERSIST_MAGIC_SHARED;
+    assert(PERSIST_MAGIC != PERSIST_MAGIC_SHARED && settings_import(&q, sizeof q) == 0);
     /* palette: every palette id round trips, an unknown id reads as GREY */
     for (i = 0; i < NPALETTES; i++) {
         assert(palette_from_stored(palette_to_stored(i)) == i);
