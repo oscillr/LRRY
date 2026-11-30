@@ -318,7 +318,7 @@ async function probeUnit(midi) {
   const outs = [...midi.outputs.values()];
   let talked = false;
   for (const input of midi.inputs.values()) {
-    if (input.state === "disconnected" || !/fm-1|l\/?rry|larry|ota|felucca update|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear (felucca update: macOS may keep an older name for the loader port, as fm1ota.js)
+    if (input.state === "disconnected") continue;   // (owner 2026-11-30, as DUELL's page: find the FM-1 whatever name the computer keeps for its port; the question is read-only, other gear ignores it)
     const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
     if (!output) continue;
     try { await input.open(); await output.open(); } catch { continue; }

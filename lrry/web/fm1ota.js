@@ -119,7 +119,8 @@ export class Updater {
     const outs = [...this.access.outputs.values()];
     for (const input of this.access.inputs.values()) {
       if (input.state === "disconnected") continue;
-      if (!/fm-1|l\/?rry|larry|duell|ota|felucca update|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear (felucca update: macOS may keep an older name for the loader port, e.g. "Felucca Update", 2026-11-20; duell: "DUELL" and "DUELL Update", the DUELL card, 2026-11-29)
+      // (owner 2026-11-30, GitHub #1 / #3, as DUELL since 2026-11-07: every port is asked, so the FM-1 is found whatever name the computer
+      // keeps for it, "LRRY", "Felucca" or another; the handshake only reads the identity)
       const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
       if (!output) continue;
       try { await input.open(); await output.open(); } catch (_) { continue; }

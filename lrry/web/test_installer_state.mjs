@@ -131,6 +131,8 @@ function onePage() {
   ok(/FM-1_9\\d(\\d|\{2,3\})/.test(h) && h.includes("FELUCCA-LOADER-1|L\\/RRY LOADER 1\\.0") && /if \(!\/\^FM-1_9/.test(h), "kept: package identity FM-1_9xx and the loader marker (L/RRY LOADER 1.0) are checked before a package is accepted");
   ok(/addEventListener\("beforeunload"/.test(h) && /if \(busy\)/.test(h.split('addEventListener("beforeunload"')[1].split("\n")[0]), "kept: the beforeunload prompt while writing");
   ok(/fail\("model"/.test(ota) && /fail\("mismatch"/.test(ota), "kept: fm1ota.js refuses another device model and a device that reports another firmware afterwards");
+  // (owner 2026-11-30, GitHub #1 / #3) every MIDI port is asked, as DUELL's installer: no port-name rule in the finder or the page's unit check
+  ok(!/fm-1\|l\\\/\?rry/.test(ota) && !/fm-1\|l\\\/\?rry/.test(h) && /every port is asked/.test(ota), "every port is asked: the installer finds the FM-1 whatever name the computer keeps for it");
   ok(uiState({ ...base, busy: "install" }).confirmUnload && !uiState({ ...base, busy: "install" }).buttons.backup.enabled, "kept: one action at a time and the unload prompt (uiState)");
 }
 installerState(); pageWiring(); eraseBox(); erasePage(); smartDefault(); onePage();
