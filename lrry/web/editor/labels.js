@@ -74,10 +74,11 @@ export const PART = {
   92: ["TRIGGER", "FIRST NOTE restarts LFO 1 at its start phase when a note starts while no other key is held (not on notes played legato, not on later arpeggio steps); FREE RUNNING never restarts it."],
   93: ["POLARITY", "BIPOLAR swings both ways around the setting; UNIPOLAR only upwards."],
   94: ["QUANTIZE", "Live recording snaps notes to the steps."],
-  96: ["DRY", "How much of the clean sound that enters DIRT A is mixed back in after it. 0 is only the dirt; DIRT A's PAN moves the dirt only, the clean part keeps its stereo."],
-  97: ["DRY", "How much of the clean sound that enters DIRT B is mixed back in after it. 0 is only the dirt; DIRT B's PAN moves the dirt only, the clean part keeps its stereo."],
+  96: ["DRY", "A wet / dry blend for DIRT A: 0 is only the dirt, 100 is only the clean sound that enters it, in between a blend of the two. DIRT A's PAN moves the dirt only, the clean part keeps its stereo."],
+  97: ["DRY", "A wet / dry blend for DIRT B: 0 is only the dirt, 100 is only the clean sound that enters it, in between a blend of the two. DIRT B's PAN moves the dirt only, the clean part keeps its stereo."],
   98: ["ANALOG DRIFT", "Each voice gets its own slightly different tuning, filter cutoff and envelope times, and its tuning wanders slowly, like the voice cards of an old analog polysynth. 0 keeps every voice exactly the same."],
   99: ["ANALOG WARMTH", "An analog stage on the whole sound: a little more low end, a soft saturation with even harmonics and a gentle top roll-off. Each patch keeps its own amount. 0 leaves the sound as it is."],
+  100: ["BASS GUARD", "Keeps the bass when the filter or the dirt would take it away: ON, a resonant TWIN LADDER, a negative TWIN COMB and DIRT FOLD keep the low end of the note at any resonance or drive (the missing bass is added back; nothing is compressed, the resonance peak stays as it is). OFF: they thin the bass as a classic ladder filter does. Saved with the patch; ON in the LEAD and BASS patches."],
   95: ["SPREAD", "Spreads the voices left and right around PAN (POLY only)."],
   101: ["BLEND", "The mix of the two filters: the centre is BOTH, the left end MULTI FILTER alone, the right end TWIN FILTER alone; in between the name and how far from BOTH."],
   102: ["TEMPO SYNC", "ON: attack, decay and release of both ENVs (amp and filter) are note values of the tempo."],
@@ -96,7 +97,7 @@ for (let k = 0; k < 8; k++) {
 // the extension slots (cloud job I; protocol scope 2, firmware ext.h / params.c XTP): [long label, tooltip] by slot number. The card's title carries the context (TWIN FILTER, SUB OSC, CYCLE ENV), so a
 // control never says TWIN or FILTER again (naming rule R1); FILTER ENV is the one name with the word, as the owner wrote it for CUTOFF MOD
 export const XPART = {
-  0: ["LAYOUT", "How MULTI FILTER, TWIN FILTER, DIRT A and DIRT B are wired. DRIVE IN: each lane drives, then filters (smooth). SANDWICH: DIRT A and MULTI, then TWIN and DIRT B on both. CROSS: one lane drives into MULTI, the other filters into DIRT B. LANES: each filter then its DIRT. FILTERS, THEN DIRT: both filters, then both DIRT units. CHAIN: all four in a row. THREE + ONE: both filters and a DIRT A lane, into DIRT B. THREE INTO FILTER: both DIRT units and a MULTI lane, into TWIN. FOUR WIDE: all four side by side."],
+  0: ["LAYOUT", "How MULTI FILTER, TWIN FILTER, DIRT A and DIRT B are wired. DRIVE IN: each lane drives, then filters (smooth). SANDWICH: DIRT A and MULTI, then TWIN and DIRT B on both. CROSS: one lane drives into MULTI, the other filters into DIRT B. LANES: each filter then its DIRT. FILTERS, THEN DIRT: both filters, then both DIRT units. CHAIN: all four in a row. THREE + ONE: MULTI on A beside DIRT A into TWIN on both, then DIRT B. THREE INTO FILTER: both DIRT units and a MULTI lane, into TWIN. FOUR WIDE: both sources into two lanes side by side, DIRT A into MULTI and DIRT B into TWIN."],
   1: ["LINK", "ON: TWIN FILTER's cutoff follows MULTI FILTER's, OFFSET is the distance between them. OFF: TWIN FILTER has its own CUTOFF."],
   2: ["KEY TRACK", "How much TWIN FILTER's cutoff follows the played note (+100 %: one octave per octave)."],
   3: ["FILTER ENV DEPTH", "How far the FILTER ENV moves TWIN FILTER's cutoff (on COMB its tuning)."],
@@ -105,7 +106,7 @@ export const XPART = {
   6: ["LEVEL", "Volume of the sub OSC. 0 switches it off."],
   7: ["OCTAVE", "How many octaves below the played note the sub OSC sounds."],
   8: ["WAVE", "Wave of the sub OSC."],
-  9: ["HARMONICS", "Adds harmonics to the sub OSC (0 is a pure wave)."],
+  9: ["BUS", "Where the sub goes. Left end A: MULTI FILTER's bus. Middle B: TWIN FILTER's bus. Right end C: the clean bus, after every filter and DIRT unit. In between, a blend of the two buses on either side."],
   10: ["MODE", "LOOP: the CYCLE ENV rises and falls again and again while the key is held. ONCE: one rise and fall per note."],
   11: ["RISE", "Time for the CYCLE ENV to rise (a note value with SYNC on)."],
   12: ["FALL", "Time for the CYCLE ENV to fall (a note value with SYNC on)."],
@@ -168,8 +169,6 @@ export const XPART = {
 export const XVALUE = { 0: { "FLT>DIRT": "FILTERS, THEN DIRT", "3+1": "THREE + ONE", "3>FLT": "THREE INTO FILTER", FOUR: "FOUR WIDE" }, 8: { TRI: "TRIANGLE" }, 28: { TRI: "TRIANGLE", SUPER: "SUPERSAW" }, 37: { TRI: "TRIANGLE", SUPER: "SUPERSAW" } };
 // the TWIN FILTER's CUTOFF 2 and RES 2 carry the name of the meaning in use (layout.js twDesc): the firmware's short label -> the editor's
 export const TWIN_LONG = { OFFSET: "OFFSET", CUTOFF: "CUTOFF", TUNE: "TUNE", RES: "RESONANCE", FDBK: "FEEDBACK" };
-// the delay's DEPTH card is CHANCE in RANDOM and OCTAVE UP (its own descriptor, label "CHANCE"): one name at a time, never both (0.2.25 layout round, owner)
-export const DMD_CHANCE = ["CHANCE", "The chance that a clock edge fires an event (RANDOM and OCTAVE UP)."];
 // labels the descriptor changes with ENVELOPE SYNC (L.ESYNC): note values, same meaning
 export const ESYNC_LONG = { ATK: "ATTACK", DEC: "DECAY", REL: "RELEASE", ATK2: "ATTACK", DEC2: "DECAY", REL2: "RELEASE" };
 
@@ -188,14 +187,12 @@ export const GLOBAL = {
   10: ["RATE", "Speed of the chorus."],
   11: ["DEPTH", "Depth of the chorus."],
   12: ["MOD RATE", "Speed of the delay's own MOD."],
-  13: ["MOD DEPTH", "Depth of the delay's own MOD. In RANDOM and OCTAVE UP this control is CHANCE: the chance of an event."],
+  13: ["MOD DEPTH", "Depth of the delay's own MOD."],
   14: ["MIDI IN", "OWN CHANNEL: only the CHANNEL set on the unit (SETTINGS > MIDI) plays the sound. ANY CHANNEL: every channel plays the sound."],
-  15: ["MODE", "DIGITAL, PING-PONG, RANDOM or OCTAVE UP repeats."],
-  17: ["DRIFT", "Slow drift of the shimmer's pitch."],
+  15: ["MODE", "DIGITAL or PING-PONG repeats."],
   21: ["LOW CUT", "Removes the low end from the reverb's input."],
-  24: ["TYPE", "The reverb's model."],
+  24: ["TYPE", "The reverb's model: ROOM, HALL or PLATE."],
   25: ["SPREAD", "How far the PING-PONG repeats go left and right."],
-  26: ["PITCH", "Pitch of the shimmered return: an octave up or down."],
 };
 // the MASTER stages (MENU settings, layout.json L.MASTER / L.MSTG; the CHORUS box's HISS, L.CHS)
 export const MASTER = {
@@ -222,13 +219,13 @@ export const VALUE_NAMES = {
   105: { LIN: "LINEAR", EXP: "EXPONENTIAL" },
   111: { PART: "OTHER PART", MIDI: "MIDI NOTE", PUMP: "TEMPO PUMP" },
   // the matrix lists (owner, T0229: release_drafts/MATRIX_LIST_PREVIEW.md, word for word; the groups: MATRIX_GROUPS below)
-  src: { LFO1: "LFO 1", AENV: "AMP ENV", VEL: "VELOCITY", KEY: "KEY TRACK", RAND: "RANDOM", MODW: "MOD WHEEL", AT: "AFTERTOUCH", EXPR: "EXPRESSION", "S&H": "SAMPLE AND HOLD", SLEW: "SMOOTH RANDOM", ENV2: "FILTER ENV", LFO2: "LFO 2", MORPH: "MORPH", CYCLE: "CYCLE", BREATH: "BREATH", FOOT: "FOOT" },   // (owner 2026-10-25: "we don't need to say controller; breath and foot is enough")
+  src: { LFO1: "LFO 1", AENV: "AMP ENV", VEL: "VELOCITY", KEY: "KEY TRACK", RAND: "RANDOM", MODW: "MOD WHEEL", AT: "AFTERTOUCH", EXPR: "EXPRESSION", "S&H": "SAMPLE AND HOLD", SLEW: "SMOOTH RANDOM", ENV2: "FILTER ENV", LFO2: "LFO 2", MORPH: "MORPH", CYCLE: "CYCLE", BREATH: "BREATH", FOOT: "FOOT", BEND: "PITCH BEND", SUS: "SUSTAIN PEDAL" },   // (owner 2026-10-25: "we don't need to say controller; breath and foot is enough")
   // L/RRY phase 51 (mod.c MD_*, params.c N_MDST): the unit's names in full words. The model controls O1P1 .. O2P3 are named by the MODEL on the unit (OSC 1 DETUNE, OSC 1 WIDTH ..); the editor shows the
   // unit's words for a model without them (where the knob is) until it reads the MODEL (not built: PHASE51_MATRIX_REPORT.md)
   dst: { PITCH: "PITCH", VIB: "LFO 1 PITCH DEPTH", O1CRS: "OSC 1 COARSE", O1FIN: "OSC 1 FINE", O2CRS: "OSC 2 COARSE", O2FIN: "OSC 2 FINE",
     CUT: "MULTI CUTOFF", FRES: "MULTI RES", FMODE: "MULTI MODE", CUT2: "TWIN CUTOFF", FRES2: "TWIN RES", FDRV: "DIRT A DRIVE", DALVL: "DIRT A LEVEL", DADRY: "DIRT A DRY", BDRV: "DIRT B DRIVE", DBLVL: "DIRT B LEVEL", DBDRY: "DIRT B DRY",
     FBLND: "ROUTING BLEND", O1BAL: "OSC 1 BUS", O2BAL: "OSC 2 BUS", NZBAL: "NOISE BUS", RGBAL: "RING BUS",
-    AMP: "AMP LEVEL", TRIM: "PATCH LEVEL", PAN: "PATCH PAN", O1PAN: "OSC 1 PAN", O2PAN: "OSC 2 PAN", "SUB PAN": "SUB OSC PAN", NZPAN: "NOISE PAN", RGPAN: "RING PAN",
+    AMP: "AMP LEVEL", TRIM: "PATCH LEVEL", PAN: "PATCH PAN", O1PAN: "OSC 1 PAN", O2PAN: "OSC 2 PAN", "SUB PAN": "SUB OSC PAN", DRIFT: "ANALOG DRIFT", WARMTH: "ANALOG WARMTH", NZPAN: "NOISE PAN", RGPAN: "RING PAN",
     APAN: "MULTI FILTER PAN", BPAN: "TWIN FILTER PAN", DAPAN: "DIRT A PAN", DBPAN: "DIRT B PAN",
     SHP: "OSC 1+2 TIMBRE", O1LVL: "OSC 1 LEVEL", O2LVL: "OSC 2 LEVEL", SUBLV: "SUB OSC LEVEL", NZLVL: "NOISE LEVEL", RGLVL: "RING LEVEL",
     O1P1: "OSC 1 NO CONTROL", O1P2: "OSC 1 NO CONTROL", O1P3: "OSC 1 NO CONTROL", O2P1: "OSC 2 NO CONTROL", O2P2: "OSC 2 NO CONTROL", O2P3: "OSC 2 NO CONTROL",
@@ -236,8 +233,7 @@ export const VALUE_NAMES = {
     E2FLT: "FILTER ENV MULTI CUTOFF", RAT1: "LFO 1 RATE", DEP1: "LFO 1 LEVEL", RAT2: "LFO 2 RATE", DEP2: "LFO 2 LEVEL", CHO: "CHORUS MIX", DLY: "DELAY MIX", DFB: "DELAY FEEDBACK", REV: "REVERB MIX", "-": "SPARE" },
   g2: { INT: "INTERNAL", TRS: "TRS MIDI" },
   g14: { "OWN CH": "OWN CHANNEL", SELECTED: "ANY CHANNEL" },
-  g15: { DIGI: "DIGITAL", PING: "PING-PONG", RAND: "RANDOM", "OCT+": "OCTAVE UP", "OCT UP": "OCTAVE UP" },
-  g24: { SHIM: "SHIMMER", RESO: "RESONATOR" },
+  g15: { DIGI: "DIGITAL", PING: "PING-PONG" },
 };
 // the scales as the unit shows them (owner 2026-10-25; params.c VAL_SHOWN SCALE; the stored names stay the keys of roll.js SCALES)
 export const SCALE_SHOWN = { CHR: "CHROMATIC", MAJ: "MAJOR", MIN: "MINOR", DOR: "DORIAN", MIX: "MIXOLYDIAN", PEN: "MAJOR PENTATONIC", MPEN: "MINOR PENTATONIC", HARM: "HARMONIC MINOR", PHRY: "PHRYGIAN", LYD: "LYDIAN", LOC: "LOCRIAN", MEL: "MELODIC MINOR", BLUES: "BLUES", WHOLE: "WHOLE TONE", DIMHW: "DIMINISHED HALF-WHOLE", DIMWH: "DIMINISHED WHOLE-HALF" };
@@ -261,7 +257,6 @@ export function longDesc(d, key, label) {
   if (!r) {
     const base = typeof key === "number" ? PART[key]?.[0] : typeof key === "string" && key[0] === "g" ? GLOBAL[+key.slice(1)]?.[0] : null;
     let long = label ?? base ?? d.label;
-    if (key === "g13" && d.label === "CHANCE") long = label ?? DMD_CHANCE[0];   // (the delay's DEPTH id in RANDOM / OCT UP)
     if (typeof key === "number" && ESYNC_LONG[d.label] && PART[key]) long = PART[key][0];
     if (typeof key === "string" && key.startsWith("m:")) long = label ?? MASTER[key.slice(2)]?.[0] ?? d.label;
     if (typeof key === "string" && /^x\d+$/.test(key)) long = label ?? ([34, 35, 36, 43, 44, 45].includes(+key.slice(1)) ? d.label : XPART[+key.slice(1)]?.[0]) ?? d.label;
@@ -278,7 +273,6 @@ export function longDesc(d, key, label) {
 }
 export function tipOf(key, d) {
   if (typeof key === "number") return PART[key]?.[1] ?? "";
-  if (key === "g13" && d?.short === "CHANCE") return DMD_CHANCE[1];
   if (typeof key === "string" && key[0] === "g") return GLOBAL[+key.slice(1)]?.[1] ?? "";
   if (typeof key === "string" && key.startsWith("m:")) return MASTER[key.slice(2)]?.[1] ?? "";
   if (typeof key === "string" && /^x\d+$/.test(key)) return XPART[+key.slice(1)]?.[1] ?? "";
@@ -290,8 +284,7 @@ export const WHY = {
   "SYNC ON": "TEMPO SYNC is on: the speed is a note value",
   UNUSED: "this control is not used",
   "SEQ ARP": "the arpeggiator's SEQUENCE mode times the steps",
-  "NOT IN THIS FIRMWARE": "this unit's firmware does not have it", DIGI: "not in DIGITAL mode", RAND: "not in RANDOM mode",
-  "OCT+": "not in OCTAVE UP mode",
+  "NOT IN THIS FIRMWARE": "this unit's firmware does not have it", DIGI: "not in DIGITAL mode",
   "VOICE POLY": "only with MONO or LEGATO", "VOICE ONE NOTE": "only with POLY",
   "GLIDE REUSES": "GLIDE above 0 always takes the nearest voice", "VOICE NOT UNISON": "only with UNISON",
   "GLIDE 0": "only when GLIDE is above 0", "ARP NOT SEQUENCE": "only with ARP MODE SEQUENCE", "VOICE ONE VOICE": "only with POLY",
@@ -299,8 +292,7 @@ export const WHY = {
   "TWIN OFF": "the TWIN FILTER's TYPE is OFF", "TWIN COMB": "the comb follows the played note by itself",
   "CHORD OFF": "CHORD TYPE is OFF", "ARP ON": "the arpeggiator plays the chord's notes itself",
 };
-const REVERB_TYPES = ["ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"];
-export const whyText = (code) => (!code || code === "UNUSED" ? "" : WHY[code] ?? (REVERB_TYPES.includes(code) ? `only with REVERB TYPE SHIMMER (it is ${longValue("g24", code)})` : code));
+export const whyText = (code) => (!code || code === "UNUSED" ? "" : WHY[code] ?? code);
 
 // ---- titles
 export const TAB = { sources: "SOURCES", filters: "FILTERS", dirt: "DIRT", fx: "FX", mod: "MOD", common: "COMMON",
@@ -308,10 +300,10 @@ export const TAB = { sources: "SOURCES", filters: "FILTERS", dirt: "DIRT", fx: "
 // the matrix drop-downs' groups (owner, T0229: MATRIX_LIST_PREVIEW.md): [heading, [stored values]] in the list's order; "" is no heading (OFF). The stored numbers stay;
 // a value that is not offered (layout.js dstOffered) is left out of its group, except the one a slot holds (a stored route keeps its name)
 export const MATRIX_GROUPS = {
-  src: [["", [0]], ["LFO", [1, 12, 9, 10]], ["ENV", [2, 11, 14]], ["PLAYING", [3, 4, 5, 6, 7, 8]], ["OTHER", [13, 15, 16]]],   // 15 BREATH (MIDI CC2) and 16 FOOT (MIDI CC4): the end of the source list (owner); L/RRY phase 51: L/RRY's DUCK (14) removed, CYCLE is 14
+  src: [["", [0]], ["LFO", [1, 12, 9, 10]], ["ENV", [2, 11, 14]], ["PLAYING", [3, 4, 5, 6, 7, 8]], ["OTHER", [13, 15, 16, 17, 18]]],   // 15 BREATH (MIDI CC2) and 16 FOOT (MIDI CC4): the end of the source list (owner); L/RRY phase 51: L/RRY's DUCK (14) removed, CYCLE is 14
   // change list 2026-10-28 section D (owner): the unit's categories in the unit's knob order (params.c MDST_ORDER, ui_graph.c MDST_GRP); SHARED FX and SENDS are gone
   // L/RRY phase 51: the unit's groups in the unit's knob order (params.c MDST_ORDER, MDST_GRP); L/RRY's effect groups are gone with their destinations
-  dst: [["", [0]], ["PITCH", [1, 11, 26, 27, 28, 29]], ["FILTER", [2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41]], ["AMP", [4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9]],
+  dst: [["", [0]], ["PITCH", [1, 11, 26, 27, 28, 29, 64]], ["FILTER", [2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41]], ["AMP", [4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65]],
     ["ENGINE", [3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17]], ["AMP ENV", [47, 48, 49, 50]], ["FILTER ENV", [32, 33, 34, 35, 36]], ["LFO", [10, 20, 21, 22]], ["EFFECTS", [43, 44, 45, 42]]],   // (owner 2026-11-24: LFO 1 / 2 LEVEL offered again; CHORUS MIX, DELAY MIX, DELAY FEEDBACK, REVERB MIX; not on the Force)
 };
 // inside the AMP ENV, FILTER ENV, CHORUS, DELAY and REVERB groups the names go without the group word (rule B1, as the unit's rows: ATTACK, MULTI CUTOFF, MIX, FEEDBACK, DEPTH, SEND, MOD DEPTH, CHANCE,
@@ -324,7 +316,6 @@ export const CATEGORY_NAMES = ["NONE", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "
 // the TWIN FILTER's on COMB and the delay's CHANCE as the unit's DEST line. part: the part's values (or null), g: the shared values (or null)
 export function matrixDstFull(part, v, g) {
   const short = L.TP[ID.P_M1SRC + 1].names[v] ?? String(v), M = L.MD;
-  if (v === M.BUS + 3 && g && [2, 3].includes(dlyMode(g))) return "DELAY CHANCE";
   if (part && M.CUT2 != null && twinComb(part) && v === M.CUT2) return "TWIN TUNE";
   if (part && M.CUT2 != null && twinComb(part) && v === M.RES2) return "TWIN FEEDBACK";
   const m = /^O([12])P([123])$/.exec(short);

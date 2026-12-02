@@ -1102,15 +1102,11 @@ static void test_move_left(void)
     turn(EN_K3, 1);
     expect("  .. MIDI LEARN picks the control under K3 (PATCH LEVEL), not the knob's slot", ui.ml.pick && ui.ml.id == P_TRIM);
     ui.ml.on = 0; ui.ml.pick = 0;
-    /* DELAY 2/2 in RANDOM: SPREAD, MOD RATE (hidden: the event modes have no modulation), CHANCE, MIX -> SPREAD, CHANCE, MIX on K1..K3 */
-    song.g[G_DMODE] = DMD_RAND;
+    /* DELAY 2/2 in PING-PONG: SPREAD, MOD RATE, MOD DEPTH, MIX (2026-12-02: RANDOM and its CHANCE card are gone) */
+    song.g[G_DMODE] = DMD_PING;
     go_title("DELAY 2/2"); frames(48);
-    expect("move left: DELAY 2/2 in RANDOM: SPREAD, CHANCE, MIX on K1..K3", card_is(0, "SPREAD|") && card_is(1, "CHANCE|") && card_is(2, "MIX|") && str_eq(ui.col[3], "\x7f"));
-    g = song.g[G_DMDEP]; mx = TSEL->p[P_DLY];
-    turn(EN_K2, 4);
-    expect("  .. K2 is CHANCE (MOD RATE untouched)", song.g[G_DMDEP] == g + 4 && TSEL->p[P_DLY] == mx);
-    turn(EN_K3, -4);
-    expect("  .. K3 is MIX (the patch's DELAY MIX since the effect chain, 2026-11-23)", TSEL->p[P_DLY] == mx - 4);
+    expect("DELAY 2/2 in PING-PONG: SPREAD, MOD RATE, MOD DEPTH, MIX on K1..K4", card_is(0, "SPREAD|") && card_is(1, "MOD RATE|") && card_is(2, "MOD DEPTH|") && card_is(3, "MIX|"));
+    (void)g; (void)mx;
     song.g[G_DMODE] = DMD_DIGITAL;
     frames(48);
     expect("  .. DIGITAL: SPREAD hidden, MOD RATE back: MOD RATE, MOD DEPTH, MIX on K1..K3", card_is(0, "MOD RATE|") && card_is(1, "MOD DEPTH|") && card_is(2, "MIX|"));

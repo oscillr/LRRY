@@ -57,8 +57,6 @@ static void dsp_clean(void)                              /* the DSP as at power-
     kb_layer = 0;
     mi_r = mi_w = 0;
     memset(dly_buf, 0, sizeof dly_buf);
-    dlyev_clear();                                       /* (the delay modes' state and the PING-PONG flag: not inside fx) */
-    dly_plain_pp = 0;
     memset(&fx, 0, sizeof fx);
     memset(&hl, 0, sizeof hl);
     lim_env = lim_env_r = LIM_T;

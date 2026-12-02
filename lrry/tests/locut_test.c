@@ -61,7 +61,8 @@ static void start(int m)
 /* the filter on a block, written back over it */
 static void rev_locut_inplace(int32_t *x, uint32_t n)
 {
-    const int32_t *o = rev_locut(x, n);
+    const int32_t *o = x, *q = x;
+    rev_locut(&o, &q, n);                               /* (2026-12-02: both sides; the right is the same block here) */
     uint32_t i;
     if (o != x)
         for (i = 0; i < n; i++)
@@ -210,7 +211,7 @@ static void test_models(void)
     char w[300];
     double want40 = 20 * log10(gain_at(75, 40)), want150 = 20 * log10(gain_at(75, 150)), want1k = 20 * log10(gain_at(75, 1000));
     printf("locut:   the filter alone at the default (299 Hz): 40 Hz %.1f dB, 150 Hz %.1f dB\n", want40, want150);
-    for (m = 0; m < 6; m++) {
+    for (m = 0; m < 6; m += m == 0 ? 2 : 3) {         /* (ROOM, HALL, PLATE: 2026-12-02, SPRING, SHIM and RESO are gone) */
         double a40 = 20 * log10(wet_rms(m, 75, 40) / wet_rms(m, 0, 40)), a150 = 20 * log10(wet_rms(m, 75, 150) / wet_rms(m, 0, 150));
         double a1k = 20 * log10(wet_rms(m, 75, 1000) / wet_rms(m, 0, 1000)), a40m = 20 * log10(wet_rms(m, 127, 40) / wet_rms(m, 0, 40));
         snprintf(w, sizeof w, "%-6s wet level with the default low cut against LOCUT 0: 40 Hz %+.1f dB (the filter: %.1f), 150 Hz %+.1f dB (%.1f), 1 kHz %+.1f dB; LOCUT 127 at 40 Hz %+.1f dB",
@@ -278,7 +279,7 @@ static void test_silence(void)
     uint32_t b, i, nb = 40u * FS / CTL;
     int m, ok_all = 1;
     char t[220];
-    for (m = 0; m < 6; m++) {
+    for (m = 0; m < 6; m += m == 0 ? 2 : 3) {         /* (ROOM, HALL, PLATE: 2026-12-02, SPRING, SHIM and RESO are gone) */
         uint32_t last = 0, sil_in = 0;
         double dc = 0, rms = 0, cnt = 0;
         start(m);
@@ -291,7 +292,7 @@ static void test_silence(void)
             }
             fx_buses(c, d, r, w, CTL);
             for (i = 0; i < CTL; i++) {
-                if (w[i] || (hl.side && rev_side[i]))
+                if (w[i] || rev_side[i])
                     last = b;
                 if (r[i])
                     sil_in = b;
@@ -400,7 +401,7 @@ static void test_cost(void)
     }
     snprintf(w, sizeof w, "cost, host instructions per sample a bus: steady %.1f, gliding %.1f, OFF %.2f; the low cut alone (less the block copy) steady %.1f, gliding %.1f (device CPU 1.7 %% per 100: %.2f %%)",
              st, gl, off, st - off, gl - off, (st - off) * 0.017);
-    check(w, st - off < 14 && off < 3.0);
+    check(w, st - off < 28 && off < 3.0);              /* (2026-12-02: both sides filtered, the stereo reverb: twice the old one-side limit of 14) */
 }
 
 int main(void)

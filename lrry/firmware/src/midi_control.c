@@ -541,6 +541,7 @@ static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint3
     else if (st == 0xE0u) {
         midi_channel(ch)->bend = (int16_t)((int32_t)(d1 | (d2 << 7)) - 8192);
         midi_expression_channel(ch);
+        mod_midi(midi_track(ch), st, d1, d2);           /* (owner 2026-12-01: the BEND matrix source) */
     } else if (st == 0xB0u) {
         mod_midi(midi_track(ch), st, d1, d2);
         midi_control(ch, d1, d2);

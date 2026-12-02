@@ -34,7 +34,7 @@ import sys
 GROUPS = {
     1: ["uf_run"],
     2: ["eq_run", "ins_swept", "track_dist", "duck_run", "mix_spread", "track_insert",
-        "rev_room", "rev_shim", "dly_mod", "fx_buses_mod"],
+        "rev_room", "dly_mod", "fx_buses_mod"],   # (2026-12-02: SHIM is gone, rev_shim with it)
     3: ["sine_i", "osc_sine", "mod_voice", "mod_voice_add", "morph_end", "perf_flanger", "perf_drive"],
 }
 # The set is 12,512 B at most (RAMCODE above); elfcheck checks that it fits.
@@ -47,7 +47,7 @@ GROUPS = {
 WITHOUT = {
     4: ["eq_run"],
     5: ["eq_run", "ins_swept", "track_insert", "track_dist", "duck_run", "mix_spread"],
-    6: ["rev_room", "rev_shim", "dly_mod", "fx_buses_mod"],
+    6: ["rev_room", "dly_mod", "fx_buses_mod"],
 }
 # Layout bisection builds (2026-10-15, after R4..R6 showed that no single group removes the high BASE):
 # R7 = ONLY group 1 (R1's functions, same addresses as in R1 and R3: group 1 comes first) in RAM, the hot block padded with zeros at its

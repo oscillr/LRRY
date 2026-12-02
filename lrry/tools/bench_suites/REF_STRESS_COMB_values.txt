@@ -1,4 +1,4 @@
-# STRESS COMB (LRRY-REF): id value, set over #1 BABEL VINE
+# STRESS COMB (LRRY-REF): id value, set over #14 BABEL VINE
 1 0
 3 127
 25 120

@@ -34,9 +34,11 @@ if CORE0_RAM:
     # read from the disassembly of bench 1126-l: they ran from the flash through the instruction cache (core 0 spent about 430 us a block outside the voices). Left in the
     # flash: the compiler's own __udivdi3 / div_* (the library, no section of their own), and for room (the pool's headroom) the stages that run only when set:
     # BASS MONO, WIDTH, the reverb's BYPASS and LOW CUT, the delay's RAND mode (bass_mono, width_stage, rev_byp, rev_locut, dlyev_read, dlyev_isqrt)
-    NAMES = NAMES + ["track_render", "fx_buses_m", "fx_buses_ev", "dly_ev", "warm_stage", "drift_voice", "track_desc", "cho_write",
+    # (2026-12-02, the stereo effects: the chorus and delay loop is inlined into mix_sends (in RAM above), ch_take the inputs' gains; RANDOM / OCT UP (fx_buses_ev, dly_ev)
+    # and the side mixes (dly_side_mix, rev_side_mix) are gone: the returns go straight into the mix)
+    NAMES = NAMES + ["track_render", "warm_stage", "drift_voice", "track_desc", "cho_write",
                      "esync_one", "esync_coefs", "esync_coef", "esync2_coef", "mod_depth", "mod_blk_add", "mod_lock_virt", "mod_gain", "mod_pd", "mod_tsrc", "mr_get", "mx_slew",
-                     "xdesc", "ch_mono", "ch_scale", "cho_zrun", "dly_side_mix", "rev_stage", "rev_side_mix", "atgt_bits",
+                     "xdesc", "ch_take", "ch_scale", "cho_zrun", "rev_stage", "atgt_bits",
                      "lfo_sync_inc", "lfo_wave_of"]
     # THE NOTE START AND THE EVENT STEP (2026-11-10, owner yes "port 1 to 3"): before, the first note of
     # a chord found this code out of the instruction cache (89..201 us a note start instead of 22..50, the MIDI step up to 406 us) and its crackles at a chord start went

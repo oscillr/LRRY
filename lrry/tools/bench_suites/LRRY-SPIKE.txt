@@ -2,7 +2,7 @@
 suite LRRY-SPIKE
 
 test R017_HOLD  #17 PANOPTICON, 3 keys, HOLD
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 5.0  release
@@ -11,7 +11,7 @@ measure 0.0 6.0
 expect report
 
 test R017_KNOBS  #17 PANOPTICON, 3 keys, KNOBS
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.2  cc 74 20 120 over 4.6
@@ -48,7 +48,7 @@ measure 0.0 6.0
 expect report
 
 test R017_MSWEEP  #17 PANOPTICON, 3 keys, MSWEEP
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.2  cc 70 0 127 over 2.0
@@ -59,7 +59,7 @@ measure 0.0 6.0
 expect report
 
 test R017_MJUMP  #17 PANOPTICON, 3 keys, MJUMP
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.5  cc 70 0 127 over 0.01
@@ -77,7 +77,7 @@ measure 0.0 6.0
 expect report
 
 test R017_WHEEL  #17 PANOPTICON, 3 keys, WHEEL
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.5  wheel 0 127 over 1.0
@@ -178,7 +178,7 @@ measure 0.0 6.0
 expect report
 
 test RND2659_HOLD  RANDOM 2659, 3 keys, HOLD
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 set 1 9 86
 set 1 10 4
 set 1 15 -1
@@ -269,7 +269,7 @@ measure 0.0 6.0
 expect report
 
 test RND2659_KNOBS  RANDOM 2659, 3 keys, KNOBS
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 set 1 9 86
 set 1 10 4
 set 1 15 -1
@@ -388,7 +388,7 @@ measure 0.0 6.0
 expect report
 
 test RND2659_MSWEEP  RANDOM 2659, 3 keys, MSWEEP
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 set 1 9 86
 set 1 10 4
 set 1 15 -1
@@ -481,7 +481,7 @@ measure 0.0 6.0
 expect report
 
 test RND2659_MJUMP  RANDOM 2659, 3 keys, MJUMP
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 set 1 9 86
 set 1 10 4
 set 1 15 -1
@@ -581,7 +581,7 @@ measure 0.0 6.0
 expect report
 
 test RND2659_WHEEL  RANDOM 2659, 3 keys, WHEEL
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 set 1 9 86
 set 1 10 4
 set 1 15 -1

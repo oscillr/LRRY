@@ -75,7 +75,7 @@ static int st_erase(uint32_t off)
     f = irq_save();
     audio_silence();                            /* (already silent after the duck; kept for a duck that timed out) */
 #if FL_LED_STEPS
-    st_led_snapshot;                          /* (2026-11-11, was fm1__led_lines(0), #236: the panel went dark for the erase) */
+    st_led_snapshot();                        /* (2026-11-11, was fm1__led_lines(0), #236: the panel went dark for the erase; owner 2026-12-02 "all the button keys flicker": the call had lost its (), so every save showed an empty picture) */
     fl_led_c0 = fm1__tick_col;
     rc = fl_erase4k_led(off, &took);            /* the LEDs keep their picture through the erase (see st_led_snapshot; range Z) */
 #else

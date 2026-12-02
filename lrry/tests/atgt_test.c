@@ -28,7 +28,13 @@ static void fresh(void)
     memset(&trk, 0, sizeof trk);
     memset(&trk.mdw, 0, sizeof trk.mdw);
     host_tracks_init();
-    host_ds_load(&trk, 0);
+    {   /* (2026-12-01 b: #1 is STONE ORPHAN since the owner's new order; these checks were written on BABEL VINE, #14 now: found by name) */
+        uint32_t i, b = 0;
+        for (i = 0; i < DS_N; i++)
+            if (!strcmp(ds_name(i), "BABEL VINE"))
+                b = i;
+        host_ds_load(&trk, b);
+    }
     
     trk.p[P_CHOR] = trk.p[P_DLY] = trk.p[P_REV] = 0;
     {   /* (2026-11-27: the first patch is #1 BABEL VINE since the one numbering: its AMP ENV to PITCH, matrix routes and ANALOG DRIFT moved the pitch the test reads; a plain voice) */
@@ -36,7 +42,7 @@ static void fresh(void)
         trk.p[P_ED_PIT] = trk.p[P_LD_PIT] = trk.p[P_DRIFT] = trk.p[P_TRANS] = 0;
         XV(&trk, X_E2PIT) = 0;
         for (k = 0; k < NMSLOT; k++)
-            trk.p[MSLOT_ID(k) + 2u] = 0;
+            trk.p[MSLOT_AMT(k)] = 0;
     }
 }
 static void arp_setup(track_t *t, int32_t mask)

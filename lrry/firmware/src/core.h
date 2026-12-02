@@ -113,7 +113,8 @@ enum {
     F_N99,
     F_SAWS, F_SYRAT, F_FMRAT,             /* L/RRY (phase 4.7): the OSC P cards by MODEL: SUPERSAW SAWS 1..7, SYNC RATIO 1.0..8.0, FM RATIO 0.5..8.0 (params.c param_format; appended: the fmt numbers are in the protocol) */
     F_PAN,                                 /* a pan POSITION (owner 2026-11-18; 2026-11-24: L23, >C<, R52 as the editor): L100 .. L1, >C<, R1 .. R100 (appended: the fmt numbers are in the protocol) */
-    F_BUS                                  /* a source's A / B balance, its BUS (owner 2026-11-24, layout A): A100 .. A1, BOTH, B1 .. B100; a 0..127 value (SUB BUS) has BOTH at 64 (appended) */
+    F_BUS,                                 /* a source's A / B balance, its BUS (owner 2026-11-24, layout A): A100 .. A1, BOTH, B1 .. B100 (appended) */
+    F_SBUS                                 /* the SUB's BUS (owner 2026-12-02: "one knob ... on the left A, on the middle B, and on the right C"): -64 A, 0 B, +63 C, a blend in between, shown A, A40 B60, B, B60 C40, C (appended) */
 };
 
 typedef struct {
@@ -156,21 +157,23 @@ enum {                          /* per-track parameters */
     P_CHRD, P_VOIC,                            /* chord keys (chord.c): one key plays a chord; its voicing */
     P_L2SYNC, P_L2TRIG, P_L2POL,               /* L/RRY: LFO 2's SYNC TRIG POL (on the lane level ids, as the rest: */
     P_ATGT,                                    /* L/RRY (SPEC 2.3): ARP TARGET, the arp's units (params.c atgt_bits): 0 ALL, 1 OSC 1, 2 OSC 2, 3 NOISE, 4 SUB, 5 RING; on id 86 */
-    P_SDIR, P_FREE_88, P_FREE_89, P_FREE_90,               /* P_SDIR (L/RRY, owner 2026-11-22): the SEQUENCE's DIRECTION (SDIR_*: FORWARD REVERSE PING PONG RANDOM), the order the arp's
-                                                           * SEQUENCE mode plays the steps in (seq.c arp_seq_pos), on id 87; 88..90 free (once the L/RRY EQ's MID gain / freq / Q) */
+    P_SDIR, P_M9SRC, P_M9DST, P_M9AMT,               /* matrix slot 9 on ids 88..90 (owner 2026-12-01: 12 slots; were free). P_SDIR (L/RRY, owner 2026-11-22): the SEQUENCE's DIRECTION (SDIR_*: FORWARD REVERSE PING PONG RANDOM), the order the arp's
+                                                           * SEQUENCE mode plays the steps in (seq.c arp_seq_pos), on id 87; 88..90: slot 9 (once the L/RRY EQ's MID gain / freq / Q, then free) */
     P_LSYNC, P_LTRIG, P_LPOL,                  /* 1.2 (#154): LFO SYNC (OFF, a note value), TRIG (NOTE, FREE), POL (BI, UNI) */
     P_SQNT,                                    /* 1.2 (#162): QUANTIZE, the steps' recorded / nudged timing (ON: none) */
     P_SPRD,                                    /* (#148): SPREAD, the voices of a POLY / UNISON track around PAN (fx.c) */
     P_DADRY, P_DBDRY, P_DRIFT,     /* P_DRIFT (id 98): ANALOG DRIFT (owner 2026-11-26, from DUELL 1.4: ROUTING K3 since the same day, voice.c drift_voice), 0..127, 0 = not run; was free (stored 0 in every record). */   /* P_DADRY, P_DBDRY: DIRT A DRY, DIRT B DRY (owner 2026-11-25, the Teensy L/RRY's dirt dry): the clean signal that enters the unit, mixed back after it, 0..127 (0 = none, the sound as before); were free ids 96, 97 */
-    P_WARMTH, P_FREE_100,          /* P_WARMTH (id 99): ANALOG WARMTH (owner 2026-11-26, from DUELL 1.4; a PATCH value since the same day: ROUTING K4), 0..100 %, the master's analog stage (fx.c warm_stage) at the patch's value; 0 = not run; was free (stored 0). */   /* 1.5 (#78, #177): the INSERT, its TYPE, three values and MIX (fx.c) */
+    P_WARMTH, P_BGUARD,             /* P_BGUARD (id 100): BASS GUARD (owner 2026-12-02: "fix it and make it switchable, like ... the sequential has"; VOICE 2/2 K4): ON keeps the bass under the
+                                    * resonance of a TWIN LADDER and a negative TWIN COMB, and under DIRT FOLD (lrry_voice.c LK_BK); OFF the stages as before, bit for bit. 0..1, default 0 (OFF; the LEAD and BASS patches ON, owner 2026-12-02); was free (stored 0). */
+                                   /* P_WARMTH (id 99): ANALOG WARMTH (owner 2026-11-26, from DUELL 1.4; a PATCH value since the same day: ROUTING K4), 0..100 %, the master's analog stage (fx.c warm_stage) at the patch's value; 0 = not run; was free (stored 0). */   /* 1.5 (#78, #177): the INSERT, its TYPE, three values and MIX (fx.c) */
     P_BLEND,                                   /* the TWIN FILTER's BLEND (ext.h) on id 101, the retired filter TYPE (1.5, #104) */
     P_ESYNC,                                   /* 1.5 (#175): ENV SYNC: ATK DEC REL as note values of the tempo (voice.c) */
-    P_FREE_103, P_FREE_104,                            /* L/RRY EQ: HIGH gain and freq (P_COUNT 113, P_E0 105: stores map by count) */
-    P_FREE_105, P_CUT2, P_FREE_107, P_FREE_108,         /* P_CUT2: the TWIN FILTER's CUTOFF 2 (ext.h) on id 106, the retired DUCK NOTE (0.2.24 / 0.2.25's EQ switch, then free) */
+    P_M10SRC, P_M10DST,                            /* matrix slot 10 on ids 103..105 (owner 2026-12-01). Once the L/RRY EQ: HIGH gain and freq (P_COUNT 113, P_E0 105: stores map by count) */
+    P_M10AMT, P_CUT2, P_M12SRC, P_M12DST,         /* slot 12's SRC and DST on ids 107, 108 (its AMT on 110: not in a row, mslot_id). P_CUT2: the TWIN FILTER's CUTOFF 2 (ext.h) on id 106, the retired DUCK NOTE (0.2.24 / 0.2.25's EQ switch, then free) */
     P_TRIM,                                    /*                                                * part): loading a sound sets it, SAVE stores it, (PATCHES K4 RESTORE reloads the saved one; RESTORE ALL brings the unit's one). On the id of the legacy DUCK HOLD (0.2.5: on no page, never read, always 0 in
                                                 * a record): P_COUNT and every format keep their size; 0..127 as P_LEVEL (F_DB, 112 = 0 dB), default 104 (the old default level). Not morphed (morph.c pins End B to A) */
-    P_FREE_110,                                   /* L/RRY DUCK (SPEC 5c.4; fx.c duck_*): the sidechain (P_COUNT 119, P_E0 111). P_FREE_105: the RELEASE's CURVE (LIN, EXP); was the MIDI CH (merged into P_FREE_111) */
-    P_FREE_111, P_FREE_112, P_FREE_113,                /* the trigger SOURCE (0 PUMP, 1 PART, 2 MIDI; 0.2.22: it was 2..17 CH1..16, the channel is the SIDECHAIN page's now), then KNOB 2 by SRC: PUMP's RATE, PART's THRESHOLD (MIDI: none; P_DKNOTE is retired) (P_COUNT 122, P_E0 114) */
+    P_M12AMT,                                   /* slot 12's AMT (id 110). Once the L/RRY DUCK (SPEC 5c.4; fx.c duck_*): the sidechain (P_COUNT 119, P_E0 111). P_M10AMT: the RELEASE's CURVE (LIN, EXP); was the MIDI CH (merged into P_M11SRC) */
+    P_M11SRC, P_M11DST, P_M11AMT,                /* matrix slot 11 on ids 111..113 (owner 2026-12-01). Once the trigger SOURCE (0 PUMP, 1 PART, 2 MIDI; 0.2.22: it was 2..17 CH1..16, the channel is the SIDECHAIN page's now), then KNOB 2 by SRC: PUMP's RATE, PART's THRESHOLD (MIDI: none; P_DKNOTE is retired) (P_COUNT 122, P_E0 114) */
     P_E2FLT, P_E2SHP,                          /* L/RRY: ENV 2 DEST (the classic arrangement, SPEC 2.4): ENV 2's direct cutoff and shape depths, */
     P_L2PIT, P_L2FLT, P_L2SHP,                 /* LFO 2 DEST: LFO 2's pitch, cutoff, shape depths (as P_ED_* / P_LD_*; voice.c track_render) (P_COUNT 127, P_E0 119: the last ids
                                                 * MIDI LEARN's codes (ML_E0 120) and the 7-bit stores allow) */
@@ -193,7 +196,8 @@ enum {                          /* global parameters */
                                  * high-pass on the reverb bus's input, 20 Hz .. 450 Hz exponential (F_LOCUT; fx_bus.c rev_locut); default 61 (88 Hz).
                                  * L/RRY 0.2.22 (owner, 2026-10-16): 20 Hz .. 2 kHz over the same 127 values (3.7 % a step), default 75 = 299 Hz */
     G_CLRSEQ, G_INITSND,
-    G_RTYPE,                    /* REVERB TYPE: 0 ROOM, 1 SPRING, 2 HALL (1.2, the power-on default), 3 SHIM, 4 RESO (JIANT ports), 5 PLATE (0.2.14) (fx.c). Was
+    G_RTYPE,                    /* REVERB TYPE: 0 ROOM, 2 HALL (1.2, the power-on default), 5 PLATE (0.2.14) (fx.c). 1 SPRING, 3 SHIM, 4 RESO are gone (2026-12-02, stereo plan):
+                                 * a stored one plays PLATE, HALL, HALL (fx.c rtype_run) and the knob skips them (params.c enum_skip). Was
                                  * G_DRCH, the GM drum part's MIDI channel (inert since 1.0, never read) */
     G_PINGSPREAD,               /* L/RRY: the PING-PONG's SPREAD (DLY 2), 0..100 %, stored directly, default 100 (GP def; 0 = the repeats
                                  * centred). Was G_DRLVL, the GM drum part's level (inert) */
@@ -233,22 +237,17 @@ static uint32_t rsv_word;                               /* the settings record's
 #define WD_DEF 100
 #define G_SHPITCH G_FREE26
 #define G_SHMOD G_NAME
-enum { SHP_UP, SHP_DOWN, SHP_N };          /* 0.2.25 (owner): BOTH (2) is gone; a stored 2 (or any value out of range) reads UP (project.c, fx_bus.c rev_shimx) */
+enum { SHP_UP, SHP_DOWN, SHP_N };          /* SHIM's PITCH: SHIM is gone (2026-12-02); the id is kept, read by nothing, so the formats do not move */
 #define G_DMDEP G_SYNC
 #define G_DMRATE G_MIDI
 /* L/RRY 0.2.16 (owner, 2026-10-15): the DELAY's MODE, the first delay setting (DELAY 1/2 K1), on the id of the inert G_INFO (a "CPU" reading nothing wrote or read
  * since 1.2): 0 DIGITAL (the plain delay: clean repeats, low-passed feedback (COLR), the optional modulation; the old delay with PING off), 1 PING-PONG
- * (the repeats alternate left and right, the modulation too; the old PING ON), 2 RANDOM, 3 OCT UP (clock-synced events on the repeats, 0.2.14's RAND and OCT+);
- * a value past that plays as DIGITAL. There is no mode called DELAY: all are delays. (0.2.14/0.2.15 stored 0 DELAY / 1 RAND / 2 OCT+ here and the
- * PING-PONG switch on G_FREE26: those records are refused, MU_VER 4 / PROJ_REV 2.) In RANDOM and OCT UP the DELAY 2/2 card MDEPTH (G_DMDEP) is CHANCE, the share of
- * clock edges that fire an event, and RATE is faded (params.c dly_mode_why); SPREAD (G_PINGSPREAD) sets the width of PING-PONG and of the events and is
- * faded in DIGITAL. */
+ * (each side's line feeds the other's: a sound bounces between the sides; the modulation too; the old PING ON). Both stereo (2026-12-02). 2 RANDOM and 3 OCT UP
+ * are gone (2026-12-02, the stereo plan): a stored one plays PING-PONG (fx.c dly_mode_run; params.c param_fit loads it as PING-PONG). There is no mode called
+ * DELAY: all are delays. (0.2.14/0.2.15 stored 0 DELAY / 1 RAND / 2 OCT+ here and the PING-PONG switch on G_FREE26: those records are refused, MU_VER 4 /
+ * PROJ_REV 2.) SPREAD (G_PINGSPREAD) sets the width of PING-PONG and is faded in DIGITAL. */
 #define G_DMODE G_INFO
-enum { DMD_DIGITAL, DMD_PING, DMD_RAND, DMD_OCTUP, DMD_N };
-/* The CHANCE a switch of MODE into RANDOM / OCT UP starts with when the stored DEPTH / CHANCE is 0 (owner, 2026-10-15: "a reasonable level when switching modes"). The CHOMPI
- * TEMPO firmware has no such number: its randomness knob starts at 0 (granularDelay.h alt_control_ = 0) and an event fires on 0.5 x that share of the clock edges
- * (at most 50 %); 40 % here is 4 edges in 10. Shown in the header ("CHANCE 40 %"). Going back to a plain mode takes it away again if the knob was not touched meanwhile */
-#define DMD_CHANCE_DEF 40
+enum { DMD_DIGITAL, DMD_PING, DMD_N };
 /* EFFECTS WITH THE PATCH (owner 2026-11-22: "effects saved with the patch"; "morph can change ... send levels for sure", then "let's not morph the effect settings, just sends"):
  * the settings of the shared effects are a patch's. song.g (and song.bm, song.ms[0]) stay the live values the effects, the pages, the editor and MIDI read: a sound or patch load
  * writes the patch's set into them (ui.c fxp_put; not with SETTINGS > MODULES > EFFECTS GLOBAL, core.h MODS_FXGLOB), SAVE stores them (upreset.c PTF_FX). MORPH never moves them
@@ -429,8 +428,27 @@ typedef struct { uint8_t count, on, rsv[2]; motion_event_t event[MOTION_MAX]; } 
 _Static_assert(sizeof(motion_store_t) == 388u, "motion disk layout (FUN10)");
 #define PS_SLOTS 32u             /* L/RRY: the pattern slots P01..P32, ONE list for the whole device (patslot.c, SAVE > PATTERNS) */
 
-#define NMSLOT 8u
-#define MOD_NK 18u               /* L/RRY 1.1: per-block parameters a part's block can hold modulated at once: the 8 slots' destinations plus the DEST cards' virtual routes (mod.c VR). L/RRY phase 51: 18 (was 16): the DEST cards reach 9 distinct values (TIMBRE is two), 8 slots another 8 at most = 17 */
+#define NMSLOT 12u              /* owner 2026-12-01: 12 matrix slots (was 8); slots 9..12 on the free ids (enum above), P_COUNT and every format unchanged: an older patch loads with them empty */
+/* slot k's ids (0 SRC, 1 DST, 2 AMT): slots 1..8 three in a row from P_M1SRC, 9..12 on the ids that were free (slot 12's AMT is not next to its DST) */
+static const uint8_t MSLOT_TAB[NMSLOT][3] = {{P_M1SRC, P_M1DST, P_M1AMT}, {P_M2SRC, P_M2DST, P_M2AMT}, {P_M3SRC, P_M3DST, P_M3AMT}, {P_M4SRC, P_M4DST, P_M4AMT},
+                                             {P_M5SRC, P_M5DST, P_M5AMT}, {P_M6SRC, P_M6DST, P_M6AMT}, {P_M7SRC, P_M7DST, P_M7AMT}, {P_M8SRC, P_M8DST, P_M8AMT},
+                                             {P_M9SRC, P_M9DST, P_M9AMT}, {P_M10SRC, P_M10DST, P_M10AMT}, {P_M11SRC, P_M11DST, P_M11AMT}, {P_M12SRC, P_M12DST, P_M12AMT}};
+#define MSLOT_ID(k) ((uint32_t)MSLOT_TAB[(k)][0])    /* slot k's SRC */
+#define MSLOT_DST(k) ((uint32_t)MSLOT_TAB[(k)][1])
+#define MSLOT_AMT(k) ((uint32_t)MSLOT_TAB[(k)][2])
+/* field f (0 SRC, 1 DST, 2 AMT) of the slot whose SRC is id src: src + f, except slot 12's AMT (id 110, its DST 108: the MORPH's lists keep a slot as its SRC id) */
+#define MSLOT_F(src, f) ((uint32_t)(src) == (uint32_t)P_M12SRC && (uint32_t)(f) == 2u ? (uint32_t)P_M12AMT : (uint32_t)(src) + (uint32_t)(f))
+/* the slot and field of parameter id: slot * 3 + field (0 SRC, 1 DST, 2 AMT), -1 = not a matrix id */
+static inline int mslot_of(uint32_t id)
+{
+    uint32_t k, f;
+    for (k = 0; k < NMSLOT; k++)
+        for (f = 0; f < 3u; f++)
+            if (MSLOT_TAB[k][f] == id)
+                return (int)(k * 3u + f);
+    return -1;
+}
+#define MOD_NK 22u               /* L/RRY 1.1: per-block parameters a part's block can hold modulated at once: the 8 slots' destinations plus the DEST cards' virtual routes (mod.c VR). L/RRY phase 51: 18 (was 16): the DEST cards reach 9 distinct values (TIMBRE is two), 8 slots another 8 at most = 17 */
 typedef struct {                 /* the part in mix_part, its window: one per part: a field of track_t, so a reader has it at a fixed offset from t */
     uint8_t on;                  /* a slot is active: track_render calls mod_voice */
     uint8_t e2;                  /* L/RRY: an active slot reads ENV 2: track_render ticks it (voice.c env2_tick) */
@@ -535,7 +553,8 @@ typedef struct track {
      * f2add, Q8 dial steps) and whose source is CYCLE with a per-note destination (cym), CYCLE read by an active slot (cy: the cycle ticks, job F), the latest note's CYCLE (m_cycle, Q15: the
      * per-block destinations read it as ENV 2's m_env2) and this voice's ENV for filter 2 (venv, Q15). All 0 with the second list empty */
     int32_t m_cycle, f2add, venv;
-    uint8_t f2m, cym, cy;
+    uint16_t f2m, cym;           /* (owner 2026-12-01: 12 slots, a bit each: 16 bits, was uint8_t) */
+    uint8_t cy;
     uint8_t vrm;                 /* L/RRY 1.1: the DEST cards' virtual per-note routes (mod.c VR): bit 0 CYCLE to TWIN CUTOFF, bit 1 CYCLE to PITCH */
     uint8_t arp_rs;              /* DIRECTION RANDOM: the step the arp's SEQUENCE plays now (seq.c arp_fire draws it, one of LEN) */
     uint8_t rsv_sz[1];           /* (2026-11-22: one byte of the pad is arp_rs) (L/RRY phase 51: 8 less: mod_win_t grew by 8 with MOD_NK 18, the size of track_t stays; L/RRY 4.3a: NX 28 -> 64 grew p[] by 72 bytes: 8 more pad; sizeof(track_t) a multiple of 16: below; 0.2.14: 12 more, the step_t hit / acc bytes and the drum notes gone; L/RRY: 15 before ENV 2, LFO 2; 4b: 7 before mf; EQ: 4 less for P_COUNT 113; DUCK: 4 more for 119; DUCK 3: 6 more for 122, the old pad of 6 gone and 4 added; ENV 2 / LFO 2 DEST: 2 more for 127, the p[] growth padded to 4; wave 0: p[] 17 entries longer = 34 B, the pad 4 -> 2) */
@@ -544,7 +563,7 @@ typedef struct track {
  * new track parameters (the INSERT, the filter TYPE, ENV SYNC) and state would make it no multiple (the constant
  * loaded first: +3 % on the ISR's static cost, target_budget.py): one pad, rsv_sz, keeps it */
 _Static_assert(P_FREE_8 == PL_ED_FX && P_M5SRC == PL_FM1_ATK && P_E2ATK == P_M8AMT + 1 && P_L2FADE == PL_FM4_LEVEL &&
-               P_L2SYNC == PL_LN0 && P_FREE_90 == PL_LN7 && P_SDIR == 87 && P_FREE_90 + 1 == P_LSYNC && P_ESYNC + 3 == P_FREE_105 && P_FREE_110 + 1 == P_FREE_111 && P_FREE_113 + 1 == P_E2FLT && P_L2SHP + 1 == P_E0 && P_E0 == 119 && P_COUNT == 127,
+               P_L2SYNC == PL_LN0 && P_M9AMT == PL_LN7 && P_SDIR == 87 && P_M9AMT + 1 == P_LSYNC && P_ESYNC + 3 == P_M10AMT && P_M12AMT + 1 == P_M11SRC && P_M11AMT + 1 == P_E2FLT && P_M9SRC == 88 && P_M10SRC == 103 && P_M12SRC == 107 && P_M12AMT == 110 && P_M11SRC == 111 && P_L2SHP + 1 == P_E0 && P_E0 == 119 && P_COUNT == 127,
                "L/RRY: the retired ids (PL_*) and the layout");
 /* an LFO's ids: RATE WAVE PHS FADE in a row, SYNC TRIG POL in a row (voice.c lfo_tick reads them from the first) */
 _Static_assert(P_LWAVE == P_LRATE + 1 && P_LFADE == P_LRATE + 3 && P_LPOL == P_LSYNC + 2 && P_L2WAVE == P_L2RATE + 1 &&

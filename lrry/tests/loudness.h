@@ -32,6 +32,7 @@ typedef struct {
     double med16;                     /* median of the ten 0.5 s windows of seconds 1..6 */
     double t3;                        /* s until a 0.5 s window is within 3 dB of the plateau (the loudest 1.5 s) */
     double cmed, cw15;                /* the same median and loudest 1.5 s, per channel (RMS of the louder channel: SPLIT's side) */
+    double width;                     /* (2026-12-01) stereo width while the note is held: RMS of the side (L-R)/2 over RMS of the mid (L+R)/2, raw, before MASTER (WIDTH not applied); 0 = mono */
 } lz_t;
 
 static double lz_db(double ms) { return ms > 0 ? 10 * log10(ms / (32767.0 * 32767.0)) : -200; }
@@ -146,7 +147,7 @@ static lz_job_t lz_spawn(lz_setup_t setup, void *arg, const uint8_t *notes, uint
     if (!j.pid) {
         static double we[LZ_NBMAX], wl[LZ_NBMAX], wr[LZ_NBMAX], re[LZ_NBMAX], de[LZ_NBMAX];
         int32_t out[2 * CTL];
-        double hx[2] = {0}, hy[2] = {0}, ly[2] = {0}, px[2] = {0}, peak = 0;
+        double hx[2] = {0}, hy[2] = {0}, ly[2] = {0}, px[2] = {0}, peak = 0, xs[2] = {0}, sm = 0, ss = 0;
         double ah = 1.0 / (1.0 + 2 * M_PI * LZ_HP_HZ / FS), bl = 1.0 - exp(-2 * M_PI * LZ_LP_HZ / FS);
         uint32_t b, i, c, off = (uint32_t)(lz_hold * FS) / CTL, nb = (uint32_t)((lz_hold + LZ_TAIL) * FS) / CTL, pk_b = 0;
         int nan = 0;
@@ -164,9 +165,10 @@ static lz_job_t lz_spawn(lz_setup_t setup, void *arg, const uint8_t *notes, uint
                 lz_pre_block();
             mix_block(out, CTL);
             we[b] = wl[b] = wr[b] = re[b] = de[b] = 0;
-            for (i = 0; i < CTL; i++)
+            for (i = 0; i < CTL; i++) {
                 for (c = 0; c < 2u; c++) {
                     double x = (double)((c ? mix_r[i] : mix_l[i]) + wet[i]), h;
+                    xs[c] = x;
                     if (x != x)
                         nan = 1;
                     h = ah * (hy[c] + x - hx[c]);    /* 1-pole high-pass */
@@ -187,11 +189,17 @@ static lz_job_t lz_spawn(lz_setup_t setup, void *arg, const uint8_t *notes, uint
                         fwrite(&xi, 4, 1, dump);
                     }
                 }
+                if (b < off) {
+                    sm += 0.25 * (xs[0] + xs[1]) * (xs[0] + xs[1]);
+                    ss += 0.25 * (xs[0] - xs[1]) * (xs[0] - xs[1]);
+                }
+            }
         }
         if (dump)
             fclose(dump);
         L = lz_measure(we, wl, wr, re, de, peak, nan, nb, off);
         L.peak_t = pk_b * (double)CTL / FS;
+        L.width = sm > 0 ? sqrt(ss / sm) : 0;
         if (write(fd[1], &L, sizeof L) != (ssize_t)sizeof L)
             _exit(2);
         _exit(0);

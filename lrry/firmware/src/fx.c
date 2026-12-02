@@ -1,107 +1,54 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Effects: the part's sends into three shared buses (chorus, tempo delay, reverb; fx_bus.c), mono buses, stereo dry mix; then the master. */
-#define DLY_LEN 65536u           /* 1.49 s: 1/4 at 40 BPM fits */
-#define DLY_HALF (DLY_LEN / 2u)  /* PING-PONG: half the line (0.74 s; a longer time halves until it fits: delay_split) */
+/* Effects: the effect chain (chorus, tempo delay, reverb; fx_bus.c), STEREO end to end (2026-12-02): every effect takes the mix's left and right and gives a left
+ * and a right back into it; then the master. */
+#define DLY_LEN 65536u           /* the delay's two lines (left, right), DLY_HALF each */
+#define DLY_HALF (DLY_LEN / 2u)  /* a side's line: 0.74 s (a longer time halves until it fits: delay_split; 1/4 fits from TEMPO 81) */
 #define CHO_LEN 2048u
+#define CHO_HALF (CHO_LEN / 2u)  /* the chorus's two lines (left, right; the longest read is 413 samples: fx_bus.c) */
 static int16_t dly_buf[DLY_LEN] __attribute__((section(".pool")));
 static int16_t cho_buf[CHO_LEN] __attribute__((section(".pool")));
 static const uint16_t REV_COMB[4] = {1116, 1188, 1277, 1356};
 static const uint16_t REV_AP[2] = {556, 441};
 #define REV_COMB_N (1116 + 1188 + 1277 + 1356)
 static int16_t rev_comb[REV_COMB_N] __attribute__((section(".pool")));
-typedef union {                         /* ROOM's allpasses; SPRING's allpass chain (int32: no clamps) */
+typedef union {                         /* ROOM's allpasses (HALL's diffusers, PLATE's lines 1 2 3 7) */
     int16_t ap[556 + 441];
     int32_t sp[(556 + 441) / 2];
 } revu_t;
 static revu_t rev_u __attribute__((section(".pool")));
 #define rev_ap (rev_u.ap)
+/* 2026-12-02 (stereo): the second set of diffusers, HALL's for the side (131 + 307) and PLATE's for the right (its lines 0..3 again, 334 with their mirrors) */
+#define REV_X_N 448u
+static int16_t rev_x[REV_X_N] __attribute__((section(".pool")));
 typedef struct {
     uint32_t dly_w, cho_w, cho_ph;
-    int32_t dly_lp;
+    int32_t dly_lp, dly_lpr;             /* the delay's feedback low-passes (COLOR): the left line's, the right line's */
     uint32_t dm_pl, dm_pr;               /* the delay's modulation (fx_bus.c dly_mod): the two LFOs' phases (left, right tap) */
     int32_t dm_xl, dm_xr, dm_dev;        /* .. the two taps' offsets now (Q16 samples) and the depth reached (Q8 samples; glides, 0 = at rest) */
     int32_t cho_dq;                      /* the chorus's depth reached (Q8; fx_bus.c: it glides over a block, no jump of the read point) */
     uint8_t cho_on;                      /* .. cho_dq holds one (0: the first block takes its depth at once) */
-    int32_t cho_bl, cho_lpl, cho_lpr;    /* the BBD chorus (from DUELL 1.4; fx_bus.c cho_put, cho_tap): the low-pass before the line, the left and right taps' low-passes after it */
+    int32_t cho_bl, cho_br, cho_lpl, cho_lpr;   /* the BBD chorus (from DUELL 1.4; fx_bus.c cho_put, cho_tap): the low-passes before the left and the right line, the left and right taps' low-passes after them */
     uint32_t cho_n;                      /* .. its faint hiss's generator */
     uint16_t comb_i[4], ap_i[2];
     int32_t comb_lp[4];
-    int32_t lo_lp, lo_k, lo_g;           /* the reverb's LOW CUT (fx_bus.c rev_locut): the low-pass (Q12), its coefficient now (Q20) and the filter's share (Q12; 0 = off) */
-    uint8_t rtype;                       /* the reverb model running (G_RTYPE: 0 ROOM, 1 SPRING, 2 HALL, 3 SHIM, 4 RESO, 5 PLATE) */
-    uint16_t pl_w[10];                   /* PLATE: its ten lines' write indices (rev_plate), */
+    int32_t lo_lp, lo_lpr, lo_k, lo_g;   /* the reverb's LOW CUT (fx_bus.c rev_locut): the low-passes (Q12, left and right), its coefficient now (Q20) and the filter's share (Q12; 0 = off) */
+    uint8_t rtype;                       /* the reverb model running (rtype_run: 0 ROOM, 2 HALL, 5 PLATE) */
+    uint16_t pl_w[10];                   /* PLATE: its ten lines' write indices (rev_plate; the right's diffusers in rev_x share 0..3's), */
     int32_t pl_lp[2], pl_le[2];          /* .. the two loops' low-passes and their steps' remainders, */
     uint32_t pl_ph1, pl_ph2;             /* .. the two read points' sines (0.5 Hz, 0.3 Hz) */
-    uint32_t sh_w, sh_ph;                /* SHIM (ported from JIANT): its line's write count, the grains' phase */
-    int32_t sh_hp, sh_he;                /* .. its output's low cut (~14 Hz) and that step's remainder */
-    uint32_t sh_pu, sh_pd;               /* .. 0.2.19 PITCH / MOD (fx_bus.c rev_shimx): the up and the down grains' phase (Q16 of SH_LEN), */
-    uint32_t sh_l1, sh_l2;               /* .. the MOD's two sines, */
-    int32_t sh_z1, sh_z2, sh_z3, sh_z4;  /* L/RRY 1.1 REVERB_FIX: SHIM's input low-pass (fx_bus.c sh_lp): the two samples before of each of its two stages */
-    int32_t sh_q1, sh_q2, sh_q3, sh_q4;  /* .. L/RRY 1.1 (owner 2026-10-25, SHIM whistle): the return's low-pass (fx_bus.c sh_rlp), the same two stages */
-    int32_t sh_g;                        /* .. the return's gain (Q15: it fades out and in over a change of PITCH), */
-    uint8_t sh_x, sh_cfg;                /* .. sh_x 1: rev_shimx runs (0: the plain loop, the state above is from rest), sh_cfg the PITCH it plays (SHP_*) */
-    int32_t rs_lp[4];                    /* RESO (ported from JIANT): the combs' loop low-passes */
-    uint16_t rs_w;                       /* .. their write index (each its own line, RS_LEN) */
-    uint16_t sp_w;                       /* SPRING: the loop's write index (SP_MASK) */
-    int32_t sp_lp, sp_hp, sp_he, sp_size;   /* .. its loop low-pass, low cut (and its remainder), the loop
-                                             * length (Q8, glides) */
-    uint32_t sp_ph;                      /* .. the output tap's wobble */
     uint16_t cho_z;                      /* 0.2.21 (fx_bus.c cho_zrun): the chorus's run of zero input samples (saturates at CHO_ZRUN: the whole line is 0) */
     uint8_t byp;                         /* L/RRY 1.1 BYPASS of the REVERB: 1 = skipped, its buffers cleared (fx_bus.c rev_byp) */
     uint8_t cho_zs;                      /* .. 1: this block's chorus input is all 0 and the whole line was 0 before it: fx_buses_m leaves the chorus out (its output is 0) */
 } fxs_t;
 static fxs_t fx;
-static int32_t lo_buf[CTL];             /* the reverb low cut's output block (fx_bus.c rev_locut; bus A and B run one after the other) */
+static int32_t lo_buf[CTL], lo_bufr[CTL];        /* the reverb low cut's output block, left and right (fx_bus.c rev_locut) */
 static uint8_t byp_blk;                          /* L/RRY 1.1 BYPASS of the shared effects as this block saw them (mix_sends copies byp_sh once; BYS_*) */
 static int32_t byp_cg = 32768;                   /* .. the CHORUS's input gain (Q15), the same ramp */
 static int32_t byp_dg = 32768;                   /* .. the DELAY's return and feedback gain (Q15): ramps down to 0 and back over 8 blocks (mix_sends) */
 #define SV_DFB (clamp(song.g[G_DFDBK] + mod_dfb, 0, 120) * 230)   /* (owner 2026-11-24: + the matrix's DELAY FEEDBACK, mod.c mod_dfb) */
-#define SV_CDEP (song.g[G_CDEPTH] * 6)
-#define RS_KNEE 20000                            /* L/RRY 1.1 REVERB_FIX: RESO's soft limit inside its loop starts here (fx_bus.c rev_reso; the 16-bit end is 32767) */
-/* SHIM's own memory per bus (the one extra RAM of the JIANT models; RESO has none, it lives in ROOM's combs): its octave-up
- * line (4 KB) and the block of its output that returns into the next block's input (CTL int32) */
-#define SH_LEN 2048u
-typedef struct { int16_t buf[SH_LEN]; int32_t fb[CTL]; } shim_t;
-static shim_t shim __attribute__((section(".pool")));
-
-/* SPRING (G_RTYPE 1): one spring of a spring tank, mono like the other buses, in the ROOM's own buffers (no
- * RAM of its own): the input and the loop's return -> a low cut (~110 Hz: a spring carries little bass) ->
- * SP_N stretched first-order allpasses, (a + z^-4) / (1 + a z^-4) (after Valimaki, Parker and Abel: below
- * fs / 8 = 5.5 kHz the group delay rises with frequency, the chirp; each pass round the loop adds more of
- * it: the "boing", the drips) -> the loop's delay line (rev_comb, SP_LEN) -> back through a one-pole
- * low-pass (DAMP) and the decay gain (SIZE). The output: the spring's far end, half way along the loop
- * (the first sound 15 .. 30 ms after the send: the tank's own pre-delay; a slow wobble of a sample or two
- * on it), plus a second, quieter pickup at three quarters (a shorter spring beside it: denser). SIZE sets
- * the loop's length (30 .. 60 ms) and its decay; DAMP the loop's low-pass. The allpasses' states: 4
- * samples each (int32), in rev_ap's memory. Changing the model fades the old one's block out and clears both buffers. */
-#define SP_LEN 4096u                     /* the loop's line in rev_comb (4937 samples) */
-#define SP_MASK (SP_LEN - 1u)
-#define SP_N 10u                         /* allpass stages */
-#define SP_A 2867                        /* their coefficient, Q12 (0.7: Q12 keeps (x - o) * a in 32 bits up to
-                                          * |x - o| < 749000, far past any peak the chain reaches) */
-_Static_assert(sizeof rev_comb / 2u >= SP_LEN && sizeof rev_u.sp / 4u >= 4u * (SP_N + 1u), "SPRING in ROOM's buffers");
-
-/* SHIM (G_RTYPE 3) and RESO (G_RTYPE 4): ported from JIANT (https://github.com/juanjiant-bit/JIANT, v0.6.3, firmware/src/fx.c:
- * rev_shimmer, rev_reso; GPL-3.0, by juanjiant-bit), see LICENSING.md. Changed for L/RRY: both buses (fx_bus.c),
- * no extra parameters (JIANT's MOD, RATE, WIDE do not exist here: SHIM's amount and RESO's voicing are fixed below, SIZE and
- * DAMP act as on the REVERB page), RESO reads the scale of the part its bus carries.
- *   SHIM  ROOM with its output an octave up fed back into its input (two crossfaded grains reading a 2048-sample line at twice
- *         the speed: a pitch shifter): each pass round the loop an octave higher, a halo of rising partials. SIZE DAMP as ROOM.
- *   RESO  four combs tuned to the part's scale (ROOT and SCALE: its I III V VII from C3), a sympathetic string each: whatever
- *         is sent rings in the key. SIZE their sustain (to 0.9992), DAMP their brightness. In ROOM's comb memory.
- * SHIM has a ~14 Hz low cut on its output and return: ROOM's loop holds a small constant offset after its tail (a few LSB, from
- * its floors; unchanged in ROOM), which SHIM would otherwise keep sounding for ever.
- * Both are mono like ROOM (the return is the same on both channels; in SPLIT it is folded to the part's own side).
- * (JIANT's CLOUD, a 32 KB granular wash, is not ported: see the report / LICENSING.md) */
-#define SH_AMT 11000                     /* SHIM's feedback, Q15 (0.336; was 13100, 0.4: JIANT's MOD at 69 of 127; at most 0.74 there). L/RRY 1.1 (owner 2026-10-25, SHIM whistle): softer by 1.5 dB, with the low-passes of fx_bus.c sh_lp and sh_rlp: the octave-up copy of ROOM's resonance near 7.7 kHz (15.3 kHz) was the whistle */
-#define SH_GATE 4                        /* the return's soft gate (-79 dBFS; L/RRY 1.1: was 24, -62 dBFS, which cut the shimmer part of the tail off at an audible level): a halo under it dies instead of ringing on for ever */
-#define SH_FADE 74                       /* PITCH changed (0.2.19): the return fades out and in, 32767 / 74 = 443 samples, 10 ms each way */
-#define SH_L1 28243u                     /* MOD's two sines, the phase a sample: 0.29 Hz and 0.47 Hz at 44.1 kHz (they never line up: no steady vibrato) */
-#define SH_L2 45774u
-#define SH_OGATE 2                       /* the output's (L/RRY 1.1: was 6; ROOM's rounding cycles that it hid are gone since the ROOM fix) */
-#define RS_LEN 1024u                     /* each comb's line, in rev_comb: down to ~43 Hz */
-_Static_assert(sizeof rev_comb / 2u >= 4u * RS_LEN, "RESO in ROOM's buffers");
-static uint32_t scale_mask(const track_t *t);           /* seq.c */
+#define SV_CDEP (clamp(song.g[G_CDEPTH], 0, 127) * 6)            /* (2026-12-02: held to 127, the chorus's lines are a half each) */
+/* (REVERB TYPE as it plays, ROOM / HALL / PLATE: params.c rtype_run) */
 
 /* HALL (G_RTYPE 2, 1.2): a smooth, dense, stereo reverb, again in ROOM's buffers (its few states and one block
  * of work in the pool, no .bss). ROOM's 4 combs each ring on their own (the metallic tone); here every echo
@@ -116,9 +63,9 @@ static uint32_t scale_mask(const track_t *t);           /* seq.c */
  * line through its gain (from its length: all decay alike; RT60 below the damping 0.5 s at SIZE 0, 4 s at
  * 90, 9 s at 127; ~2.4 s heard at 90 with DAMP 60); then the 8 x 8 mixing: a conference matrix (Paley,
  * order 8: every line feeds the 7 others, +-1 each, none itself: no flutter at a line's own length), with
- * the send added. Stereo: left lines 0 3 4 -7, right 1 2 5 6 (sums spread over the matrix's rows); the wet
- * bus (mono) gets left + right, rev_side left - right, which mix_block adds to the left and takes from the
- * right (rev_side_mix). Back to 44.1 kHz between samples. Rounding: the lines' gains round to the nearest (0.2.29: the
+ * the send added. Stereo out: left lines 0 3 4 -7, right 1 2 5 6 (sums spread over the matrix's rows). STEREO IN (2026-12-02): the send's middle
+ * goes into every line as ever, its side (left minus right, its own low cut and diffusers in rev_x) into the left lines and out of the right ones.
+ * Back to 44.1 kHz between samples. Rounding: the lines' gains round to the nearest (0.2.29: the
  * quiet lines too, hall_end: the tail decays as it should down to the lines' last LSB and then ends in exact silence),
  * and the low-passes keep their steps' remainders (no offset). */
 #define HL_NL 8u                         /* lines */
@@ -132,22 +79,20 @@ static const uint16_t HL_LEN[HL_NL] = {467, 509, 547, 593, 631, 673, 709, 743}; 
 static const uint16_t HL_AP[HL_NAP] = {131, 307};
 static const int16_t HL_APG[HL_NAP] = {11469, 10240};               /* Q14: 0.7, 0.625 */
 _Static_assert(467 + 509 + 547 + 593 + 631 + 673 + 709 + 743 + HL_NL <= sizeof rev_comb / 2u &&
-               131 + 307 <= sizeof rev_u.ap / 2u, "HALL in ROOM's buffers");
+               131 + 307 <= sizeof rev_u.ap / 2u && 131 + 307 <= REV_X_N, "HALL in ROOM's buffers");
 _Static_assert(CTL % 2u == 0u && HL_NC + 2u * HL_MOD + 2u < 467u && HL_NC <= 131u, "HALL: one wrap a block at most");
-typedef struct {                         /* HALL's state (in the pool: no .bss) */
-    uint16_t i[HL_NL], d[HL_NAP];        /* the lines' write indices, the diffusers' */
+typedef struct {                         /* HALL's state (in the pool: no .bss); PLATE uses x, xs, m, s too */
+    uint16_t i[HL_NL], d[HL_NAP], ds[HL_NAP];   /* the lines' write indices, the diffusers' (the middle's, the side's) */
     int32_t lp[HL_NL], le[HL_NL];        /* the low-passes and their steps' remainders */
-    int32_t x, m, s, hp, he;             /* the send's last sample, its low cut and that step's remainder; the
+    int32_t x, m, s, hp, he;             /* the send's last sample (PLATE: the left's), its low cut and that step's remainder; the
                                           * last mid and side out (half rate) */
+    int32_t xs, hps, hes;                /* the side's last sample (PLATE: the right's), its low cut and that step's remainder */
     int16_t g[HL_NL], sz;                /* the lines' gains / sqrt(7) (Q14), for SIZE sz - 1 (0: none yet) */
     uint32_t ph;                         /* the taps' drift */
-    uint8_t side;                        /* sd holds this block's stereo difference (HALL running) */
-    int32_t sd[CTL];                     /* the block's left minus right (mix_block: rev_side_mix) */
-    int32_t bx[HL_NC], l[HL_NC], r[HL_NC];   /* the block at half the rate: the diffused send, left, right */
+    int32_t bx[HL_NC], bs[HL_NC], l[HL_NC], r[HL_NC];   /* the block at half the rate: the diffused middle, the diffused side, left, right */
     int16_t y[HL_NL][HL_NC];             /* the lines' ends, then what goes back into them */
 } hall_t;
 static hall_t hl __attribute__((section(".pool")));
-#define rev_side (hl.sd)
 
 
 #include "master_stage.c"                         /* L/RRY: the master stage (limiter, soft clip, DC blocker, MASTER knob law), moved out of fx.c unchanged */
@@ -238,11 +183,11 @@ static inline void hall_end_lp(const int16_t *b, int16_t *y, uint32_t n, int32_t
 #define HL_LFO ((uint32_t)(0.37 * CTL / FS * 4294967296.0))   /* the drift: 0.37 Hz (even lines), 0.74 Hz (odd) */
 
 /* PLATE (G_RTYPE 5, 0.2.14): a plate reverb, again in ROOM's two buffers (no RAM of its own but 48 bytes of state a bus), stereo like HALL
- * (the mid on the wet bus, the difference in hl.sd). Based on the reverb of the CHOMPI firmware (MIT; CHOMPI Club,
+ * (STEREO in and out since 2026-12-02: the left into the tank's first half, the right into its second, fx_bus.c rev_plate). Based on the reverb of the CHOMPI firmware (MIT; CHOMPI Club,
  * <https://github.com/CHOMPI-Club/CHOMPI>, firmware/chompi-tape/code/src/reverb.h and fx_engine.h), which is Emilie Gillet's plate reverb of
  * Mutable Instruments Rings / Clouds (MIT, Copyright 2014 Emilie Gillet; the Griesinger plate of Dattorro's paper): see LICENSING.md,
  * LICENSES/MIT-CHOMPI.txt and NOTICE.md. Rewritten here as integer code for L/RRY (Q15 coefficients, 16-bit lines, no float).
- *   the send (mono) -> 4 allpass diffusers in series -> a figure-eight tank of two halves that feed each other: half 1 reads line 9 at a
+ *   the send (each side) -> 4 allpass diffusers in series (the right's in rev_x) -> a figure-eight tank of two halves that feed each other: half 1 reads line 9 at a
  *   drifting point (+-14 samples, a sine of 0.3 Hz), times the loop gain, a one-pole low-pass (DAMP), two allpasses, and writes line 6; half 2
  *   reads line 6 at a point drifting at 0.5 Hz, the same, and writes line 9. The output: the signal each half has after its two allpasses, times 2:
  *   left from half 1, right from half 2 (two different points of the tank: decorrelated, wide).
@@ -270,6 +215,11 @@ static const uint16_t PL_OFF[PL_N] = {0, 0, 59, 147, 42, 639, 1374, 292, 2604, 3
 _Static_assert(PL_LEN_SUM == 5911 && 42 + 597 + 735 + 1230 + 601 + 1724 <= sizeof rev_comb / 2u && 59 + 88 + 145 + 690 <= sizeof rev_u.ap / 2u,
                "PLATE in ROOM's buffers");
 _Static_assert(CTL % 2u == 0u, "PLATE: half the rate");
+#define PL_XOFF0 0u                      /* the right's four diffusers in rev_x (2026-12-02): lines 0..3 again, with their mirrors */
+#define PL_XOFF1 42u
+#define PL_XOFF2 (42u + 59u)
+#define PL_XOFF3 (42u + 59u + 88u)
+_Static_assert(42 + 59 + 88 + 145 <= REV_X_N, "PLATE's right diffusers in rev_x");
 #define PL_MQ(a, k) ((((a) * (k)) + 16384) >> 15)       /* (Q15 product, to the nearest: |a| < 2^16, k < 2^15) */
 static inline __attribute__((always_inline)) int32_t pl_c16(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 static inline __attribute__((always_inline)) int32_t pl_rd(const int16_t *b, uint32_t w, uint32_t d, uint32_t len)
@@ -310,39 +260,13 @@ static inline int32_t dly_tap(const int16_t *b, uint32_t m, uint32_t p)
     int32_t c0 = b[i & m], c1 = b[(i + 1u) & m];
     return c0 + (((c1 - c0) * (int32_t)((p >> 8) & 255u)) >> 8);
 }
-/* The delay's EVENT modes (L/RRY 0.2.14, core.h G_DMODE RAND / OCT+; fx_bus.c dly_ev): the bus's state. Two
- * voices read the delay line (dly_buf: no buffer of its own) at a read head each; one plays the plain delay (NONE), the other starts an event on a random
- * share of the clock edges (RETRIG, REVERSE, UP an octave, DOWN an octave), the two crossfading. 76 bytes. "on" 0: not running (the next block starts it from
- * the plain delay: voices NONE, the generator on its seed, a crossfade from the plain delay's return); x: the event share of the output (Q15), the crossfade
- * between the plain delay and the events when the mode changes, ~11.6 ms, either way */
-typedef struct {
-    uint8_t act, fin, fout, ev, nev;     /* playing, fading in, fading out, the event it plays, the event it starts with */
-    int16_t npan;                        /* the pan it starts with (Q15) */
-    uint16_t cnt;                        /* the fade's place (0 .. DE_FADE) */
-    int32_t gl, gr;                      /* the pan gains (Q15, 32768 = 1 at the centre) */
-    uint32_t rh;                         /* the read head (Q16 samples) */
-} dlyev_v_t;
-typedef struct {
-    uint32_t rng, dl16, ecnt;            /* the xorshift32, the delay time smoothed (Q16 samples), samples since the clock edge */
-    int32_t lp, x;                       /* the events' feedback low-pass, the events' share (Q15) */
-    uint8_t on, sync, cur, nxt, ev0, ev1, md, pend;   /* md: the event mode running (1 RAND, 2 OCT+; kept while the crossfade runs down); pend: a voice is yet to start for the last edge */
-    dlyev_v_t v[2];
-} dlyev_t;
-static dlyev_t dlyev;
 /* L/RRY 0.2.25 OVERLOAD GUARD (SPEC 6.3; automatic, always on, nothing stored). When the audio is near its limit, by the voice shedding's own
- * measure (audio.c shed_check: two halves in a row over SHED_PCT, 92 %, of their time), the delay's RANDOM / OCT UP runs as the plain delay it
- * cross-fades from (fx_buses, split_buses: the events' ~11.6 ms crossfade; the delay's modulation is not run in their place). (The other
- * dear effect it was built for, SHIM's PITCH BOTH, was removed in 0.2.25 by the owner.) Back after the meter's load (song.cpu_q8, the CPU bar's figure) has stayed under 70 % for ~3 s,
- * the same way. Nothing changes while it is not engaged: the stored values are never touched, ovl_lite only steers the delay's switches below
- * (tests/ovl_test.c renders bit for bit with it compiled out, -DOVL_NOGUARD). Shown on ABOUT (LIGHT FX); flash code only */
+ * measure (audio.c shed_check: two halves in a row over SHED_PCT, 92 %, of their time), it engaged; back after the meter's load (song.cpu_q8, the CPU
+ * bar's figure) has stayed under 70 % for ~3 s. It used to run the delay's RANDOM / OCT UP as the plain delay; those modes are gone (2026-12-02), so it
+ * changes nothing in the sound now: it only counts (the bench, the console, budget.c's measured window). Not shown on ABOUT any more; flash code only */
 static uint8_t ovl_lite;                 /* 1: the guard is engaged */
 static uint16_t ovl_calm;                /* halves in a row with the meter's load under 70 % while engaged */
 static uint32_t ovl_count;               /* times it engaged since power-on (the console) */
-#ifdef OVL_NOGUARD
-#define OVL_LITE 0u                      /* (the test's reference build: the guard compiled out) */
-#else
-#define OVL_LITE ovl_lite
-#endif
 #define OVL_CALM_Q8 179u                 /* 70 % in the meter's Q8 (256 = the whole half): the bar's amber */
 #define OVL_CALM_HALVES ((3u * FS + HALF_FRAMES / 2u) / HALF_FRAMES)   /* ~3 s of halves (1034) */
 /* once a half (audio.c shed_check): over = the SHED_PCT rule held (two halves in a row), q8 = the meter's load */
@@ -360,11 +284,9 @@ static __attribute__((noinline)) void ovl_step(uint32_t over, uint32_t q8)
     if (ovl_calm >= OVL_CALM_HALVES)
         ovl_lite = 0, ovl_calm = 0;
 }
-static void dlyev_clear(void) { memset(&dlyev, 0, sizeof dlyev); }   /* the lines are cleared (SENDS OFF, STOP ALL, a mode change of the mix): from rest, both buses */
-static void dlyev_start(void) { dlyev.sync = 1; }  /* PLAY: the clock edges count from the top (seq.c seq_start, as the DUCK's PUMP) */
 static struct { int32_t r[CTL], l[CTL]; } mixlr HOTG_BSS;   /* the pair in one pinned object (core.h HOTG_BSS): the hot PERFORM / delay code reaches the left as the right + 128 */
 #define mix_r (mixlr.r)
-#define mix_l (mixlr.l)   /* (the dry mix: defined here for the delay's modulation, which adds its side to it) */
+#define mix_l (mixlr.l)   /* (the mix: defined here for the effects, which add their returns to it) */
 
 /* THE EFFECT CHAIN (owner 2026-11-23: "it's not a send effect anymore ... just effects", "just one mix"): CHORUS -> DELAY -> REVERB in series, each with ONE MIX,
  * its wet / dry balance. The three MIXes are the part's P_CHOR, P_DLY, P_REV (the ids the send levels had: the matrix, the locks, MORPH and the CCs reach them
@@ -374,94 +296,109 @@ static struct { int32_t r[CTL], l[CTL]; } mixlr HOTG_BSS;   /* the pair in one p
  * fx.c mix_sends scales the dry mix, and the chorus's output that leaves the delay stage (ch_dd: the loops, fx_bus.c) */
 static int32_t ch_dd = 32768, ch_wd;    /* this block's DELAY dry and wet gains (Q15) */
 static int32_t ch_dm;                   /* -1: the delay takes the chorus's output this block; 0: the delay is silent (MIX 0 or bypassed: no input, so no old echo waits in its line) */
-static int32_t ch_cm[CTL];              /* the chorus's output in a block (fx_bus.c dly_ev: the delay's input with dly_in) */
 #define CH_G(a, g) ((int32_t)(((int64_t)(a) * (g)) >> 15))   /* a x a Q15 gain (64 bits: a chorus sample reaches 2^16) */
 static inline int32_t ch_w(int32_t v) { v = clamp(v, 0, 127) * 516; return v > 32768 ? 32768 : v; }           /* the wet gain of MIX v (0..127) */
 static inline int32_t ch_d(int32_t v) { v = (127 - clamp(v, 0, 127)) * 516; return v > 32768 ? 32768 : v; }   /* the dry gain */
 
 /* the buses (fx_bus.c) on their globals */
 #define BUS_FX fx
-#define BUS_EV dlyev
-#define BUS_SHIM shim
 #define BUS_HL hl
 #define BUS_COMB rev_comb
 #define BUS_U rev_u
+#define BUS_X rev_x
 #define BUS_CHO cho_buf
 #define BUS_DLY dly_buf
 #define BUS_FN(f) f
 #include "fx_bus.c"
 #undef BUS_FX
-#undef BUS_EV
-#undef BUS_SHIM
 #undef BUS_HL
+#undef BUS_X
 #undef BUS_COMB
 #undef BUS_U
 #undef BUS_CHO
 #undef BUS_DLY
 #undef BUS_FN
 
-/* the buses over the whole delay line */
+/* the chorus and the delay over one block, STEREO (2026-12-02): chl / chr the chorus's input (the mix's left and right at its wet gain), dyl / dyr the delay's
+ * (at the chorus's dry gain); their returns are added to the mix (mix_l, mix_r). The delay's MODE as it runs: DIGITAL or PING-PONG (dly_mode_run) */
 static uint32_t delay_split(void);
-static int32_t dly_sd[CTL];             /* PING-PONG: this block's left minus right of the delay's return, / 2 (fx_bus.c) */
-static uint8_t dly_side;                /* dly_sd holds this block's (PING-PONG, RANDOM, OCT UP) */
-static uint8_t dly_plain_pp;            /* 1: the plain delay that ran last was the PING-PONG (the events' crossfade starts from it, and goes back to the mode's own) */
-static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet, uint32_t n)
+static uint32_t dly_mode_run(void)
 {
-    uint32_t dm = (uint32_t)song.g[G_DMODE];            /* (0.2.16: the delay's mode; DIGITAL, PING-PONG and a value past OCT UP: the paths below, bit for bit as 0.2.15's PING off / on) */
-    uint32_t evm = dm == DMD_RAND || dm == DMD_OCTUP;   /* (the mode is an event mode) */
-    uint32_t ev = evm && !OVL_LITE;                     /* (0.2.25: the overload guard runs it as the plain delay it cross-fades from) */
-    uint32_t pp = dm == DMD_PING;                       /* (L/RRY, SPEC 5c.2: the repeats alternate left and right) */
-    cho_zrun(cho_in, n);                                /* (0.2.21: the chorus line's zero run, before any path writes it) */
-    if (!evm)
-        dly_plain_pp = (uint8_t)pp;                     /* (the plain delay the events cross-fade from: the last one that ran) */
-    else
-        pp = dly_plain_pp;
-    if (ev || dlyev.x) {                                /* an event mode, or the crossfade back to the plain delay still running */
-        dly_side = 1;                                   /* (the events' side goes the PING-PONG's way: dly_sd, SPREAD) */
-        fx_buses_ev(pp ? delay_split() : delay_samples(), delay_split(), cho_in, dly_in, rev_in, wet, n,
-                    ev ? dm - DMD_RAND + 1u : 0u, pp, dly_sd, DLY_LEN);   /* (dly_ev: 1 RANDOM, 2 OCT UP) */
-        fx.cho_zs = 0;
-        if (rev_in)
-            rev_stage(rev_in, wet, n);                  /* (a caller with its own reverb input, the tests: the reverb in parallel, as the buses were; mix_sends runs it after the chain) */
+    return song.g[G_DMODE] >= DMD_PING ? (uint32_t)DMD_PING : (uint32_t)DMD_DIGITAL;   /* (a stored RANDOM or OCT UP, gone 2026-12-02: PING-PONG) */
+}
+/* THE DELAY IDLE (owner 2026-12-02: "if I bypass the fx or put the mix on 0, or all 3 fx, the voice number doesn't grow ... Yes, fix it"): with its MIX at 0
+ * (the wet gain and its glide at 0) or its BYPASS all the way on, the delay takes nothing in and gives nothing out. It still runs until its echoes have died:
+ * every sample written into its lines stayed under DLY_QUIET (about -78 dB) for a whole line (DLY_HALF samples, the longest time), so the lines hold nothing
+ * louder (a MIX that the matrix or MORPH swings through 0 keeps its echoes, as before). Then it is not run: the chorus runs alone (fx_bus.c cho_only) and the
+ * lines are cleared DLY_CLR samples a block (16 blocks for both), so when it comes back it starts from silence. If it comes back before they are clear, the
+ * rest is cleared at once. dly_idle tells the note counter (budget.c bd_global) */
+#define DLY_CLR 4096u
+#define DLY_QUIET 4
+static uint8_t dly_idle;
+static uint32_t dly_clr;                                /* the samples of the lines cleared so far (DLY_LEN: all) */
+static uint32_t dly_qn;                                 /* the samples in a row written under DLY_QUIET while nothing goes in or out */
+static void fx_chain(const int32_t *chl, const int32_t *chr, const int32_t *dyl, const int32_t *dyr, uint32_t n)
+{
+    uint32_t pp = dly_mode_run() == DMD_PING;           /* (L/RRY, SPEC 5c.2: PING-PONG, the lines feed each other) */
+    uint32_t off = !ch_dm && !mulq15(ch_wd, byp_dg), w0 = fx.dly_w, i;   /* (no input this block and its return at 0) */
+    cho_zrun(chl, chr, n);                              /* (0.2.21: the chorus lines' zero run, before any path writes them) */
+    if (off && dly_idle) {
+        if (dly_clr < DLY_LEN) {
+            uint32_t k = DLY_LEN - dly_clr < DLY_CLR ? DLY_LEN - dly_clr : DLY_CLR;
+            memset(dly_buf + dly_clr, 0, k * sizeof dly_buf[0]);
+            dly_clr += k;
+        }
+        cho_only(chl, chr, n);
+        if (song.g[G_DMDEP] > 0 || fx.dm_dev)
+            dly_mod_skip(delay_split(), n);             /* (its wobble moves on: fx_bus.c dly_mod_skip) */
+        fx.dly_w += n;                                  /* (the write point and the feedback low-passes as from silence) */
+        fx.dly_lp = fx.dly_lpr = 0;
         return;
     }
-    dly_side = (uint8_t)pp;
-    uint32_t md = !evm && (song.g[G_DMDEP] > 0 || fx.dm_dev);   /* (the delay's modulation: fx_bus.c dly_mod; an event mode's DEPTH is its CHANCE, not run as a modulation under the guard) */
-    if (pp) {                                           /* (the loop is 2 x the time: a time that does not fit halves, as in SPLIT) */
-        if (md)
-            fx_buses_mod(DLY_LEN - 1u, delay_split(), cho_in, dly_in, rev_in, wet, n, 1u, dly_sd);
-        else
-            fx_buses_m(DLY_LEN - 1u, delay_split(), cho_in, dly_in, rev_in, wet, n, 1u, dly_sd);
-    } else if (md)
-        fx_buses_mod(DLY_LEN - 1u, delay_samples(), cho_in, dly_in, rev_in, wet, n, 0u, dly_sd);
+    if (!off) {
+        if (dly_idle && dly_clr < DLY_LEN)              /* (back: the lines silent first) */
+            memset(dly_buf + dly_clr, 0, (DLY_LEN - dly_clr) * sizeof dly_buf[0]);
+        dly_idle = 0;
+        dly_qn = 0;
+    }
+    if (song.g[G_DMDEP] > 0 || fx.dm_dev)               /* (the delay's modulation: fx_bus.c dly_mod) */
+        fx_buses_mod(delay_split(), chl, chr, dyl, dyr, n, pp);
     else
-        fx_buses_m(DLY_LEN - 1u, delay_samples(), cho_in, dly_in, rev_in, wet, n, 0u, dly_sd);
+        fx_buses_m(delay_split(), chl, chr, dyl, dyr, n, pp);
     fx.cho_zs = 0;                                      /* (fx_bus.c cho_zrun: the flag is for this block only) */
+    if (off) {                                          /* (the samples this block wrote into both lines: all quiet, or the count starts again) */
+        int32_t pk = 0;
+        for (i = 0; i < n; i++) {
+            int32_t a = dly_buf[(w0 + i) & (DLY_HALF - 1u)], b = dly_buf[DLY_HALF + ((w0 + i) & (DLY_HALF - 1u))];
+            a = a < 0 ? -a : a, b = b < 0 ? -b : b;
+            pk = a > pk ? a : pk;
+            pk = b > pk ? b : pk;
+        }
+        dly_qn = pk <= DLY_QUIET ? dly_qn + n : 0u;
+        if (dly_qn >= DLY_HALF)
+            dly_idle = 1, dly_clr = 0;
+    }
+}
+
+/* HOST TESTS ONLY (no firmware code calls it; the compiler drops it): the chain as the tests knew it before 2026-12-02, a mono input to every effect. The chorus's
+ * input cho_in and the delay's dly_in go into both sides, then the reverb's rev_in (when given) into both sides; the returns are measured on an empty mix: wet
+ * gets their middle ((L + R) / 2), rev_side their side ((L - R) / 2), hl_side_t is 1. */
+static int32_t rev_side[CTL];
+static uint8_t hl_side_t;
+static __attribute__((unused)) void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet_out, uint32_t n)
+{
+    static const int32_t zero[CTL];
+    uint32_t i;
+    memset(mix_l, 0, n * sizeof mix_l[0]);
+    memset(mix_r, 0, n * sizeof mix_r[0]);
+    fx_chain(cho_in, cho_in, dly_in ? dly_in : zero, dly_in ? dly_in : zero, n);
     if (rev_in)
-        rev_stage(rev_in, wet, n);                      /* (as above) */
-}
-
-/* after the buses: HALL's stereo difference to the left and from the right of the dry mix (the wet bus adds the
- * same to both) */
-static __attribute__((noinline)) void rev_side_mix(int32_t *l, int32_t *r, uint32_t n)
-{
-    uint32_t i;
+        rev_stage(rev_in, rev_in, mix_l, mix_r, n);
     for (i = 0; i < n; i++) {
-        l[i] += rev_side[i];
-        r[i] -= rev_side[i];
+        wet_out[i] = (mix_l[i] + mix_r[i]) >> 1;
+        rev_side[i] = (mix_l[i] - mix_r[i]) >> 1;
     }
-}
-
-/* PING-PONG: the delay's stereo difference to the left and from the right of the dry mix (as HALL's, above) */
-static __attribute__((noinline)) void dly_side_mix(int32_t *l, int32_t *r, uint32_t n)
-{
-    uint32_t i;
-    int32_t k = clamp(song.g[G_PINGSPREAD], 0, 100) * 32768 / 100;   /* SPREAD (Q15): 100 % the whole side, 0 % none (centred) */
-    for (i = 0; i < n; i++) {
-        int32_t sd = k >= 32768 ? dly_sd[i] : (((dly_sd[i] >> 4) * (k >> 3)) >> 8);
-        l[i] += sd;
-        r[i] -= sd;
-    }
+    hl_side_t = 1;
 }
 
 /* one block of the whole mix (shared with hostsim.c): events -> each part (with its modulation matrix)
@@ -494,6 +431,7 @@ static uint32_t snd_off(void) { return ((mods_off & MODS_SENDS) != 0u) || snd_pa
 
 static __attribute__((noinline)) void events_block(uint32_t n);   /* seq.c (a function of its own: mix_events) */
 static int32_t send_c[CTL], send_d[CTL], send_r[CTL], wet[CTL];
+static int32_t send_cr[CTL], send_dr[CTL], send_rr[CTL];   /* 2026-12-02 (stereo): the right sides of the chorus's, the delay's and the reverb's inputs (send_c / _d / _r: the left); wet stays 0 (the returns go into the mix) */
 /* MIXSPLIT job 2: each part adds its block into ITS OWN accumulators (pacc: the dry mix l / r, the three sends sc / sd / sr). A part ASSIGNS its block into them (no clear, no read-modify-write; a send at 0 is left alone and flagged off in pacc_on);
  * a silent part writes nothing. mix_gather then sums the parts' that are on into the globals above (mix_l,
  * whatever order the parts ran. */
@@ -714,10 +652,9 @@ static __attribute__((noinline)) void snd_lines_clear(void)
 {
     memset(cho_buf, 0, sizeof cho_buf);
     rev_clear();
-    fx.dly_lp = 0;
-    dlyev_clear();                                      /* (the delay's event modes from rest: voices, generator, clock, crossfade) */
-    fx.lo_lp = fx.lo_k = fx.lo_g = 0;                   /* (SENDS ON again: the low cut from rest) */
-    fx.cho_bl = fx.cho_lpl = fx.cho_lpr = 0;            /* (the BBD chorus's low-passes from rest) */
+    fx.dly_lp = fx.dly_lpr = 0;
+    fx.lo_lp = fx.lo_lpr = fx.lo_k = fx.lo_g = 0;       /* (SENDS ON again: the low cut from rest) */
+    fx.cho_bl = fx.cho_br = fx.cho_lpl = fx.cho_lpr = 0;   /* (the BBD chorus's low-passes from rest) */
 }
 /* once a block, before the parts, while SENDS is OFF or not at rest (mix_block): ON -> FADE when OFF is asked; FADE -> OFF at its end (or
  * back to ON, faded in again); OFF: the lines cleared, a DM_CHUNK of the delay line a block, then the rest (9 blocks, ~6.5 ms); ON asked
@@ -1046,14 +983,13 @@ static __attribute__((noinline)) void byp_scale(int32_t *x, uint32_t n, int32_t 
     for (i = 0; i < n; i++)
         x[i] = mulq16(x[i], (uint32_t)(g0 + (g1 - g0) * (int32_t)(i + 1u) / (int32_t)n) << 1);
 }
-/* SEND stage: the shared buses. sa_*), gives the effect return wet[] and the side Reads: song.g (the bus settings),
- * snd_st, dm_*, hl / dly_side. Writes: wet, mix_l, mix_r (the side
- * returns), snd_dl / snd_dr (a SENDS fade's dry copy), the buses' delay lines / reverb / chorus states (the pool: the one owner of each),
- */
+/* SEND stage, STEREO (2026-12-02): the effect chain on the mix's left and right. Reads: song.g (the effects' settings), snd_st, the MIXes. Writes: mix_l, mix_r (the
+ * returns are added to them: so ANALOG WARMTH, WIDTH and everything after see the whole sound), snd_dl / snd_dr (a SENDS fade's dry copy), the effects' lines and
+ * states (the pool: the one owner of each). wet[] stays 0 */
 static int32_t ch_g[5] = {0, 32768, 32768, 0, 32768};   /* the gains the last block ended at: chorus wet, chorus dry, chorus x delay dry, reverb wet, reverb dry (Q15) */
 static int32_t ch_rg = 32768;                    /* the REVERB's BYPASS as a gain (32768 = on), the same 8-block ramp as the chorus's and the delay's */
-/* x = g x m (m: the mono of l and r, plus w when given), g in a line from g0 to g1 over the block (Q15; a step a sample, no division in the loop); g 0 at both ends: x all 0 */
-static __attribute__((noinline)) void ch_mono(int32_t *x, const int32_t *l, const int32_t *r, const int32_t *w, uint32_t n, int32_t g0, int32_t g1)
+/* x = g x s, g in a line from g0 to g1 over the block (Q15; a step a sample, no division in the loop); g 0 at both ends: x all 0 */
+static __attribute__((noinline)) void ch_take(int32_t *x, const int32_t *s, uint32_t n, int32_t g0, int32_t g1)
 {
     uint32_t i;
     int32_t q = g0 << 8, dq = ((g1 - g0) << 8) / (int32_t)n;
@@ -1062,9 +998,8 @@ static __attribute__((noinline)) void ch_mono(int32_t *x, const int32_t *l, cons
         return;
     }
     for (i = 0; i < n; i++) {
-        int32_t m = (l[i] >> 1) + (r[i] >> 1) + (w ? w[i] : 0);
         q += dq;
-        x[i] = CH_G(m, i + 1u == n ? g1 : q >> 8);
+        x[i] = CH_G(s[i], i + 1u == n ? g1 : q >> 8);
     }
 }
 /* x times a gain in a line from g0 to g1 (Q15), left alone when both are 1 */
@@ -1079,10 +1014,39 @@ static __attribute__((noinline)) void ch_scale(int32_t *x, uint32_t n, int32_t g
         x[i] = CH_G(x[i], i + 1u == n ? g1 : q >> 8);
     }
 }
+/* THE REVERB IDLE (owner 2026-12-02, as the delay's above): with its MIX at 0 nothing goes in; its tail plays out as before (the model runs on its own
+ * output into its own buffers, then that is added to the mix), and once the tail has stayed under REV_QUIET (about -78 dB
+ * of a full chorus sample, 2^16) for REV_QBLK blocks (~93 ms) the buffers are cleared and the model is not run until a sound goes in again: it starts from
+ * silence, as after its BYPASS. rev_idle tells the note counter (budget.c bd_global). Its BYPASS (fx_bus.c rev_byp) works as before */
+#define REV_QUIET 8
+#define REV_QBLK 128u
+static uint8_t rev_idle;
+static uint16_t rev_quiet;
+static uint32_t rev_resting(void) { return rev_idle || fx.byp; }   /* (the note counter: the reverb not run, MIX 0 at rest or its BYPASS: budget.c bd_global) */
+static int32_t rev_tl[CTL], rev_tr[CTL];                /* (its own: rev_stage's model switch and BYPASS fade use the parts' scratch) */
+static __attribute__((noinline)) void rev_tail(uint32_t n)
+{
+    int32_t *tl = rev_tl, *tr = rev_tr, pk = 0;
+    uint32_t i;
+    memset(tl, 0, n * sizeof tl[0]);
+    memset(tr, 0, n * sizeof tr[0]);
+    rev_stage(send_r, send_rr, tl, tr, n);
+    for (i = 0; i < n; i++) {
+        int32_t a = tl[i] < 0 ? -tl[i] : tl[i], b = tr[i] < 0 ? -tr[i] : tr[i];
+        mix_l[i] += tl[i];
+        mix_r[i] += tr[i];
+        pk = a > pk ? a : pk;
+        pk = b > pk ? b : pk;
+    }
+    rev_quiet = pk <= REV_QUIET ? (uint16_t)(rev_quiet + 1u) : 0u;
+    if (rev_quiet >= REV_QBLK) {
+        rev_clear();
+        rev_idle = 1;
+    }
+}
 static __attribute__((noinline)) void mix_sends(uint32_t n)
 {
 #if LRRY_FX_SENDS
-    uint32_t i;
     int32_t g[5];
     if (snd_st == SND_FADE) {                           /* (MODULES SENDS changing: the dry mix kept, snd_fade below) */
         memcpy(snd_dl, mix_l, n * sizeof mix_l[0]);
@@ -1097,8 +1061,6 @@ static __attribute__((noinline)) void mix_sends(uint32_t n)
         byp_cg = cg;
     }
     if (snd_st == SND_OFF) {                            /* (MODULES SENDS OFF: no effect, the dry as it is) */
-        for (i = 0; i < n; i++)
-            wet[i] = 0;
         ch_g[0] = ch_g[3] = 0, ch_g[1] = ch_g[2] = ch_g[4] = 32768;
         return;
     }
@@ -1122,32 +1084,36 @@ static __attribute__((noinline)) void mix_sends(uint32_t n)
     }
     if (ch_fresh)
         memcpy(ch_g, g, sizeof g), ch_fresh = 0;
-    /* 1 CHORUS: its input the dry mono at its wet gain; the delay's input the dry at the chorus's dry gain (the loops add the chorus's output);
+    /* 1 CHORUS: its input the dry's left and right at its wet gain; the delay's input the dry at the chorus's dry gain (the loops add the chorus's output);
      * the dry mix at the chorus's and the delay's dry gains */
-    ch_mono(send_c, mix_l, mix_r, 0, n, ch_g[0], g[0]);
-    if (ch_dm)
-        ch_mono(send_d, mix_l, mix_r, 0, n, ch_g[1], g[1]);
-    else
+    ch_take(send_c, mix_l, n, ch_g[0], g[0]);
+    ch_take(send_cr, mix_r, n, ch_g[0], g[0]);
+    if (ch_dm) {
+        ch_take(send_d, mix_l, n, ch_g[1], g[1]);
+        ch_take(send_dr, mix_r, n, ch_g[1], g[1]);
+    } else {
         memset(send_d, 0, n * sizeof send_d[0]);
+        memset(send_dr, 0, n * sizeof send_dr[0]);
+    }
     ch_scale(mix_l, n, ch_g[2], g[2]);
     ch_scale(mix_r, n, ch_g[2], g[2]);
-    /* 1 + 2 CHORUS and DELAY (one pass of the loops) */
-    fx_buses(send_c, send_d, 0, wet, n);
-    if (dly_side)
-        dly_side_mix(mix_l, mix_r, n);                  /* PING-PONG: the repeats left and right */
-    /* 3 REVERB: its input the mono of all that (at its wet gain), the rest at its dry gain, then its return */
-    ch_mono(send_r, mix_l, mix_r, wet, n, ch_g[3], g[3]);
+    /* 1 + 2 CHORUS and DELAY (one pass of the loops): their returns into the mix */
+    fx_chain(send_c, send_cr, send_d, send_dr, n);
+    /* 3 REVERB: its input the left and the right of all that (at its wet gain), the rest at its dry gain, then its return into the mix */
+    ch_take(send_r, mix_l, n, ch_g[3], g[3]);
+    ch_take(send_rr, mix_r, n, ch_g[3], g[3]);
     ch_scale(mix_l, n, ch_g[4], g[4]);
     ch_scale(mix_r, n, ch_g[4], g[4]);
-    ch_scale(wet, n, ch_g[4], g[4]);
-    rev_stage(send_r, wet, n);
-    if (hl.side)
-        rev_side_mix(mix_l, mix_r, n);                  /* HALL: stereo */
+    if (ch_g[3] | g[3]) {                               /* (a sound goes in: the reverb as always) */
+        rev_idle = 0, rev_quiet = 0;
+        rev_stage(send_r, send_rr, mix_l, mix_r, n);
+    } else if (!rev_idle)
+        rev_tail(n);                                    /* (nothing goes in: its tail plays out, then it stops: rev_tail) */
     memcpy(ch_g, g, sizeof g);
     if (snd_st == SND_FADE)
         snd_fade(n);                                    /* (MODULES SENDS: the effects' share of the mix toward OFF or ON) */
 #else
-    (void)n;                                            /* L/RRY (core.h LRRY_FX_SENDS 0): no buses; wet[] stays 0 (nothing else writes it), mix_l / mix_r are the dry mix */
+    (void)n;                                            /* L/RRY (core.h LRRY_FX_SENDS 0): no effects; wet[] stays 0 (nothing else writes it), mix_l / mix_r are the dry mix */
 #endif
 }
 
@@ -1194,6 +1160,77 @@ static __attribute__((noinline)) void warm_stage(uint32_t n)
     }
 }
 
+/* DJ FILTER (owner 2026-12-01: the CUTOFF macro, "patch + DJ filter"): on the whole output (the dry mix and the return), after WIDTH, BASS MONO and ANALOG WARMTH, before the level, limiter and soft clip.
+ * The CUTOFF knob (FM-1: the MORPH page's KNOB 1, lrry_mcut; the Force: its CUTOFF macro, LRRY_DJ_AMT) moves the patch's filters (lrry_cut_on) and this:
+ * - two one-pole low-passes (12 dB an octave) from 18 kHz at -1 down to 35 Hz at -100, + two one-pole high-passes from 20 Hz at +1 up to 5.9 kHz
+ * at +100 (DJ_LP / DJ_HP: the coefficient 1 - e^(-2 pi f / 44100), Q16, a step of 1 %). It glides in and out over 10 ms (dj_k); at 0, once out, nothing runs (no cost, no voice taken); the states
+ * start again from the signal when it comes back (low-pass: the sample, high-pass: 0). */
+static const uint16_t DJ_LP[101] = {
+    60493, 59647, 58723, 57723, 56651, 55510, 54304, 53040, 51722, 50358, 48955, 47518, 46054, 44571, 43075, 41572, 40069,
+    38571, 37083, 35610, 34158, 32728, 31326, 29955, 28616, 27312, 26045, 24817, 23628, 22479, 21371, 20304, 19278, 18294,
+    17349, 16445, 15579, 14752, 13963, 13210, 12493, 11810, 11161, 10543, 9957, 9400, 8872, 8371, 7897, 7448, 7022,
+    6620, 6239, 5879, 5539, 5218, 4915, 4628, 4358, 4103, 3862, 3635, 3421, 3219, 3029, 2850, 2681, 2522,
+    2373, 2231, 2099, 1974, 1856, 1745, 1641, 1543, 1451, 1364, 1282, 1205, 1133, 1065, 1001, 941, 885,
+    831, 781, 734, 690, 649, 610, 573, 538, 506, 476, 447, 420, 395, 371, 348, 327};
+static const uint16_t DJ_HP[101] = {
+    186, 197, 209, 221, 234, 248, 262, 277, 294, 311, 329, 348, 368, 390, 413, 437, 462,
+    489, 517, 548, 579, 613, 649, 687, 727, 769, 813, 861, 911, 964, 1019, 1079, 1141, 1207,
+    1277, 1351, 1429, 1512, 1599, 1692, 1789, 1892, 2001, 2116, 2238, 2366, 2502, 2645, 2797, 2957, 3125,
+    3304, 3491, 3690, 3899, 4120, 4353, 4598, 4857, 5129, 5417, 5719, 6038, 6373, 6726, 7097, 7488, 7898,
+    8329, 8782, 9258, 9757, 10280, 10829, 11404, 12006, 12635, 13294, 13982, 14701, 15450, 16232, 17045, 17892, 18772,
+    19686, 20634, 21616, 22633, 23682, 24766, 25882, 27030, 28209, 29418, 30655, 31918, 33205, 34514, 35842, 37185};
+extern volatile int8_t lrry_mcut;                       /* (fx.c, the MORPH page's CUTOFF knob: defined below) */
+static int8_t lrry_mcg;                                 /* the knob's amount as it sounds: glides to lrry_mcut (lrry_cut_on, below) */
+#ifndef LRRY_DJ_AMT
+#define LRRY_DJ_AMT() ((int32_t)lrry_mcg)
+#endif
+static int32_t dj_st[2][2];                             /* [channel][stage], the low-passes' states with 8 more bits */
+static int8_t dj_was;                                   /* the amount the filter runs at (0: off); a change of side or from 0 starts the states again */
+static int32_t dj_k;                                    /* the filtered share of the output, 0..DJ_ONE: it glides, so the stage never switches in or out at once */
+#define DJ_ONE 32768
+#ifndef DJ_GLIDE
+#define DJ_GLIDE 74                                     /* (DJ_ONE / 441: in and out over 10 ms; owner 2026-12-02: "When I change the cutoff from 1 to 0, it clicks a little bit": the stage switched off in one sample, the jump from the filtered sound to the plain one) */
+#endif
+static void dj_stage(int32_t *l, int32_t *r, uint32_t n)   /* l, r: the output, summed (the dry mix + the return) */
+{
+    int32_t a = clamp(LRRY_DJ_AMT(), -100, 100), g, ch, i, k0 = dj_k, k = k0, to;
+    if (!a && !dj_was)
+        return;
+    if (a && dj_was && (a < 0) != (dj_was < 0))
+        a = 0;                                          /* (a change of side: the old side glides out first, the new one glides in from 0 after it) */
+    if (a && !dj_was) {
+        for (ch = 0; ch < 2; ch++)
+            dj_st[ch][0] = dj_st[ch][1] = a < 0 ? (ch ? r[0] : l[0]) << 8 : 0;
+        k0 = k = 0;
+    }
+    if (a)
+        dj_was = (int8_t)a;                             /* (0: the last amount keeps running while it glides out) */
+    to = a ? DJ_ONE : 0;
+    g = dj_was < 0 ? DJ_LP[-dj_was] : DJ_HP[dj_was];
+    for (ch = 0; ch < 2; ch++) {
+        int32_t *b = ch ? r : l, s0 = dj_st[ch][0], s1 = dj_st[ch][1];
+        k = k0;
+        for (i = 0; i < (int32_t)n; i++) {
+            int32_t x = b[i] << 8, y;
+            s0 += (int32_t)(((int64_t)(x - s0) * g) >> 16);
+            if (dj_was < 0) {
+                s1 += (int32_t)(((int64_t)(s0 - s1) * g) >> 16);
+                y = s1;
+            } else {
+                y = x - s0;                             /* (the first high-pass) */
+                s1 += (int32_t)(((int64_t)(y - s1) * g) >> 16);
+                y -= s1;                                /* (the second) */
+            }
+            k = k < to ? (k + DJ_GLIDE > to ? to : k + DJ_GLIDE) : (k - DJ_GLIDE < to ? to : k - DJ_GLIDE);
+            b[i] = k == DJ_ONE ? y >> 8 : b[i] + (int32_t)(((int64_t)((y >> 8) - b[i]) * k) >> 15);
+        }
+        dj_st[ch][0] = s0, dj_st[ch][1] = s1;
+    }
+    dj_k = k;
+    if (!a && !k)
+        dj_was = 0;                                     /* (out: the stage is off from the next block, no cost) */
+}
+
 /* MASTER stages, after the buses: PERFORM's master (when held), the MODE's dip, WIDTH, BASS MONO, COMP, then the level and
  * master_out's DC blocker, limiter and soft clip. Takes mix_l / mix_r (the dry mix with the side returns) and
  * wet (the return), gives out[2n] (interleaved L R). mg: the master level Q12 (the reference MASTER_USB_REF; mix_block);
@@ -1203,7 +1240,7 @@ static __attribute__((noinline)) void mix_master(int32_t *out, uint32_t n, int32
 {
     uint32_t i;
     uint32_t wds = wd_sel, bms = bm_sel, aws;
-    aw_sel = (uint8_t)clamp(trk.p[P_WARMTH], 0, 100);   /* ANALOG WARMTH: the patch's (2026-11-26) */
+    aw_sel = (uint8_t)clamp(mod_aw >= 0 ? mod_aw : trk.p[P_WARMTH], 0, 100);   /* ANALOG WARMTH: the patch's (2026-11-26); a matrix route's value this block (mod.c mod_aw, owner 2026-12-01) */
     aws = aw_sel;
     if (byp_sh & BYS_MST) {                             /* L/RRY 1.1 BYPASS of STEREO MASTER (WIDTH and BASS MONO) and of the COMPRESSOR: the stage's setting reads as neutral for this block, so its own fade takes it out and back in (no click) */
         wd_sel = 100;
@@ -1219,6 +1256,14 @@ static __attribute__((noinline)) void mix_master(int32_t *out, uint32_t n, int32
     wd_sel = (uint8_t)wds;                              /* (BYPASS: the settings back) */
     bm_sel = (uint8_t)bms;
     aw_sel = (uint8_t)aws;
+    if (LRRY_DJ_AMT() || dj_was) {                      /* the DJ FILTER (above): the return into the dry mix first, so it filters both */
+        for (i = 0; i < n; i++) {
+            mix_l[i] += wet[i];
+            mix_r[i] += wet[i];
+            wet[i] = 0;
+        }
+        dj_stage(mix_l, mix_r, n);
+    }
     for (i = 0; i < n; i++) {
         int32_t l = ((mix_l[i] + wet[i]) * LV4(mg)) >> 10;
         int32_t r = ((mix_r[i] + wet[i]) * LV4(mg)) >> 10;
@@ -1242,22 +1287,34 @@ static __attribute__((noinline)) void blk_snap(blockstate_t *bs)
  * only (lrry_cut_off puts both back), so the cards, the patch and MORPH's ends never change; not saved, 0 at power-on. The Force plugin's CUTOFF
  * macro does the same (mpc/core/lrry_core.c); the plugin has its own macros instead of this knob */
 volatile int8_t lrry_mcut;
+volatile uint8_t lrry_mcut_snap;                        /* set with a new patch (ui.c): the amount goes to the knob at once, no glide over the new patch */
+static int32_t lrry_mca;                                /* the amount as it sounds, x 256 */
+#ifndef LRRY_MC_GLIDE
+#define LRRY_MC_GLIDE 384                               /* 1.5 % a block (32 samples): the whole range in ~50 ms. Owner 2026-12-02 ("Just fix it"): OCT- + KNOB 1 (back to the middle) or a fast turn moved the patch's filters many steps in one block, a click (Mac: x38 for -40 to 0) */
+#endif
 static int16_t lrry_mcs[2];
 static uint8_t lrry_mcon;
 static void lrry_cut_on(track_t *t)
 {
     static const uint8_t id[2] = {P_FREEA, P_CUT2};
-    int32_t a = lrry_mcut, k, v;
+    int32_t a, k, v, to = (int32_t)lrry_mcut * 256;
+    if (lrry_mcut_snap) {
+        lrry_mcut_snap = 0;
+        lrry_mca = to;
+    }
+    lrry_mca = lrry_mca < to ? (lrry_mca + LRRY_MC_GLIDE > to ? to : lrry_mca + LRRY_MC_GLIDE) : (lrry_mca - LRRY_MC_GLIDE < to ? to : lrry_mca - LRRY_MC_GLIDE);
+    lrry_mcg = (int8_t)(lrry_mca / 256);                /* (toward 0: the DJ FILTER reaches 0 only when the glide has) */
+    a = lrry_mca;                                       /* (x 256 from here) */
     lrry_mcon = a != 0;
     if (!lrry_mcon)
         return;
     for (k = 0; k < 2; k++) {
         const param_desc_t *d = track_desc(t, id[k]);
         lrry_mcs[k] = t->p[id[k]];
-        if (!d || (k && t->p[XW_BASE + X_LINK]))
+        if (!d || (k && (t->p[XW_BASE + X_LINK] || t->p[P_TWTYPE] == 6)))   /* (TWIN on COMB, TT_COMB 6: CUTOFF 2 is its TUNE in semitones; moving it stepped the comb's pitch a semitone at a time, heard as jumps: owner 2026-11-30) */
             continue;
         v = clamp(t->p[id[k]], d->min, d->max);
-        v += ((a > 0 ? d->max : d->min) - v) * (a < 0 ? -a : a) / 100;   /* all the way at 100 % */
+        v += ((a > 0 ? d->max : d->min) - v) * (a < 0 ? -a : a) / 25600;   /* all the way at 100 % (a: x 256) */
         t->p[id[k]] = (int16_t)clamp(v, d->min, d->max);
     }
 }

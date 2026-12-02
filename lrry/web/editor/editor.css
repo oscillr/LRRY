@@ -841,7 +841,7 @@ svg.vz { overflow: visible; }
 .col.part.onepage .patchblock > h3 .ttl { order: 0; font-size: 14px; }
 .col.part.onepage .patchblock > h3 .grow { display: none; }
 .col.part.onepage .patchblock > h3 .pcat { order: 2; font-size: 13px; white-space: nowrap; }
-.col.part.onepage .patchblock > .hgrid { order: 1; flex: 1 1 auto; min-width: 0; }
+.col.part.onepage .patchblock > .hgrid { order: 1; flex: 1 1 auto; min-width: max-content; }   /* (2026-12-02, owner's screenshot: at 1600 and 1800..1900 px the row's cells overflowed their box and MORPH's value and "edits: A" ran over CATEGORY; the row never shrinks under its cells now) */
 .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(220px, 320px) auto minmax(240px, 1fr) minmax(220px, 1fr); column-gap: 12px; align-items: center; justify-content: start; }
 .col.part.onepage .curpatch { height: 32px; }
 .col.part.onepage .curpatch .pnum { height: 24px; line-height: 24px; font-size: 15px; }
@@ -1136,7 +1136,9 @@ svg.vz { overflow: visible; }
 .col.part.onepage .patchblock { gap: 8px; }
 .col.part.onepage .patchblock > h3 .ttl { font-size: 12px; }
 .col.part.onepage .patchblock > h3 .pcat { font-size: 11px; }
-.col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 230px auto 220px 190px auto; column-gap: 8px; }   /* (owner 2026-11-24: MORPH after PAN) */
+.col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(150px, 230px) auto minmax(120px, 220px) minmax(110px, 190px) minmax(0, auto); column-gap: 8px; min-width: 0; }   /* (owner 2026-11-24: MORPH after PAN; 2026-12-02 owner screenshot: the row ran past its box and cut CATEGORY between about 1600 and 1890 px wide: every column now shrinks) */
+.col.part.onepage .colhead, .col.part.onepage .rowhead.one > .patchblock { min-width: 0; }
+.col.part.onepage .rowhead.one { min-width: 0; flex: 1 1 auto; }
 .col.part.onepage .curpatch { height: 24px; }
 .col.part.onepage .curpatch .pnum { height: 18px; line-height: 18px; font-size: 12px; min-width: 26px; }
 .col.part.onepage .curpatch .pname { font-size: 13px; }
@@ -1171,7 +1173,7 @@ svg.vz { overflow: visible; }
 .libpage .patlist.pats > .mrow2 .acts { grid-column: auto; flex-wrap: nowrap; }
 .libpage .patlist.pats > .mrow2 .acts { display: grid; grid-template-columns: 56px 180px 96px 76px; gap: 4px; } .libpage .patlist.pats > .mrow2 .acts button { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* MORPH after PAN (owner 2026-11-24): A and B at the fader's ends, A lit below the B end as on the unit's capsule */
-.hgrid .cell.morphcell { display: grid; grid-template-columns: auto 22px 160px 22px 28px auto; column-gap: 6px; align-items: center; }
+.hgrid .cell.morphcell { display: grid; grid-template-columns: auto 22px minmax(40px, 160px) 22px 28px auto; column-gap: 6px; align-items: center; min-width: 0; }
 .hgrid .cell.morphcell[hidden] { display: none; }
 .hgrid .cell.morphcell > * { order: 0; }
 .morphcell .lab { color: var(--acc); }
@@ -1182,14 +1184,14 @@ svg.vz { overflow: visible; }
 .morphcell .where em { font-style: normal; font-weight: 700; color: var(--acc); }
 /* narrower than full HD: the row keeps one line; shorter sliders, the lit A or B says where edits go */
 @media (max-width: 1799px) {
-  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 200px auto 190px 150px auto; column-gap: 6px; }
-  .hgrid .cell.morphcell { grid-template-columns: auto 20px 80px 20px 28px; column-gap: 4px; }
+  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(150px, 200px) auto minmax(120px, 190px) minmax(110px, 150px) minmax(0, auto); column-gap: 6px; }
+  .hgrid .cell.morphcell { grid-template-columns: auto 20px minmax(40px, 80px) 20px 28px; column-gap: 4px; }
   .morphcell .mend { width: 20px; }
   .morphcell .where { display: none; }
 }
-/* narrower still: MORPH on a second line, under PATCH LEVEL and PAN */
-@media (max-width: 1599px) {
-  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: 185px auto 180px 140px; row-gap: 5px; }
+/* narrower still: MORPH on a second line, under PATCH LEVEL and PAN (2026-12-02: from 1699 px, it touched CATEGORY at 1600) */
+@media (max-width: 1699px) {
+  .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 { grid-template-columns: minmax(150px, 185px) auto minmax(120px, 180px) minmax(110px, 140px); row-gap: 5px; }
   .col.part.onepage .rowhead.one .patchblock .hgrid.pgrid2 > .morphcell { grid-column: 3 / span 2; grid-row: 2; justify-self: start; }
 }
 /* owner 2026-11-24: the LFOs' picture at the top like the ENVs'; every MOD picture the same height (the LFOs have a third line) */
@@ -1210,3 +1212,8 @@ svg.vz { overflow: visible; }
 .gpage .card .fline > .fseg { min-width: 0; flex-shrink: 1; }
 .gpage .card .fseg > .cell { flex-shrink: 1; min-width: 0; }
 .gpage .mxgrid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+
+/* the SUB's BUS (owner 2026-12-02): A at the left, C at the right, its value (A, A31 B69, B, B60 C40, C) shown as the unit shows it */
+.fcols .fseg > .cell.abc > .slider::after, .fbands[data-arr="2"] .fseg > .cell.abc > .slider::after, .gpage .cell.abc > .slider::after { content: "C"; }
+.fcols .fseg > .cell.abc > .top > .right, .fbands[data-arr="2"] .fseg > .cell.abc > .top > .right { display: revert; }
+.gpage .cell.abc > .top > .right { display: flex; }

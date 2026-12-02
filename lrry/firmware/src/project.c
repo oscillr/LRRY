@@ -319,6 +319,7 @@ static int project_restore_runtime(const project_t *input)
     motion_base_valid = 0;
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = (int16_t)(i == G_TUNE && (p->g[i] < TUNE_MIN || p->g[i] > TUNE_MAX) ? TUNE_DEF :
+                              i == G_RTYPE ? (int32_t)rtype_run(p->g[i]) :   /* (2026-12-02: a stored SPRING loads as PLATE, SHIM and RESO as HALL: params.c rtype_run) */
                               i == G_SHPITCH && p->g[i] != SHP_DOWN ? SHP_UP :   /* (0.2.25: SHIM's PITCH BOTH is gone: a stored BOTH, or any value but DOWN, reads UP) */   /* (0.2.22: MASTER TUNE is A4 in 0.1 Hz: an older project's cents, or any value out of range, read 440.0, not the nearest end) */
                               clamp(p->g[i], GP[i].min, GP[i].max));
     song.chs = p->bm & 1u ? 0 : 1;                      /* (byte 65: the chorus's HISS, 1 = OFF; 0.2.24: BASS MONO is a device setting, ui.c ms_sync) */

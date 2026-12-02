@@ -60,6 +60,12 @@ int main(int argc, char **argv)
             t->p[eq_id[k]] = (int16_t)eq_range(eq_lo[k], eq_hi[k]);
         t->p[P_AHOLD] = 0;
         t->p[P_AMODE] = 0;
+#ifndef OLD_TREE
+        if (getenv("EQ_BGUARD_OFF"))                     /* (2026-12-02) BASS GUARD OFF must be the stages before it, bit for bit: equiv_check against the tree before it with this set */
+            t->p[P_BGUARD] = 0;
+        else if (getenv("EQ_BGUARD_ON"))                 /* (and with it ON the sets that have a LADDER, a negative COMB or FOLD differ: the check can see it) */
+            t->p[P_BGUARD] = 1;
+#endif
         
         EQ_MPH->n[0] = 1;
 #ifdef OLD_TREE

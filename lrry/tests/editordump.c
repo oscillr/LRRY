@@ -199,9 +199,7 @@ int main(void)
     printf(",\n\"FXMIX\":{\"CHORUS\":%d,\"DELAY\":%d,\"REVERB\":%d,\"chain\":[\"CHORUS\",\"DELAY\",\"REVERB\"]}", P_CHOR, P_DLY, P_REV);   /* 2026-11-23: the effect chain, one MIX each (the part's; fx.c ch_*) */
     printf(",\n\"CHS\":");                       /* the CHORUS page's HISS (pseudo id G_CHS: the editor reaches it as MENU setting 64) */
     js_desc(&GP[G_CHS]);
-    printf(",\n\"DMD\":{\"chance\":");                   /* the DELAY MODE: DEPTH is CHANCE in RANDOM / OCT UP (params.c glob_desc); RATE is faded in those two and SPREAD in DIGITAL, with the mode's card name */
-    js_desc(&DMD_CHANCE);
-    printf(",\"why\":[");
+    printf(",\n\"DMD\":{\"why\":[");                    /* the DELAY MODE (2026-12-02: DIGITAL, PING-PONG; RANDOM and OCT UP are gone): SPREAD is faded in DIGITAL, with the mode's card name */
     for (k = 0; k < DMD_N; k++) {
         if (k) putchar(',');
         js_str(N_DMODE[k]);
@@ -211,7 +209,7 @@ int main(void)
         if (k) putchar(',');
         js_str(N_DMODE_FULL[k]);
     }
-    printf("],\"chanceDef\":%d}", DMD_CHANCE_DEF);       /* (the CHANCE a switch into RANDOM / OCT UP starts with when it is 0: params.c dly_mode_changed) */
+    printf("]}");
     printf(",\n\"SOUNDS\":[");                   /* L/RRY's sounds (sounds.c), in slot order: name, category */
     for (k = 0; k < ds_count(); k++) {
         const ds_sound_t *s = ds_get(k);

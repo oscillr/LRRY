@@ -48,7 +48,7 @@ static void bd_tw_of(bd_tw_t *w, const engine_t *e, const int16_t *q)
     uint32_t i;
     int mat = 0;
     for (i = 0; i < NMSLOT; i++) {
-        const int16_t *s = &q[MSLOT_ID(i)];
+        const int16_t s[3] = {q[MSLOT_ID(i)], q[MSLOT_DST(i)], q[MSLOT_AMT(i)]};   /* (2026-12-01: slot 12's ids are not in a row) */
         mat |= s[0] && s[1] == MD_CUT2 && s[2];
     }
     bd_tw_add(w, e, q[P_TWTYPE], q[P_DRV2], &q[XW_BASE], mat);
@@ -81,7 +81,7 @@ static void bd_feat(const track_t *t, bd_part_t *r, const bd_tw_t *wm)
 
     /* CYCLE (job F): the CYCLE envelope while an active slot reads it (t->cy) */
     for (i = 0; i < NMSLOT; i++) {
-        const int16_t *s = &p[MSLOT_ID(i)];
+        const int16_t s[3] = {p[MSLOT_ID(i)], p[MSLOT_DST(i)], p[MSLOT_AMT(i)]};
         if (s[0] == MS_CYCLE && s[1] && s[2]) {
             r->ext += BD_CYCLE;
             break;

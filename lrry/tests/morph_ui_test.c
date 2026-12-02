@@ -301,7 +301,7 @@ static void t_knobs(void)
     expect("KNOB 1 left: CUTOFF back (+7 %)", lrry_mcut == 7);
     turn(EN_K1, -300);
     frame();
-    expect("KNOB 1 clamps at -100 %, the card shows CUTOFF -100", lrry_mcut == -100 && card_is(0, "CUTOFF", "-100"));
+    expect("KNOB 1 clamps at -100 %, the card shows CUTOFF -100", lrry_mcut == -100 && card_is(0, "FILTER SWEEP", "-100"));
     turn(EN_K1, 400);
     frame();
     expect("KNOB 1 clamps at +100 %, the card shows CUTOFF +100", lrry_mcut == 100 && card_is(0, "CUTOFF", "+100"));

@@ -270,8 +270,6 @@ static int32_t menu_document(int32_t y, int draw)
         }
         cv_text(6, y + 112, &AF_S, "USB", T_MID);                /* the link (INFO's USB row): OFF, WAIT, BUS, ENUM or MIDI */
         cv_text(34, y + 112, &AF_S, (const char *const[5]){"OFF", "WAIT", "BUS", "ENUM", "MIDI"}[info_usb()], vt(T_THEME, T_BG));
-        if (ovl_lite)                                   /* 0.2.25: the overload guard is engaged (fx.c ovl_step: RANDOM / OCT UP as the plain delay) */
-            cv_text_r(222, y + 112, &AF_S, "LIGHT FX", col, T_BG);
         {   /* L/RRY 1.1 (owner, test3): which core is working, in full words (item 119: two lines when it is one core with the second off) */
             const char *l2, *l1 = about_cores(&l2);
             cv_text(6, y + 128, &AF_S, l1, T_TEXT);
@@ -537,9 +535,9 @@ static uint32_t about_sig(void)
             rp_state = (uint8_t)ramplace_check();
         }
     }
-    return cpu_sig() + info_usb() * 131u + ovl_lite * 977u + rp_state * 7919u + CORES_SIG;
+    return cpu_sig() + info_usb() * 131u + rp_state * 7919u + CORES_SIG;
 #endif
-    return cpu_sig() + info_usb() * 131u + ovl_lite * 977u + CORES_SIG;
+    return cpu_sig() + info_usb() * 131u + CORES_SIG;
 }
 #if LRRY_TEST_MODE                                    /* the CPU test screen is a developer build (LRRY_TEST_MODE); the release leaves it out down to #endif (TEST screen) */
 /* MENU > SYSTEM > TEST (the CPU test screen, beta; ui.menu 3, drawn as the page TEST_PAGE, params.c): what is loaded and how hard the audio works. The PATCH (the stored patch's name or

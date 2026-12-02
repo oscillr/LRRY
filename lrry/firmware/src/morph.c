@@ -182,16 +182,16 @@ static const mtag_t MT[P_E0] = {
     [P_E2ATK] = T_CL, [P_E2DEC] = T_CL, [P_E2SUS] = T_C, [P_E2REL] = T_CL,
     [P_L2RATE] = T_CL, [P_L2WAVE] = T_F, [P_L2PHASE] = T_C, [P_L2FADE] = T_CL,
     [P_CHRD] = T_NEV, [P_VOIC] = T_NEV, [P_L2SYNC] = T_HARD, [P_L2TRIG] = T_HARD, [P_L2POL] = T_EX,
-    [P_ATGT] = T_NEV, [P_SDIR] = T_NEV, [P_FREE_88] = T_GONE(0), [P_FREE_89] = T_GONE(0), [P_FREE_90] = T_GONE(0),   /* (free ids: never move, in no mode) */
+    [P_ATGT] = T_NEV, [P_SDIR] = T_NEV, [P_M9SRC] = T_SLOT, [P_M9DST] = T_SLOT, [P_M9AMT] = T_SLOT,   /* (matrix slot 9, owner 2026-12-01) */
     [P_LSYNC] = T_HARD, [P_LTRIG] = T_HARD, [P_LPOL] = T_EX, [P_SQNT] = T_NEV, [P_SPRD] = T_CF(MF_STEREO, 0),
     [P_DADRY] = T_C, [P_DBDRY] = T_C,   /* DIRT A / B DRY (owner 2026-11-25): a plain continuous value */
-     [P_DRIFT] = T_C,   /* ANALOG DRIFT (owner 2026-11-26): rolls, the AMOUNT its only limit */ [P_WARMTH] = T_C,   /* ANALOG WARMTH: the same */ [P_FREE_100] = T_GONE(0),
+     [P_DRIFT] = T_C,   /* ANALOG DRIFT (owner 2026-11-26): rolls, the AMOUNT its only limit */ [P_WARMTH] = T_C,   /* ANALOG WARMTH: the same */ [P_BGUARD] = T_GONE(0),   /* BASS GUARD (2026-12-02, on the free id 100): never moves, the free id's draws kept (old seeds' End B stay) */
     [P_BLEND] = T_C,                                                                         /* the TWIN FILTER's BLEND (was the old filter TYPE, a fade) */
     [P_ESYNC] = T_HARD,
-    [P_FREE_103] = T_GONE(0), [P_FREE_104] = T_GONE(0),
-    [P_FREE_105] = T_GONE(0), [P_CUT2] = T_C, [P_FREE_111] = T_GONE(0), [P_FREE_112] = T_GONE(0),
-    [P_FREE_107] = T_GONE(0), [P_FREE_108] = T_GONE(0), [P_TRIM] = T_CF(MF_WILD, 0), [P_FREE_110] = T_GONE(0),   /* PATCH LEVEL: WILD only */
-    [P_FREE_113] = T_GONE(0),                              /* its times, THR and DEPTH (never above 50 %): SMART only with the ducker on, WILD also from off; SRC, NOTE, RATE, CURVE never (T_NEV, also in WILD) */
+    [P_M10SRC] = T_SLOT, [P_M10DST] = T_SLOT,   /* (slots 10..12, owner 2026-12-01) */
+    [P_M10AMT] = T_SLOT, [P_CUT2] = T_C, [P_M11SRC] = T_SLOT, [P_M11DST] = T_SLOT,
+    [P_M12SRC] = T_SLOT, [P_M12DST] = T_SLOT, [P_TRIM] = T_CF(MF_WILD, 0), [P_M12AMT] = T_SLOT,   /* PATCH LEVEL: WILD only */
+    [P_M11AMT] = T_SLOT,                              /* its times, THR and DEPTH (never above 50 %): SMART only with the ducker on, WILD also from off; SRC, NOTE, RATE, CURVE never (T_NEV, also in WILD) */
     [P_E2FLT] = T_C, [P_E2SHP] = T_C,   /* (owner 2026-11-23: FILTER ENV to TIMBRE is FILTER ENV DEST K4 again; 2026-11-26: TIMBRE moves only smooth controls on L/RRY, so it rolls in SMART too, as AMP ENV's and LFO 1's) */             /* ENV 2 DEST, LFO 2 DEST (SPEC 2.4); owner 2026-10-28: five stored values have no card and no sound since the 1.1 pages (AMP ENV to MULTI CUTOFF, ENV 2 to TIMBRE, LFO 2 to PITCH, */
     [P_L2PIT] = T_GONE(1), [P_L2FLT] = T_CF(MF_CAP, 32), [P_L2SHP] = T_GONE(1),   /* (owner 2026-11-21: P_L2FLT is MULTI FILTER LFO 2 DEPTH again, rolled as LFO 1's) */   /* LFO 2 to MULTI CUTOFF, LFO 2 to TIMBRE): they never roll, in no mode (MF_GONE: one draw each, as before, so the streams stay) */
 };
@@ -419,7 +419,7 @@ static uint32_t morph_state(uint32_t seed, uint32_t part)   /* the generator of 
     return x ? x : 0x6D2B79F5u;
 }
 
-#define MS_PERF(s) ((s) == MS_MODW || (s) == MS_AT || (s) == MS_EXPR || (s) == MS_BREATH || (s) == MS_FOOT)   /* performance controllers: never rolled */
+#define MS_PERF(s) ((s) == MS_MODW || (s) == MS_AT || (s) == MS_EXPR || (s) == MS_BREATH || (s) == MS_FOOT || (s) == MS_BEND || (s) == MS_SUS)   /* performance controllers: never rolled (BEND, SUSTAIN: owner 2026-12-01) */
 static int morph_loop(uint32_t s, uint32_t d)          /* an LFO that would modulate itself */
 {
     return ((s == MS_LFO || s == MS_SH || s == MS_SLEW) && (d == MD_RATE || d == MD_DEPTH)) ||
@@ -431,14 +431,19 @@ static int morph_src_ok(uint32_t s) { return s > MS_OFF && s < MS_N_OLD && !MS_P
 /* L/RRY: the numbers among 0.2.6's destinations (MD_N_026) a WILD roll never moves a route onto, nor adds one to: TIMBRE 3, 6 .. 9 and 12 .. 19. Until phase 51 they were destinations nothing read
  * (L/RRY's TIMBRE, the sends and SAT, the old slots); since phase 51 they are L/RRY values (TIMBRE, four pans, the model controls, two levels: mod.c MD_*), and the roll keeps the candidates it had
  * (whether a WILD roll should reach them is the owner's question, PHASE51_MATRIX_REPORT.md). L/RRY's rule "destinations only what the engine answers to" (morph_resp) */
-static int morph_dead_dst(uint32_t d) { return d == MD_TIMBRE || (d >= MD_NZPAN && d <= MD_DBPAN) || (d >= MD_O1P1 && d <= MD_O2LVL); }
+static int morph_dead_dst(uint32_t d) { return d == MD_TIMBRE || (d >= MD_O1P1 && d <= MD_O2LVL); }   /* (owner 2026-12-01: the four pans 6..9 are rolled again, as every pan; the levels and the model controls stay out) */
+/* owner 2026-12-01 ("End B is rerolled with the new possibilities"): past 0.2.6's destinations a roll also reaches the five newer pans, ANALOG DRIFT, ANALOG WARMTH and the detunes (OSC 1 / OSC 2 FINE); never PITCH,
+ * the vibrato or the coarse pitch */
+static int morph_new_dst(uint32_t d) { return (d >= MD_O1PAN && d <= MD_SUBPAN) || d == MD_DRIFT || d == MD_WARMTH || d == MD_O1FIN || d == MD_O2FIN; }
 static int morph_dst_ok(uint32_t s, uint32_t d, uint32_t stereo)
 {
-    if (d == MD_OFF || d >= MD_N_026 || d == MD_PITCH || d == MD_VIB || morph_loop(s, d) || morph_dead_dst(d))
+    if (d == MD_OFF || (d >= MD_N_026 && !morph_new_dst(d)) || d == MD_PITCH || d == MD_VIB || morph_loop(s, d) || morph_dead_dst(d))
         return 0;                                       /* (0.2.7: a WILD roll moves a route only among 0.2.6's destinations, so a
                                                          * saved seed rolls the same End B; a route INTO a new one keeps its rules) */
     if (d == MD_PAN)
-        return (int)stereo;
+        return 0;                                       /* (owner 2026-12-02: PATCH PAN is a target the player may choose, but no patch uses it: "we should never use it in any patch as a target ...
+                                                         * fuck up the stereo field"; a WILD roll never routes to it. Was: in STEREO only) */
+    (void)stereo;
     return 1;
 }
 
@@ -456,6 +461,9 @@ static int morph_route_fixed(uint32_t s, uint32_t d)
 static int32_t morph_cont(uint32_t *rs, mtag_t g, const param_desc_t *pd, int32_t v, int32_t o, uint32_t amount)
 {
     int32_t lo = pd->min, hi = pd->max, maxoff = (int32_t)amount * (hi - lo) / 100;   /* (truncated: |offset| <= maxoff) */
+    if (!(mrc & MC_WILD) && (pd == &TP[P_CHOR] || pd == &TP[P_DLY] || pd == &TP[P_REV]))
+        maxoff /= 2;                                    /* (owner 2026-12-02: "when smart rolling, the amount should be half to change the effect mix on any of the effects": SMART moves
+                                                         * the CHORUS, DELAY and REVERB MIX at most half as far as the other values) */
     v = clamp(v, lo, hi);
     o = clamp(o, lo, hi);
     if ((g.flags & MF_ZERO) && !o) {
@@ -498,12 +506,12 @@ static int32_t morph_other(uint32_t *rs, int32_t lo, int32_t n, int32_t v)
 static void morph_slot(uint32_t *rs, uint32_t *rz, const int8_t *o, const int8_t *st, const int8_t *org, int8_t *end, uint32_t k,
                        uint32_t amount, uint32_t stereo)
 {
-    uint32_t id = MSLOT_ID(k), s = (uint32_t)st[id], d = (uint32_t)st[id + 1u], i, n;
-    int32_t a = st[id + 2u];
+    uint32_t id = MSLOT_ID(k), idd = MSLOT_DST(k), ida = MSLOT_AMT(k), s = (uint32_t)st[id], d = (uint32_t)st[idd], i, n;   /* (2026-12-01: slot 12's ids are not in a row) */
+    int32_t a = st[ida];
     uint8_t cand[MD_N];
     if (!s || !d || s >= MS_N || d >= MD_N)
         return;                                         /* no route assigned: never rolled (SMART adds none; WILD: morph_add_routes) */
-    if (!(mrc & MC_WILD) && (!org[id] || !org[id + 1u] || !org[id + 2u]))
+    if (!(mrc & MC_WILD) && (!org[id] || !org[idd] || !org[ida]))
         return;                                         /* SMART: no live route in the saved patch here (AMOUNT 0, or a route a WILD roll made): left as the start has it */
     if (!a && (mrc & MC_WILD)) {                        /* AMOUNT 0 = nobody switched the route on (owner, 2026-10-28): SMART leaves it at 0 (above: a 0 of the Original); WILD rolls the amount too, SRC and DST untouched, on a
                                                          * stream of its own (rz: no other value of a saved End B moves), by the one %, with the guards of the active routes below and the cap of 4 active routes */
@@ -511,26 +519,26 @@ static void morph_slot(uint32_t *rs, uint32_t *rz, const int8_t *o, const int8_t
             return;
         for (i = 0, n = 0; i < NMSLOT; i++) {           /* (the slots before this one as rolled, the others as they are) */
             const int8_t *q = i < k ? end : st;
-            n += q[MSLOT_ID(i)] && q[MSLOT_ID(i) + 1u] && q[MSLOT_ID(i) + 2u];
+            n += q[MSLOT_ID(i)] && q[MSLOT_DST(i)] && q[MSLOT_AMT(i)];
         }
         if (n < 4u)
-            end[id + 2u] = (int8_t)morph_cont(rz, (mtag_t)T_C, &TP[id + 2u], 0, 0, amount);
+            end[ida] = (int8_t)morph_cont(rz, (mtag_t)T_C, &TP[ida], 0, 0, amount);
         return;
     }
     if (!(mrc & MC_WILD)) {                             /* SMART (owner, 2026-10-12): every active route's AMT rolls by the one %, also one whose */
         end[id] = (int8_t)s;                            /* destination the roll does not move (BOW 0, a pitch item, PAN, ..); SRC, DST stay */
-        end[id + 1u] = (int8_t)d;
+        end[idd] = (int8_t)d;
         if ((d == MD_PITCH || d == MD_VIB) && !(mrc & MC_PIT)) {   /* owner: pitch stays while the PITCH roll is OFF: the amount too */
             (void)mr_next(rs);
-            end[id + 2u] = (int8_t)a;
+            end[ida] = (int8_t)a;
             return;
         }
         if (d == MD_O1CRS || d == MD_O2CRS) {           /* owner 2026-11-23: SMART leaves the coarse pitch modulation (a route to OSC 1 / OSC 2 COARSE): its amount stays, PITCH on or off, */
             (void)mr_next(rs);                          /* as SMART never sets a COARSE value itself; the draw is made as ever, so no other value of a saved End B moves. WILD rolls it as before */
-            end[id + 2u] = (int8_t)a;
+            end[ida] = (int8_t)a;
             return;
         }
-        end[id + 2u] = (int8_t)morph_cont(rs, (mtag_t)T_C, &TP[id + 2u], a, a, amount);
+        end[ida] = (int8_t)morph_cont(rs, (mtag_t)T_C, &TP[ida], a, a, d == MD_CHO || d == MD_DLY || d == MD_REV ? amount / 2u : amount);   /* (owner 2026-12-02: a route to an effect MIX moves half as far) */
         return;
     }
     if (s == MS_MORPH)
@@ -560,11 +568,11 @@ static void morph_slot(uint32_t *rs, uint32_t *rz, const int8_t *o, const int8_t
     }
     if (!(mrc & MC_WILD)) {                             /* SMART (owner, 2026-10-12): the route stays as it is, only its amount rolls */
         s = (uint32_t)st[id];
-        d = (uint32_t)st[id + 1u];
+        d = (uint32_t)st[idd];
     }
     end[id] = (int8_t)s;
-    end[id + 1u] = (int8_t)d;
-    end[id + 2u] = (int8_t)morph_cont(rs, (mtag_t)T_C, &TP[id + 2u], a, a, amount);
+    end[idd] = (int8_t)d;
+    end[ida] = (int8_t)morph_cont(rs, (mtag_t)T_C, &TP[ida], a, a, amount);
 }
 
 /* ----------------------------------------------------------- new matrix routes (B) --- */
@@ -580,16 +588,16 @@ static void morph_add_routes(uint32_t *rs, int8_t *end, uint32_t amount, uint32_
 {
     uint32_t tries, k, i, n, active = 0;
     for (k = 0; k < NMSLOT; k++)
-        active += end[MSLOT_ID(k)] && end[MSLOT_ID(k) + 1u] && end[MSLOT_ID(k) + 2u];
+        active += end[MSLOT_ID(k)] && end[MSLOT_DST(k)] && end[MSLOT_AMT(k)];
     for (tries = 0; tries < 2u && active < 4u; tries++) {
-        uint8_t ss[8], dd[24];
+        uint8_t ss[8], dd[MD_N];
         uint32_t ns = 0, nd = 0, s, d, q, lfo1 = end[P_LD_FLT] || end[P_LD_SHP] || end[P_LD_AMP], lfo2 = end[P_L2FLT] || end[P_L2SHP], m;
         int32_t a;
         if (mr_below(rs, 100u) >= 2u * amount)          /* (2 x AMOUNT % a try: at 20 %, ~0.8 new routes an end) */
             continue;
         for (k = 0; k < NMSLOT; k++) {
             uint32_t es = (uint32_t)end[MSLOT_ID(k)];
-            if (end[MSLOT_ID(k) + 1u] && end[MSLOT_ID(k) + 2u]) {
+            if (end[MSLOT_DST(k)] && end[MSLOT_AMT(k)]) {
                 lfo1 |= es == MS_LFO;
                 lfo2 |= es == MS_LFO2;
             }
@@ -599,13 +607,17 @@ static void morph_add_routes(uint32_t *rs, int8_t *end, uint32_t amount, uint32_
                 s == MS_RAND)
                 ss[ns++] = (uint8_t)s;
         s = ss[mr_below(rs, ns)];
-        for (d = MD_CUT; d < MD_N_026; d++) {           /* (0.2.7's destinations: never a new route, as the sends) */
+        for (d = MD_CUT; d < MD_N; d++) {               /* (0.2.7's destinations, and since 2026-12-01 the pans, ANALOG DRIFT / WARMTH and the detunes: morph_new_dst) */
+            if (d >= MD_N_026 && !morph_new_dst(d))
+                continue;
             if (d == MD_CUT || d == MD_TIMBRE || d == MD_AMP) {
                 if (!morph_resp(d))
                     continue;
-            } else if (d == MD_PAN) {
+            } else if (d == MD_PAN || (d >= MD_NZPAN && d <= MD_DBPAN) || (d >= MD_O1PAN && d <= MD_SUBPAN)) {
                 if (!stereo)
                     continue;
+            } else if (d == MD_DRIFT || d == MD_WARMTH || d == MD_O1FIN || d == MD_O2FIN) {
+                ;                                       /* (owner 2026-12-01) */
             } else if (d == MD_RATE || d == MD_DEPTH) {
                 if (!lfo1 || morph_loop(s, d))
                     continue;
@@ -616,8 +628,8 @@ static void morph_add_routes(uint32_t *rs, int8_t *end, uint32_t amount, uint32_
                 continue;                               /* sends: not here */
             }
             for (q = 0; q < NMSLOT; q++)                /* (the same route twice: no) */
-                if ((uint32_t)end[MSLOT_ID(q)] == s && (uint32_t)end[MSLOT_ID(q) + 1u] == d &&
-                    end[MSLOT_ID(q) + 2u])
+                if ((uint32_t)end[MSLOT_ID(q)] == s && (uint32_t)end[MSLOT_DST(q)] == d &&
+                    end[MSLOT_AMT(q)])
                     break;
             if (q == NMSLOT)
                 dd[nd++] = (uint8_t)d;
@@ -634,7 +646,7 @@ static void morph_add_routes(uint32_t *rs, int8_t *end, uint32_t amount, uint32_
         if (a < 0 && !MS_BIPOLAR(s) && d == MD_CUT)
             a = -a;                                     /* .. and an envelope / VEL never closes it below the floor */
         for (i = 0, n = 0; i < NMSLOT; i++)
-            if (!(end[MSLOT_ID(i)] && end[MSLOT_ID(i) + 1u] && end[MSLOT_ID(i) + 2u])) {
+            if (!(end[MSLOT_ID(i)] && end[MSLOT_DST(i)] && end[MSLOT_AMT(i)])) {
                 n = i + 1u;
                 break;
             }
@@ -642,8 +654,8 @@ static void morph_add_routes(uint32_t *rs, int8_t *end, uint32_t amount, uint32_
             break;
         k = n - 1u;
         end[MSLOT_ID(k)] = (int8_t)s;
-        end[MSLOT_ID(k) + 1u] = (int8_t)d;
-        end[MSLOT_ID(k) + 2u] = (int8_t)clamp(a, -64, 63);
+        end[MSLOT_DST(k)] = (int8_t)d;
+        end[MSLOT_AMT(k)] = (int8_t)clamp(a, -64, 63);
         active++;
     }
 }
@@ -714,8 +726,8 @@ static void morph_open(int8_t *end, const int8_t *o, uint32_t cut, uint32_t ftid
  * peak (3/4 of the way from the sustain level: an onset gone dark is heard). Q7 */
 static int morph_cut_route(const int8_t *o, const int8_t *x, uint32_t k)
 {
-    uint32_t id = MSLOT_ID(k);
-    return o[id] && o[id] == x[id] && o[id + 1u] == MD_CUT && x[id + 1u] == MD_CUT && !MS_BIPOLAR((uint32_t)o[id]) &&
+    uint32_t id = MSLOT_ID(k), idd = MSLOT_DST(k);
+    return o[id] && o[id] == x[id] && o[idd] == MD_CUT && x[idd] == MD_CUT && !MS_BIPOLAR((uint32_t)o[id]) &&
            !MS_PERF((uint32_t)o[id]);
 }
 static int32_t morph_cut_net(const int8_t *o, const int8_t *x, uint32_t cut)
@@ -724,7 +736,7 @@ static int32_t morph_cut_net(const int8_t *o, const int8_t *x, uint32_t cut)
     n = ((x[cut] - o[cut]) << 7) + (x[P_ED_FLT] - o[P_ED_FLT]) * s1 + (x[P_E2FLT] - o[P_E2FLT]) * s2;
     for (k = 0; k < (int32_t)NMSLOT; k++)                /* a route to CUT from a unipolar source (VEL, ENV, ..) the same at */
         if (morph_cut_route(o, x, (uint32_t)k))         /* both: its amount, at half (its mean) */
-            n += (x[MSLOT_ID(k) + 2u] - o[MSLOT_ID(k) + 2u]) << 6;
+            n += (x[MSLOT_AMT(k)] - o[MSLOT_AMT(k)]) << 6;
     return n;
 }
 /* the low-pass's net cutoff shift kept within -win / 2 .. +win (win: the AMOUNT window, steps; closing costs loudness
@@ -744,7 +756,7 @@ static void morph_cut_steer(int8_t *end, const int8_t *o, const int8_t *st, uint
     id[2] = P_E2FLT;
     for (k = 0; k < (int32_t)NMSLOT; k++)
         if (morph_cut_route(o, end, (uint32_t)k))
-            id[ni++] = MSLOT_ID(k) + 2u;
+            id[ni++] = MSLOT_AMT(k);
     for (pass = 0; pass < 2; pass++)
         for (k = 0; k < ni; k++) {
             int32_t best = -1, bm = 0, j;
@@ -1246,11 +1258,12 @@ static void morph_roll_step(const int8_t *org, const int8_t *st, int8_t *end, ui
                 if (!(g.flags & MF_SW))                  /* (SMART: ARP MODE, RATE and OCTAVES and the whole-number pitch values are switches: drawn, not set) */
                     end[id] = (int8_t)v;
             }
-        } else if (g.kind == MK_SLOT && id >= P_M1SRC && (id - P_M1SRC) % 3u == 0u) {
-            morph_slot(&rs, &rs6, o, st, org, end, (id - P_M1SRC) / 3u, amount, stereo);
+        } else if (g.kind == MK_SLOT && mslot_of(id) % 3 == 0) {   /* (2026-12-01: 12 slots, core.h MSLOT_TAB) */
+            morph_slot(&rs, &rs6, o, st, org, end, (uint32_t)mslot_of(id) / 3u, amount, stereo);
         }
     }
     /* (owner, 2026-10-28: the bypass guard that held the depths of ENV, ENV 2, LFO 1 and LFO 2 to MULTI CUTOFF at 0 while the Original's filter is bypassed is gone: the filter is bypassed only in the editor's test bypass, which rolls too) */
+    end[P_BGUARD] = org[P_BGUARD];                          /* BASS GUARD (2026-12-02): a switch of the patch, End B is End A's */
     end[P_TRIM] = org[P_TRIM];                            /* L/RRY 0.2.19: the PATCH TRIM never moves (a morph keeps the sound's loudness; the MIXER level, P_LEVEL, is T_NEV). Its table
                                                          * entry and draw are those of the legacy DUCK HOLD (0.2.5: never read, value never moved) it replaced, so the streams of old seeds
                                                          * (a patch's saved End B) stay */
@@ -1363,10 +1376,12 @@ static void morph_build(morph_part_t *mp)
         uint32_t w, diff = 0, x = ii >= P_COUNT, ix = x ? ii - P_COUNT : ii, wq = x ? 1u : P_COUNT - ii < 3u ? P_COUNT - ii : 3u;
         const int8_t *A = x ? ax : a, *B = x ? bx : b, *S = x ? sx : s, *O = x ? mp->base + XW_BASE : mp->base;
         id = x ? XW_BASE + ix : ii;
-        for (q = 0; q < wq; q++)                        /* nothing differs here (a slot is 3 wide): listed whatever the tag says, so */
-            diff |= A[ix + q] != O[ix + q] || B[ix + q] != O[ix + q] ||   /* skip the tag lookup (most values: it */
-                    (ramp && S[ix + q] != O[ix + q]) ||  /* cost ~15 k instructions a build, with interrupts off) */
-                    (pn[(id + q) >> 3] >> ((id + q) & 7u) & 1u);   /* (a value set by hand is listed even where it equals the Original: the Original may move) */
+        for (q = 0; q < wq; q++) {                      /* nothing differs here (a slot is 3 wide): listed whatever the tag says, so */
+            uint32_t iq = x ? ix + q : MSLOT_F(ix, q);  /* (2026-12-01: slot 12's AMT is not next to its DST) */
+            diff |= A[iq] != O[iq] || B[iq] != O[iq] ||   /* skip the tag lookup (most values: it */
+                    (ramp && S[iq] != O[iq]) ||  /* cost ~15 k instructions a build, with interrupts off) */
+                    (pn[(id + iq - ix) >> 3] >> ((id + iq - ix) & 7u) & 1u);
+        }   /* (a value set by hand is listed even where it equals the Original: the Original may move) */
         if (!diff)
             continue;
         diff = 0;
@@ -1381,15 +1396,17 @@ static void morph_build(morph_part_t *mp)
             g.kind = MK_STEP;
         if (g.kind != MK_CONT && g.kind != MK_FADE && g.kind != MK_SLOT && g.kind != MK_STEP)
             continue;
-        if (g.kind == MK_SLOT && (id - P_M1SRC) % 3u)
+        if (g.kind == MK_SLOT && mslot_of(id) % 3)
             continue;                                   /* (the slot's DST and AMT go with its SRC) */
-        for (q = 0; q < w; q++)
-            diff |= A[ix + q] != O[ix + q] || B[ix + q] != O[ix + q] ||
-                    (ramp && S[ix + q] != O[ix + q]) || (pn[(id + q) >> 3] >> ((id + q) & 7u) & 1u);
+        for (q = 0; q < w; q++) {
+            uint32_t iq = x ? ix + q : MSLOT_F(ix, q);
+            diff |= A[iq] != O[iq] || B[iq] != O[iq] ||
+                    (ramp && S[iq] != O[iq]) || (pn[(id + iq - ix) >> 3] >> ((id + iq - ix) & 7u) & 1u);
+        }
         if (!diff)
             continue;
         mp->ent[n].id = (uint8_t)id;
-        q = g.kind == MK_SLOT ? id + 2u : id;           /* (a slot's amount is the value that can be set by hand) */
+        q = g.kind == MK_SLOT ? MSLOT_F(id, 2u) : id;           /* (a slot's amount is the value that can be set by hand) */
         mp->ent[n].kind = (uint8_t)(g.kind | ((g.flags & MF_STEREO) ? MK_STEREO : 0u) | ((pn[q >> 3] >> (q & 7u) & 1u) ? MK_PIN : 0u));
         mp->ent[n].mx = (uint8_t)morph_mx(id);
         mp->ent[n].lo = (int8_t)morph_desc(id)->min;
@@ -1467,15 +1484,15 @@ static void morph_apply(const morph_part_t *mp, int16_t *p, int32_t w, int ramp,
                 continue;                               /* the user's choice */
             p[id] = (int16_t)(w < 16384 ? A[ix] : B[ix]);
         } else {                                        /* MK_SLOT: SRC DST AMT at id .. id + 2 */
-            int32_t sa = A[ix], da = A[id + 1u], aa = A[id + 2u] << 8, sb = B[ix], db = B[id + 1u], ab = B[id + 2u] << 8;
+            int32_t sa = A[ix], da = A[MSLOT_F(id, 1u)], aa = A[MSLOT_F(id, 2u)] << 8, sb = B[ix], db = B[MSLOT_F(id, 1u)], ab = B[MSLOT_F(id, 2u)] << 8;
             int32_t we = w, s, d, v8;
-            if (p[id] != base[ix] || p[id + 1u] != base[id + 1u])
+            if (p[id] != base[ix] || p[MSLOT_F(id, 1u)] != base[MSLOT_F(id, 1u)])
                 continue;                               /* the user's route */
-            if (ramp && (O[ix] != (X ? B : A)[ix] || O[id + 1u] != (X ? B : A)[id + 1u] ||
-                         O[id + 2u] != (X ? B : A)[id + 2u])) {
+            if (ramp && (O[ix] != (X ? B : A)[ix] || O[MSLOT_F(id, 1u)] != (X ? B : A)[MSLOT_F(id, 1u)] ||
+                         O[MSLOT_F(id, 2u)] != (X ? B : A)[MSLOT_F(id, 2u)])) {
                 const int8_t *N = X ? B : A;
-                if (O[ix] == N[id] && O[id + 1u] == N[id + 1u]) {   /* the same route: its amount glides */
-                    int32_t x8 = (O[id + 2u] << 8) + (((N[id + 2u] - O[id + 2u]) * 256 * r) >> 15);
+                if (O[ix] == N[id] && O[MSLOT_F(id, 1u)] == N[MSLOT_F(id, 1u)]) {   /* the same route: its amount glides */
+                    int32_t x8 = (O[MSLOT_F(id, 2u)] << 8) + (((N[MSLOT_F(id, 2u)] - O[MSLOT_F(id, 2u)]) * 256 * r) >> 15);
                     if (X)
                         ab = x8;
                     else
@@ -1484,19 +1501,19 @@ static void morph_apply(const morph_part_t *mp, int16_t *p, int32_t w, int ramp,
                     if (r < 16384) {
                         if (X) {
                             sb = O[ix];
-                            db = O[id + 1u];
-                            ab = O[id + 2u] << 8;
+                            db = O[MSLOT_F(id, 1u)];
+                            ab = O[MSLOT_F(id, 2u)] << 8;
                         } else {
                             sa = O[ix];
-                            da = O[id + 1u];
-                            aa = O[id + 2u] << 8;
+                            da = O[MSLOT_F(id, 1u)];
+                            aa = O[MSLOT_F(id, 2u)] << 8;
                         }
                     }
                     we = morph_dip(w, X, r);
                 }
             }
             if (pin)
-                aa += (p[id + 2u] - base[id + 2u]) << 8; /* (a pinned amount: A's side follows the Original) */
+                aa += (p[MSLOT_F(id, 2u)] - base[MSLOT_F(id, 2u)]) << 8; /* (a pinned amount: A's side follows the Original) */
             if (sa == sb && da == db) {                 /* one route: the amount moves */
                 s = sa;
                 d = da;
@@ -1511,8 +1528,8 @@ static void morph_apply(const morph_part_t *mp, int16_t *p, int32_t w, int ramp,
                 v8 = (ab * (2 * we - 32768)) >> 15;
             }
             p[id] = (int16_t)s;
-            p[id + 1u] = (int16_t)d;
-            p[id + 2u] = (int16_t)clamp(pin ? (v8 + 128) >> 8 : p[id + 2u] + ((v8 + 128) >> 8) - base[id + 2u], -64, 63);
+            p[MSLOT_F(id, 1u)] = (int16_t)d;
+            p[MSLOT_F(id, 2u)] = (int16_t)clamp(pin ? (v8 + 128) >> 8 : p[MSLOT_F(id, 2u)] + ((v8 + 128) >> 8) - base[MSLOT_F(id, 2u)], -64, 63);
         }
     }
 }
@@ -1566,8 +1583,8 @@ static int morph_begin(track_t *t, int adv)
             const ment_t *en = &mp->ent[j];
             uint32_t kind = en->kind & 0x3Fu;
             for (q = 0; q < (kind == MK_SLOT ? 3u : 1u); q++) {
-                int16_t v = t->p[en->id + q];
-                tid[m] = (uint8_t)(en->id + q);
+                int16_t v = t->p[MSLOT_F(en->id, q)];   /* (2026-12-01: slot 12's AMT, MSLOT_F) */
+                tid[m] = (uint8_t)MSLOT_F(en->id, q);
                 chk[m] = (en->kind & MK_PIN) || kind != MK_CONT || v <= en->lo || v >= en->hi;   /* (see below; a pinned value does not depend on the live one) */
                 tlive[m++] = v;
             }
@@ -1636,7 +1653,7 @@ static void morph_prep(void)
         const ment_t *en = &mp->ent[j];
         uint32_t kind = en->kind & 0x3Fu;
         for (k = 0; k < (kind == MK_SLOT ? 3u : 1u); k++) {
-            uint32_t id = en->id + k;
+            uint32_t id = MSLOT_F(en->id, k);
             int16_t v = t->p[id];
             if (q[id] != v || (en->kind & MK_PIN) || kind != MK_CONT || v <= en->lo || v >= en->hi) {
                 mp->cid[n] = (uint8_t)id;
@@ -1943,7 +1960,7 @@ static int morph_editable(const morph_part_t *mp, uint32_t wid, int strict)
     if (g.flags & MF_GONE)
         return 0;
     if (k == MK_SLOT)
-        return (wid - P_M1SRC) % 3u == 2u;
+        return mslot_of(wid) % 3 == 2;
     return k == MK_CONT || k == MK_FADE;
 }
 

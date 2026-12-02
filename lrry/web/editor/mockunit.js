@@ -6,7 +6,7 @@ import { BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc } from "../fm1backup.
 import { PS as PATS, buildPatObject, nslotOf } from "./patslot.js";
 import { checkObject, LRRY_IDS, CAPS_PATCH_RECORDS, PATCH_ID, PATCH_PAGE, PATCH_PAGES, PATCH_MAX } from "./lrrybackup.js";
 import { CMD, v14, rv14, cstr, rstr } from "./proto.js";
-import { L, ID, X, NX, descOf, xdescOf, xDefaults, clampTo } from "./layout.js";
+import { L, ID, X, NX, descOf, xdescOf, xDefaults, clampTo, MSLOT_IDS } from "./layout.js";
 import { dstOfTarget, VIRT_DESC, SUB_SLOT } from "./locks.js";
 import { buildRecord, parseRecord, recordProblem, storeDefaults, FIX as REC_FIX, WORST as REC_WORST, NX as REC_NX } from "./patchrecord.js";
 // the demo (demo11.js) has more extension slots than a patch record holds (16): a record carries the first 16, the other slots are at their defaults after a load
@@ -68,14 +68,13 @@ export function defaultPart(old) {
 export const PRESELECT = [["AT", "SAT"], ["AENV", "REV"], ["LFO2", "SPACE"], ["CYCLE", "RAT1"], ["RAND", "PAN"], ["KEY", "AREL"], ["VEL", "AATK"], ["MODW", "VIB"]];
 export function preselectMatrix(p) {
   const sn = L.TP[ID.P_M1SRC].names, dn = L.TP[ID.P_M1SRC + 1].names, pairs = PRESELECT.map(([s, d]) => [sn.indexOf(s), dn.indexOf(d)]);
-  const held = (s, d) => { for (let k = 0; k < 8; k++) if (p[ID.P_M1SRC + 3 * k] === s && p[ID.P_M1SRC + 3 * k + 1] === d) return true; return false; };
+  const held = (s, d) => MSLOT_IDS.some(([a, b]) => p[a] === s && p[b] === d);   // (owner 2026-12-01: 12 slots, layout.js MSLOT_IDS)
   let next = 0;
-  for (let k = 0; k < 8; k++) {
-    const b = ID.P_M1SRC + 3 * k;
-    if (p[b] !== 0 || p[b + 1] !== 0 || p[b + 2] !== 0) continue;
+  for (const [a, b, c] of MSLOT_IDS) {
+    if (p[a] !== 0 || p[b] !== 0 || p[c] !== 0) continue;
     while (next < pairs.length && held(...pairs[next])) next++;
     if (next >= pairs.length) break;
-    p[b] = pairs[next][0]; p[b + 1] = pairs[next][1]; p[b + 2] = 0; next++;
+    p[a] = pairs[next][0]; p[b] = pairs[next][1]; p[c] = 0; next++;
   }
 }
 // the range the unit clamps a TRACK_PARAM / SET to: the stored one (editor.c ed_tdesc: CUTOFF 2 and RES 2 keep the range of all their meanings, the page card's is narrower)

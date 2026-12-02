@@ -42,12 +42,12 @@ static const uint8_t LRRY_LAYOUT[LRRY_NLAYOUT][34] = {
     [LY_LANES]    = {LO_FA, 0, 0, LO_DA, 0, 0, LO_FB, 1, 1, LO_DB, 1, 1},                                  /* A: filter A, DIRT A | B: filter B, DIRT B */
     [LY_FLTDIRT]  = {LO_FA, 0, 0, LO_FB, 1, 1, LO_ADD, 0, 1, LO_DA, 0, 0, LO_DB, 0, 0},                    /* filter A | filter B; sum; DIRT A, DIRT B */
     [LY_CHAIN]    = {LO_FA, 0, 0, LO_ADD, 1, 0, LO_FB, 1, 1, LO_DA, 1, 1, LO_DB, 1, 1},                    /* filter A; + B; filter B, DIRT A, DIRT B */
-    [LY_3P1]      = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_FA, 0, 0, LO_FB, 1, 1, LO_DA, 2, 2,
-                     LO_ADD, 0, 1, LO_ADD, 0, 2, LO_HALF, 0, 0, LO_DB, 0, 0},                                /* filter A | filter B | DIRT A on A + B; sum / 2; DIRT B */
+    [LY_3P1]      = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_FA, 0, 0, LO_DA, 2, 2, LO_FB, 2, 2,
+                     LO_ADD, 0, 2, LO_HALF, 0, 0, LO_DB, 0, 0},                                              /* A: filter A | A + B: DIRT A, filter B; sum / 2; DIRT B (owner 2026-12-01: "DIRT units ... really shouldn't" skip both filters: DIRT A's lane went straight to the sum) */
     [LY_3FLT]     = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_DA, 0, 0, LO_DB, 1, 1, LO_FA, 2, 2,
                      LO_ADD, 2, 0, LO_ADD, 2, 1, LO_HALF, 2, 2, LO_FB, 2, 2},                                /* DIRT A | DIRT B | filter A on A + B; sum / 2; filter B */
-    [LY_FOUR]     = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_SET, 3, 2, LO_FA, 0, 0, LO_FB, 1, 1, LO_DA, 2, 2, LO_DB, 3, 3,
-                     LO_ADD, 0, 1, LO_ADD, 0, 2, LO_ADD, 0, 3, LO_THIRD, 0, 0},                              /* filter A | filter B | DIRT A | DIRT B, the last two on A + B; sum / 3 */
+    [LY_FOUR]     = {LO_SET, 2, 0, LO_ADD, 2, 1, LO_SET, 3, 2, LO_DA, 2, 2, LO_FA, 2, 2, LO_DB, 3, 3, LO_FB, 3, 3,
+                     LO_SET, 0, 2, LO_ADD, 0, 3, LO_HALF, 0, 0},                                             /* A + B: DIRT A, filter A | A + B: DIRT B, filter B; sum / 2 (owner 2026-12-01: the two DIRT lanes went straight to the sum, past both filters) */
 };
 static const uint8_t LRRY_LAYOUT_OUT[LRRY_NLAYOUT] = {4, 1, 4, 4, 0, 1, 0, 2, 0};   /* the buffer pass 6 reads; 4: bus A + bus B */
 
@@ -95,6 +95,7 @@ typedef struct {
     int32_t sup_pl[2][LRRY_SUPMAX], sup_pr[2][LRRY_SUPMAX];   /* its pan gains, Q28 */
     int32_t sub_g;                                      /* SUB LAYER level, Q28 (0: not run) */
     int32_t sub_tg[2];                                  /* SUB PAN: the mono law's gains L / R, Q28; LRRY_ONE both at the centre (then no gain is applied at all) */
+    int32_t sub_c;                                      /* SUB BUS's share on bus C, the clean bus (owner 2026-12-02): it joins after the LAYOUT, no filter, no DIRT; Q28, 0 = none */
     int32_t sub_ab[2];                                  /* SUB BAL (owner 2026-11-23): the SUB's gains into bus A and bus B, Q28, the sources' law; LRRY_ONE, 0 = bus A only (the SUB before: the same bits) */
     uint8_t nz_type;                                    /* NOISE TYPE 0..2: WHITE PINK BROWN (X_NZTYPE; L/RRY's COLR 0 / 64 / 127 as three choices) */
     uint8_t sub_wave;                                   /* SUB WAVE 0..3: SINE TRIANGLE SQUARE PULSE (L/RRY's four) */
@@ -110,10 +111,11 @@ typedef struct {
     uint8_t d_type[2], d_bits[2];
     int32_t d_drive[2];                                 /* Q24 gain */
     int32_t d_lvl[2];                                   /* Q28 */
-    int32_t d_dry[2], d_dry0[2];                        /* DIRT A / B DRY (owner 2026-11-25, the Teensy L/RRY's dirt dry): the unit's clean input added back after it (its PAN moves the dirt only), Q28; the block before's, the ramp */
+    int32_t d_dry[2], d_dry0[2];                        /* DIRT A / B DRY (owner 2026-11-25; 2026-12-02 a true dry / wet): the unit's clean input crossfaded with its dirt (its PAN moves the dirt only), Q28; the block before's, the ramp */
     int32_t d_drive0[2], d_lvl0[2];                     /* (2026-11-12, "nothing crackles") the block before's drive and level: d_ramp set, the unit ramps from them sample by sample (a matrix / ENV 2 route on DIRT LEVEL or DRIVE stepped once a block: a zipper) */
     uint8_t d_ramp;                                     /* 0: drive and level held still (the same bits as before the ramp); voice.c clears it when the decode is cached */
     uint8_t any_dirt;
+    uint8_t bguard;                                      /* BASS GUARD (P_BGUARD, owner 2026-12-02): 1 = the bass makeup after a TWIN LADDER, a negative TWIN COMB and DIRT FOLD (LK_BK) */
     struct { int32_t identity; } ms;                    /* RETIRED (phase 50: the output MID / SIDE stage is removed): always 1; only voice.c's cost (the allocation job's file) still reads it */
     int32_t pan_now[LRRY_NPAN];                         /* pan slew (owner 2026-11-12: pan jumps never click): every pan's Q15 value as played, kept across decodes (lrry_param.c lrry_pan_slew) */
     uint8_t pan_live, pan_moving;                       /* pan_now holds values / one of them has not reached its target yet (voice.c: the decode is not skipped while one moves) */
@@ -153,7 +155,8 @@ typedef struct {
     int32_t dcb[2][4];                                  /* (crackle round 2026-11-19) each DIRT unit's DC blocker: L's level, L's remainder, R's level, R's remainder; 0 while the unit is off */
     int32_t dry[2][CTL];                                /* DIRT DRY (owner 2026-11-25): the clean input of the DIRT unit being run, kept to add back after it. Here, not on the stack: on the
                                                          * stack it took core 1's stack 20 B past its limit (bench 1125: 4,116 B, core 1 stopped) */
-    int32_t dfo[2][5];                                  /* (owner 2026-11-21) each DIRT unit's anti-aliased FOLD (lrry_fold_aa): L's last input and its integral, R's the same, [4] 1 once they hold a sample; 0 while off */
+    int32_t bk[2];                                      /* BASS GUARD (2026-12-02): filter B's (LADDER, COMB) bass makeup, its one-pole L and R; 0 while not run */
+    int32_t dfo[2][8];                                  /* (owner 2026-11-21) each DIRT unit's anti-aliased FOLD (lrry_fold_aa): L's last input and its integral, R's the same, [4] 1 once they hold a sample; 0 while off */
     uint32_t ik[LK_NINV];                               /* PHASE62: a memo of lt_inv56 (the p / inc reciprocals: the master's, the slave's, each SUPER saw's, the SUB's): the argument it was made for and the result. A pure function of its argument, so */
     uint64_t iv[LK_NINV];                               /* a hit is the same bits; most blocks have the same steps as the block before. Last in the struct: tests/lrry_kern_equiv_test.c compares the state before it */
     struct { int32_t kp, kk; lrry_svfc_t c; } mfa, mfb; /* voice-cheaper 2: a memo of the filters' coefficients (a pure function of the cutoff position and the damping: a hit is the same bits). kk 0 = empty (the damping is never 0: lt_k >= 0.05, ladder: res + 1) */
@@ -364,6 +367,25 @@ LK_COMB_INL int32_t lk_comb_tick(int16_t rdv, int16_t *wr, int32_t *lp, int32_t 
     c = out >> LRRY_COMB_SHIFT;
     *wr = (int16_t)(c > 32767 ? 32767 : c);
     return lt_softclip(out);
+}
+
+/* BASS GUARD (owner 2026-12-02: "fix it and make it switchable, like ... the sequential has"; the measure: tests/bassthru_test.c). A resonant LADDER thins the bass as a classic ladder does
+ * (its feedback cancels the pass band: 1 / (1 + k), -14 dB at full RES), a negative COMB the same (1 / (1 + |fb|) at DC), and DIRT FOLD folds the fundamental away. The makeup:
+ *   LADDER        what the ladder took out of its input, low-passed (a one-pole at a quarter of the cutoff, at most LK_BK_A about 150 Hz), added back: its low band is the input's again.
+ *                 This also brings back what a ringing ladder loses in its own soft clip (at a high cutoff and RES the loss is up to -21 dB, more than the 1 / (1 + k)). RES 0 adds nothing
+ *                 (the share grows with k up to RES 16), the resonance peak is untouched, and a cutoff set under the note still takes the note out (by 20 dB or more, measured);
+ *   COMB          a negative FEEDBACK's output plus |fb| x its own low band (the one-pole at LK_BK_A): the DC loss 1 / (1 + |fb|) made up exactly; FEEDBACK 0 or above adds nothing;
+ *   FOLD          the clean input's low band minus the folded one's, added back: the fundamental of the clean signal under the folded one.
+ * (The 24 dB MULTI low-pass keeps its bass: measured under the master's limiter it does; its resonance peak, up to +18 dB, pulls the limiter down on a full-level saw.)
+ * lp: the one-pole (Q23 as the signal), a: its coefficient Q31 (MULH x 2), t: its input while on, 0 while it fades out (the switch turned OFF, the type or the sign changed: the makeup
+ * dies away in about a millisecond, no step) */
+#define LK_BK_A 45893412                                /* 2 pi 150 / 44100, Q31 */
+#define LK_BK_K0 (16 * 16401408)                        /* the LADDER's k at RES 16 (lrry_lad_coef): from there the whole low band is made up, under it a share k / K0 (RES 0: nothing, the same bits) */
+#define LK_BK(lp, a, t) ((lp) += LRRY_MULH((t) - (lp), (a)) * 2)
+#define LK_BK_DONE(lp) do { if ((lp) > -64 && (lp) < 64) (lp) = 0; } while (0)   /* (a fade that reached the floor: the state is empty again, the plain loop runs) */
+static inline int32_t lk_bk_a(uint32_t g_q28)          /* the corner for a filter at g = tan(pi fc / SR) (Q28): a quarter of the cutoff (Euler 2 pi fc / 4 / SR = g / 2 x .. ~ g, Q31 g x 4), at most LK_BK_A */
+{
+    return g_q28 < (uint32_t)(LK_BK_A >> 2) ? (int32_t)(g_q28 << 2) : LK_BK_A;
 }
 
 /* dirt: the host's dirt_shape on lt_softclip (D_* as LD_*) */
@@ -930,11 +952,19 @@ LK_INL void lrry_dcb_pass(int32_t *st, uint32_t n, int32_t *L, int32_t *R)
 LK_INL void lrry_dirt_pass(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t n, int32_t *L, int32_t *R, int32_t *fo)
 {
     uint32_t i;
+    int32_t bl = fo[5], br = fo[6], bon = fo[7];        /* FOLD's BASS GUARD (LK_BK): fo[5], fo[6] the restore L / R, fo[7] 1 while on */
+    const int bk = ty == LD_FOLD && (bon | bl | br);
     for (i = 0; i < n; i++) {
         int32_t l, r;
         if (ty == LD_FOLD) {                            /* (owner 2026-11-21: anti-aliased) */
             l = lrry_fold_aa(lrry_drive_mul(L[i], gq24), fo, fo + 4);
             r = lrry_fold_aa(lrry_drive_mul(R[i], gq24), fo + 2, fo + 4);
+            if (bk) {                                   /* BASS GUARD: the clean input's low band under the folded one */
+                LK_BK(bl, LK_BK_A, bon ? L[i] - l : 0);
+                LK_BK(br, LK_BK_A, bon ? R[i] - r : 0);
+                l += bl;
+                r += br;
+            }
         } else if (ty == LD_SOFT || ty == LD_HARD || ty == LD_FUZZ) {   /* voice-cheaper (a): these three saturate at or below 4 FS themselves (softclip: from 2^25 on; HARD: 24000 * 256; FUZZ: 20000 * 256 / softclip), so the drive's own clamp to +-4 FS after the product is a no-op for them, whatever the product (also a wrapped one): left out */
             l = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(L[i]), gq24), bits);
             r = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(R[i]), gq24), bits);
@@ -945,6 +975,14 @@ LK_INL void lrry_dirt_pass(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t
         L[i] = MUL_Q28(l, lvl);
         R[i] = MUL_Q28(r, lvl);
     }
+    if (bk) {
+        if (!bon) {
+            LK_BK_DONE(bl);
+            LK_BK_DONE(br);
+        }
+        fo[5] = bl;
+        fo[6] = br;
+    }
 }
 /* the same unit while its drive or level moves (d_ramp): both ramp from the block before's to this block's, sample by sample, as the pans do (CTL samples a block).
  * (2026-11-27, owner "more voices", exact: as lrry_dirt_pass, SOFT, HARD and FUZZ leave out the drive's own clamp to +-4 FS, which is a no-op for them, and each TYPE gets its own loop,
@@ -954,6 +992,8 @@ LK_INL void lrry_dirt_ramp_t(int ty, int32_t g0, int32_t g1, int bits, int32_t v
     int64_t ga = (int64_t)g0 << CTL_LOG2, va = (int64_t)v0 << CTL_LOG2;
     int32_t gs = g1 - g0, vs = v1 - v0;
     uint32_t i;
+    int32_t bl = fo[5], br = fo[6], bon = fo[7];        /* FOLD's BASS GUARD, as lrry_dirt_pass */
+    const int bk = ty == LD_FOLD && (bon | bl | br);
     for (i = 0; i < n; i++) {
         int32_t g, v, l, r;
         ga += gs; va += vs;
@@ -961,6 +1001,12 @@ LK_INL void lrry_dirt_ramp_t(int ty, int32_t g0, int32_t g1, int bits, int32_t v
         if (ty == LD_FOLD) {                            /* (owner 2026-11-21: anti-aliased) */
             l = lrry_fold_aa(lrry_drive_mul(L[i], g), fo, fo + 4);
             r = lrry_fold_aa(lrry_drive_mul(R[i], g), fo + 2, fo + 4);
+            if (bk) {
+                LK_BK(bl, LK_BK_A, bon ? L[i] - l : 0);
+                LK_BK(br, LK_BK_A, bon ? R[i] - r : 0);
+                l += bl;
+                r += br;
+            }
         } else if (ty == LD_SOFT || ty == LD_HARD || ty == LD_FUZZ) {   /* (the drive's clamp left out: see lrry_dirt_pass) */
             l = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(L[i]), g), bits);
             r = lrry_dirt_shape(ty, MUL_Q24(lrry_drive_in(R[i]), g), bits);
@@ -970,6 +1016,14 @@ LK_INL void lrry_dirt_ramp_t(int ty, int32_t g0, int32_t g1, int bits, int32_t v
         }
         L[i] = MUL_Q28(l, v);
         R[i] = MUL_Q28(r, v);
+    }
+    if (bk) {
+        if (!bon) {
+            LK_BK_DONE(bl);
+            LK_BK_DONE(br);
+        }
+        fo[5] = bl;
+        fo[6] = br;
     }
 }
 static __attribute__((noinline)) void lrry_dirt_ramp(int ty, int32_t g0, int32_t g1, int bits, int32_t v0, int32_t v1, uint32_t n, int32_t *L, int32_t *R, int32_t *fo)
@@ -1009,8 +1063,11 @@ LK_INL uint64_t lk_inv(lrry_vs_t *V, uint32_t slot, uint32_t x)   /* lt_inv56(x)
  * with SUB PAN (the mono law, ramped as the sources); at the centre no gain at all. The wave is chosen once a block (one loop a wave), not by a switch every sample. Same arithmetic, same order. */
 static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_t *V, int32_t sub_g, uint32_t incs, uint64_t sub_inv, int32_t sub_on, int64_t *sacc, const int32_t *sstep, uint32_t n, int32_t *aL, int32_t *aR, int32_t *bL, int32_t *bR)
 {
-    /* SUB BAL (owner 2026-11-23): on bus A only (gb 0) the loops below are the ones before, bit for bit; split, each sample goes to both buses with the balance's gains */
-    const int32_t ga = P->sub_ab[0], gb = P->sub_ab[1], two = gb != 0;
+    /* SUB BAL (owner 2026-11-23): on bus A only (gb 0) the loops below are the ones before, bit for bit; split, each sample goes to both buses with the balance's gains.
+     * 2026-12-02 bus C (the clean bus): with a share on C (gc) every sample also goes into V->dry (written, not added; the caller moves it out at once and adds it after the LAYOUT).
+     * NOT as two more arguments: a sixteen-argument call stopped core 1 on the unit (bench 1202B / 1202Y, the fault gone with the old argument list) */
+    const int32_t ga = P->sub_ab[0], gb = P->sub_ab[1], gc = P->sub_c, two = gb != 0 || gc != 0;
+    int32_t *cL = V->dry[0], *cR = V->dry[1];
     /* voice-cheaper 2: the SUB PAN branch is outside the loops (centre: no gain; moving: the two ramps in registers), the pulse waves use the block's BLEP constants (lrry_bl_set: the window worked out once a block, not twice
      * a sample) and the "x 2 / 3" runs in 32 bits (the pulse is under 2^26 in magnitude: LRRY_FS plus two residuals of at most 2^24 each, so x 2 fits) */
     uint32_t ph = V->sub_ph, i;
@@ -1040,7 +1097,8 @@ static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_
             acc0 += st0; \
             acc1 += st1; \
             { int32_t sl = MUL_Q28(v, (int32_t)(acc0 >> CTL_LOG2)), sr = MUL_Q28(v, (int32_t)(acc1 >> CTL_LOG2)); \
-              if (two) { aL[i] += MUL_Q28(sl, ga); aR[i] += MUL_Q28(sr, ga); bL[i] += MUL_Q28(sl, gb); bR[i] += MUL_Q28(sr, gb); } \
+              if (two) { aL[i] += MUL_Q28(sl, ga); aR[i] += MUL_Q28(sr, ga); bL[i] += MUL_Q28(sl, gb); bR[i] += MUL_Q28(sr, gb); \
+                         if (gc) { cL[i] = MUL_Q28(sl, gc); cR[i] = MUL_Q28(sr, gc); } } \
               else { aL[i] += sl; aR[i] += sr; } } \
         } \
     else \
@@ -1048,7 +1106,8 @@ static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_
             v = (WAVE_EXPR); \
             v = MUL_Q28(MUL_Q28(v, gr[i]), LRRY_SGQ); \
             ph += incs; \
-            if (two) { int32_t va = MUL_Q28(v, ga), vb = MUL_Q28(v, gb); aL[i] += va; aR[i] += va; bL[i] += vb; bR[i] += vb; } \
+            if (two) { int32_t va = MUL_Q28(v, ga), vb = MUL_Q28(v, gb); aL[i] += va; aR[i] += va; bL[i] += vb; bR[i] += vb; \
+                       if (gc) cL[i] = cR[i] = MUL_Q28(v, gc); } \
             else { aL[i] += v; aR[i] += v; } \
         }
 #define LK_PULSEB(p, pw) (((p) < (pw) ? LRRY_FS - 1 : -LRRY_FS) + lrry_blep_b((p), &bb) - lrry_blep_b((p) - (pw), &bb))
@@ -1217,6 +1276,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                     V->lad_y[0] = V->lad_y[1] = 0;
                 } else
                     V->comb_on = 0;                     /* (the line is cleared below, as on a voice's first COMB) */
+                V->bk[0] = V->bk[1] = 0;          /* (BASS GUARD's restore belongs to the family that ran) */
             }
             V->fb_k = (uint8_t)(P->fb_kind + 1u);
         }
@@ -1364,8 +1424,12 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             bL[i] = bR[i] = 0;
         b_init = 1;
     }
+    const int sub_cl = (sub_g | V->sub_lv) && P->sub_c;   /* (2026-12-02) the SUB has a share on bus C this block: added after the LAYOUT, below (read before the pass sets sub_lv) */
     if (sub_g | V->sub_lv)                              /* (fault 6: also the block in which it glides down to 0) */
         lrry_sub_pass(P, V, sub_g, C->incs, sub_inv, sub_on, sacc, sstep, n, aL, aR, bL, bR);
+    if (sub_cl)                                         /* (its samples out of V->dry into the NOISE and RING blocks, free once pass 2 mixed them: the DIRT units use V->dry next) */
+        for (i = 0; i < n; i++)
+            nzs[i] = V->dry[0][i], rgs[i] = V->dry[1][i];
 
     LRRY_VST(V, 2);
     /* passes 3 to 5: the LAYOUT (X_ROUTE; owner 2026-11-22: nine ways to wire filter A, filter B, DIRT A and DIRT B, LRRY/working docs/design studies/filter-dirt-layouts_2026-11-22.html).
@@ -1453,10 +1517,27 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                             l4[k] = V->lad[0][k];
                             r4[k] = V->lad[1][k];
                         }
-                        for (i = 0; i < n; i++) {
-                            XL[i] = lk_lad_tick(&lc, l4, &ly0, XL[i]);
-                            XR[i] = lk_lad_tick(&lc, r4, &ly1, XR[i]);
-                        }
+                        int32_t bl = V->bk[0], br = V->bk[1], ba = P->bguard && lc.k ? lk_bk_a(lt_g(C->pos_b)) : 0;   /* BASS GUARD (LK_BK): the corner a quarter of the cutoff, at most LK_BK_A */
+                        if (ba | bl | br) {
+                            int32_t a = ba ? ba : LK_BK_A, amt = !ba ? 0 : lc.k >= LK_BK_K0 ? 0x7FFFFFFF : (int32_t)(((int64_t)lc.k << 31) / LK_BK_K0);   /* the share made up (Q31): full from RES 16 */
+                            for (i = 0; i < n; i++) {
+                                int32_t xl = XL[i], xr = XR[i], yl = lk_lad_tick(&lc, l4, &ly0, xl), yr = lk_lad_tick(&lc, r4, &ly1, xr);
+                                LK_BK(bl, a, LRRY_MULH(xl - yl, amt) * 2);
+                                LK_BK(br, a, LRRY_MULH(xr - yr, amt) * 2);
+                                XL[i] = yl + bl;
+                                XR[i] = yr + br;
+                            }
+                            if (!ba) {
+                                LK_BK_DONE(bl);
+                                LK_BK_DONE(br);
+                            }
+                            V->bk[0] = bl;
+                            V->bk[1] = br;
+                        } else
+                            for (i = 0; i < n; i++) {
+                                XL[i] = lk_lad_tick(&lc, l4, &ly0, XL[i]);
+                                XR[i] = lk_lad_tick(&lc, r4, &ly1, XR[i]);
+                            }
                         for (k = 0; k < 4u; k++) {
                             V->lad[0][k] = l4[k];
                             V->lad[1][k] = r4[k];
@@ -1467,6 +1548,8 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                         uint32_t w = V->comb_w, D = (uint32_t)C->comb_d, cf = (uint32_t)C->comb_f & 255u;
                         int32_t lp0 = V->comb_lp[0], lp1 = V->comb_lp[1], damp = P->comb_damp, fbk = V->comb_fb_ok ? V->comb_fb : P->fb_comb_fb;
                         int64_t fa = (int64_t)fbk << CTL_LOG2, fs = n ? (((int64_t)P->fb_comb_fb - fbk) << CTL_LOG2) / (int64_t)n : 0;   /* (fault 7: the feedback's ramp; 0 when steady: the same bits as before) */
+                        int32_t bl = V->bk[0], br = V->bk[1], bon = P->bguard && P->fb_comb_fb < 0, bc = bon ? -P->fb_comb_fb : 0;   /* BASS GUARD (LK_BK): a negative FEEDBACK takes the bass out (1 / (1 + |fb|) at DC), made up by |fb| x the low band; a positive one adds bass, left alone */
+                        const int bk = bon | bl | br;
                         for (i = 0; i < n;) {                       /* voice-cheaper 2: runs without a wrap of the write or the read index (at most three a block): pointers that only step, no wrap test a sample */
                             uint32_t rd = w >= D ? w - D : w + LRRY_COMB_LEN - D, run = n - i, t = LRRY_COMB_LEN - w, j;
                             int16_t *w0 = line[0] + w, *w1 = line[1] + w, *r0 = line[0] + rd, *r1 = line[1] + rd;
@@ -1495,11 +1578,25 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                                     XL[i + j] = lk_comb_tick(r0[j], &w0[j], &lp0, damp, fbk, XL[i + j]);
                                     XR[i + j] = lk_comb_tick(r1[j], &w1[j], &lp1, damp, fbk, XR[i + j]);
                                 }
+                                if (bk) {
+                                    LK_BK(bl, LK_BK_A, LRRY_MULH(XL[i + j], bc) * 2);
+                                    LK_BK(br, LK_BK_A, LRRY_MULH(XR[i + j], bc) * 2);
+                                    XL[i + j] += bl;
+                                    XR[i + j] += br;
+                                }
                             }
                             i += run;
                             w += run;
                             if (w >= LRRY_COMB_LEN)
                                 w = 0u;
+                        }
+                        if (bk) {
+                            if (!bon) {
+                                LK_BK_DONE(bl);
+                                LK_BK_DONE(br);
+                            }
+                            V->bk[0] = bl;
+                            V->bk[1] = br;
                         }
                         V->comb_lp[0] = lp0;
                         V->comb_lp[1] = lp1;
@@ -1521,20 +1618,25 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                             cL[i] = XL[i];
                             cR[i] = XR[i];
                         }
+                    V->dfo[k][7] = P->bguard && P->d_type[k] == LD_FOLD;   /* BASS GUARD on FOLD (LK_BK) */
+                    if (!V->dfo[k][7] && P->d_type[k] != LD_FOLD)
+                        V->dfo[k][5] = V->dfo[k][6] = 0;            /* (another TYPE: no FOLD restore to fade) */
                     if (P->d_ramp && (P->d_drive0[k] != P->d_drive[k] || P->d_lvl0[k] != P->d_lvl[k]))
                         lrry_dirt_ramp(P->d_type[k], P->d_drive0[k], P->d_drive[k], P->d_bits[k], P->d_lvl0[k], P->d_lvl[k], n, XL, XR, V->dfo[k]);
                     else
                         lrry_dirt_unit(P->d_type[k], P->d_drive[k], P->d_bits[k], P->d_lvl[k], n, XL, XR, V->dfo[k]);
                     lrry_dcb_pass(V->dcb[k], n, XL, XR);
                     lrry_pan_pass(&prd[k], &P->pd[k], XL, XR, n);
-                    if (dry)                            /* dirt (panned) + DRY x the clean input, the gain ramped over the block (a matrix route never zips) */
+                    if (dry)                            /* DRY, a true dry / wet (owner 2026-12-02: "If it's on 100%, that means it should be 100% dry"): the dirt (panned) x (1 - DRY) + the clean
+                                                         * input x DRY, the gain ramped over the block (a matrix route never zips); DRY 100 %: the clean input alone, no distorted signal */
                         for (i = 0; i < n; i++, dg += dstep) {
-                            XL[i] += MUL_Q28(cL[i], dg);
-                            XR[i] += MUL_Q28(cR[i], dg);
+                            XL[i] += MUL_Q28(cL[i] - XL[i], dg);
+                            XR[i] += MUL_Q28(cR[i] - XR[i], dg);
                         }
                 } else {
                     V->dcb[k][0] = V->dcb[k][1] = V->dcb[k][2] = V->dcb[k][3] = 0;   /* off: the blocker starts from rest when the unit comes back */
                     V->dfo[k][4] = 0;                   /* (and the FOLD's last sample is gone) */
+                    V->dfo[k][5] = V->dfo[k][6] = 0;    /* (and its BASS GUARD restore) */
                 }
                 break;
             case LO_ADD:                                /* d += s (d = s when d holds nothing) */
@@ -1586,6 +1688,14 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             if (!live[d])
                 for (i = 0; i < n; i++)
                     pL[i] = pR[i] = 0;
+        }
+    }
+    if (sub_cl) {                                       /* bus C (owner 2026-12-02: "a clean bus"): the SUB's share joins here, after every filter and DIRT unit, before the amp. Pass 6 halves
+                                                         * the two branches' sum in some layouts: C goes in twice there, so it is heard at its own level */
+        const int sh = qL && half;
+        for (i = 0; i < n; i++) {
+            pL[i] += sh ? nzs[i] << 1 : nzs[i];
+            pR[i] += sh ? rgs[i] << 1 : rgs[i];
         }
     }
 

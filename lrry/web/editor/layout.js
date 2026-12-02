@@ -78,32 +78,23 @@ export function descOf(part, id) {
   return L.TP[id];
 }
 export const gdesc = (id) => L.GP[id];
-// the globals the delay MODE changes (core.h G_DMODE: 0 DIGITAL, 1 PING-PONG, 2 RANDOM, 3 OCT UP; a value past OCT UP plays as DIGITAL). g: the unit's globals.
-// In RANDOM / OCT UP the card DEPTH (G_DMDEP) is CHANCE and MRATE does nothing; in DIGITAL SPREAD does nothing: those cards are hidden. The editor's MODE list has the full names.
-export const dlyMode = (g) => { const m = g?.[ID.G_DMODE] | 0; return m >= 0 && m < L.DMD.why.length ? m : 0; };
-const isEv = (m) => m === 2 || m === 3;
+// the delay MODE as it plays (core.h G_DMODE: 0 DIGITAL, 1 PING-PONG; 2026-12-02: RANDOM and OCT UP are gone, a stored 2 or 3 plays PING-PONG). g: the unit's globals.
+// In DIGITAL SPREAD does nothing: that card is hidden. The editor's MODE list has the full names.
+export const dlyMode = (g) => ((g?.[ID.G_DMODE] | 0) >= 1 ? 1 : 0);
 let modeDesc = null;
 export const gdescOf = (g, id) => {
-  if (id === ID.G_DMDEP && isEv(dlyMode(g))) return L.DMD.chance;
   if (id === ID.G_DMODE) return (modeDesc ??= { ...L.GP[id], names: L.DMD.full });
   return L.GP[id];
 };
-// MODE written to v while it was `was`: what the unit does to the DEPTH / CHANCE id with it (params.c dly_mode_changed). g: the globals (already holding the new MODE),
-// auto: the editor set that CHANCE itself. Returns { depth, auto }: depth the value to write (null: none)
-export function dmdAfterMode(g, was, v, auto) {
-  const ev = isEv, dep = g[ID.G_DMDEP];
-  if (ev(v) && !ev(was) && dep === 0) return { depth: L.DMD.chanceDef, auto: true };
-  if (!ev(v) && ev(was) && auto && dep === L.DMD.chanceDef) return { depth: 0, auto: false };
-  return { depth: null, auto: ev(v) ? auto : false };
+// MODE written: nothing else changes with it (2026-12-02: the CHANCE of RANDOM / OCT UP is gone). Kept for app.js's call
+export function dmdAfterMode() {
+  return { depth: null, auto: false };
 }
-// SHIM's PITCH and MOD (core.h G_SHPITCH, G_SHMOD; the unit's page REVERB 2/2) apply only while TYPE is SHIM (3): with another model they are hidden, with the model's name as the reason.
-// The unit also leaves the page out of its page cycle then (ui.c page_visible); the editor leaves the SHIMMER card out (app.js)
-export const shimShown = (g) => g?.[ID.G_RTYPE] === 3;
+// SHIM's PITCH and MOD (core.h G_SHPITCH, G_SHMOD): SHIM is gone (2026-12-02), they are on no page
+export const shimShown = () => false;
 export function ginert(g, id) {
-  if ((id === ID.G_SHPITCH || id === ID.G_SHMOD) && !shimShown(g)) return L.GP[ID.G_RTYPE].names[g?.[ID.G_RTYPE] | 0] ?? "TYPE";
-  const m = dlyMode(g);
-  if (id === ID.G_DMRATE && isEv(m)) return L.DMD.why[m];
-  return id === ID.G_PINGSPREAD && m === 0 ? L.DMD.why[0] : null;
+  if (id === ID.G_SHPITCH || id === ID.G_SHMOD) return "TYPE";
+  return id === ID.G_PINGSPREAD && dlyMode(g) === 0 ? L.DMD.why[0] : null;
 }
 
 // the shown text of value v: { val, unit }
@@ -217,15 +208,13 @@ export function modulesWhy(menu, id, part = null) {
 export const matrixSecondShown = (part) => (part.p[ID.P_M4SRC] | 0) !== 0;
 // a control whose range goes below zero (0.2.24: its fill grows from the zero point; 0.2.25, owner: ONLY these): a number with a negative and a positive end (pan, tune, offsets, depths, key track).
 // A 0 .. 100 or 0 .. 200 control with its default in the middle (oscillator MIX 50, WIDTH 100) is a plain slider: its fill grows from the left like any other
-// A source's BUS balance (fmt 39) is one too, also SUB's, stored 0 .. 127 with BOTH at 64 (owner 2026-11-24: SUB's fills from the centre like the others)
-const subBus = (d) => d.fmt === 39 && d.min === 0;
-export const isBipolar = (d) => !d.names && ((d.min < 0 && d.max > 0) || subBus(d));
-export const bipolarZero = (d) => (subBus(d) ? 64 : 0);
+// A source's BUS balance (fmt 39, A100 .. BOTH .. B100) is one too, and the SUB's BUS (fmt 40, owner 2026-12-02: A at the left, B in the middle, C at the right), as the unit's
+export const isBipolar = (d) => !d.names && d.min < 0 && d.max > 0;
+export const bipolarZero = (d) => 0;
 // the matrix destination dst of this part: why it does nothing (the device's mod_dst_why)
 export function dstWhy(part, dst, g = null) {
   const M = L.MD;
   if (M.CUT2 != null && dst >= M.CUT2 && dst <= M.BLEND && !part.p[ID.P_TWTYPE]) return "TWIN OFF";   // (the unit's mod_dst_why: filter 2's values are offered while its TYPE is not OFF; a stored route keeps playing)
-  if (dst === M.BUS + 4 && g && isEv(dlyMode(g))) return L.DMD.why[dlyMode(g)];   // (the delay modulation's RATE in RANDOM / OCT UP, as the unit's mod_dst_why)
   return null;   // (T0229, owner: FILTER RES is never dimmed or hidden by the cutoff: no CUT OPEN)
 }
 // 1.1.0-test2 (EDITOR_PROTOCOL.md "LOCK TARGETS past 127"): the sequencer's locks offer exactly the matrix destination list. lockKind(dst): "virtual" (PITCH, TIMBRE, VOICE AMP, the seven bus values,
@@ -316,6 +305,9 @@ export function pageControls(pg, part) {
   }
   return out;
 }
-export function matrixSlots(pg) { const base = pg.ids[1]; return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ src: base + 3 * k, dst: base + 3 * k + 1, amt: base + 3 * k + 2, n: (base - ID.P_M1SRC) / 3 + k + 1 })); }
+// owner 2026-12-01: 12 matrix slots. Slots 1..8 three ids in a row from P_M1SRC, 9..12 on the ids that were free (the unit's core.h MSLOT_TAB; slot 12's AMT is not next to its DST)
+export const MSLOT_IDS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [ID.P_M1SRC + 3 * k, ID.P_M1SRC + 3 * k + 1, ID.P_M1SRC + 3 * k + 2]).concat([[88, 89, 90], [103, 104, 105], [111, 112, 113], [107, 108, 110]]);
+export const isMatrixId = (id) => MSLOT_IDS.some((t) => t.includes(id));
+export function matrixSlots(pg) { void pg; return MSLOT_IDS.map(([src, dst, amt], k) => ({ src, dst, amt, n: k + 1 })); }
 
 export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER", "ARP"];

@@ -528,6 +528,7 @@ static uint32_t lfo2_rand(uint32_t s)
 /* one control tick of an LFO l of track t (L/RRY: LFO 1, t->lfo1, and LFO 2, t->lfo2, share it): r its RATE (WAVE PHS FADE
  * follow), s its SYNC (TRIG POL follow); lfo1: LFO 1's S&H generator, else LFO 2's.
  * LFO 1's numbers are the ones track_lfo_tick made before (the same operations in the same order) */
+static void lfo_value(track_t *t, lfo_t *l, uint32_t r, uint32_t s, int lfo1);
 static void lfo_tick(track_t *t, lfo_t *l, uint32_t r, uint32_t s, int lfo1)
 {
     const int16_t *p = t->p;
@@ -537,6 +538,18 @@ static void lfo_tick(track_t *t, lfo_t *l, uint32_t r, uint32_t s, int lfo1)
         l->prev = (int16_t)(l->rnd ? (int32_t)(l->rnd >> 16) - 32768 : 0);   /* (mod.c mod_sh: SLEW glides on from there) */
         l->rnd = lfo1 ? lfo_rand(t) : lfo2_rand(l->rnd);
     }
+    lfo_value(t, l, r, s, lfo1);
+    if (l->fade < 32767) {
+        int32_t step = (int32_t)(ENV_LIN[p[r + 3u] & 127] >> 9);
+        l->fade = p[r + 3u] ? clamp(l->fade + (step ? step : 1), 0, 32767) : 32767;
+    }
+}
+/* the LFO's value at its phase now (lfo_tick's numbers, the same operations in the same order); also at a note's restart of LFO 1 (trk_note_on_x), so the
+ * block that starts the note reads the restarted value, not the one before (owner 2026-12-02 on #105 RIB LADDER: "it's clicking": LFO 1 on AMP, TRIG NOTE: the note's first
+ * block read the old value at fade 0, the gate open; the new note then glided into the gate over ~4 ms, a full-level burst before the gate closed) */
+static void lfo_value(track_t *t, lfo_t *l, uint32_t r, uint32_t s, int lfo1)
+{
+    const int16_t *p = t->p;
     l->val = lfo_wave_of(p[r + 1u], l->rnd, l->ph);
     if (MXF(t).on && MXF(t).w[lfo1 ? MX_LWAVE : MX_L2WAVE]) {   /* L/RRY MORPH: the other end's WAVE runs too, cross-faded */
         uint32_t x = lfo1 ? MX_LWAVE : MX_L2WAVE;
@@ -551,10 +564,6 @@ static void lfo_tick(track_t *t, lfo_t *l, uint32_t r, uint32_t s, int lfo1)
     }
     if (BYP(t, lfo1 ? BY_LFO1 : BY_LFO2))               /* L/RRY 1.1 BYPASS: the LFO keeps running (in step when it comes back) but sends 0 */
         l->val = 0;
-    if (l->fade < 32767) {
-        int32_t step = (int32_t)(ENV_LIN[p[r + 3u] & 127] >> 9);
-        l->fade = p[r + 3u] ? clamp(l->fade + (step ? step : 1), 0, 32767) : 32767;
-    }
 }
 static void track_lfo_tick(track_t *t) { lfo_tick(t, &t->lfo1, P_LRATE, P_LSYNC, 1); }
 
@@ -896,7 +905,9 @@ static void trk_note_on_x(track_t *t, uint32_t note, uint32_t vel)
     if (!any && !t->arp_ph) {                       /* fresh phrase: the LFO restarts at PHS only with TRIG NOTE (FREE, the default since 0.2.2, never restarts the phase), and its FADE starts over with either (an arp is one phrase: its steps after the first are not fresh) */
         if (!t->p[P_LTRIG])
             t->lfo_ph = (uint32_t)t->p[P_LPHASE] << 25;
-        t->lfo_fade = 0;
+        t->lfo_fade = t->p[P_LFADE] ? 0 : 32767;   /* (FADE 0: full at once, as lfo_tick makes it; was 0 for the note's first block: the gate open) */
+        if (!t->p[P_LTRIG])
+            lfo_value(t, &t->lfo1, P_LRATE, P_LSYNC, 1);   /* (2026-12-02: the restarted value for the note's first block, lfo_value) */
         if (!t->p[P_L2TRIG])                            /* L/RRY: LFO 2 the same */
             t->lfo2.ph = (uint32_t)t->p[P_L2PHASE] << 25;
         t->lfo2.fade = 0;

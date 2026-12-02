@@ -109,7 +109,7 @@ static void scene_in(int dm, int pp, int dep, int fdbk, int chance_sec, const in
         for (k = 0; k < sizeof PANS; k++)
             trk.p[XW_BASE + PANS[k]] = 0;
         for (k = 0; k < NMSLOT; k++)
-            trk.p[MSLOT_ID(k)] = trk.p[MSLOT_ID(k) + 1u] = trk.p[MSLOT_ID(k) + 2u] = 0;
+            trk.p[MSLOT_ID(k)] = trk.p[MSLOT_DST(k)] = trk.p[MSLOT_AMT(k)] = 0;
     }
     SET_MODE(dm);
     rec_n = 0;

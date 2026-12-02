@@ -16,7 +16,8 @@
  * loudest 1.5 s) and TAP (a second render: 1 s hold + release, its loudest 0.5 s: a played-short note).
  * FAIL: silent (A below -60 dBFS), clipping (a peak >= -0.5 dBFS), a value that is not a number; an End B outside its
  * category's window (BASS KEYS PLUCK LEAD OTHER: +-2.5 dB, brightness x0.5..x2; PAD FX: +-3.5 dB, x0.4..x2.5) or with a
- * peak above -1 dBFS; and, for a sound that is not a hit:
+ * peak above -1 dBFS, or (2026-12-01, owner: "fix their B end also") narrower than A (its stereo width under AUDIT_BWIDTH x A's:
+ * End B keeps the patch's stereo), or brighter than A for a sound on AUDIT_DARK (its filters stay low at B too); and, for a sound that is not a hit:
  *   (1) it sustains (still sounding at 9 s: the weighted level there above -60 dBFS) and MED is under -21 dBFS  (quiet body)
  *   (2) T-3 above 2 s, unless it is on the allow-list of risers below                               (slow rise)
  *   (3) it sustains and the level at 1 s is more than 12 dB under the plateau (a pluck's natural decay is not a slow start)                                      (slow start)
@@ -40,6 +41,7 @@
  *                                            (smallest loudness change): copy one into tools/lrry_sounds.py ("bseed": n)
  *   SOUND_BALL=1                             with SOUND_BSEED: also the candidates that fail, in [ ]
  *   SOUND_ONLY=NAME                          only that sound
+ *   SOUND_OWNFX=1                            each sound with its own effect settings (REVERB TYPE, DELAY MODE, ..., BASS MONO, WIDTH), not the rig's defaults (2026-12-02)
  *   SOUND_DUMP=DIR                           also writes each sound's End A render (the one note) to DIR/S<index>.i32: int32 left / right pairs, the mix before
  *                                            MASTER, as measured (the proof renders of cloud job J: tools/convert_twin_report.py compares two builds')
  *   SOUND_WIN=1                              also the windows (loudest 1.5 s, 0.5 s, the 1.5 s before key-off) and when the
@@ -53,6 +55,8 @@
 #define AUDIT_TARGET_DB (-18.0)
 #define AUDIT_PEAK_DB (-3.0)           /* SOUND_TRIM keeps the note's peak this far under full scale */
 #define AUDIT_BPEAK_DB (-1.0)          /* an End B's peak at most */
+#define AUDIT_BWIDTH 0.9               /* an End B's stereo width at least this times A's (2026-12-01) */
+static const char *const AUDIT_DARK[] = {"NOON ALTAR"};   /* End B no brighter than A x1.15: owner 2026-12-01 on #4 NOON ALTAR "needs the filters lower than 1.2 khz" */
 #ifndef AUDIT_NCAND
 #define AUDIT_NCAND 64u
 #endif
@@ -65,7 +69,7 @@
 #define AUDIT_HIT_HI (-3.0)
 #define AUDIT_HIT_TRIM (-4.5)
 #define AUDIT_REL_MARGIN 3.0           /* rule (6): a sustaining sound's MED at most this far under the median MED of the sustaining ones */
-static const char *const AUDIT_RISERS[] = {"WHITE OUT", "MOOR WIND", "LESLIE STORM", "RAIN CHIMES"};   /* RAIN CHIMES: its arp is one LFO phrase now (TRIG NOTE no longer restarts per step), so its 0.25 Hz LFO 2 filter sweep runs its 4 s cycle as the recipe says */
+static const char *const AUDIT_RISERS[] = {"BABEL VINE", "SLEEPWALKER"};   /* (2026-12-01: the current bank's designed slow builds: BABEL VINE's four-second climb, SLEEPWALKER's slow attack; the old names are gone from the bank) */   /* RAIN CHIMES: its arp is one LFO phrase now (TRIG NOTE no longer restarts per step), so its 0.25 Hz LFO 2 filter sweep runs its 4 s cycle as the recipe says */
 static const char *const AUDIT_KEEP[] = {0};   /* keep-as-designed: exempt from quiet body, falls away, quiet vs others (BACKSPIN until
                                                 * 0.2.8: retired with SLICE; none now) */
 
@@ -76,6 +80,20 @@ static void au_setup(void *v)
     host_tracks_init();
     song.g[G_RTYPE] = GP[G_RTYPE].def;        /* (the product's reverb, not the goldens' ROOM) */
     host_ds_load(&trk, a->k);              /* (hostsim.c: as ui.c apply_preset_to) */
+    if (getenv("SOUND_OWNFX")) {           /* (2026-12-02) the sound's own effect settings (its REVERB TYPE, DELAY MODE .., BASS MONO, WIDTH), as the unit's load with EFFECTS
+                                            * per patch (ui.c fxp_put); without it the rig's (the defaults), as before */
+        uint8_t fx[NFXP] = {0};
+        uint32_t i;
+        if (ds_fx(trk.preset, fx))
+            for (i = 0; i < NFXP; i++) {
+                if (FXP_ID[i] == G_BM)
+                    bm_sel = fx[i];
+                else if (FXP_ID[i] == G_WD)
+                    wd_sel = fx[i];
+                else if (FXP_ID[i] != G_DMIX)
+                    song.g[FXP_ID[i]] = (int16_t)param_fit(&GP[FXP_ID[i]], fx[i]);
+            }
+    }
     if (!a->chord)
         trk.p[P_CHRD] = 0;                 /* (chord keys of a pad: the audit's one note stays one note, as it was trimmed) */
     if (a->b) {
@@ -89,7 +107,7 @@ static const uint8_t CH[3] = {48, 52, 55};
 static int au_chordy(const ds_sound_t *s) { return s->cat == CAT_PAD || s->cat == CAT_KEYS; }
 static int au_wide(const ds_sound_t *s) { return s->cat == CAT_PAD || s->cat == CAT_FX; }
 /* a hit: judged by its peak (PERC, and an OTHER that is not sounding at 9 s) */
-static int au_hit(const ds_sound_t *s, const lz_t *A) { return s->cat == CAT_PERC || (s->cat == CAT_OTHER && A->l9 <= AUDIT_SOUNDING_DB); }
+static int au_hit(const ds_sound_t *s, const lz_t *A) { return s->cat == CAT_PERC || ((s->cat == CAT_OTHER || s->cat == CAT_FX) && A->l9 <= AUDIT_SOUNDING_DB); }   /* (2026-12-01: an FX one-shot, silent by 9 s, is judged as a hit, as OTHER was: no patch is OTHER any more) */
 static int au_riser(const ds_sound_t *s)
 {
     uint32_t i;
@@ -116,6 +134,12 @@ static int au_b_ok(const ds_sound_t *s, const lz_t *A, const lz_t *B)
 {
     double dl = B->loud - A->loud, br = A->bright > 0 ? B->bright / A->bright : 0, w = au_wide(s) ? 3.5 : 2.5;
     double blo = au_wide(s) ? 0.4 : 0.5, bhi = au_wide(s) ? 2.5 : 2.0;
+    uint32_t i;
+    for (i = 0; i < sizeof AUDIT_DARK / sizeof *AUDIT_DARK; i++)
+        if (str_eq(s->name, AUDIT_DARK[i]))
+            bhi = 1.15;
+    if (A->width > 0.05 && B->width < AUDIT_BWIDTH * (A->width < 1.0 ? A->width : 1.0))   /* (a side louder than the mid, a bass's sub swung by its envelope, is no stereo to keep: up to 1.0) */
+        return 0;
     return !B->nan && fabs(dl) <= w && br >= blo && br <= bhi && B->peak <= AUDIT_BPEAK_DB && B->loud > -60;
 }
 /* render the jobs a[0..n) into L, AUDIT_JOBS at a time (skip: not rendered, L NaN) */
@@ -151,7 +175,7 @@ static void bseed_search(uint32_t k, const ds_sound_t *s, const lz_t *A)
     double bestd = 1e9;
     for (c = 0; c < AUDIT_NCAND; c++) {
         a[c] = (au_t){k, 2u, seed, s->bamt, 0u, 0u};
-        seed = (seed * 1103515245u + 12345u) % 65535u + 1u;
+        seed = (seed - 1u + 40503u) % 65535u + 1u;   /* (2026-12-01: every candidate a different seed; the old LCG step fell into short cycles, 14 distinct seeds in 512) */
     }
     au_run(a, L, AUDIT_NCAND, 0);
     printf("  bseed %-12s %-6s bamt %2u:", s->name, CAT_NAME[s->cat % CAT_N], (unsigned)s->bamt);
@@ -160,12 +184,12 @@ static void bseed_search(uint32_t k, const ds_sound_t *s, const lz_t *A)
         double d = fabs(st->loud - A->loud);
         if (!au_b_ok(s, A, st)) {
             if (getenv("SOUND_BALL"))             /* (the failing candidates too: dB, brightness, peak) */
-                printf(" [%u: %+.1f x%.2f pk %.1f]", (unsigned)a[c].seed, st->loud - A->loud, st->bright / A->bright, st->peak);
+                printf(" [%u: %+.1f x%.2f pk %.1f w%.2f]", (unsigned)a[c].seed, st->loud - A->loud, st->bright / A->bright, st->peak, A->width > 0 ? st->width / A->width : 0);
             continue;
         }
         if (!npass++)
             first = c + 1u;
-        printf(" %u(%+.1f x%.2f)", (unsigned)a[c].seed, st->loud - A->loud, st->bright / A->bright);
+        printf(" %u(%+.1f x%.2f w%.2f)", (unsigned)a[c].seed, st->loud - A->loud, st->bright / A->bright, A->width > 0 ? st->width / A->width : 0);
         if (d < bestd) {
             bestd = d;
             best = a[c].seed;
@@ -190,8 +214,8 @@ int main(void)
            "LOUD = weighted, in the loudest 1.5 s (S) / 0.5 s (D: not sustained) window; L1 L3 = level at 1 s / 3 s, MED = median "
            "of seconds 1-6, T-3 = s to within 3 dB of the plateau, TAP = loudest 0.5 s of a 1 s note; "
            "End B against A\n", AUDIT_HOLD, LZ_TAIL);
-    printf("  %-3s %-12s %-6s %6s %6s %5s %5s %5s %4s %6s %8s  %-8s %-9s %-8s %s%s\n", "#", "NAME", "CAT", "PEAK",
-           "LOUD", "L1", "L3", "MED", "T-3", "TAP", "CHORD PK", "END B dB", "BRIGHT x", "SEED/AMT", "VERDICT",
+    printf("  %-3s %-12s %-6s %6s %6s %5s %5s %5s %4s %6s %8s  %-8s %-9s %-6s %-6s %-8s %s%s\n", "#", "NAME", "CAT", "PEAK",
+           "LOUD", "L1", "L3", "MED", "T-3", "TAP", "CHORD PK", "END B dB", "BRIGHT x", "WIDTH", "B WID", "SEED/AMT", "VERDICT",
            trim ? "              TRIM" : "");
     for (n = 0; n < N; n++) {             /* every sound: A, B, the chord, the tap: all at once */
         uint32_t k = ds_list_at(n);
@@ -247,7 +271,7 @@ int main(void)
             why = "FAIL (falls away)";
         else if (!hit && sound9 && !au_riser(s) && !au_keep(s) && A->med16 < med_all - AUDIT_REL_MARGIN)
             why = "FAIL (quiet vs others)";
-        else if (!hit && T->w05 < AUDIT_TAP_MIN)
+        else if (!hit && T->w05 < AUDIT_TAP_MIN && !au_riser(s))   /* (2026-12-01: a designed slow build cannot be loud in a 1 s note) */
             why = "FAIL (quiet tap)";
         else if (!bok)
             why = "FAIL (End B)";
@@ -256,9 +280,9 @@ int main(void)
             snprintf(cpk, sizeof cpk, "%8.1f", C->peak);
         else
             snprintf(cpk, sizeof cpk, "%8s", "");
-        printf("  %-3u %-12s %-6s %6.1f %6.1f %5.1f %5.1f %5.1f %4.1f %6.1f %s  %+5.1f  x%.2f   %5u/%2u %-17s %c%c",
+        printf("  %-3u %-12s %-6s %6.1f %6.1f %5.1f %5.1f %5.1f %4.1f %6.1f %s  %+5.1f  x%.2f   %5.2f  %5.2f  %5u/%2u %-17s %c%c",
                n + 1, s->name, CAT_NAME[s->cat % CAT_N], A->peak, A->loud, A->l1, A->l3, A->med16, A->t3,
-               T->w05, cpk, Bt->loud - A->loud, Bt->bright / A->bright,
+               T->w05, cpk, Bt->loud - A->loud, Bt->bright / A->bright, A->width, Bt->width,
                (unsigned)ds_seed(k), (unsigned)ds_amount(k), why, A->sus ? 'S' : 'D', hit ? 'H' : ' ');
         if (getenv("SOUND_WIN"))
             printf("  w1.5 %.1f w0.5 %.1f last1.5 %.1f peak@%.2fs l9 %.1f", A->w15, A->w05, A->last15, A->peak_t, A->l9);

@@ -77,11 +77,14 @@ static inline int32_t osc_tri(uint32_t ph)
  * 256-unit steps, audible on quiet signals) */
 static inline int32_t softclip(int32_t x)
 {
-    int32_t a = x < 0 ? -x : x, i = a >> 8, y;
-    if (i >= 256)
+    /* (2026-12-02, bench 1202Z F_ALL_N1: the unit crashed here, vector 1 in mix_master: x = INT32_MIN made -x negative, the index i hugely negative and the read left the memory.
+     * The size is taken unsigned now: 2^31 for INT32_MIN, the table's top; every other x gives the same bits as before) */
+    uint32_t a = x < 0 ? 0u - (uint32_t)x : (uint32_t)x, i = a >> 8;
+    int32_t y;
+    if (i >= 256u)
         y = TANH_Q15[256];                           /* continuous with the table */
     else
-        y = TANH_Q15[i] + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (a & 255)) >> 8);
+        y = TANH_Q15[i] + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (int32_t)(a & 255u)) >> 8);
     return x < 0 ? -y : y;
 }
 

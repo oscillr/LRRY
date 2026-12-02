@@ -1144,7 +1144,6 @@ static void seq_start(void)
     beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
     clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
     song.playing = 1;
-    dlyev_start();                                 /* fx.c: the delay's event clock (RAND / OCT+) from the top as well */
 }
 
 static void seq_release(track_t *t)

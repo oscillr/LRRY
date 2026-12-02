@@ -144,7 +144,7 @@ static void f_svf(track_t *t) { t->p[P_TWTYPE] = 1; }
 static void f_ladder(track_t *t) { t->p[P_TWTYPE] = 5; }
 static void f_comb(track_t *t) { t->p[P_TWTYPE] = 6; }
 static void f_fbmod(track_t *t) { scn_x(t, X_ENV2, 60); scn_x(t, X_LFO1, 40); }
-static void f_route(track_t *t) { t->p[MSLOT_ID(0)] = MS_LFO; t->p[MSLOT_ID(0) + 1] = MD_CUT2; t->p[MSLOT_ID(0) + 2] = 50; }
+static void f_route(track_t *t) { t->p[MSLOT_ID(0)] = MS_LFO; t->p[MSLOT_DST(0)] = MD_CUT2; t->p[MSLOT_AMT(0)] = 50; }
 static void f_dirta(track_t *t) { scn_x(t, X_DATYPE, 5); scn_x(t, X_DALVL, 100); }
 static void f_dirtb(track_t *t) { scn_x(t, X_DBTYPE, 4); scn_x(t, X_DBLVL, 100); }
 static void f_sub(track_t *t) { scn_x(t, X_SUBLVL, 100); }

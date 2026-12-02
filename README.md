@@ -3,7 +3,7 @@
 **Stereo-Field Morphing Synthesizer**  
 **by OSCILL/R**
 
-**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.2.1 beta**.
+**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.3.0 beta**.
 
 **Try it in your browser, no FM-1 needed:** <https://oscillr.github.io/LRRY/emu/>
 
@@ -26,7 +26,7 @@
 3. Do not unplug while the firmware is written. If the screen stays dark the write may still be running: wait for the installer to say Done.
 4. Going back: the installer's **Return to official firmware** (it shows whether your FM-1 takes V15 or V16), **Install DUELL**, or M-VAVE's own updater.
 
-The package is `lrry-0.2.1-beta.fwsc` (compare its SHA-256 with `SHA256SUMS` on the release page).
+The package is `lrry-0.3.0-beta.fwsc` (compare its SHA-256 with `SHA256SUMS` on the release page).
 
 ## What is in it
 
@@ -36,34 +36,34 @@ Every note plays through the whole chain below, in stereo.
 | Stage | What it does |
 |---|---|
 | **OSC 1, OSC 2** | Eight models each: SAW, TRI, SINE, PULSE, SYNC, SUPER (up to seven saws with detune and spread), FM and WAVEFOLD. COARSE, FINE and up to three model controls. |
-| **SUB OSC** | SINE, TRI, SQUARE or PULSE, an octave or two down, its own level and pan. |
+| **SUB OSC** | SINE, TRI, SQUARE or PULSE, an octave or two down, its own level and pan. Its BUS goes from A through B to C, with blends in between; C is the clean bus, around both filters and both dirt stages, so the sub bass stays clean. |
 | **NOISE, RING** | White, pink or brown noise, and OSC 1 x OSC 2 ring modulation. |
-| **Every source** | Its own LEVEL, PAN and BUS (A, both or B: which side of the filter routing it feeds). |
+| **Every other source** | Its own LEVEL, PAN and BUS (A, both or B: which side of the filter routing it feeds). |
 | **MULTI FILTER** | LP, BP, HP or NOTCH, 12 or 24 dB, key tracking, envelope and LFO depth, its own pan. |
 | **TWIN FILTER** | OFF, LP, BP, HP, NOTCH, LADDER or COMB, its own cutoff or LINK to the MULTI FILTER, its own pan. |
-| **DIRT A, DIRT B** | Stereo SOFT, HARD, FOLD, FUZZ or CRUSH, each with DRIVE, LEVEL, DRY and its own pan. |
+| **DIRT A, DIRT B** | Stereo SOFT, HARD, FOLD, FUZZ or CRUSH, each with DRIVE, LEVEL, DRY (a true wet / dry: 0 is only the dirt, 100 % only the clean sound) and its own pan. |
 | **Filter routings** | 9 routings for the 2 filters and 2 dirt stages: in series, side by side, or in two lanes, A and B. |
 | **ANALOG DRIFT, ANALOG WARMTH** | An analog feel for the digital sounds. |
 
 ### Movement
 - **AMP ENV**, **ENV 2** and the **CYCLE** envelope (it can loop and run as a modulation source).
 - **LFO 1** and **LFO 2**, free or synced to the tempo, with their own trigger and fade.
-- An **8-slot modulation matrix** that can reach every pan, the model controls, both filters and both dirt stages.
-- **MORPH**: glide between two versions of the same patch with one fader. End A is the sound; End B is rolled from it by a smart randomizer (ROLL, UNDO, AMOUNT). The ALGORITHM knob moves the morph on every page (MENU > CONTROL > ALGORITHM KNOB picks what it turns).
+- A **12-slot modulation matrix** that can reach every pan, the model controls, both filters, both dirt stages, ANALOG DRIFT and ANALOG WARMTH. PITCH BEND and the SUSTAIN pedal are sources too.
+- **MORPH**: glide between two versions of the same patch with one fader. End A is the sound; End B is rolled from it by a smart randomizer (ROLL, UNDO, AMOUNT). The MORPH page's FILTER SWEEP is a performance filter, not saved with the patch: it sweeps both cutoffs and adds a third filter on the whole sound. The ALGORITHM knob moves the morph on every page (MENU > CONTROL > ALGORITHM KNOB picks what it turns).
 
 ### Playing
-POLY, MONO and LEGATO, glide, an arpeggiator, chords with STRUM, scales, and the 64-step sequencer with parameter locks. Key velocity and aftertouch.
+POLY, MONO and LEGATO, glide, BASS GUARD (it keeps the low end under a resonant LADDER filter, a COMB filter and DIRT FOLD), an arpeggiator, chords with STRUM, scales, and the 64-step sequencer with parameter locks. Key velocity and aftertouch.
 
 ### Effects
-A chain: the **BBD CHORUS** (the analog bucket-brigade chorus from DUELL), a **DELAY** with four modes (DIGITAL, PING-PONG, RANDOM, OCTAVE UP) and six **REVERB** types (ROOM, SPRING, HALL, SHIMMER, RESONATOR, PLATE), each with its own MIX. **WIDTH** and **BASS MONO** shape the whole stereo picture (GLO > MIXER: FILTER + STEREO).
+A chain of true stereo effects: the **BBD CHORUS** (the analog bucket-brigade chorus from DUELL), a **DELAY** with two modes (DIGITAL, PING-PONG) and three **REVERB** types (ROOM, HALL, PLATE), each with its own MIX. A sound keeps its place left or right through all three. **WIDTH** and **BASS MONO** shape the whole stereo picture (GLO > MIXER: FILTER + STEREO).
 
-Effects cost voices. **GLO > MODULES > SENDS OFF** switches them off and gives every voice back.
+Effects cost voices. An effect at MIX 0 or bypassed rests and gives its voices back. **GLO > MODULES > SENDS OFF** switches them all off.
 
 ### Voices
 Both cores of the FM-1 play voices. The number on the screen is always what really plays, and it never promises more than you hear.
 
 ### Patches
-**128 patches**: 18 BASS, 22 LEAD, 22 PAD, 6 PLUCK, 17 KEYS, 8 ARP, 5 PERC, 30 FX. Every one uses both filters, both dirt stages and moving pans. Save your own into any of the 128 slots.
+**128 patches**: 33 FX, 21 PAD, 21 LEAD, 18 BASS, 17 KEYS, 8 ARP, 6 PLUCK, 4 PERC. Every one uses both filters, both dirt stages and moving pans. Save your own into any of the 128 slots.
 
 ### Editor
 A refined web editor, with one page for sound design, and the patch librarian: <https://oscillr.github.io/LRRY/editor/> (Chrome or Edge, USB).

@@ -1,4 +1,4 @@
-# STRESS MOD (LRRY-REF): id value, set over #1 BABEL VINE
+# STRESS MOD (LRRY-REF): id value, set over #14 BABEL VINE
 9 120
 10 4
 25 90

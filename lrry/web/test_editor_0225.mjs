@@ -241,8 +241,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 {
   const all = [], walk = (x, path) => { if (!x || typeof x !== "object") return; if (typeof x.min === "number" && typeof x.max === "number" && typeof x.def === "number") all.push([path, x]); for (const k of Object.keys(x)) walk(x[k], `${path}.${k}`); };
   walk({ TP: L.TP, XTP: L.XTP, GP: L.GP, MASTER: L.MASTER, MSTG: L.MSTG, DMD: L.DMD }, "L");   // (XTP: the extension slots; DUELL's engine tables are gone)
-  const wrong = all.filter(([, d]) => isBipolar(d) !== (!d.names && ((d.min < 0 && d.max > 0) || (d.fmt === 39 && d.min === 0))));   // (2026-11-24: SUB OSC's BUS, 0 .. 127 with BOTH at 64, fills from the centre like the other BUS cards)
-  ok(all.length > 200 && wrong.length === 0, `fill: all ${all.length} numeric descriptors of the layout (part, extension slots, global, master): the centre fill exactly when min < 0 < max, and on SUB OSC's BUS (${wrong.length} wrong)`);
+  const wrong = all.filter(([, d]) => isBipolar(d) !== (!d.names && d.min < 0 && d.max > 0));   // (2026-12-02: SUB OSC's BUS, A .. B .. C with B in the middle, fills from the centre like the other BUS cards)
+  ok(all.length > 200 && wrong.length === 0, `fill: all ${all.length} numeric descriptors of the layout (part, extension slots, global, master): the centre fill exactly when min < 0 < max, SUB OSC's BUS (A .. B .. C) too (${wrong.length} wrong)`);
   const by = (lab) => all.filter(([, d]) => d.label === lab).map(([, d]) => d);
   ok(by("PAN").every((d) => isBipolar(d)) && by("TUNE").length > 0 && by("TUNE").filter((d) => d.min < 0).every((d) => isBipolar(d)), "fill: PAN and the signed TUNE / offsets / depths fill from the centre");
   const mixes = all.filter(([, d]) => d.min === 0 && d.def === Math.round(d.max / 2));

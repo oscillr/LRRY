@@ -897,7 +897,7 @@ int main(void)
         for (k = 0; k < UP_SLOTS; k++)
             up_put(k, 0);
         ck("  all erased", up_count() == 0u);
-        /* E: a store written under other rules (60 records, 10 in each of six chunks: more than PT_K a chunk): readable, new patches go to the
+        /* E: a store written under other rules (42 records, 7 in each of six chunks: more than PT_K a chunk; 60 / 10 until 2026-12-01): readable, new patches go to the
          * other chunks, the guarantee for the rest (a chunk is never given more than PT_K NEW records) holds */
         apply_preset_to(&trk, 2u);
         up_store_trk(&trk, 0u, "OLD", 0);
@@ -907,8 +907,8 @@ int main(void)
             up_put(0, 0);
             for (c = 0; c < 6u; c++) {
                 pt_work[0] = (uint8_t)PT_MAGIC; pt_work[1] = (uint8_t)(PT_MAGIC >> 8); pt_work[2] = PT_VER; pt_work[3] = 0;
-                for (w = PT_HDR, k = 0; k < 10u; k++) {
-                    uint32_t nn = pt_encode(c * 10u + k, 1u, &r);
+                for (w = PT_HDR, k = 0; k < 7u; k++) {            /* (2026-12-01: 7 a chunk, still more than PT_K: a sound with 12 slots is bigger, ten no longer fit a chunk) */
+                    uint32_t nn = pt_encode(c * 7u + k, 1u, &r);
                     memcpy(pt_work + w, pt_enc, nn);
                     w += nn;
                 }
@@ -916,10 +916,10 @@ int main(void)
             }
         }
         power_cycle();
-        ck("a store with more records a chunk than PT_K (60 in six chunks) stays readable after a power cycle", up_count() == 60u && up_used(59));
+        ck("a store with more records a chunk than PT_K (42 in six chunks) stays readable after a power cycle", up_count() == 42u && up_used(41));
         ck("  new patches still store (into the other chunks), up to 128; an old chunk is not given more",
-           up_store_trk(&trk, 70u, "NEW", 0) == 0 && up_count() == 61u && pt_dir[70].ch >= 6u && pt_n[0] == 10u);
-        ck("  a stored one is still rewritten in place, and erased", up_store_trk(&trk, 5u, "SAME", 0) == 0 && up_put(5, 0) == 0 && up_count() == 60u);
+           up_store_trk(&trk, 70u, "NEW", 0) == 0 && up_count() == 43u && pt_dir[70].ch >= 6u && pt_n[0] == 7u);
+        ck("  a stored one is still rewritten in place, and erased", up_store_trk(&trk, 5u, "SAME", 0) == 0 && up_put(5, 0) == 0 && up_count() == 42u);
         for (k = 0; k < UP_SLOTS; k++)
             up_put(k, 0);
         {   /* an AK block of the first form (np, then (id, value) pairs: records written before the bitmap form) still decodes */

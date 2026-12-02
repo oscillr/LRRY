@@ -65,8 +65,11 @@ static uint64_t render_part_in(void)                    /* a short render of the
     host_ds_load(&trk, 1);
     trk.p[P_VOICE] = V_POLY;
     trk.p[P_CHOR] = trk.p[P_DLY] = trk.p[P_REV] = 0;
-    memcpy(&trk.p[P_M1SRC], &mx[P_M1SRC], 12 * sizeof mx[0]);
-    memcpy(&trk.p[P_M5SRC], &mx[P_M5SRC], 12 * sizeof mx[0]);
+    for (i = 0; i < NMSLOT; i++) {                      /* (owner 2026-12-01: all 12 slots; 9..12 are not in a row, core.h MSLOT_TAB) */
+        trk.p[MSLOT_ID(i)] = mx[MSLOT_ID(i)];
+        trk.p[MSLOT_DST(i)] = mx[MSLOT_DST(i)];
+        trk.p[MSLOT_AMT(i)] = mx[MSLOT_AMT(i)];
+    }
     for (b = 0; b < NB; b++) {
         if (b == 2u)
             for (i = 0; i < 3u; i++)
@@ -85,7 +88,7 @@ static int packed_ok(const int16_t *p, const int16_t *was)   /* no gap before a 
     for (k = 0; k < NMSLOT; k++) {
         if (!p[MSLOT_ID(k)]) {
             seen_empty = 1;
-            if (p[MSLOT_ID(k) + 1u] | p[MSLOT_ID(k) + 2u])
+            if (p[MSLOT_DST(k)] | p[MSLOT_AMT(k)])
                 return 0;                               /* (an empty slot is wholly clear) */
             continue;
         }
@@ -95,7 +98,7 @@ static int packed_ok(const int16_t *p, const int16_t *was)   /* no gap before a 
     for (k = 0; k < NMSLOT; k++) {
         if (!was[MSLOT_ID(k)])
             continue;
-        if (p[MSLOT_ID(w)] != was[MSLOT_ID(k)] || p[MSLOT_ID(w) + 1u] != was[MSLOT_ID(k) + 1u] || p[MSLOT_ID(w) + 2u] != was[MSLOT_ID(k) + 2u])
+        if (p[MSLOT_ID(w)] != was[MSLOT_ID(k)] || p[MSLOT_DST(w)] != was[MSLOT_DST(k)] || p[MSLOT_AMT(w)] != was[MSLOT_AMT(k)])
             return 0;
         w++;
     }
@@ -127,8 +130,8 @@ int main(void)
         for (k = 0; k < NMSLOT; k++) {
             uint32_t used = rnd(3u) != 0u;
             mx[MSLOT_ID(k)] = (int16_t)(used ? 1u + rnd(MS_N - 1u) : 0u);   /* (SRC OFF .. the last source) */
-            mx[MSLOT_ID(k) + 1u] = (int16_t)(used ? rnd(46u) : 0u);   /* (0.2.25: 46 destinations: the same 200 matrices as ever) */
-            mx[MSLOT_ID(k) + 2u] = (int16_t)(used ? (int32_t)rnd(128u) - 64 : 0);
+            mx[MSLOT_DST(k)] = (int16_t)(used ? rnd(46u) : 0u);   /* (0.2.25: 46 destinations: the same 200 matrices as ever) */
+            mx[MSLOT_AMT(k)] = (int16_t)(used ? (int32_t)rnd(128u) - 64 : 0);
         }
         memcpy(was, mx, sizeof was);
         h0 = render_part();
@@ -150,7 +153,7 @@ int main(void)
     /* UNIT: MATRIX, slot 2's SRC to OFF */
     ui_power_on();
     for (k = 0; k < NMSLOT; k++)
-        TSEL->p[MSLOT_ID(k)] = TSEL->p[MSLOT_ID(k) + 1u] = TSEL->p[MSLOT_ID(k) + 2u] = 0;
+        TSEL->p[MSLOT_ID(k)] = TSEL->p[MSLOT_DST(k)] = TSEL->p[MSLOT_AMT(k)] = 0;
     TSEL->p[P_M1SRC] = MS_LFO; TSEL->p[P_M1DST] = MD_PAN; TSEL->p[P_M1AMT] = 20;
     TSEL->p[P_M2SRC] = MS_ENV; TSEL->p[P_M2DST] = MD_CUT; TSEL->p[P_M2AMT] = 30;
     TSEL->p[P_M3SRC] = MS_VEL; TSEL->p[P_M3DST] = MD_AMP; TSEL->p[P_M3AMT] = 40;
@@ -159,9 +162,9 @@ int main(void)
     frames(48);
     {
         mod_ui_slot = 0;                                /* (owner 2026-11-24: one MATRIX page; KNOB 1 reaches every slot) */
-        for (k = 0; k < 10u; k++)
+        for (k = 0; k < 14u; k++)
             turn(EN_K1, 1);
-        expect("one MATRIX page: KNOB 1 goes to slot 8 and stops there", mod_ui_slot == 7u);
+        expect("one MATRIX page: KNOB 1 goes to slot 12 and stops there (owner 2026-12-01)", mod_ui_slot == 11u);
         mod_ui_slot = 1;                                /* slot 2 */
         for (k = 0; k < 20u && TSEL->p[P_M4SRC] != 0; k++)   /* (a detent at a time until slot 2's SRC hits OFF: then the pack moves slot 4 up, slot 4 is clear) */
             turn(EN_K2, -1);
@@ -201,7 +204,7 @@ int main(void)
         gaps_seen = gaps;
         ui_power_on();
             for (k = 0; k < NMSLOT; k++)
-            TSEL->p[MSLOT_ID(k)] = TSEL->p[MSLOT_ID(k) + 1u] = TSEL->p[MSLOT_ID(k) + 2u] = 0;
+            TSEL->p[MSLOT_ID(k)] = TSEL->p[MSLOT_DST(k)] = TSEL->p[MSLOT_AMT(k)] = 0;
         TSEL->p[P_M1SRC] = 0; TSEL->p[P_M1DST] = 0; TSEL->p[P_M1AMT] = 0;
         TSEL->p[P_M3SRC] = MS_LFO; TSEL->p[P_M3DST] = MD_PAN; TSEL->p[P_M3AMT] = 11;
         load_begin(TSEL, UNDO_SOUND);

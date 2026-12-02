@@ -214,7 +214,7 @@ async function spacing() {
   await E(`(() => { const u = window.__app.unit; for (let k = 0; k < 8; k++) u.writeParam(0, 49 + 3 * k, 0); return u.idle().then(() => true); })()`);
   await E(`window.__app.setPartTab(0, 'matrix'); true`); await c.sleep(300);
   const mx = JSON.parse(await E(`JSON.stringify(((m) => ({ rows: m.querySelectorAll('.mrow:not(.mhead)').length, cards: window.__app.cols[0].body.querySelectorAll('.card.matrix').length, titles: [...m.querySelectorAll('h3')].map((x) => x.textContent) }))(window.__app.cols[0].body.querySelector('.card.matrix')))`));
-  ok(mx.rows === 8 && mx.cards === 1 && mx.titles.length === 0, `matrix: one list of 8 slots with every slot empty (no MATRIX 1-4 / 5-8 cards, no title) (${mx.rows} rows, ${mx.cards} card)`);   // (the MATRIX tab, owner 2026-11-24)
+  ok(mx.rows === 12 && mx.cards === 1 && mx.titles.length === 0, `matrix: one list of 12 slots (owner 2026-12-01) with every slot empty (no MATRIX 1-4 / 5-8 cards, no title) (${mx.rows} rows, ${mx.cards} card)`);   // (the MATRIX tab, owner 2026-11-24)
   // ---- cloud job I: the FILTER tab (FILTER_PAGES_PROPOSAL 3), SUB OSC, CYCLE ENV, STEPS, the tab strip on one line
   {
     await c.size(1280, 600); await c.sleep(300);

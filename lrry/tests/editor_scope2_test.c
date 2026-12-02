@@ -55,6 +55,17 @@ static uint32_t sync_frames(const uint8_t **args)
     return n;
 }
 
+/* (2026-12-02) the CHANGED frames of scope 2 only over four passes: after a PRESET the patch's effect settings still go out as scope 1 (coalesced, a pass or two late) */
+static uint32_t sync_frames2(void)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < 4u; i++) {
+        sync_pass();
+        n += wire_changed(2u, 0);
+    }
+    return n;
+}
+
 static int scope2(void)
 {
     int bad = 0, ok;
@@ -171,7 +182,7 @@ static int scope2(void)
     }
     bad += check("the editor's own PRESET: no push of the values and slots it loaded (the patch's effect settings do go out, scope 1)", ok);
     XV(TSEL, X_LINK) = XV(TSEL, X_LINK) ? 0 : 1; XV(TSEL, X_ROUTE) = XV(TSEL, X_ROUTE) ? 0 : 1;   /* (both flipped: the loaded sound may already have LINK OFF and ROUTE PARALLEL) */
-    ok = sync_frames(0) == 2u;
+    ok = sync_frames2() == 2u;
     bad += check("CHANGED push: after a PRESET the device's own changes of slots are pushed again", ok);
     a[0] = 0; request(ED_WATCH, a, 1);
 

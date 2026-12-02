@@ -84,8 +84,7 @@ function editX(p, k, v) {
   guardWrite(() => u.writeX(p, k, v));
   app.undo.record(p, `x${k}`, was, u.parts[p].x?.[k]);
 }
-// The delay MODE as the unit does it (params.c dly_mode_changed): MODE into RANDOM / OCT UP with CHANCE (the DEPTH id) at 0 starts CHANCE at L.DMD.chanceDef; back to DIGITAL / PING-PONG an untouched
-// CHANCE of that kind goes back to 0 (the modulation DEPTH, as before the visit). Remembered for this page only.
+// The delay MODE as the unit does it: DIGITAL or PING-PONG (2026-12-02: RANDOM / OCT UP and their CHANCE are gone; layout.js dmdAfterMode changes nothing now).
 let dmdAuto = false;
 function writeGlobalMode(id, v) {
   const u = app.unit, was = u.g[ID.G_DMODE];
@@ -316,6 +315,14 @@ const ARRS = {
 const PANS = new Set([160, 169, 190, 175, 178, 180, 181, 183, 187]);   // (not the amounts a modulation moves a PAN by: those are modulation, owner 2026-11-23)
 // ROUTING's balances of a source between bus A and bus B: the bar's ends read A and B, no number (owner 2026-11-23)
 const AB = new Set([161, 170, 137, 176, 179]);
+// the SUB's BUS (owner 2026-12-02: "one knob ... on the left A, on the middle B, and on the right C"): its knob reads A at the left and C at the right, and its value shows where the sub goes
+const SUBBUS = 137;
+function abMark(c, id) {
+  if (!AB.has(id)) return;
+  c.el.classList.add("ab");
+  if (id !== SUBBUS) return;
+  c.el.classList.add("abc");   // (its value shows, as the unit's: A, A31 B69, B, B60 C40, C)
+}
 const forceKey = (key) => (key === "sound" ? SOUND : key === "more" ? MORE : key === "matrix" ? MATRIXT : FORCE_KEYS.find((k) => k.key === key));
 const subOf = (p) => app.sub[p]?.[app.tabs[p]] ?? forceKey(app.tabs[p])?.subs[0][0];
 const isSeq = (p) => (ONE_PAGE ? app.tabs[p] === "more" : app.tabs[p] === "common" && subOf(p) === "seq");
@@ -397,7 +404,7 @@ const FTIPS = {
   lfo2: "LFO 2. LEVEL is its master depth: it scales every amount. Where it goes: LFO DEST, and FILTERS for the cutoffs.",
   lfodest: "Where the two LFOs go: LFO 1 on the left, LFO 2 in the third column. The cutoff depths are on FILTERS.",
   sends: "How much of this patch goes to CHORUS, DELAY and REVERB. MORPH moves these.",
-  chorus: "Saved with the patch.", delay: "Saved with the patch.", reverb: "Saved with the patch. PITCH and MOD are the SHIMMER type's.",
+  chorus: "Saved with the patch.", delay: "Saved with the patch.", reverb: "Saved with the patch.",
   arp: "The arpeggiator. The picture: the order the notes of a held chord come in. The steps of its SEQUENCE mode are on COMMON > SEQUENCE.",
 };
 // a module page (MODULE_PAGES): one card on the Force's grid
@@ -459,7 +466,7 @@ function lines(p, title, pic, ls, opt = {}) {
     const segs = Array.isArray(ln[0]) ? ln : [ln], el = h("div", { class: "fline" }), cs = [];
     for (const [cap, ids] of segs) {
       const sc = ids.map((id) => [id, id === null ? { el: h("div", { class: "cell blank" }), disabled: false, blank: true } : opt.names?.[id] ? unitCell(p, "", id, knobOf(id) - 1, opt.names[id]) : fcell(p, id)]).filter((x) => x[1]);
-      sc.forEach(([id, c]) => { if (c.blank) { cs.push(c); return; } if (opt.dim) c.opt.dim = true; all.push(c); cs.push(c); if (opt.dest?.includes(id)) c.el.classList.add("dest"); if (PANS.has(id)) c.el.classList.add("pan"); if (AB.has(id)) c.el.classList.add("ab"); if (ARR === "2" && W2.has(id)) c.el.classList.add("w2"); if (ARR === "2" && W3.has(id)) c.el.classList.add("w3"); if (ARR === "2" && WX.has(id)) c.el.classList.add("wx"); });
+      sc.forEach(([id, c]) => { if (c.blank) { cs.push(c); return; } if (opt.dim) c.opt.dim = true; all.push(c); cs.push(c); if (opt.dest?.includes(id)) c.el.classList.add("dest"); if (PANS.has(id)) c.el.classList.add("pan"); abMark(c, id); if (ARR === "2" && W2.has(id)) c.el.classList.add("w2"); if (ARR === "2" && W3.has(id)) c.el.classList.add("w3"); if (ARR === "2" && WX.has(id)) c.el.classList.add("wx"); });
       const seg = h("div", { class: "fseg" + (cap === "→" ? " to" : "") }, ...(cap ? [h("span", { class: "fcap", text: cap, title: cap === "→" ? "Where it goes: how much it moves each of these" : "" })] : []));
       seg._cells = sc.map((x) => x[1]); el.append(seg);
     }
@@ -492,7 +499,7 @@ const W2 = new Set([10, 78, 92, 84, "g4", 37, 81, 128, 101, 43, 48, 182, 185, 13
 function mixerBox(p) {
   const S = [["OSC 1", 159, 160, 161], ["OSC 2", 168, 169, 170], ["SUB OSC", 134, 190, 137], ["NOISE", 174, 175, 176], ["RING", 177, 178, 179], ["DIRT A", 184, 183, 96], ["DIRT B", 188, 187, 97], ["MULTI FILTER", null, 180, null], ["TWIN FILTER", null, 181, null]];
   const cells = [], kids = [];
-  S.forEach(([name, ...ids], i) => { kids.push(at(h("div", { class: "mxname", text: name }), i + 1, 1)); ids.forEach((id, r) => { const c = id == null ? null : fcell(p, id, AB.has(id) ? "BUS" : name.endsWith("FILTER") ? "PAN" : undefined); if (!c) return; c.opt.dim = true; cells.push(c); if (PANS.has(id)) c.el.classList.add("pan"); if (AB.has(id)) c.el.classList.add("ab"); kids.push([c, i + 1, r + 2]); }); });
+  S.forEach(([name, ...ids], i) => { kids.push(at(h("div", { class: "mxname", text: name }), i + 1, 1)); ids.forEach((id, r) => { const c = id == null ? null : fcell(p, id, AB.has(id) ? "BUS" : name.endsWith("FILTER") ? "PAN" : undefined); if (!c) return; c.opt.dim = true; cells.push(c); if (PANS.has(id)) c.el.classList.add("pan"); abMark(c, id); kids.push([c, i + 1, r + 2]); }); });
   const el = card("", cells, { tip: "The mixer: each source's LEVEL, PAN and its balance between bus A and bus B; DIRT A and DIRT B's LEVEL, PAN and DRY (the clean signal mixed back after the unit); the filters' PAN." });
   el.grid.className = "mxgrid"; el.grid.replaceChildren(...kids.map((k) => (Array.isArray(k) ? at(k[0].el, k[1], k[2]) : k)));
   return el;
@@ -538,8 +545,8 @@ function modBox(p, k) {
     // (owner 2026-11-23: the effects have no pictures)
     case "chorus": return lines(p, "CHORUS", null, [["", [34, "g10", "g11", "m64"]]], { names: { 34: "MIX" }, bypass: "bus:chorus", sub: k });
     case "delay": return lines(p, "DELAY", null, [["", [35, "g15", "g4", "g5"]], ["", ["g6", "g25", "g12", "g13"]]], { names: { 35: "MIX" }, bypass: "bus:delay", sub: k });
-    case "reverb": return lines(p, "REVERB", null, [["", [36, "g24", "g8", "g9", "g21"]], ["", ["g26", "g17"]]], { per: 5, names: { 36: "MIX" }, bypass: "bus:reverb", sub: k });
-    case "common": return lines(p, "", null, [[["VOICE", [37, 42]], ["", [41, 38]]], [["CHORD", [81, 82, 155]], ["", [28]]]],   // (GLIDE MODE and GLIDE name themselves, no GLIDE caption over RATE / TIME; five places a line, the most each line can show: MONO / LEGATO with PRIORITY and RATE / TIME, a CHORD with STRUM; STEREO WIDTH and BASS MONO are in the MIXER)
+    case "reverb": return lines(p, "REVERB", null, [["", [36, "g24", "g8", "g9", "g21"]]], { per: 5, names: { 36: "MIX" }, bypass: "bus:reverb", sub: k });
+    case "common": return lines(p, "", null, [[["VOICE", [37, 42]], ["", [41, 38]]], [["CHORD", [81, 82, 155]], ["", [28]], ["", [100]]]],   // (owner 2026-12-02: BASS GUARD after TRANSPOSE: the VOICE line holds five places in MONO already, the CHORD line has the room)   // (GLIDE MODE and GLIDE name themselves, no GLIDE caption over RATE / TIME; five places a line, the most each line can show: MONO / LEGATO with PRIORITY and RATE / TIME, a CHORD with STRUM; STEREO WIDTH and BASS MONO are in the MIXER)
       { tip: "How the patch plays its notes, how they glide, the chord one key plays (TYPE and VOICING belong to the part, STRUM is saved with the patch), and its TRANSPOSE." });
   }
   return h("div");
@@ -590,7 +597,7 @@ function flowPage(p, sub, title) {
   // (owner 2026-11-23: the effects are not send effects: each holds its own amount; the firmware's MIX change waits, OPEN_LIST G)
   if (sub === "chorus") return flowCard(p, "CHORUS", 2, [["chorus", ["g10", "g11"], 1, 1]], [34, "g10", "g11", "m64"], { names: { 34: "SEND" }, bypass: "bus:chorus", tip: FTIPS[sub] ?? "" });
   if (sub === "delay") return flowCard(p, "DELAY", 5, [["delay", ["g15", "g4", "g5", "g7"], 1, 1]], [35, "g15", "g4", "g5", "g6", "g25", "g12", "g13", "g7"], { names: { 35: "SEND" }, bypass: "bus:delay", tip: FTIPS[sub] ?? "", fit: true });
-  if (sub === "reverb") return flowCard(p, "REVERB", 4, [["reverb", ["g24", "g8", "g9"], 1, 1]], [36, "g24", "g8", "g9", "g21", "g26", "g17"], { names: { 36: "SEND" }, bypass: "bus:reverb", tip: FTIPS[sub] ?? "", fit: true });
+  if (sub === "reverb") return flowCard(p, "REVERB", 4, [["reverb", ["g24", "g8", "g9"], 1, 1]], [36, "g24", "g8", "g9", "g21"], { names: { 36: "SEND" }, bypass: "bus:reverb", tip: FTIPS[sub] ?? "", fit: true });
   return pageEl(p, sub, title);
 }
 // one page of a key, without the stereo field (the key's view shows it once)
@@ -613,7 +620,7 @@ function pageEl(p, sub, title) {
   if (sub === "sends") return fillPage(p, sub, "SENDS", ["sends", [34, 35, 36]], [34, 35, 36], { bypass: `p${p}:sends` });
   if (sub === "chorus") return fillPage(p, sub, "CHORUS", ["chorus", ["g10", "g11"]], ["g10", "g11", "m64"], { bypass: "bus:chorus" });
   if (sub === "delay") return fillPage(p, sub, "DELAY", ["delay", ["g15", "g4", "g5", "g7"]], ["g15", "g4", "g5", "g6", "g25", "g12", "g13", "g7"], { names: { 35: "SEND" }, bypass: "bus:delay", place: ONE_PAGE ? [[3, 1], [3, 2], [3, 3], [3, 4], [1, 3], [2, 3], [1, 4], [2, 4]] : null });
-  if (sub === "reverb") return fillPage(p, sub, "REVERB", ["reverb", ["g24", "g8", "g9"]], ["g24", "g8", "g9", "g21", "g26", "g17"], { bypass: "bus:reverb" });
+  if (sub === "reverb") return fillPage(p, sub, "REVERB", ["reverb", ["g24", "g8", "g9"]], ["g24", "g8", "g9", "g21"], { bypass: "bus:reverb" });
   return null;
 }
 // a key's tab (owner 2026-11-23: compact, more at once): every page of the key side by side, the stereo field once on the right; MATRIX and SEQUENCE on their own
@@ -759,12 +766,12 @@ window.addEventListener("resize", placeOverlay);
 // three columns, the rows carry no labels. The drop-downs have group headings and the readable names of MATRIX_LIST_PREVIEW.md (labels.js MATRIX_GROUPS, VALUE_NAMES)
 function matrixDstName(part, v) { return matrixDstFull(part, v, app.unit?.g); }   // (labels.js: the unit's full names, by the oscillators' MODEL)
 app.matrixDstName = matrixDstName;
-// the MATRIX in two columns (slots 1-4, 5-8), each under its own heading line (the ARP · MATRIX · SEQUENCE tab)
-function twoCols(m) { const hd = m.querySelector(".mhead"), five = m.querySelector('.mrow[data-slot="5"]'); if (hd && five) five.before(hd.cloneNode(true)); m.classList.add("two"); return m; }
+// the MATRIX in two columns (slots 1-6, 7-12), each under its own heading line (the ARP · MATRIX · SEQUENCE tab)
+function twoCols(m) { const hd = m.querySelector(".mhead"), five = m.querySelector('.mrow[data-slot="7"]'); if (hd && five) five.before(hd.cloneNode(true)); m.classList.add("two"); return m; }   // (owner 2026-12-01: 12 slots, 1-6 and 7-12)
 function matrixList(p) {
   const u = app.unit, part = () => u.parts[p];
   const rows = [];
-  for (const s of matrixSlots(pageByTitle("MATRIX", "LFO"))) {   // (owner 2026-11-24: the unit has one MATRIX page, its 8 slots)
+  for (const s of matrixSlots(pageByTitle("MATRIX", "LFO"))) {   // (owner 2026-11-24: the unit has one MATRIX page; its 12 slots since 2026-12-01)
     const cs = reg(new Cell({
       desc: () => longDesc(descOf(part(), s.src), s.src), value: () => part().p[s.src], set: (v) => edit(p, s.src, v), inert: () => null,
       tip: (d) => tipOf(s.src, d), groups: MATRIX_GROUPS.src,

@@ -37,13 +37,13 @@ static void line(const char *tag, uint32_t browse, uint32_t k, const char *cat, 
     if (x[X_KTRK2] || x[X_ENV2] || x[X_LFO1] || x[X_LFO2])
         fbmod += 1;
     for (i = 0; i < NMSLOT; i++)
-        if (p[MSLOT_ID(i)] && p[MSLOT_ID(i) + 1u] == MD_CUT2 && p[MSLOT_ID(i) + 2u]) {
+        if (p[MSLOT_ID(i)] && p[MSLOT_DST(i)] == MD_CUT2 && p[MSLOT_AMT(i)]) {
             fbmod += 1;   /* (budget.c adds FBMOD once for the fixed depths and once more for a CUT2 route) */
             break;
         }
     for (i = 0; i < NMSLOT; i++)
-        if (p[MSLOT_ID(i)] && p[MSLOT_ID(i) + 1u] && p[MSLOT_ID(i) + 2u]) {
-            int d = p[MSLOT_ID(i) + 1u];
+        if (p[MSLOT_ID(i)] && p[MSLOT_DST(i)] && p[MSLOT_AMT(i)]) {
+            int d = p[MSLOT_DST(i)];
             nmx++;
             if (d == MD_PAN || d == MD_NZPAN || d == MD_RGPAN || d == MD_DAPAN || d == MD_DBPAN || (d >= MD_O1PAN && d <= MD_SUBPAN))
                 pm |= 1u << (d & 31);
@@ -83,16 +83,16 @@ static void ref_voice(int moving)
     scn_x(t, X_DATYPE, 1); t->p[P_DRV2] = 40; scn_x(t, X_DAPAN, -35); scn_x(t, X_DALVL, 100);
     scn_x(t, X_DBTYPE, 1); scn_x(t, X_DBDRV, 40); scn_x(t, X_DBPAN, 35); scn_x(t, X_DBLVL, 100);
     /* steady: 4 matrix routes (cutoffs, dirt levels). moving: all 8 slots on pan and cutoff targets, plus the fixed routes LFO 2 to filter A PAN and CYCLE to OSC 1 PAN: 9 pans move */
-    t->p[MSLOT_ID(0)] = MS_LFO;  t->p[MSLOT_ID(0) + 1] = MD_CUT2;  t->p[MSLOT_ID(0) + 2] = 40;
-    t->p[MSLOT_ID(1)] = MS_ENV2; t->p[MSLOT_ID(1) + 1] = MD_CUT;   t->p[MSLOT_ID(1) + 2] = 30;
-    t->p[MSLOT_ID(2)] = MS_LFO2; t->p[MSLOT_ID(2) + 1] = MD_DALVL; t->p[MSLOT_ID(2) + 2] = 30;
-    t->p[MSLOT_ID(3)] = MS_LFO2; t->p[MSLOT_ID(3) + 1] = MD_DBLVL; t->p[MSLOT_ID(3) + 2] = 30;
+    t->p[MSLOT_ID(0)] = MS_LFO;  t->p[MSLOT_DST(0)] = MD_CUT2;  t->p[MSLOT_AMT(0)] = 40;
+    t->p[MSLOT_ID(1)] = MS_ENV2; t->p[MSLOT_DST(1)] = MD_CUT;   t->p[MSLOT_AMT(1)] = 30;
+    t->p[MSLOT_ID(2)] = MS_LFO2; t->p[MSLOT_DST(2)] = MD_DALVL; t->p[MSLOT_AMT(2)] = 30;
+    t->p[MSLOT_ID(3)] = MS_LFO2; t->p[MSLOT_DST(3)] = MD_DBLVL; t->p[MSLOT_AMT(3)] = 30;
     if (moving) {
-        t->p[MSLOT_ID(1) + 1] = MD_DAPAN; t->p[MSLOT_ID(2) + 1] = MD_DBPAN; t->p[MSLOT_ID(3) + 1] = MD_NZPAN;
-        t->p[MSLOT_ID(4)] = MS_ENV2;  t->p[MSLOT_ID(4) + 1] = MD_RGPAN;  t->p[MSLOT_ID(4) + 2] = 30;
-        t->p[MSLOT_ID(5)] = MS_CYCLE; t->p[MSLOT_ID(5) + 1] = MD_FBPAN;  t->p[MSLOT_ID(5) + 2] = 30;
-        t->p[MSLOT_ID(6)] = MS_LFO;   t->p[MSLOT_ID(6) + 1] = MD_SUBPAN; t->p[MSLOT_ID(6) + 2] = 30;
-        t->p[MSLOT_ID(7)] = MS_RAND;  t->p[MSLOT_ID(7) + 1] = MD_O2PAN;  t->p[MSLOT_ID(7) + 2] = 30;
+        t->p[MSLOT_DST(1)] = MD_DAPAN; t->p[MSLOT_DST(2)] = MD_DBPAN; t->p[MSLOT_DST(3)] = MD_NZPAN;
+        t->p[MSLOT_ID(4)] = MS_ENV2;  t->p[MSLOT_DST(4)] = MD_RGPAN;  t->p[MSLOT_AMT(4)] = 30;
+        t->p[MSLOT_ID(5)] = MS_CYCLE; t->p[MSLOT_DST(5)] = MD_FBPAN;  t->p[MSLOT_AMT(5)] = 30;
+        t->p[MSLOT_ID(6)] = MS_LFO;   t->p[MSLOT_DST(6)] = MD_SUBPAN; t->p[MSLOT_AMT(6)] = 30;
+        t->p[MSLOT_ID(7)] = MS_RAND;  t->p[MSLOT_DST(7)] = MD_O2PAN;  t->p[MSLOT_AMT(7)] = 30;
         scn_x(t, X_L2FAPAN, 30); scn_x(t, X_CYPAN, 30); scn_x(t, X_CYCUT2, 20);
     }
     line(moving ? "REFMOVING" : "REFSTEADY", 0, 0, "REF", "ALL-ACTIVE");

@@ -427,6 +427,7 @@ static void test_quick(void)   /* L/RRY layout A (2026-11-24): QUICK EDIT is the
     expect("(d) .. K2 turns TWIN CUTOFF", TSEL->p[P_CUT2] > 20);
     close_quick();
     expect("(d) the other QUICK layers are unchanged (LFO, ENV)", ly_page(LAYER_LFO)->id[1] == P_LD_FLT && ly_page(LAYER_ENV)->id[2] == P_E2FLT);
+    TSEL->p[P_LSYNC] = TSEL->p[P_L2SYNC] = 0;          /* (2026-12-01 b: free LFOs, as this check assumes: #1 STONE ORPHAN, the power-on patch since the owner's new order, syncs LFO 2 to 1/2, so K3 read SYNC) */
     btn_down(B_LFO);
     frames(480);
     expect("(d) QUICK LFO: K1 and K3 RATE, K2 MULTI CUTOFF, K4 TWIN CUTOFF", ui.layer == LAYER_LFO && card_is(0, "RATE|") && card_is(1, "MULTI CUTOFF|") && card_is(2, "RATE|") && card_is(3, "TWIN CUTOFF|"));

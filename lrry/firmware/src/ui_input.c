@@ -1085,14 +1085,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         *vp = (int16_t)v;
     if (bm == 2u && v != was && morph_b_say(2u, bwid))
         ui_message("SAME ON A AND B");
-    if (vp == &song.g[G_DMODE]) {                        /* the MODE in full in the header; into RANDOM / OCT UP with CHANCE at 0: it starts at DMD_CHANCE_DEF, said too (params.c dly_mode_changed) */
-        if (dly_mode_changed(was))   /* (the full word OCTAVE UP + ": CHANCE 40 %" is 154 px, over the header message room of 150: that one message keeps OCT UP) */
-            ui_say(song.g[G_DMODE] == DMD_OCTUP ? "OCT UP" : dly_mode_full(), ": CHANCE 40%");
-        else
-            ui_message(dly_mode_full());
-    } else if (vp == &song.g[G_DMDEP]) {
-        dmd_auto = 0;                                    /* (a turn of the DEPTH / CHANCE card: the value is the player's) */
-    }
+    if (vp == &song.g[G_DMODE])                          /* the MODE in full in the header */
+        ui_message(dly_mode_full());
     if (vp >= TSEL->p && vp < TSEL->p + P_COUNT && mod_is_src((uint32_t)(vp - TSEL->p)) && !*vp) {   /* 0.2.24: a matrix SRC set to OFF: the slots after it move up (mod.c mod_compact); the cursor stays: it shows the slot that moved in */
         mod_compact(TSEL);
         ui.force = 1;
@@ -1187,10 +1181,6 @@ static int reset_desc(const param_desc_t *d, int16_t *vp, track_t *t, const char
             morph_b_set(id, want);
         }
     }
-    if (vp == &song.g[G_DMODE])
-        dly_mode_changed(was);                          /* MODE reset to DIGITAL: an unchanged CHANCE of the unit's own goes back to 0 */
-    else if (vp == &song.g[G_DMDEP])
-        dmd_auto = 0;
     if (t && vp >= t->p && vp < t->p + EXT_P_LEN) {
         motion_capture(t, (uint32_t)(vp - t->p), *vp);   /* (L/RRY 1.0: the extension slots too, as edit_param) */
         if (vp < t->p + P_COUNT)
@@ -1217,7 +1207,7 @@ static int knob_reset(uint32_t k)
             return 0;
         if (k == 0u) {                                  /* CUTOFF to the middle: the patch's own */
             lrry_mcut = 0;
-            return reset_say("CUTOFF");
+            return reset_say("FILTER SWEEP");
         }
         if (k == 3u) {
             morph_act(MQ_AMOUNT, MORPH_AMOUNT_DEF);

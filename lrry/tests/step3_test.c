@@ -80,8 +80,8 @@ static void fresh(uint32_t pi)                    /* the boot state (no FX tails
 static void mslot(track_t *t, uint32_t k, int32_t s, int32_t d, int32_t a)
 {
     t->p[MSLOT_ID(k)] = (int16_t)s;
-    t->p[MSLOT_ID(k) + 1u] = (int16_t)d;
-    t->p[MSLOT_ID(k) + 2u] = (int16_t)a;
+    t->p[MSLOT_DST(k)] = (int16_t)d;
+    t->p[MSLOT_AMT(k)] = (int16_t)a;
 }
 static void def_of(int16_t *def)
 {
@@ -94,7 +94,7 @@ static void def_of(int16_t *def)
 static void t_layout(void)
 {
     uint32_t i, n = 0, dk = 0, ok = P_E0 + 8u == P_COUNT && P_M5SRC == P_M4AMT + 1u && P_M8AMT == 72u &&
-                                     MSLOT_ID(7u) + 2u == P_M8AMT && NMSLOT == 8u;
+                                     MSLOT_AMT(7u) == P_M8AMT && NMSLOT == 12u && MSLOT_AMT(11u) == P_M12AMT && MSLOT_ID(8u) == 88u;   /* (owner 2026-12-01: 12 slots, 9..12 on retired ids) */
     for (i = 0; i < P_COUNT; i++)
         if (ui_id_retired(i)) {
             n++;
@@ -108,7 +108,7 @@ static void t_layout(void)
             ok &= PAGES[i].scope == SC_GLOBAL || PAGES[i].scope == SC_STEP || PAGES[i].scope == SC_TRK ||
                   PAGES[i].id[c] == 0xFFu || PAGES[i].id[c] >= P_E0 || TP[PAGES[i].id[c]].label[0] != '-';
     printf("step3: retired ids %u: L/RRY parameters on them %u, free %u (the EQ's five are L/RRY's now)\n", n, dk, n - dk);
-    ck("layout: P_E0 + 8 == P_COUNT (the ids L/RRY added all go before P_E0; no 7-bit id overflows); matrix slots 1..8 in a row (49..72); 33 retired ids (29 + the SLICER's four), the "
+    ck("layout: P_E0 + 8 == P_COUNT (the ids L/RRY added all go before P_E0; no 7-bit id overflows); matrix slots 1..8 in a row (49..72), 9..12 on retired ids; 33 retired ids (29 + the SLICER's four), the "
        "free ones inert and on no page", ok && n == 33u);
     ok = 1;
     for (i = 0; i < MAP_N; i++)
@@ -236,7 +236,7 @@ static void snap(track_t *t, uint32_t k, uint32_t s, uint32_t d, snap_t *o)
     for (j = 0; j < P_COUNT; j++)
         o->p[j] = t->p[j];
     for (j = 0; j < 3u; j++)
-        o->p[MSLOT_ID(k) + j] = 0;                      /* (the slot itself: not the result) */
+        o->p[MSLOT_TAB[k][j]] = 0;                      /* (the slot itself: not the result) */
     memset(&m, 0, sizeof m);
     m.envq15 = 20000; m.shape = 64 << 8; m.pitch16 = 1000; m.inc = pitch_inc(1000); m.amp1 = 20000;
     if (trk.mdw.on)
@@ -307,7 +307,7 @@ static uint64_t phrase_child(setup_fn f)
         fresh(0);
         t->p[P_VOICE] = V_POLY;
         for (uint32_t k = 0; k < NMSLOT; k++)        /* an empty matrix (the sound's own routes and the load's preselected pairs gone): each setup names all it uses */
-            t->p[MSLOT_ID(k)] = t->p[MSLOT_ID(k) + 1u] = t->p[MSLOT_ID(k) + 2u] = 0;
+            t->p[MSLOT_ID(k)] = t->p[MSLOT_DST(k)] = t->p[MSLOT_AMT(k)] = 0;
         if (f)
             f(t);
         memcpy(keep, t->p, sizeof keep);
@@ -671,7 +671,7 @@ static void t_pages(void)
     uint32_t m = page_of("MATRIX"), i;
     int ok = m < NPAGES && PAGES[m].fam == FAM_LFO && PAGES[m].graph == GR_MOD &&
              PAGES[m].id[1] == P_M1SRC && PAGES[m].id[2] == P_M1DST && PAGES[m].id[3] == P_M1AMT && PAGES[m].id[0] == 0xFFu;
-    ck("pages: one MATRIX page (LFO's family, owner 2026-11-24): KNOB 1 the slot 1..8, KNOB 2..4 its SRC DST AMT", ok);
+    ck("pages: one MATRIX page (LFO's family, owner 2026-11-24): KNOB 1 the slot 1..12, KNOB 2..4 its SRC DST AMT", ok);
     ui_power_on();
     TSEL->p[P_M1SRC] = TSEL->p[P_M2SRC] = TSEL->p[P_M3SRC] = TSEL->p[P_M4SRC] = MS_ENV;   /* (0.2.24: the matrix stays packed; MATRIX 5-8 is in the round only while slots 1..4 are used) */
     TSEL->p[P_M1AMT] = TSEL->p[P_M2AMT] = TSEL->p[P_M3AMT] = TSEL->p[P_M4AMT] = 0;       /* (0.2.31: a sound brings routes of its own: the test starts from empty amounts) */
@@ -684,8 +684,9 @@ static void t_pages(void)
     turn(EN_K4, 5);
     ck("MATRIX: KNOB 1 to slot 7, KNOB 2 / 4 set SRC7 / AMT7 (not slot 3's)", str_eq(cur_page()->title, "MATRIX") &&
        mod_ui_slot == 6u && TSEL->p[P_M7SRC] == MS_LFO && TSEL->p[P_M7AMT] != 0 && TSEL->p[P_M3SRC] == MS_ENV && !TSEL->p[P_M3AMT]);
-    turn(EN_K1, 5);
-    ck("MATRIX: the slot stops at 8", mod_ui_slot == 7u);
+    for (int q = 0; q < 8; q++)                        /* (one slot a turn: ui_input.c) */
+        turn(EN_K1, 1);
+    ck("MATRIX: the slot stops at 12 (owner 2026-12-01)", mod_ui_slot == 11u);
     {   /* ENV 2 (3b): after ENV DEST in ENV's family, the ADSR graph, KNOB 1..4 = ATK2 DEC2 SUS2 REL2; ENV SYNC shows note values */
         uint32_t e2 = page_of("ENV 2"), ed = page_of("AMP DEST");
         ok = e2 == ed + 1u && PAGES[e2].fam == FAM_ENV && PAGES[e2].graph == GR_ADSR && PAGES[e2].id[0] == P_E2ATK &&

@@ -362,7 +362,7 @@ static void lv_pages(void)
     for (i = 0; i < NPAGES && strcmp(PAGES[i].title, "VOICE 2/2"); i++)
         ;
     v = &PAGES[i];
-    ck("VOICE 2/2: GLMOD GLD TRIM, K4 empty (owner 2026-11-26: ANALOG DRIFT moved to ROUTING K3; PAN is a mixer setting)", i < NPAGES && v->id[0] == P_GLMODE && v->id[1] == P_GLIDE && v->id[2] == P_TRIM && v->id[3] == 0xFF);
+    ck("VOICE 2/2: GLMOD GLD TRIM, K4 BASS GUARD (owner 2026-12-02; 2026-11-26: ANALOG DRIFT moved to ROUTING K3; PAN is a mixer setting)", i < NPAGES && v->id[0] == P_GLMODE && v->id[1] == P_GLIDE && v->id[2] == P_TRIM && v->id[3] == P_BGUARD);
     {
         uint32_t r;
         for (r = 0; r < NPAGES && strcmp(PAGES[r].title, "ROUTING"); r++)

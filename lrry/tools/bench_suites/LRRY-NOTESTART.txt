@@ -15,9 +15,9 @@ tail 0.5
 measure 0.0 2.5
 expect report
 
-test NS_B  #1 BABEL VINE: notes started one at a time
+test NS_B  #14 BABEL VINE: notes started one at a time
 vage
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  note C3 vel 100 len 2.4
 at 0.3  note E3 vel 100 len 2.1
@@ -45,7 +45,7 @@ expect report
 
 test NS_R  RANDOM 2659: notes started one at a time
 vage
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 set 1 9 86
 set 1 10 4
 set 1 15 -1
@@ -141,7 +141,7 @@ expect report
 
 test NS_Z  flush: notes started one at a time
 vage
-load patch 1 #01 "BABEL VINE"
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  note C3 vel 100 len 0.2
 tail 0.5

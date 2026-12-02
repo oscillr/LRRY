@@ -290,6 +290,7 @@ export class Unit {
     this.guard(); await this.select(part); await this.idle();
     await this.req(CMD.PRESET, [0, 0]);
     await this.req(CMD.TRACK_PARAM, [part, ID.P_KTRK, ...v14(L.TP[ID.P_KTRK].def)]);
+    await this.req(CMD.TRACK_PARAM, [part, 100, ...v14(1)]);   // BASS GUARD (id 100, core.h P_BGUARD) ON, as the unit's INIT (owner 2026-12-02)
     await this.readPart(part);
     this.parts[part].name = null;
     this.parts[part].slot = null;

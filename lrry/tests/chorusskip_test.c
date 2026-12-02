@@ -153,7 +153,7 @@ static void cs_scenes(void)
     cs_blk(CS_1S / 2u);
     trk.p[P_CHOR] = 0;
     cs_blk(CS_1S);
-    song.g[G_DMODE] = DMD_RAND;
+    song.g[G_DMODE] = DMD_DIGITAL;                      /* (2026-12-02: RANDOM is gone; the delay's modulation, the other path that runs the chorus always) */
     song.g[G_DMDEP] = 40;
     trk.p[P_CHOR] = 100;
     cs_notes(0, 1, 9);
@@ -180,7 +180,7 @@ static void cs_fuzz(uint32_t seconds)
         case 7: song.g[G_CDEPTH] = (int16_t)cs_rnd(128); break;
         case 8: song.g[G_CRATE] = (int16_t)cs_rnd(128); break;
         case 9: song.g[G_DMDEP] = (int16_t)(cs_rnd(3) == 0 ? 0 : cs_rnd(100)); break;
-        case 10: song.g[G_DMODE] = (int16_t)(cs_rnd(4) == 0 ? DMD_PING : cs_rnd(5) == 0 ? DMD_RAND : cs_rnd(6) == 0 ? DMD_OCTUP : DMD_DIGITAL); break;
+        case 10: song.g[G_DMODE] = (int16_t)(cs_rnd(4) == 0 ? DMD_PING : DMD_DIGITAL); break;
         case 11: song.g[G_RTYPE] = (int16_t)cs_rnd(6); break;
         case 12: for (e = 0; e < 3u; e++) trk_note_off(&trk, 48u + cs_rnd(36)); break;
         default: break;

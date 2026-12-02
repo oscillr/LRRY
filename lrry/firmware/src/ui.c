@@ -344,7 +344,7 @@ static void fxp_put(const uint8_t *b)
         return;
     for (uint32_t i = 0; i < NFXP; i++) {
         const param_desc_t *d = &GP[FXP_ID[i]];
-        *fxp_ptr(i) = FXP_ID[i] == G_DMIX ? (int16_t)FX_CHAIN : (int16_t)clamp((int32_t)b[i], d->min, d->max);
+        *fxp_ptr(i) = FXP_ID[i] == G_DMIX ? (int16_t)FX_CHAIN : (int16_t)param_fit(d, (int32_t)b[i]);   /* (2026-12-02 param_fit: an old REVERB TYPE loads as its replacement) */
     }
 }
 /* the page's cards, K1..K3 = bits 0..2 (MODS_ARP SEQ SENDS): names, icons. A module OFF hides its cards (ui_draw.c card_hidden_vp); MODS_FULL
@@ -859,6 +859,9 @@ static uint32_t pat_sig;   /* steps_sig of the pattern the last pattern load put
                                   * steps, untouched, are replaced by the next pattern without asking */
 static uint8_t pat_last;   /* that pattern's list index + 1, 0 = none */
 static uint8_t load_mo;          /* .. the track's motion paused while the sound changes: bit 0 set, bit 1 it was ON */
+static uint8_t hold_keep;        /* HOLD as it acted when the load began (arp_hold: 0 off, 1 ARP, 2 ALL): a HOLD that is on stays on through a
+                                  * patch change (owner 2026-12-02: "make sure that the rec button stays on hold if I switch a patch"); param_kept_on
+                                  * and ds_arp leave it in place, so the audio never sees it off in between */
 
 static uint32_t fnv(uint32_t h, const void *p, uint32_t n)
 {
@@ -906,6 +909,7 @@ static void load_begin(track_t *t, uint32_t what)
         pl_pend_on = 0;                           /* (no cursor place waits for a load) */
     if (undo_depth++)
         return;
+    hold_keep = (uint8_t)arp_hold(t);
     motion_restore(t);
     if (undo.keep && undo.has && !(undo.what & UNDO_MOT) && track_sig(t) == undo.after) {
         undo.what |= (uint8_t)what;               /* browsing on: the copy from before the first load stays */
@@ -929,6 +933,7 @@ static void load_end(track_t *t)
 {
     if (--undo_depth)
         return;
+    hold_keep = 0;
     if (load_mo & 1u) {                           /* L/RRY 1.1: a sound load: the routes of the retired DEST cards move into the matrix (same sound), then the empty slots show the preselected pairs at amount 0 (mod.c) */
         (void)mod_legacy_move(t);
         mod_preselect(t);
@@ -937,6 +942,7 @@ static void load_end(track_t *t)
     if (load_mo & 1u) {                           /* a sound load: the motion on the common parameters stays */
         ui.patch_hi_t0 = fm1_ms ? fm1_ms : 1u;           /* every sound load (program change, preset step, browse): the footer's patch label in the accent colour for UI_PATCH_HI_MS (ui_draw.c draw_foot) */
         morph_rebase(t);                          /* L/RRY: the MORPH's ends belong to the sound before (morph.c) */
+        lrry_mcut = 0, lrry_mcut_snap = 1;        /* (2026-12-02: at once, no glide over the new patch) (owner 2026-12-01: "cutoff macro doesn't reset on the fm-1": the MORPH page's CUTOFF knob back to the middle with every new patch, as the Force's macros) */
         if ((load_mo & 2u) && motion_count(t))
             motion_set_enabled(t, 1);
         load_mo = 0;
@@ -1071,7 +1077,7 @@ static void ms_sync(void)
     wd_sel = (uint8_t)song.ms[0];
 }
 /* param_kept for the sound loaded into track t: a load never touches the global scale (core.h), and no patch holds one */
-static int param_kept_on(const track_t *t, uint32_t i) { (void)t; return param_kept(i); }
+static int param_kept_on(const track_t *t, uint32_t i) { (void)t; return param_kept(i) || (i == P_AHOLD && hold_keep); }   /* (HOLD on: kept through the load, hold_keep) */
 static void ds_seq_back(track_t *t);              /* (upreset.c: a patch's lent sequencer pattern back) */
 
 /* What the loads changed (undo.what) and the copy change places, so again = the loads again. L/RRY save flow
@@ -1284,13 +1290,21 @@ static void ds_arp(track_t *t, const ds_sound_t *s, const int16_t *ov)
         ds_lent = 0;
     }
     if (ov || s) {
+        int16_t nb[8];                                /* the new arp built aside, then put in at once: a kept HOLD never reads OFF */
         memcpy(ds_arp_was, a, sizeof ds_arp_was);
-        for (i = 0; i < 8u; i++)
-            a[i] = TP[P_AMODE + i].def;
         if (ov)
-            memcpy(a, ov, sizeof ds_arp_set);
-        else
-            ds_put(s, t->p, 1);
+            memcpy(nb, ov, sizeof nb);
+        else {
+            int16_t tmp[P_COUNT];
+            memcpy(tmp, t->p, sizeof tmp);
+            for (i = 0; i < 8u; i++)
+                tmp[P_AMODE + i] = TP[P_AMODE + i].def;
+            ds_put(s, tmp, 1);
+            memcpy(nb, &tmp[P_AMODE], sizeof nb);
+        }
+        if (hold_keep)                                /* HOLD on stays on (hold_keep): ALL as it was; ARP on a patch with no arp latches the keys (ALL), as REC does */
+            nb[P_AHOLD - P_AMODE] = (int16_t)(hold_keep == 1u && !nb[0] ? 2 : hold_keep);
+        memcpy(a, nb, sizeof nb);
         memcpy(ds_arp_set, a, sizeof ds_arp_set);
         ds_lent = 1;
     }
@@ -1397,6 +1411,7 @@ static void init_sound(void)
     init_sound_of(TSEL);
     TSEL->p[P_KTRK] = TP[P_KTRK].def;
     TSEL->p[P_E2FLT] = 40;                       /* L/RRY 1.1 (owner): a NEW / INIT sound has the FILTER ENV to MULTI CUTOFF depth +40 (inaudible at the open cutoff, it works as soon as the cutoff is turned down); a loaded sound keeps its own, so no stored sound changes */
+    TSEL->p[P_BGUARD] = 1;                       /* BASS GUARD ON in a NEW / INIT sound (owner 2026-12-02: "make the bass guard default on on init"); a loaded sound keeps its own */
 }
 
 

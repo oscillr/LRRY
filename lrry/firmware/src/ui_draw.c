@@ -1864,7 +1864,7 @@ static int32_t twin_card(const track_t *t, const int16_t *vp, const param_desc_t
     return -2;
 }
 /* the card of the parameter at vp does not apply for the current selection (ui_draw.c draws nothing, ui_input.c: the knob does nothing). Only what a
- * selection makes impossible; a value of 0 is not a reason. SPREAD), the delay mode (params.c dly_mode_why: DIGI hides SPREAD, RAND and OCT+ hide MRATE; PING-PONG hides nothing), an external MIDI clock */
+ * selection makes impossible; a value of 0 is not a reason. SPREAD), the delay mode (params.c dly_mode_why: DIGI hides SPREAD; PING-PONG hides nothing), an external MIDI clock */
 static int card_hidden_vp(const int16_t *vp)
 {
     const track_t *t = TSEL;
@@ -1875,8 +1875,6 @@ static int card_hidden_vp(const int16_t *vp)
     if (twin_card_hidden(t, vp) || lrry_card_hidden(t, vp))
         return 1;
     if (vp == &song.g[G_BPM] && clock_src())
-        return 1;
-    if ((vp == &song.g[G_SHPITCH] || vp == &song.g[G_SHMOD]) && song.g[G_RTYPE] != 3)   /* (2026-11-23: REVERB 2/2 is always there, its MIX on K4; SHIMMER's PITCH and MOD only with TYPE SHIMMER) */
         return 1;
     if (vp >= song.g && vp < song.g + G_COUNT && dly_mode_why((uint32_t)(vp - song.g)))
         return 1;
@@ -2477,7 +2475,7 @@ static void draw_columns(void)
             fmt_int(val + str_len(val), c);
             card_ctr_next = 1;                         /* (2026-11-27: no grid_big any more: that was the MORPH fader's bare A / B / number; on CUTOFF it dropped the name and the % at 0 only, the one value
                                                          * with no sign. Now the card is the same at every value: CUTOFF, the value, %) */
-            draw_column(0, "CUTOFF", val, "%", VAL(0u), 500 + c * 5, ICON_NONE);
+            draw_column(0, "FILTER SWEEP", val, "%", VAL(0u), 500 + c * 5, ICON_NONE);   /* (owner 2026-12-02: FILTER SWEEP, not CUTOFF: a performance macro, not saved with the patch) */
         }
         g = morph_pending(0);                          /* ROLL: A left, B right; a twist building up: its way */
         draw_column(1, "ROLL", g < 0 ? "<A" : g > 0 ? "B>" : "A<>B", "", g ? T_ACCENT : VAL(1u), -1, ICON_NONE);
@@ -2624,12 +2622,12 @@ static void draw_columns(void)
     }
     if (cur_page()->graph == GR_MOD) {                   /* SLOT, then that slot's SRC DST AMT */
         const track_t *t = TSEL;
-        uint32_t id = MSLOT_ID(mod_ui_slot);   /* (the slot KNOB 1 chose, 1..8) */
-        int32_t s = morph_view(id), d = morph_view(id + 1u), a = morph_view(id + 2u);
-        uint8_t mks = s != t->p[id], mkd = d != t->p[id + 1u], mka = a != t->p[id + 2u];   /* (MORPH: the route the fader has,
+        uint32_t id = MSLOT_ID(mod_ui_slot);   /* (the slot KNOB 1 chose, 1..12) */
+        int32_t s = morph_view(id), d = morph_view(MSLOT_DST(mod_ui_slot)), a = morph_view(MSLOT_AMT(mod_ui_slot));
+        uint8_t mks = s != t->p[id], mkd = d != t->p[MSLOT_DST(mod_ui_slot)], mka = a != t->p[MSLOT_AMT(mod_ui_slot)];   /* (MORPH: the route the fader has,
                                                                                             * the dominant end's; marks) */
         fmt_int(val, (int32_t)mod_ui_slot + 1);
-        draw_column(0, "SLOT", val, "/8", VAL(0u), (int32_t)mod_ui_slot * 1000 / (NMSLOT - 1u),
+        draw_column(0, "SLOT", val, "/12", VAL(0u), (int32_t)mod_ui_slot * 1000 / (NMSLOT - 1u),
                     mod_src_icon(MS_OFF));   /* (the mod icon) */
         card_mk_next = mks;
         draw_column(1, "SOURCE", msrc_shown(s), "", s ? VAL(1u) : T_DIM, -1, mod_src_icon(s));
@@ -2637,9 +2635,9 @@ static void draw_columns(void)
         /* (a destination this part cannot move now: the DEST card is the selector that changes it, so it stays; the panel's DEST line says it in
          * words. The one card that is not hidden for an inapplicable state: hiding it would lock the slot) */
         draw_column(2, "DEST", mod_dst_name(t, d), "", d && !mod_dst_why(t, d) ? VAL(2u) : T_DIM, -1, mod_dst_icon(t, d));
-        param_format(&TP[id + 2u], a, val, &unit);
+        param_format(&TP[MSLOT_AMT(mod_ui_slot)], a, val, &unit);
         card_mk_next = mka;
-        draw_column(3, "AMOUNT", val, unit, a ? VAL(3u) : T_DIM, RATIO(&TP[id + 2u], a), mod_src_icon(MS_OFF));
+        draw_column(3, "AMOUNT", val, unit, a ? VAL(3u) : T_DIM, RATIO(&TP[MSLOT_AMT(mod_ui_slot)], a), mod_src_icon(MS_OFF));
         return;
     }
     if (cur_page()->scope == SC_STEP) {
@@ -2748,8 +2746,8 @@ static void draw_columns(void)
         /* (owner, 2026-10-13: faded ONLY what a selection makes impossible. A value of 0 is not a reason: CUT's RES and the FLT depths of the
          * universal filter, the delay modulation's RATE at DEPTH 0 and the like are live cards, a zero can be turned up) */
         if (CARD_SEG_ON && d->fmt == F_ENUM && d->names && d->max > d->min) {   /* item 156, TEMPLATE 8 (and 9, the ENGINE page: the card template's seg flag): a CHOICE (a list, not a value): its N options and the shown one's place in the knob's order (enum_rank) */
-            cell_seg_n = (uint8_t)(d->max - d->min + 1);
-            cell_seg_i = (uint8_t)clamp(enum_rank(d, vv) - d->min, 0, d->max - d->min);
+            cell_seg_n = (uint8_t)enum_shown_n(d);       /* (2026-12-02: the options the knob reaches: REVERB TYPE three, not six; params.c enum_shown_n) */
+            cell_seg_i = (uint8_t)enum_shown_i(d, (int32_t)vv);
         }
         draw_column(c, quick_label(cur_page(), s) ? quick_label(cur_page(), s) : desc_shown(d), val, unit, VAL(c), d->fmt == F_ENUM && d->max < 2 ? -1 : RATIO(d, enum_rank(d, (int16_t)vv)),
                     param_icon(d, (int16_t)vv));   /* (0.2.25: the card's display name; the icon by the stored label) */

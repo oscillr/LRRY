@@ -493,8 +493,8 @@ static void t_morph_rules(void)
 static void slot(track_t *t, uint32_t k, int32_t s, int32_t d, int32_t a)
 {
     t->p[MSLOT_ID(k)] = (int16_t)s;
-    t->p[MSLOT_ID(k) + 1u] = (int16_t)d;
-    t->p[MSLOT_ID(k) + 2u] = (int16_t)a;
+    t->p[MSLOT_DST(k)] = (int16_t)d;
+    t->p[MSLOT_AMT(k)] = (int16_t)a;
 }
 static uint64_t second_hash(void (*prep)(void))
 {

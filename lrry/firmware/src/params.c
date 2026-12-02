@@ -17,10 +17,9 @@ static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", 
                                     "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
 static const char *const N_HOLD[] = {"OFF", "ARP", "ALL"};   /* P_AHOLD: 0/1 as before, 2 = ALL (keys latch with the arp off too) */
 static const char *const N_ONOFF[] = {"OFF", "ON"};
-static const char *const N_DMODE[] = {"DIGI", "PING", "RAND", "OCT+"};   /* G_DMODE (fx_bus.c dly_ev): the card's value and the fade reasons, 5 characters at most. 0.2.16: 0 DIGITAL, 1 PING-PONG,
-                                                         * 2 RANDOM, 3 OCT UP (not append-only: 0.2.14's DELAY / RAND / OCT+ records are refused, MU_VER 4 / PROJ_REV 2) */
-/* the modes in full (the header says one when MODE is turned; the help and the editor use them; <= 9 characters) */
-static const char *const N_DMODE_FULL[] = {"DIGITAL", "PING-PONG", "RANDOM", "OCTAVE UP"};
+static const char *const N_DMODE[] = {"DIGI", "PING"};   /* G_DMODE: the card's value and the fade reasons, 5 characters at most. 0.2.16: 0 DIGITAL, 1 PING-PONG (2026-12-02: 2 RANDOM and
+                                                         * 3 OCT UP are gone, the stereo plan; a stored one loads as PING-PONG: param_fit, the list's end) */
+static const char *const N_DMODE_FULL[] = {"DIGITAL", "PING-PONG"};
 static const char *const N_SLOPE[] = {"-", "12dB", "24dB"};   /* the multimode filter's SLOPE: 1, 2 (0: clamped to 1, no store holds it) */
 /* The TWIN FILTER's stored values (ext.h; cloud job B, TWIN_FILTER_DESIGN_2 3.1, EXTENSION_BLOCK_PLAN 2A): TYPE on id 43, CUTOFF 2 on 106, RES 2 on 25, DRIVE on 26, BLEND on 101, and the
  * extension slots X0..X14 (XTP below). The old filter TYPE (1.5, #104: LP / BP / HP) was retired: id 101 is BLEND */
@@ -70,6 +69,13 @@ static const char *const N_NOTE[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", 
 static const char *const N_BM[] = {"OFF", "40Hz", "50Hz", "63Hz", "80Hz", "100Hz", "125Hz", "160Hz", "200Hz", "250Hz", "315Hz", "400Hz"};   /* G_BM (core.h, 0.2.19): BASS MONO, OFF or the corner below which the master is mono (fx.c BM_HZ) */
 static const char *const N_SHP[] = {"UP", "DOWN"};   /* G_SHPITCH (core.h, 0.2.19): SHIM's return an octave up (as ever) or down (0.2.25, owner: BOTH removed; a stored BOTH reads UP) */
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "SHIM", "RESO", "PLATE"};   /* G_RTYPE: the reverb bus's model (fx.c); SHIM, RESO ported from JIANT; PLATE (0.2.14) after the CHOMPI firmware's reverb */
+/* 2026-12-02 (owner: "we don't need all the different reverb", the stereo plan): REVERB TYPE plays ROOM, HALL or PLATE. SPRING (1), SHIM (3) and RESO (4) keep their codes
+ * (old projects and patches load), the knob skips them (enum_skip), a load turns them into their replacement (param_fit) and a stored one plays it (fx.c, budget.c):
+ * SPRING -> PLATE, SHIM and RESO -> HALL; a value past PLATE plays ROOM */
+static uint32_t rtype_run(int32_t v)
+{
+    return v == 1 || v == 5 ? 5u : v >= 2 && v <= 4 ? 2u : 0u;
+}
 static const char *const N_GO[] = {"--", "GO"};
 /* modulation matrix (mod.c): sources, destinations.
  * Append-only (stored values keep their meaning): S&H SLEW and DEPTH (#132) came after EXPR and E8 */
@@ -78,7 +84,8 @@ static const char *const N_MSRC[] = {"OFF", "LFO1", "AENV", "VEL", "KEY", "RAND"
                                      "ENV2", "LFO2",   /* L/RRY: ENV 2, LFO 2 (step 3) */
                                      "MORPH",                  /* L/RRY step 4b: the part's MORPH fader, 0..1 (mod.c MS_MORPH); L/RRY phase 51: L/RRY's DUCK (14) removed, no ducker */
                                      "CYCLE",                  /* cloud job B: the CYCLE envelope (mod.c MS_CYCLE; job F) */
-                                     "BREATH", "FOOT"};   /* L/RRY 1.1 (owner 2026-10-25: "we do not need to say controller; breath and foot is enough"): MIDI CC2 and CC4 as matrix sources, appended (mod.c MS_BREATH, MS_FOOT) */
+                                     "BREATH", "FOOT",
+                                     "BEND", "SUS"};   /* owner 2026-12-01: the PITCH BEND and the SUSTAIN pedal as matrix sources (mod.c MS_BEND, MS_SUS), appended */   /* L/RRY 1.1 (owner 2026-10-25: "we do not need to say controller; breath and foot is enough"): MIDI CC2 and CC4 as matrix sources, appended (mod.c MS_BREATH, MS_FOOT) */
 /* L/RRY phase 51 (mod.c MD_*): the destinations' stored keys (the unit's sound tool's names, the editor's VALUE_NAMES keys; the unit shows mod_dst_name's full words). A key of a freed number
  * names its L/RRY value; "-" a spare (not offered) */
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "NZPAN", "RGPAN", "DAPAN", "DBPAN", "RAT1",
@@ -90,7 +97,8 @@ static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN",
                                      "FMODE",
                                      "AATK", "ADEC", "ASUS", "AREL",
                                      "CUT2", "FRES2", "FDRV", "FBLND", "SUBLV", "DADRY",
-                                     "O1PAN", "O2PAN", "APAN", "BPAN", "SUB PAN", "DBDRY", "BDRV"};
+                                     "O1PAN", "O2PAN", "APAN", "BPAN", "SUB PAN", "DBDRY", "BDRV",
+                                     "DRIFT", "WARMTH"};   /* owner 2026-12-01: ANALOG DRIFT, ANALOG WARMTH (mod.c MD_DRIFT, MD_WARMTH) */
 
 /* ARP TARGET's names (atgt_bits below): the values stay 0 ALL, 1 OSC 1, 2 OSC 2 (saved patches load unchanged); 3 NOISE, 4 SUB, 5 RING added 2026-11-22 */
 static const char *const N_SDIR[] = {"FORWARD", "REVERSE", "PING PONG", "RANDOM"};   /* P_SDIR (core.h SDIR_*) */
@@ -156,6 +164,7 @@ static const param_desc_t TP[P_COUNT] = {
 #define MSLOT(k) [P_M##k##SRC] = PE("SRC" #k, N_MSRC, 0), [P_M##k##DST] = PE("DST" #k, N_MDST, 0), \
                  [P_M##k##AMT] = PD("AMT" #k, F_BIPCT, -64, 63, 0)
     MSLOT(1), MSLOT(2), MSLOT(3), MSLOT(4), MSLOT(5), MSLOT(6), MSLOT(7), MSLOT(8),
+    MSLOT(9), MSLOT(10), MSLOT(11), MSLOT(12),   /* owner 2026-12-01: 12 slots, 9..12 on the ids that were free (core.h MSLOT_TAB) */
 #undef MSLOT
     /* L/RRY: the free ids (core.h PL_*: P_ED_FX, OP ENV, the lane levels; the ones no L/RRY parameter
      * took yet): no label, no range, on no page, in no list; a stored value loads as 0 */
@@ -177,32 +186,20 @@ static const param_desc_t TP[P_COUNT] = {
     [P_L2POL] = PE("POL2", N_LPOL, 0),
     [P_ATGT] = PE("TRGT", N_ATG, 0),             /* ARP TARGET (SPEC 2.3): ALL, OSC 1, OSC 2, NOISE, SUB, RING */
     [P_SDIR] = PE("DIR", N_SDIR, 0),             /* the SEQUENCE's DIRECTION (owner 2026-11-22): FORWARD .. RANDOM, ARP 3/3 */
-    [P_FREE_88] = PFREE,
-    [P_FREE_89] = PFREE,
-    [P_FREE_90] = PFREE,
     [P_LSYNC] = PE("SYNC", N_LSYNC, 0),
     [P_LTRIG] = PE("TRIG", N_LTRIG, 1),    /* L/RRY 0.2.2: FREE by default (was NOTE); the sparse patch store keeps NOTE as its own default: upreset.c up_def */
     [P_LPOL] = PE("POL", N_LPOL, 0),
     [P_SQNT] = PE("QNTZ", N_ONOFF, 1),            /* ON: every step on its start, as before 1.2 */
     [P_SPRD] = PD("SPRD", F_PCT, 0, 127, 0),      /* #148: 0 = every voice on PAN, as before (fx.c mix_spread) */
-    [P_DADRY] = PD("DRY", F_PCT, 0, 127, 0),       /* DIRT A DRY (owner 2026-11-25, as the Teensy L/RRY): the unit's clean input added back after it; 0 = none */
+    [P_DADRY] = PD("DRY", F_PCT, 0, 127, 0),       /* DIRT A DRY (owner 2026-11-25; 2026-12-02 a true dry / wet: "If it's on 100%, that means it should be 100% dry"): 0 the dirt alone, 100 % the clean input alone, a crossfade between */
     [P_DBDRY] = PD("DRY", F_PCT, 0, 127, 0),       /* DIRT B DRY */
     [P_DRIFT] = PD("ANALOG DRIFT", F_PCT, 0, 127, 0),   /* ANALOG DRIFT (owner 2026-11-26, from DUELL 1.4; ROUTING K3): each voice its own tuning, cutoff and envelope times, the tuning wandering (voice.c drift_voice); 0 = not run */
     [P_WARMTH] = PD("ANALOG WARMTH", F_PCT, 0, 100, AW_DEF),   /* ANALOG WARMTH (owner 2026-11-26, from DUELL 1.4; ROUTING K4): the master's analog stage at this patch's value (fx.c warm_stage); 0 = not run */
-    [P_FREE_100] = PFREE,
+    [P_BGUARD] = PE("BASS GUARD", N_ONOFF, 0),   /* BASS GUARD (owner 2026-12-02: "Bass Guard it's called. Default on for leads and basses."; VOICE 2/2 K4): ON keeps the bass under a resonant TWIN LADDER and a negative TWIN COMB, and under DIRT FOLD (lrry_voice.c LK_BK); OFF the stages as before, bit for bit (a classic ladder's thinning). OFF by default (an INIT patch, every category but LEAD and BASS); the LEAD and BASS patches are ON (tools/gen_lrry_sounds.py). Saved with the patch, never morphs */
     [P_BLEND] = PD("BLEND", F_BIPCT, -64, 63, 0), /* TWIN FILTER BLEND (id 101, was the filter TYPE): -64 filter 1 alone, 0 both, +63 filter 2 alone */
     [P_ESYNC] = PE("ESYNC", N_ONOFF, 0),          /* 1.5 (#175): OFF = ATK DEC REL in ms, as before (voice.c esync) */
-    [P_FREE_103] = PFREE,
-    [P_FREE_104] = PFREE,
-    [P_FREE_105] = PFREE,
     [P_CUT2] = {"CUTOFF", F_INT, -63, 82, 0, 0, 0}, /* TWIN FILTER CUTOFF 2 (id 106, was the retired DUCK NOTE, 0.2.24 / 0.2.25's EQ switch): ONE stored value with two meanings (tw_desc): LINK on = OFFSET -63..+63 dial steps from filter 1's cutoff, LINK off = CUTOFF 0..82, on COMB TUNE -24..+24 semitones; the stored range is all of them */
-    [P_FREE_107] = PFREE,
-    [P_FREE_108] = PFREE,
     [P_TRIM] = PD("TRIM", F_DB, 0, 127, 104),      /* 0.2.19: the PATCH TRIM (core.h), on the id of the legacy DUCK HOLD (0.2.5, never read); the old default level */
-    [P_FREE_110] = PFREE,
-    [P_FREE_111] = PFREE,
-    [P_FREE_112] = PFREE,
-    [P_FREE_113] = PFREE,
     /* L/RRY: ENV 2 DEST and LFO 2 DEST (the classic arrangement, SPEC 2.4): ENV 2 / LFO 2's own depths, ENV 1 DEST's and LFO 1
      * DEST's units and ranges (voice.c track_render adds them where ENV 1's and LFO 1's go). Default 0: every stored sound
      * loads as before (a store without them takes the default); a new sound sets ENV 2 FLT (+40) itself */
@@ -227,7 +224,7 @@ static const param_desc_t XTP[NX] = {
     [X_SUBLVL] = PD("LEVEL", F_PCT, 0, 127, 0),    /* SUB LEVEL: 0 = not run */
     [X_SUBOCT] = PE("OCTAVE", N_SUBOCT, 1),        /* -2, -1, 0 stored 0..2; -1 */
     [X_SUBWAVE] = PE("WAVE", N_SUBWAVE, 0),
-    [X_SUBBAL] = PD("BAL", F_BUS, -64, 63, 0),   /* SUB BAL: the SUB's A / B balance like every other source's BUS, 0 = the middle, both buses (owner 2026-11-29: "Make the sub oscillator in the middle"; was 0..127 with 0 = bus A only, 2026-11-23); was SUB HARMONICS (never played) */
+    [X_SUBBAL] = PD("BAL", F_SBUS, -64, 63, 0),   /* (owner 2026-12-02: "one knob ... on the left A, on the middle B, and on the right C. When you are in between A and B, it's a blend of A and B. When you are between B and C, it's a blend of C and B": -64 bus A, 0 bus B, +63 bus C, the clean bus after every filter and DIRT (lrry_param.c); 0 is B, the knob's middle); before: A / BOTH / B like every source's BUS, owner 2026-11-29; was SUB HARMONICS, never played) */
     [X_CYMODE] = PE("MODE", N_CYMODE, 0),          /* LOOP (the cycling one) / ONCE */
     [X_CYRISE] = PD("RISE", F_TIME, 0, 127, 10),   /* the ATK time table; note values with SYNC on (xdesc) */
     [X_CYFALL] = PD("FALL", F_TIME, 0, 127, 70),   /* the DEC time table */
@@ -365,9 +362,9 @@ static const param_desc_t GP[G_COUNT + 7u] = {
     /* MIDI IN's routing, edited on GLO > MIDI K3 (L/RRY 0.1; MENU > MIDI > MIDI IN in 1.2..1.5, up to 1.1.5 GLO > SYSTEM ROUT),
      * stored with the project as before. (was "--": stored 0 = CH1-4, as MIDI IN always was) */
     [G_ROUTE] = PE("ROUT", N_ROUTE, 0),
-    [G_DMODE] = PE("MODE", N_DMODE, DMD_DIGITAL),   /* 0.2.16 (on the id of the old, unused G_INFO): the delay's mode, DIGI(TAL) (the plain delay, as ever) / PING(-PONG) / RAND(OM) / OCT+ (UP) */
+    [G_DMODE] = PE("MODE", N_DMODE, DMD_DIGITAL),   /* 0.2.16 (on the id of the old, unused G_INFO): the delay's mode, DIGI(TAL) / PING(-PONG) (2026-12-02: both stereo; RAND and OCT+ gone) */
     [G_FREE16] = PFREE,                          /* (unused) */
-    [G_SHMOD] = PD("MOD", F_PCT, 0, 100, 0),   /* 0.2.19 (on the id of the old, never shown G_NAME): SHIM's drift of the return's pitch, 0 = off (the old SHIM, bit for bit) */
+    [G_SHMOD] = PD("MOD", F_PCT, 0, 100, 0),   /* 0.2.19 (on the id of the old, never shown G_NAME): SHIM's drift of the return's pitch. SHIM is gone (2026-12-02): on no page, read by nothing; the id stays */
     [G_FREE18] = PFREE,                          /* (unused) */
     [G_FREE19] = PFREE,                          /* (unused) */
     [G_FREE20] = PFREE,                          /* (unused) */
@@ -375,72 +372,41 @@ static const param_desc_t GP[G_COUNT + 7u] = {
     [G_CLRSEQ] = PE("CLRSQ", N_GO, 0),
     [G_INITSND] = PE("INIT", N_GO, 0),
     /* the reverb's model on the REVERB page: the id of the old GM drum channel (G_DRCH, inert since 1.0) */
-    [G_RTYPE] = PE("TYPE", N_RTYPE, 2),         /* HALL at power-on since 1.2 (ROOM before; projects keep theirs) */
+    [G_RTYPE] = PE("TYPE", N_RTYPE, 2),         /* HALL at power-on since 1.2 (ROOM before; projects keep theirs). 2026-12-02: ROOM, HALL, PLATE (rtype_run above) */
     /* inert: they set the GM drum part (level, reverb send), which is gone (no drums). On no page; kept so the ids and G_COUNT, which the project format and the
      * editor protocol depend on, do not move */
     [G_PINGSPREAD] = PD("SPREAD", F_PCT, 0, 100, 100),   /* L/RRY: the id of the old GM drum part's level; 100 = full left / right, as PING-PONG ran */
     /* G_FREE26 (0.2.16): the delay's PING-PONG switch was here, it is the MODE PING-PONG now (G_DMODE); 0.2.19: SHIM's PITCH (G_SHPITCH) */
-    [G_SHPITCH] = PE("PITCH", N_SHP, SHP_UP),
+    [G_SHPITCH] = PE("PITCH", N_SHP, SHP_UP),     /* (SHIM is gone 2026-12-02: on no page, read by nothing; the id stays) */
     [G_CHS] = PE("HISS", N_ONOFF, 1),
     [G_WD] = PD("WIDTH", F_PCT, 0, 200, WD_DEF),                  /* 0.2.23: the master stereo width (WIDTH page, song.ms[0], a device setting): 0 mono .. 100 as it is .. 200 %; shown as its value */
     [G_BM] = PD("BMONO", F_BMONO, 0, BM_N, BM_DEF),   /* 0.2.19: BASS MONO (the full name: the editor, the header, the help), the pseudo id past the stored globals (core.h G_BM): song.bm, MASTER K1; "OFF" or the Hz; 0.2.24: a unit setting, 200 Hz by default */
 };
 
-/* DELAY MODE (core.h G_DMODE): the mode the delay RUNS in as the UI knows it: the stored mode (a value past OCT UP: DIGITAL). a part's own side, all mono: DIGI and PING the plain delay, RAND and OCT+ the events, centred) */
+/* DELAY MODE (core.h G_DMODE): the mode the delay RUNS in as the UI knows it: DIGITAL, or PING-PONG for 1 and anything past it (a stored RANDOM or OCT UP, gone 2026-12-02: fx.c dly_mode_run) */
 static uint32_t dly_mode_ui(void)
 {
-    uint32_t m = (uint32_t)song.g[G_DMODE];
-    return m >= DMD_N ? (uint32_t)DMD_DIGITAL : m;
+    return song.g[G_DMODE] >= DMD_PING ? (uint32_t)DMD_PING : (uint32_t)DMD_DIGITAL;
 }
 /* 1: the delay has its MODE card in the output mode now */
 static uint32_t dly_modes_here(void) { return 1; }
-/* 1 while the delay RUNS in an event mode (RANDOM, OCT UP) as the UI knows it */
-static uint32_t dly_ev_ui(void) { uint32_t m = dly_mode_ui(); return m == DMD_RAND || m == DMD_OCTUP; }
-/* in RANDOM and OCT UP the MDEPTH card (G_DMDEP, the delay's modulation depth) is CHANCE: the share of the clock edges that fire an event (stored in the same
- * id: a DEPTH of 40 is a CHANCE of 40 %); RATE does nothing there (dly_mode_why) */
-static const param_desc_t DMD_CHANCE = PD("CHANCE", F_PCT, 0, 100, 0);
 static const param_desc_t *glob_desc(uint32_t id)
 {
-    return id == G_DMDEP && dly_ev_ui() ? &DMD_CHANCE : &GP[id];
+    return &GP[id];
 }
 /* why the delay's card for song.g[id] does nothing in this mode (<= 7 characters; 0: it works). Only what a selection makes impossible (owner rule):
- *  - MRATE (the delay's modulation rate, fx_bus.c dly_mod: DIGITAL and PING-PONG only; the event modes have none) in RANDOM / OCT UP: the mode's name;
- *  - SPREAD (the width of the side: PING-PONG's repeats and the events') in DIGITAL: the plain delay has no side, "DIGI" */
+ *  - SPREAD (the width of PING-PONG's repeats) in DIGITAL: "DIGI" */
 static const char *dly_mode_why(uint32_t id)
 {
-    uint32_t m = dly_mode_ui();
-    if (id == G_DMRATE && dly_ev_ui())
-        return N_DMODE[m];
-    if (id == G_PINGSPREAD && m == DMD_DIGITAL)
+    if (id == G_PINGSPREAD && dly_mode_ui() == DMD_DIGITAL)
         return N_DMODE[DMD_DIGITAL];
     return 0;
 }
 
-/* the stored MODE in full ("DIGITAL", "PING-PONG", "RANDOM", "OCTAVE UP"; a value past that: DIGITAL): the header says it when MODE is turned */
+/* the MODE in full ("DIGITAL", "PING-PONG"): the header says it when MODE is turned */
 static const char *dly_mode_full(void)
 {
-    uint32_t m = (uint32_t)song.g[G_DMODE];
-    return N_DMODE_FULL[m >= DMD_N ? (uint32_t)DMD_DIGITAL : m];
-}
-
-/* A switch of MODE (the card's turn, its reset, ui_input.c; was: the value before). Into RANDOM / OCT UP with CHANCE (G_DMDEP) at 0: CHANCE starts at DMD_CHANCE_DEF and
- * dmd_auto remembers that the unit set it (returns 1: the caller says it). Back to DIGITAL / PING-PONG with that value untouched: the DEPTH of the delay's modulation goes back to
- * 0, so the delay sounds as it did before the visit (the same stored value is both). A DEPTH that was not 0 is left as it is (it becomes the CHANCE, or stays the
- * modulation). Any turn of that card clears dmd_auto (ui_input.c). Not stored: after a restart the value stays as it is */
-static uint8_t dmd_auto;
-static uint32_t dly_mode_changed(int32_t was)
-{
-    uint32_t ev_now = song.g[G_DMODE] == DMD_RAND || song.g[G_DMODE] == DMD_OCTUP, ev_was = was == DMD_RAND || was == DMD_OCTUP;
-    if (ev_now && !ev_was && song.g[G_DMDEP] == 0) {
-        song.g[G_DMDEP] = DMD_CHANCE_DEF;
-        dmd_auto = 1;
-        return 1;
-    }
-    if (!ev_now && ev_was && dmd_auto && song.g[G_DMDEP] == DMD_CHANCE_DEF)
-        song.g[G_DMDEP] = 0;
-    if (!ev_now)
-        dmd_auto = 0;
-    return 0;
+    return N_DMODE_FULL[dly_mode_ui()];
 }
 
 /* ARP TARGET (SPEC 2.3, P_ATGT): 0 ALL is the classic arp (a note per step); 1 .. 5 (OSC 1, OSC 2, NOISE, SUB, RING) keeps one voice per held
@@ -481,15 +447,15 @@ static const param_desc_t *param_desc_of(uint32_t id)
 /* a stored value as the parameter takes it (projects, patches, motion): inside d's range */
 static int32_t param_fit(const param_desc_t *d, int32_t v)
 {
-    return clamp(v, d->min, d->max);
+    if (d == &GP[G_RTYPE])
+        return (int32_t)rtype_run(v);                   /* (2026-12-02: a stored SPRING loads as PLATE, SHIM and RESO as HALL) */
+    return clamp(v, d->min, d->max);                    /* (G_DMODE: a stored RANDOM or OCT UP is past the list's end: PING-PONG) */
 }
 
-/* v is a value a knob passes over (none since the retired SLOT list) */
+/* v is a value a knob passes over: REVERB TYPE's SPRING, SHIM and RESO (gone 2026-12-02; their codes stay, rtype_run) */
 static int enum_skip(const param_desc_t *d, int32_t v)
 {
-    (void)d;
-    (void)v;
-    return 0;
+    return d == &GP[G_RTYPE] && v >= 1 && v <= 4 && v != 2;
 }
 /* a knob moved an F_ENUM from `from` to v: past any value it skips in that direction; with none left to the end, the
  * last one it does not skip on the way from `from` (else `from`) */
@@ -510,7 +476,7 @@ static const uint8_t DIV_ORDER[17] = {9, 8, 7, 13, 6, 14, 11, 0, 15, 10, 1, 16, 
 /* 4BAR 2BAR 1/1 1/2D 1/2 1/4D 2T 1/4 1/8D 4T 1/8 1/16D 8T 1/16 16T 1/32 32T (by length) */
 static const uint8_t LSYNC_ORDER[18] = {0, 1, 2, 3, 14, 4, 15, 12, 5, 16, 11, 6, 17, 7, 8, 9, 10, 13};   /* OFF, then the same */
 /* the matrix lists, grouped on the knob (stored indices stay: the later ones were appended) */
-static const uint8_t MSRC_ORDER[17] = {0, 2, 11, 14, 1, 12, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16};   /* OFF AENV ENV2 CYCLE LFO1 LFO2 VEL..SLEW MORPH BREATH FOOT (CYCLE after ENV 2: the envelopes together; L/RRY phase 51: no DUCK) */
+static const uint8_t MSRC_ORDER[19] = {0, 2, 11, 14, 1, 12, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 18};   /* (owner 2026-12-01: BEND, SUSTAIN after FOOT) */   /* OFF AENV ENV2 CYCLE LFO1 LFO2 VEL..SLEW MORPH BREATH FOOT (CYCLE after ENV 2: the envelopes together; L/RRY phase 51: no DUCK) */
 /* L/RRY phase 51 (owner: "populate the matrix the way L/RRY does", destinations by group as L/RRY's change list 2026-10-28 section D; MDST_GRP below names the groups): the DESTINATION knob steps
  * OFF; PITCH: PITCH, LFO 1 DEPTH, OSC 1 COARSE, OSC 1 FINE, OSC 2 COARSE, OSC 2 FINE;
  * FILTER: MULTI CUTOFF, MULTI RES, MULTI MODE, TWIN CUTOFF, TWIN RES, DIRT A DRIVE, DIRT A LEVEL, DIRT B DRIVE, DIRT B LEVEL, ROUTING BLEND, OSC 1 / OSC 2 / NOISE / RING BUS;
@@ -518,10 +484,10 @@ static const uint8_t MSRC_ORDER[17] = {0, 2, 11, 14, 1, 12, 3, 4, 5, 6, 7, 8, 9,
  * ENGINE: TIMBRE, OSC 1 LEVEL, OSC 2 LEVEL, SUB LEVEL, NOISE LEVEL, RING LEVEL, OSC 1's model controls, OSC 2's; AMP ENV: ATTACK DECAY SUSTAIN RELEASE; FILTER ENV: ATTACK DECAY SUSTAIN RELEASE, MULTI CUTOFF;
  * LFO: LFO 1 RATE, LFO 1 LEVEL, LFO 2 RATE, LFO 2 LEVEL (offered again 2026-11-24); EFFECTS: CHORUS MIX, DELAY MIX, DELAY FEEDBACK, REVERB MIX (the chain's order, owner 2026-11-24); then the spares (never offered). Only the order: every number keeps its meaning.
  * The PARAMETER LOCKS list (ui_events.c) and the editor (labels.js MATRIX_GROUPS, layout.json "order") follow this order */
-static const uint8_t MDST_ORDER[64] = {0,
-                                       1, 11, 26, 27, 28, 29,
+static const uint8_t MDST_ORDER[66] = {0,
+                                       1, 11, 26, 27, 28, 29, 64,   /* (owner 2026-12-01: ANALOG DRIFT, the tuning's drift, ends PITCH; ANALOG WARMTH ends AMP) */
                                        2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41,   /* (DIRT A DRIVE LEVEL DRY, DIRT B DRIVE LEVEL DRY: 2026-11-25) */
-                                       4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9,
+                                       4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65,
                                        3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17,
                                        47, 48, 49, 50,
                                        32, 33, 34, 35, 36,
@@ -530,7 +496,7 @@ static const uint8_t MDST_ORDER[64] = {0,
 _Static_assert(sizeof MDST_ORDER == NELEM(N_MDST) && sizeof MSRC_ORDER == NELEM(N_MSRC), "the matrix lists' knob order: every value once");
 /* the destinations' groups along the DESTINATION knob (L/RRY's change list 2026-10-28 section D; L/RRY phase 51, mod.c MD_*): index the stored destination number, entry the group in MDST_GRPNAME.
  * The effects' groups (INSERT, DUCK, PART FX, CHORUS, DELAY, REVERB, SPACE) are gone with their destinations. The MATRIX page's rows (ui_graph.c graph_mod_new) and the tests read it */
-static const uint8_t MDST_GRP[64] = {
+static const uint8_t MDST_GRP[66] = {
     0, 1, 2, 4, 3, 3, 3, 3, 3, 3,       /*  0 OFF, PITCH, MULTI CUTOFF, TIMBRE (ENGINE), AMP LEVEL, PAN, NOISE PAN, RING PAN, DIRT A PAN, DIRT B PAN (AMP, as L/RRY's PAN) */
     7, 1,                               /* 10 LFO 1 RATE, 11 LFO 1 DEPTH (the pitch's) */
     4, 4, 4, 4, 4, 4, 4, 4,             /* 12 .. 17 OSC 1 / OSC 2's model controls, 18 OSC 1 LEVEL, 19 OSC 2 LEVEL (as SUB LEVEL) */
@@ -542,7 +508,8 @@ static const uint8_t MDST_GRP[64] = {
     5, 5, 5, 5,                         /* 47 .. 50 AMP ENV ATTACK, DECAY, SUSTAIN, RELEASE */
     2, 2, 2, 2,                         /* 51 TWIN CUTOFF, 52 TWIN RES, 53 DIRT A DRIVE (L/RRY's FILTER DRIVE), 54 FILTER BLEND */
     4, 2,                               /* 55 SUB LEVEL, 56 DIRT A DRY (FILTER, beside its LEVEL; 2026-11-25) */
-    3, 3, 3, 3, 3, 2, 2};               /* 57 .. 61 OSC 1 PAN, OSC 2 PAN, MULTI FILTER PAN, TWIN FILTER PAN, SUB PAN, 62 DIRT B DRY, 63 DIRT B DRIVE (FILTER) */
+    3, 3, 3, 3, 3, 2, 2,                /* 57 .. 61 OSC 1 PAN, OSC 2 PAN, MULTI FILTER PAN, TWIN FILTER PAN, SUB PAN, 62 DIRT B DRY, 63 DIRT B DRIVE (FILTER) */
+    1, 3};                              /* 64 ANALOG DRIFT (PITCH), 65 ANALOG WARMTH (AMP) (owner 2026-12-01) */
 static const char *const MDST_GRPNAME[9] = {"", "PITCH", "FILTER", "AMP", "ENGINE", "AMP ENV", "FILTER ENV", "LFO", "EFFECTS"};
 /* rule B1 (owner): the categories whose word is NOT repeated in the item under it: the row says AMP ENV over ATTACK, FILTER ENV over DECAY.
  * The other categories keep their items' own names as the owner decided them (PITCH, AMP LEVEL, FILTER BLEND, LFO 1 RATE: change list section H 2 .. 4) */
@@ -563,6 +530,24 @@ static int32_t enum_rank(const param_desc_t *d, int32_t v)   /* v's place in the
         if (o[r] == v - d->min)
             break;
     return o ? r + d->min : v;
+}
+/* the options the knob reaches (enum_skip's left out: REVERB TYPE's gone SPRING, SHIM, RESO) and v's place among them, in the shown order: a CHOICE's segment bar
+ * (ui_draw.c; 2026-12-02: REVERB TYPE shows three options, not six) */
+static uint32_t enum_shown_n(const param_desc_t *d)
+{
+    int32_t w;
+    uint32_t n = 0;
+    for (w = d->min; w <= d->max; w++)
+        n += !enum_skip(d, w);
+    return n;
+}
+static uint32_t enum_shown_i(const param_desc_t *d, int32_t v)
+{
+    int32_t w, r = enum_rank(d, v);
+    uint32_t i = 0;
+    for (w = d->min; w <= d->max; w++)
+        i += !enum_skip(d, w) && enum_rank(d, w) < r;
+    return i;
 }
 /* a knob turned `steps` (signed) from v: clamped, over the shown order, past aliases (enum_step) */
 static int32_t param_turn(const param_desc_t *d, int32_t v, int32_t steps)
@@ -617,9 +602,7 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
         fmt_int(val, (v * 99 + 63) / 127);
         break;
     case F_PAN:                                     /* owner 2026-11-18: left, center, right, no percent; 2026-11-24 (as the editor): L23, >C<, R52 (the F_BIPCT scale, no space) */
-    case F_BUS:                                     /* owner 2026-11-24 (layout A): a source's BUS, A100 .. BOTH .. B100 (bus A below 0: lrry_param.c); SUB BUS 0..127, BOTH at 64 */
-        if (d->fmt == F_BUS && d->min == 0)
-            v -= 64;
+    case F_BUS:                                     /* owner 2026-11-24 (layout A): a source's BUS, A100 .. BOTH .. B100 (bus A below 0: lrry_param.c) */
         if (!v) {
             str_cpy(val, d->fmt == F_BUS ? "BOTH" : ">C<", PV_LEN);
         } else {
@@ -627,6 +610,24 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
             fmt_int(t, v > 0 ? v * 100 / 63 : -v * 100 / 64);
             val[0] = d->fmt == F_BUS ? (v > 0 ? 'B' : 'A') : v > 0 ? 'R' : 'L';
             str_cpy(val + 1, t, 7);
+        }
+        fmt_named = 1;
+        break;
+    case F_SBUS:                                    /* the SUB's BUS (owner 2026-12-02): A at the left end, B in the middle, C at the right end; in between the blend, each bus's share: A40 B60, B70 C30 */
+        if (v <= -64 || !v || v >= 63) {
+            str_cpy(val, v <= -64 ? "A" : v ? "C" : "B", PV_LEN);
+        } else {
+            int32_t o = v < 0 ? -v * 100 / 64 : v * 100 / 63, n = 100 - o;   /* o: the share of the end bus (A or C), n: B's */
+            char t[8];
+            if (!o) o = 1, n = 99;
+            if (!n) n = 1, o = 99;
+            unsigned l;
+            val[0] = v < 0 ? 'A' : 'B';
+            fmt_int(val + 1, v < 0 ? o : n);
+            l = str_len(val);
+            val[l++] = ' ', val[l++] = v < 0 ? 'B' : 'C';
+            fmt_int(t, v < 0 ? n : o);
+            str_cpy(val + l, t, PV_LEN - l);
         }
         fmt_named = 1;
         break;
@@ -855,7 +856,7 @@ static const page_t PAGES[] = {
     {"LFO 2", FAM_LFO, SC_TRACK, GR_LFO, {P_L2WAVE, P_L2RATE, P_L2SYNC, P_L2FADE}},   /* L/RRY: LFO 2, a matrix source */
     {"LFO 2 TRIG", FAM_LFO, SC_TRACK, GR_LFO, {P_L2TRIG, P_L2PHASE, P_L2POL, XW_BASE + X_LFO2LVL}},   /* L/RRY 1.1: K4 LEVEL, the LFO's master depth */
     {"LFO 2 DEST", FAM_LFO, SC_TRACK, GR_LFO, {XW_BASE + X_LFO2, XW_BASE + X_L2RES2, XW_BASE + X_L2FAPAN, XW_BASE + X_L2BLD}},   /* L/RRY phase 51: K3 MULTI FILTER PAN (was MULTI MODE: a choice of four in L/RRY) */   /* L/RRY 1.1 (owner): TWIN CUTOFF (the stored X_LFO2, also on TWIN MOD), TWIN RES, MULTI MODE, FILTER BLEND. The old PITCH / MULTI CUTOFF / TIMBRE cards are gone and no longer act (P_L2PIT / P_L2FLT / P_L2SHP stay stored ids, never read; the matrix reaches the same destinations) */
-    {"MATRIX", FAM_LFO, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},   /* KNOB 1: the slot, 1..8 (mod_ui_slot; owner 2026-11-24: one page, was MATRIX 1-4 and 5-8) */
+    {"MATRIX", FAM_LFO, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},   /* KNOB 1: the slot, 1..12 (mod_ui_slot; 12 since 2026-12-01; owner 2026-11-24: one page, was MATRIX 1-4 and 5-8) */
     /* FAM_FX (0.2.21: only the PART's own pages) in the order the sound flows (fx.c mix_part): the part's DIST (FX page, KNOB 1) -> INSERT -> EQ -> DUCK -> level, pan and the
      * sends (FX page KNOBS 2-4); the global buses (CHORUS, the delay, the REVERB) are GLO's pages now, and the second page here, SEND FX, shows the part's three sends beside them */
     {"SEND FX", FAM_FX, SC_FXSUM, GR_FXSUM, {0xFF, 0xFF, 0xFF, 0xFF}},   /* 0.2.22 (owner): the FX family's SECOND page (after FX, before INSERT 1/2), part-scoped (only the selected part's badge): K1 CHORUS, K2 DELAY, K3 REVERB show THIS part's send level (P_CHOR, P_DLY, P_REV: the FX page edits them) and what the global effect is (delay mode and time, reverb type and size); K4 no card. A twist of K1 / K2 / K3 jumps to GLO's CHORUS / DELAY 1/2 / REVERB (ui_input.c fxsum_knob), no value changes */
@@ -907,7 +908,7 @@ static const page_t PAGES[] = {
     {"VOICE 1/2", FAM_GLO, SC_TRACK, GR_NONE, {P_VOICE, P_PRIO, P_DETUNE, P_TRANS}},   /* 0.2.18, top-down: how the voices are used (MODE, PRIORITY, DETUNE); L/RRY 1.1 (owner 2026-10-27): K4 TRANSPOSE,
                                                                              * -24..+24 semitones, STORED WITH THE PATCH (ui.c param_kept no longer keeps it: a bass patch recalls at -24, a lead at 0; was the part's, on the CHORD page). T0227 (owner): VOICE ALLOCATION is no
                                                                              * control any more: the voices always rotate (voice.c voice_alloc; the stored P_ALLOC byte stays in the formats, ignored) */
-    {"VOICE 2/2", FAM_GLO, SC_TRACK, GR_NONE, {P_GLMODE, P_GLIDE, P_TRIM, 0xFF}},   /* 0.2.18: the glide (GLMOD, GLD), then the stereo end: SPRD (#148); 0.2.19: and the sound's output last, its TRIM (the PATCH TRIM, stored with the
+    {"VOICE 2/2", FAM_GLO, SC_TRACK, GR_NONE, {P_GLMODE, P_GLIDE, P_TRIM, P_BGUARD}},   /* K4 BASS GUARD (owner 2026-12-02: per patch, VOICE 2/2 KNOB 4) */   /* 0.2.18: the glide (GLMOD, GLD), then the stereo end: SPRD (#148); 0.2.19: and the sound's output last, its TRIM (the PATCH TRIM, stored with the
                                                                              * patch; the player's MIXER LEVEL is the MIXER page's K4). PAN, a mixer setting a sound load leaves alone (ui.c param_kept), left this page: it is the MIXER's K2 (and the editor's part header) */
     /* 2026-11-22 (owner: "effects saved with the patch"): CHORUS .. STEREO MASTER are the patch's now (core.h FXP_ID): the FX family's last pages, after FX (the send levels).
      * Scope SC_GLOBAL stays: the cards edit song.g, the live values a load fills from the patch (ui.c fxp_put) */
@@ -915,7 +916,7 @@ static const page_t PAGES[] = {
     {"DELAY 1/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DMODE, G_DTIME, G_DFDBK, G_DCOLOR}},   /* 0.2.16, top-down: MODE first, then the loop: TIME, FDBK, COLR */
     {"DELAY 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_PINGSPREAD, G_DMRATE, G_DMDEP, GP_MIX + 1u}},   /* SPREAD (PING-PONG, RANDOM, OCT UP), the delay's MODULATION RATE, DEPTH (CHANCE in RANDOM / OCT UP), MIX last (2026-11-23: the one MIX, P_DLY) */
     {"REVERB 1/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, G_RLOCUT}},   /* K4 LOCUT (0.2.14); TYPE: ROOM / SPRING / HALL / SHIM / RESO / PLATE */
-    {"REVERB 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_SHPITCH, G_SHMOD, GP_MIX + 2u, 0xFF}},   /* 0.2.19: SHIMMER's PITCH (UP, DOWN, BOTH), MOD (their cards only while TYPE is SHIMMER: ui_draw.c card_hidden_vp); 2026-11-23: K3 the reverb's MIX (no empty slot before it, A1), so the page is always there */
+    {"REVERB 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {0xFF, 0xFF, GP_MIX + 2u, 0xFF}},   /* (2026-12-02: SHIM is gone, so its PITCH and MOD cards; the MIX stays on K3 where it was) */   /* 0.2.19: SHIMMER's PITCH (UP, DOWN, BOTH), MOD (their cards only while TYPE is SHIMMER: ui_draw.c card_hidden_vp); 2026-11-23: K3 the reverb's MIX (no empty slot before it, A1), so the page is always there */
     {"MODULES", FAM_GLO, SC_MODS, GR_MODS, {0xFF, 0xFF, 0xFF, 0xFF}},   /* L/RRY 0.2.14 (owner): K1 ARP, K2 SEQ, K3 SENDS, each ON / OFF (core.h MODS_*) */
     {"MIDI", FAM_GLO, SC_MIDI, GR_MIDI, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"MIDI LEARN", FAM_GLO, SC_MIDI, GR_MLEARN, {0xFF, 0xFF, 0xFF, 0xFF}},
@@ -966,7 +967,7 @@ static int page_global(const page_t *pg)
 {
     return pg->scope == SC_SCALE || (pg->fam == FAM_GLO && pg->scope != SC_TEST);
 }
-static uint8_t mod_ui_slot;      /* the MATRIX page: the slot KNOB 1 chose, 0..7 (owner 2026-11-24: one page); KNOB 2..4 edit it */
+static uint8_t mod_ui_slot;      /* the MATRIX page: the slot KNOB 1 chose, 0..NMSLOT - 1 (owner 2026-11-24: one page; 2026-12-01: 12 slots); KNOB 2..4 edit it */
 /* a MOD page's first slot (0: MOD, 4: MOD 2) */
 static uint8_t mod_ui_top;       /* the MATRIX page's first shown row, 0..4: the four rows scroll one slot at a time with KNOB 1 (owner 2026-11-24: "a scroll, not a swap page") */
 static uint32_t mod_page_base(const page_t *pg)   /* the four rows the MATRIX page draws: a window that follows the chosen slot one row at a time */
@@ -1039,8 +1040,8 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = id == G_CHS ? &song.chs : id == G_BM ? &song.bm : id >= G_WD ? &song.ms[0] : &song.g[id];   /* (G_BM, 0.2.19, G_CT .. G_CL, 0.2.21, G_WD, 0.2.23: past the stored globals) */
         return glob_desc(id);
     }
-    if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
-        id += 3u * mod_ui_slot;
+    if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown (owner 2026-12-01: slots 9..12 on other ids, core.h MSLOT_TAB) */
+        id = MSLOT_TAB[mod_ui_slot % NMSLOT][(id - P_M1SRC) % 3u];
     *valp = &TSEL->p[id];
     if (pg->scope == SC_TRACK && pg->id[0] == P_KTRK && (id == P_E2FLT || id == P_LD_FLT || id == P_L2FLT))
         return &KT_FLT[id == P_L2FLT ? 2u : id == P_LD_FLT ? 1u : 0u];

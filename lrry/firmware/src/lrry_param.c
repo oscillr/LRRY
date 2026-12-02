@@ -158,14 +158,26 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     P->sub_tg[0] = P->sub_tg[1] = LRRY_ONE;             /* SUB PAN (phase 50): a mono source, the pan law; the centre applies no gain */
     if (pq[LS_N])
         lrry_pan_mono(pq[LS_N], &P->sub_tg[0], &P->sub_tg[1]);
-    {                                                   /* SUB BAL: -64 bus A only, 0 both (the middle, as every source's BUS; owner 2026-11-29), 63 bus B only;
-                                                         * the sources' law (serial: the share sent on to B). FILTER BLEND does not move it */
-        int32_t b = LRRY_PAN_Q15(clamp(XV(t, X_SUBBAL), -64, 63)) * 8192;
-        P->sub_ab[0] = b <= 0 ? LRRY_ONE : LRRY_ONE - b;
-        P->sub_ab[1] = P->f_serial ? (b > 0 ? b : 0) : (b >= 0 ? LRRY_ONE : LRRY_ONE + b);
+    {                                                   /* SUB BUS (owner 2026-12-02: "one knob. That knob has on the left A, on the middle B, and on the right C. When you are in between A and B,
+                                                         * it's a blend of A and B. When you are between B and C, it's a blend of C and B"): -64 bus A only, 0 bus B only, +63 bus C only (the clean bus:
+                                                         * the SUB's share joins the voice after the whole LAYOUT, no filter, no DIRT: lrry_voice.c); in between a straight crossfade, the shares add to 1
+                                                         * (the SUB's loudness is its LEVEL). SERIAL: bus A goes on through B, B's share enters B directly. FILTER BLEND does not move it. */
+        int32_t v = clamp(XV(t, X_SUBBAL), -64, 63);
+        P->sub_c = 0;
+        if (v <= 0) {
+            int32_t a = v <= -64 ? LRRY_ONE : (int32_t)(((int64_t)LRRY_ONE * -v) / 64);
+            P->sub_ab[0] = a;
+            P->sub_ab[1] = LRRY_ONE - a;
+        } else {
+            int32_t c = v >= 63 ? LRRY_ONE : (int32_t)(((int64_t)LRRY_ONE * v) / 63);
+            P->sub_ab[0] = 0;
+            P->sub_ab[1] = LRRY_ONE - c;
+            P->sub_c = c;
+        }
     }
     P->fa_mode = (uint8_t)clamp(p[P_FREEC], 0, UF_HP);   /* L/RRY's blend, 0 .. 127 */
     P->fa_p24 = p[P_FREED] == 2;
+    P->bguard = p[P_BGUARD] != 0;                         /* BASS GUARD (owner 2026-12-02; lrry_voice.c LK_BK) */
     P->fa_res = clamp(p[P_FREEB], 0, 127);
     P->fa_always = P->fa_mode != 0 || P->fa_res > 0;    /* (L/RRY's bypass: MODE LP with the effective cut at the open end. 2026-11-26, owner "yes, fix it": not with RESONANCE above 0:
                                                          * a resonant filter at the open end is not the same as none, and switching it off and on as the cut crossed the open end was a jump
@@ -189,7 +201,7 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
         else if (dt)
             P->d_drive[s] = 16777216 + ds * LRRY_DRV_STEP;
         P->d_lvl[s] = clamp(XV(t, s ? X_DBLVL : X_DALVL), 0, 127) * LRRY_K127;
-        P->d_dry[s] = dt ? clamp(p[s ? P_DBDRY : P_DADRY], 0, 127) * LRRY_K127 : 0;   /* DIRT A / B DRY (owner 2026-11-25) */
+        P->d_dry[s] = dt ? clamp(p[s ? P_DBDRY : P_DADRY], 0, 127) * LRRY_K127 : 0;   /* DIRT A / B DRY (owner 2026-11-25; 2026-12-02 a true dry / wet: lrry_voice.c) */
         lrry_pan_set(&P->pd[s], pq[LS_N + 3 + s]);
         P->any_dirt |= dt != 0;
     }

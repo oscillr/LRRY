@@ -1,10 +1,35 @@
-# L/RRY 0.2.1 beta
+# L/RRY 0.3.0 beta
 
 **Try it first in your browser:** <https://oscillr.github.io/LRRY/emu/>  
 **Best with headphones:** L/RRY lives in stereo.  
 **Install:** <https://oscillr.github.io/LRRY/install/> (Chrome or Edge, USB, back up first)
 
 > **A personal note.** L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.
+
+## New in 0.3.0
+- **True stereo effects:** CHORUS, DELAY and REVERB keep and build on the stereo soundscape.
+- **BASS GUARD and SUB BUS:** keep your basses protected. The BASS GUARD switch keeps the low end under a resonant LADDER filter, a COMB filter or DIRT FOLD. The SUB BUS lets the sub bass go around the filters and distortion, so it stays clean.
+- **12 matrix slots:** 12 in total, 4 new ones for more complex sounds.
+- **FILTER SWEEP:** a performance filter on the MORPH page. A third filter on the whole sound that also sweeps both cutoffs, darker to the left, thinner to the right.
+- **New modulation sources and destinations:** PITCH BEND and the SUSTAIN pedal as sources, ANALOG DRIFT and ANALOG WARMTH as destinations.
+
+## Changed in 0.3.0
+- DELAY has DIGITAL and PING-PONG, REVERB has ROOM, HALL and PLATE. SPRING, SHIMMER, RESONATOR, RANDOM and OCTAVE UP are gone: a saved patch plays the closest one.
+- An effect at MIX 0 or bypassed rests once its tail has died away and gives its voices back.
+- DIRT DRY is a true wet / dry: 0 is only the dirt, 100 % only the clean sound.
+- ANALOG WARMTH, WIDTH and FILTER SWEEP now work on the effects too.
+- LAYOUT FOUR and LAYOUT 3+1 send both sources through both lanes.
+- The voice count on the screen is refitted to what the unit plays clean.
+- HOLD stays on when you change patches.
+- The button lights no longer flicker when the unit saves; the FILTER SWEEP knob no longer clicks; no click at the start of a note when LFO 1 moves the volume; a rare restart with CHORUS, PING-PONG and PLATE all playing is fixed.
+
+## Compatibility
+- Patches that use a removed effect (SPRING, SHIMMER, RESONATOR, RANDOM, OCTAVE UP) play the closest remaining one.
+- Your own patches saved with 0.2.1 that use DIRT DRY are not converted: they keep the number, so they sound cleaner than before.
+- Matrix slots 9 to 12 are empty in older patches.
+
+## Known
+- The button lights can dim while a key is held.
 
 ## Changed in 0.2.1
 - L/RRY keeps its own settings, apart from DUELL's: after DUELL it starts in ORANGE with its own defaults, stars and MIDI map.
@@ -27,11 +52,6 @@
 - FILTER ENV DEST: MULTI CUTOFF, TWIN CUTOFF, PITCH or TIMBRE, plus SUB BAL.
 - The MORPH value shows in the middle of the rings; the MORPH page's CUTOFF covers the full range.
 - Knob moves, MORPH and chords play more cleanly; a chord no longer loses notes.
-
-## Known
-- The button lights can dim while a key is held.
-- An occasional click on BLIND PLANET after the release and on IRIS SCAN as the knobs start.
-- A few sounds are still quieter than the rest.
 
 # L/RRY 0.1.0 beta
 

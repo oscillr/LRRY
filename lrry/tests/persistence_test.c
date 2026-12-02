@@ -497,7 +497,7 @@ static int endb_same(const int8_t *a, const int8_t *b)
     for (i = 0; i < P_COUNT; i++) {
         int pre = 0;
         for (k = 0; k < NMSLOT; k++)
-            pre |= (i == MSLOT_ID(k) || i == MSLOT_ID(k) + 1u) && !a[MSLOT_ID(k)] && !a[MSLOT_ID(k) + 1u] && !a[MSLOT_ID(k) + 2u] && !b[MSLOT_ID(k) + 2u];
+            pre |= (i == MSLOT_ID(k) || i == MSLOT_DST(k)) && !a[MSLOT_ID(k)] && !a[MSLOT_DST(k)] && !a[MSLOT_AMT(k)] && !b[MSLOT_AMT(k)];
         if (a[i] != b[i] && !pre)
             return 0;
     }

@@ -13,7 +13,7 @@ What it does, with nothing of his changed (values are copied as they are; the au
   values differ from that sound: written to tools/owner_sounds.py (OWNER_SOUNDS, in lrry_sounds_128.py's form, read by tools/gen_lrry_sounds.py with_owner:
   whole sounds, so the name, category, every value and End B come from his record). A patch equal to the sound writes nothing, and an earlier entry for that
   slot is dropped (he undid it).
-  --audit then regenerates the sound table and runs the sound audit (tests/sound_audit.c) and prints the FAIL lines: his values are never changed to pass them.
+  --audit then regenerates the sound table and runs the sound audit (tests/sound_audit.c) and prints the FAIL lines: the import never changes his values; a level FAIL is then fixed by his PATCH TRIM (OWNER_RULES C24, owner 2026-12-02: "I don't care if it's mine").
   --replace  start from nothing (the default merges: a slot not in the files keeps its earlier owner entry).
 Refused with a reason (never silently): a record that does not read, a name that
 another sound already has, SEQUENCER steps (not representable in lrry_sounds_128.py: only the values are imported).
@@ -212,7 +212,7 @@ def sound_from_record(ctx, rec, orig):
 
 def mx_slots(ctx):
     """the matrix slots' (SRC, DST, AMT) ids: M1..M8"""
-    return [tuple(ctx.ids["P_M%d%s" % (k, f)] for f in ("SRC", "DST", "AMT")) for k in range(1, 9) if "P_M%dSRC" % k in ctx.ids]
+    return [tuple(ctx.ids["P_M%d%s" % (k, f)] for f in ("SRC", "DST", "AMT")) for k in range(1, 13) if "P_M%dSRC" % k in ctx.ids]   # (owner 2026-12-01: 12 slots)
 
 
 def mx_quiet(ctx, vals, default):

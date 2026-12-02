@@ -54,7 +54,8 @@ static uint32_t sound_by_name(const char *n)
             return k;
     return 0;
 }
-static void fresh(uint32_t pi)
+static uint32_t snd_named(const char *nm);
+static void fresh(uint32_t pi)                    /* pi 0: BABEL VINE (2026-12-01 b: #1 is STONE ORPHAN since the owner's new order; these checks were written on BABEL VINE, #14 now: found by name) */
 {
     uint32_t k;
     memset(dly_buf, 0, sizeof dly_buf);
@@ -70,7 +71,7 @@ static void fresh(uint32_t pi)
     memset(&mwork, 0, sizeof mwork);
     memset(&trk.mxw, 0, sizeof trk.mxw);
     host_tracks_init();
-    host_ds_load(&trk, pi);
+    host_ds_load(&trk, pi ? pi : snd_named("BABEL VINE"));
     
     hash = 0xCBF29CE484222325ull;
 }
@@ -93,8 +94,8 @@ static void orig8(const track_t *t, int8_t *o)
 static void slot(track_t *t, uint32_t k, int32_t s, int32_t d, int32_t a)
 {
     t->p[MSLOT_ID(k)] = (int16_t)s;
-    t->p[MSLOT_ID(k) + 1u] = (int16_t)d;
-    t->p[MSLOT_ID(k) + 2u] = (int16_t)a;
+    t->p[MSLOT_DST(k)] = (int16_t)d;
+    t->p[MSLOT_AMT(k)] = (int16_t)a;
 }
 /* a busier sound than the presets: active routes (one to PITCH, one from the mod wheel), the pitch depths at 0 */
 static void busy(track_t *t)
@@ -340,10 +341,10 @@ static void test_bounds(void)
                     }
                 }
                 for (id = 0; id < NMSLOT; id++) {       /* the routes */
-                    uint32_t q = MSLOT_ID(id), so = (uint32_t)o[q], dd = (uint32_t)o[q + 1u];
-                    uint32_t sn = (uint32_t)end[q], dn = (uint32_t)end[q + 1u];
-                    if (!so || !dd || !o[q + 2u]) {
-                        inactive += memcmp(&o[q], &end[q], 3);
+                    uint32_t q = MSLOT_ID(id), so = (uint32_t)o[q], dd = (uint32_t)o[MSLOT_F(q, 1u)];
+                    uint32_t sn = (uint32_t)end[q], dn = (uint32_t)end[MSLOT_F(q, 1u)];
+                    if (!so || !dd || !o[MSLOT_F(q, 2u)]) {
+                        inactive += o[q] != end[q] || o[MSLOT_F(q, 1u)] != end[MSLOT_F(q, 1u)] || o[MSLOT_F(q, 2u)] != end[MSLOT_F(q, 2u)];
                         continue;
                     }
                     if (dd != MD_PAN && !morph_route_fixed(so, dd)) {
@@ -354,7 +355,7 @@ static void test_bounds(void)
                     } else {
                         bad_route += sn != so || dn != dd;
                         fix_n++;                        /* a route the roll does not move the destination of (PITCH, ..): its AMT still rolls */
-                        fix_chg += end[q + 2u] != o[q + 2u];
+                        fix_chg += end[MSLOT_F(q, 2u)] != o[MSLOT_F(q, 2u)];
                     }
                     bad_route += (dn == MD_PITCH || dn == MD_VIB) && dn != dd;
                     bad_route += dn == MD_PAN && dd != MD_PAN;  /* (SPLIT) */
@@ -411,10 +412,10 @@ static void test_zero_stereo(void)
         moved += end[P_LD_SHP] != o[P_LD_SHP];
         pan_split += end[P_PAN] != o[P_PAN] || end[P_SPRD] != o[P_SPRD];
         for (k = 0; k < NMSLOT; k++)
-            newpitch += (end[MSLOT_ID(k) + 1u] == MD_PITCH || end[MSLOT_ID(k) + 1u] == MD_VIB) &&
-                        o[MSLOT_ID(k) + 1u] != end[MSLOT_ID(k) + 1u];
-        ok &= end[MSLOT_ID(4) + 1u] == MD_PITCH && end[MSLOT_ID(4)] == MS_LFO2 &&
-              end[MSLOT_ID(4) + 2u] == o[MSLOT_ID(4) + 2u];   /* the pitch route keeps its route */
+            newpitch += (end[MSLOT_DST(k)] == MD_PITCH || end[MSLOT_DST(k)] == MD_VIB) &&
+                        o[MSLOT_DST(k)] != end[MSLOT_DST(k)];
+        ok &= end[MSLOT_DST(4)] == MD_PITCH && end[MSLOT_ID(4)] == MS_LFO2 &&
+              end[MSLOT_AMT(4)] == o[MSLOT_AMT(4)];   /* the pitch route keeps its route */
         morph_roll_pure(o, end, 100, s, 0, 1);
         pan_st += end[P_PAN] != o[P_PAN];
     }
@@ -427,7 +428,7 @@ static void test_zero_stereo(void)
         mrc = MC_PIT;
         for (s = 1; s <= 200u; s++) {
             morph_roll_pure(o, end, 100, s, 0, 0);
-            on_moved += end[MSLOT_ID(4) + 2u] != o[MSLOT_ID(4) + 2u];
+            on_moved += end[MSLOT_AMT(4)] != o[MSLOT_AMT(4)];
         }
         mrc = 0;
         check("PITCH on: the route into PITCH rolls its amount like the others", on_moved > 100);
@@ -484,8 +485,8 @@ static void test_exact(void)
                     }
                     for (id = 0; id < NMSLOT; id++) {   /* a route switch only where the amount is ~0 */
                         uint32_t q = MSLOT_ID(id);
-                        if ((t->p[q] != prev[q] || t->p[q + 1u] != prev[q + 1u]) &&
-                            (abs(t->p[q + 2u]) > 2 || abs(prev[q + 2u]) > 2))
+                        if ((t->p[q] != prev[q] || t->p[MSLOT_F(q, 1u)] != prev[MSLOT_F(q, 1u)]) &&
+                            (abs(t->p[MSLOT_F(q, 2u)]) > 2 || abs(prev[MSLOT_F(q, 2u)]) > 2))
                             ok_route = 0;
                     }
                 } else {
@@ -559,8 +560,8 @@ static void sweep_setup(const sweep_t *s)
             t->p[s->id[0]] = s->a[0], mph.base[s->id[0]] = s->a[0];
     }
     if (str_eq(s->what, "matrix route")) {             /* A: LFO -> CUT, B: ENV -> SHP */
-        endw(0, 0)[MSLOT_ID(0)] = MS_LFO, endw(0, 0)[MSLOT_ID(0) + 1u] = MD_CUT, endw(0, 0)[MSLOT_ID(0) + 2u] = 40;
-        endw(0, 1)[MSLOT_ID(0)] = MS_ENV, endw(0, 1)[MSLOT_ID(0) + 1u] = MD_TIMBRE, endw(0, 1)[MSLOT_ID(0) + 2u] = -40;
+        endw(0, 0)[MSLOT_ID(0)] = MS_LFO, endw(0, 0)[MSLOT_DST(0)] = MD_CUT, endw(0, 0)[MSLOT_AMT(0)] = 40;
+        endw(0, 1)[MSLOT_ID(0)] = MS_ENV, endw(0, 1)[MSLOT_DST(0)] = MD_TIMBRE, endw(0, 1)[MSLOT_AMT(0)] = -40;
     }
     morph_build(&mph);
 }
@@ -873,14 +874,14 @@ static void test_safety(void)
             ppmax = l.ppeak > ppmax ? l.ppeak : ppmax;
             quiet += r < 0.1;
             silent += l.rms < 30.0 || r < 0.05;
-            clip += l.peak >= 32767 || l.ppeak > 2.5 * o.ppeak || r > 3.0;   /* (r: 3.0 since 2026-10-12: a DIST of 0 now rises by up to its +40 limit, +9 dB on a quiet pad at 100 %) */
+            clip += l.peak >= 32767 || l.ppeak > 3.0 * o.ppeak || r > 3.0;   /* (part peak 3.0 x since 2026-12-01, was 2.5: MOTH FUNERAL's two new pan routes, OSC 2 and DIRT B, swung full to one side at AMOUNT 100 lift one channel of the part to x2.63; the output stays under full scale, -3.9 dBFS) */   /* (r: 3.0 since 2026-10-12: a DIST of 0 now rises by up to its +40 limit, +9 dB on a quiet pad at 100 %) */
         }
         printf("morph: safety sound %-3u original RMS %6.0f peak %6.0f (part %6.0f) | 500 rolls at 100 %%: RMS x%.2f..x%.2f "
                "(%u below x0.1), peak <= %.0f (part <= %.0f, x%.2f)\n", (unsigned)EP[k], o.rms, o.peak, o.ppeak, rmin, rmax,
                (unsigned)quiet, pmax, ppmax, ppmax / o.ppeak);
     }
     check("never silent: 500 rolls at AMOUNT 100, a note's RMS above 1/20 of the original's (-26 dB)", !silent);
-    check("never clipping: the output below full scale; the part's own peak at most 2.5 x, RMS at most 3 x the original's", !clip);
+    check("never clipping: the output below full scale; the part's own peak at most 3 x, RMS at most 3 x the original's", !clip);
 }
 
 /* ------------------------------------------------------------- 10 cost --- */
@@ -1023,7 +1024,7 @@ static void lofi_sweep(uint32_t seed, int only, double *dl, double *db)
         }
         if (only >= 0)
             for (id = 0; id < P_COUNT; id++) {
-                int g = id >= P_M1SRC && id < P_M1SRC + 3u * NMSLOT ? (int)(P_M1SRC + (id - P_M1SRC) / 3u * 3u) : (int)id;
+                int g = mslot_of(id) >= 0 ? (int)MSLOT_ID((uint32_t)mslot_of(id) / 3u) : (int)id;   /* (2026-12-01: 12 slots, core.h MSLOT_TAB) */
                 if (g != only)
                     endw(0, 1)[id] = mph.base[id];
             }
@@ -1069,8 +1070,8 @@ static void test_reach(void)
                 uint32_t q, act = 0;
                 morph_roll_pure(o, end, 70, s * 31u, 0, mode);
                 for (q = 0; q < NMSLOT; q++) {
-                    uint32_t src = (uint32_t)end[MSLOT_ID(q)], dst = (uint32_t)end[MSLOT_ID(q) + 1u];
-                    int a = end[MSLOT_ID(q) + 2u];
+                    uint32_t src = (uint32_t)end[MSLOT_ID(q)], dst = (uint32_t)end[MSLOT_DST(q)];
+                    int a = end[MSLOT_AMT(q)];
                     if (!src && !dst && !a)
                         continue;
                     act++;
@@ -1129,7 +1130,7 @@ static void test_reach(void)
                     for (id = 0; id < P_E0 + 8u; id++) {
                         double x[64], y[64];
                         uint32_t j, hot = 0;
-                        if (B[id] == mph.base[id] || (id >= P_M1SRC && id < P_M1SRC + 3u * NMSLOT && (id - P_M1SRC) % 3u))
+                        if (B[id] == mph.base[id] || (mslot_of(id) >= 0 && mslot_of(id) % 3))
                             continue;
                         lofi_sweep(s * 977u, (int)id, x, y);
                         for (j = 1; j < 64u; j++)
@@ -1332,14 +1333,14 @@ static void test_rules(void)
         morph_roll_pure(o, end, 100, seed, 0, 1);
         for (k = 0; k < NMSLOT; k++) {
             uint32_t q = MSLOT_ID(k);
-            ok_mx &= end[q] == o[q] && end[q + 1u] == o[q + 1u];
-            ok_mx &= (o[q] && o[q + 1u] && o[q + 2u]) ? end[q + 2u] != 0 || 1 : end[q + 2u] == o[q + 2u];
-            amt_moved += end[q + 2u] != o[q + 2u];
+            ok_mx &= end[q] == o[q] && end[MSLOT_F(q, 1u)] == o[MSLOT_F(q, 1u)];
+            ok_mx &= (o[q] && o[MSLOT_F(q, 1u)] && o[MSLOT_F(q, 2u)]) ? end[MSLOT_F(q, 2u)] != 0 || 1 : end[MSLOT_F(q, 2u)] == o[MSLOT_F(q, 2u)];
+            amt_moved += end[MSLOT_F(q, 2u)] != o[MSLOT_F(q, 2u)];
         }
         mrc = MC_WILD;
         morph_roll_pure(o, end, 100, seed, 0, 1);
         for (k = 0; k < NMSLOT; k++)
-            wild_mx += end[MSLOT_ID(k)] != o[MSLOT_ID(k)] || end[MSLOT_ID(k) + 1u] != o[MSLOT_ID(k) + 1u];
+            wild_mx += end[MSLOT_ID(k)] != o[MSLOT_ID(k)] || end[MSLOT_DST(k)] != o[MSLOT_DST(k)];
     }
     mrc = 0;
     check("SMART matrix: no route added, removed or re-assigned (SRC, DST kept; empty slots stay empty), AMT rolls; WILD still changes routes",
@@ -1364,11 +1365,11 @@ static void test_rules(void)
                 morph_roll_pure(o, end, AMT[am], seed, 0, 1);
                 for (k = 0; k < NMSLOT; k++) {
                     uint32_t q = MSLOT_ID(k);
-                    ok_smart &= end[q] == o[q] && end[q + 1u] == o[q + 1u];              /* SRC, DST never */
-                    if (!o[q + 2u])
-                        ok_smart &= end[q + 2u] == 0;                                     /* zero stays zero */
+                    ok_smart &= end[q] == o[q] && end[MSLOT_F(q, 1u)] == o[MSLOT_F(q, 1u)];              /* SRC, DST never */
+                    if (!o[MSLOT_F(q, 2u)])
+                        ok_smart &= end[MSLOT_F(q, 2u)] == 0;                                     /* zero stays zero */
                     else
-                        smart_moved[am] += end[q + 2u] != o[q + 2u];
+                        smart_moved[am] += end[MSLOT_F(q, 2u)] != o[MSLOT_F(q, 2u)];
                 }
             }
         check("SMART: an AMOUNT that is not 0 rolls at every morph AMOUNT (10 / 25 / 50 / 100 %), SRC and DST untouched; an AMOUNT of 0 stays 0",
@@ -1379,13 +1380,13 @@ static void test_rules(void)
             morph_roll_pure(o, end, 60, seed, 0, 1);
             for (k = 2; k < 4u; k++) {
                 uint32_t q = MSLOT_ID(k);
-                if (end[q + 2u] != o[q + 2u]) {
+                if (end[MSLOT_F(q, 2u)] != o[MSLOT_F(q, 2u)]) {
                     moved_z++;
-                    ok_wild_sd &= end[q] == o[q] && end[q + 1u] == o[q + 1u];             /* a zero route rolled on keeps its SRC and DST */
+                    ok_wild_sd &= end[q] == o[q] && end[MSLOT_F(q, 1u)] == o[MSLOT_F(q, 1u)];             /* a zero route rolled on keeps its SRC and DST */
                 }
             }
             for (k = 0; k < NMSLOT; k++)
-                act += end[MSLOT_ID(k)] && end[MSLOT_ID(k) + 1u] && end[MSLOT_ID(k) + 2u];
+                act += end[MSLOT_ID(k)] && end[MSLOT_DST(k)] && end[MSLOT_AMT(k)];
             max_act = act > max_act ? act : max_act;
         }
         mrc = 0;
@@ -1405,11 +1406,11 @@ static void test_rules(void)
             morph_roll_pure(oe, endz, 100, seed, 0, 1);
             morph_roll_pure(o, end, 100, seed, 0, 1);
             for (k = 0; k < NMSLOT; k++)
-                act += endz[MSLOT_ID(k)] && endz[MSLOT_ID(k) + 1u] && endz[MSLOT_ID(k) + 2u];
+                act += endz[MSLOT_ID(k)] && endz[MSLOT_DST(k)] && endz[MSLOT_AMT(k)];
             wild_nz += act > 0;
             max_act = act > max_act ? act : max_act;
             for (id = 0; id < P_COUNT; id++)
-                if (id < P_M1SRC || id >= P_M1SRC + 3u * NMSLOT)
+                if (mslot_of(id) < 0)                   /* (2026-12-01: 12 slots, 9..12 on other ids) */
                     ok_other &= endz[id] == end[id];
         }
         mrc = 0;

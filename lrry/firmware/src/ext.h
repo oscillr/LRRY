@@ -31,7 +31,7 @@ enum {                          /* slot numbers (the wide id is 128 + slot) */
     X_SUBLVL,                   /* X6  134  SUB LEVEL: 0..127 (0 = not run) */
     X_SUBOCT,                   /* X7  135  SUB OCTAVE: -2, -1, 0 stored 0..2 (-1) */
     X_SUBWAVE,                  /* X8  136  SUB WAVE: SINE, TRI, SQUARE, PULSE = 0..3 (SINE) */
-    X_SUBBAL,                   /* X9  137  SUB BAL: the SUB's A / B balance, -64..63 like every source's BUS, 0 = the middle, both buses (owner 2026-11-29; 0..127 with 0 = bus A from 2026-11-23). Was SUB HARMONICS, never played */
+    X_SUBBAL,                   /* X9  137  SUB BUS: -64 bus A, 0 bus B, +63 bus C (the clean bus), a blend in between (owner 2026-12-02; before: A / BOTH / B like every source's BUS, 2026-11-29). Was SUB HARMONICS, never played */
     X_CYMODE,                   /* X10 138  CYCLE MODE: LOOP, ONCE = 0..1 */
     X_CYRISE,                   /* X11 139  CYCLE RISE: 0..127 */
     X_CYFALL,                   /* X12 140  CYCLE FALL: 0..127 */

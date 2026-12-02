@@ -48,7 +48,7 @@ int main(int argc, char **argv)
         mix_block(o, CTL);
         while (wave_service()) ;
         for (i = 0; i < CTL; i++) {
-            double x = o[2 * i], d = (mix_l[i] + mix_r[i]) * 0.5, w = wet[i] + (hl.side ? rev_side[i] : 0);
+            double x = o[2 * i], d = (mix_l[i] + mix_r[i]) * 0.5, w = wet[i] + rev_side[i];
             eo += x * x; ed += d * d; ew += w * w;
         }
         if ((b + 1) % per == 0) {

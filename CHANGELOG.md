@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.0 beta (2026-12-02)
+
+### New
+- True stereo effects: CHORUS, DELAY and REVERB keep and build on the stereo soundscape.
+- BASS GUARD and SUB BUS keep your basses protected: the BASS GUARD switch keeps the low end under a resonant LADDER filter, a COMB filter or DIRT FOLD; the SUB BUS lets the sub bass go around the filters and distortion, so it stays clean.
+- 12 matrix slots in total, 4 new ones for more complex sounds.
+- FILTER SWEEP on the MORPH page: a performance filter, a third filter on the whole sound that also sweeps both cutoffs.
+- PITCH BEND and the SUSTAIN pedal as modulation sources, ANALOG DRIFT and ANALOG WARMTH as destinations.
+
+### Changed
+- DELAY has DIGITAL and PING-PONG, REVERB has ROOM, HALL and PLATE. SPRING, SHIMMER, RESONATOR, RANDOM and OCTAVE UP are gone.
+- An effect at MIX 0 or bypassed rests once its tail has died away and gives its voices back.
+- DIRT DRY is a true wet / dry: 0 is only the dirt, 100 % only the clean sound.
+- ANALOG WARMTH, WIDTH and FILTER SWEEP now work on the effects too.
+- LAYOUT FOUR and LAYOUT 3+1 send both sources through both lanes.
+- The voice count on the screen is refitted to what the unit plays clean.
+- HOLD stays on when you change patches.
+- The button lights no longer flicker when the unit saves; the FILTER SWEEP knob no longer clicks; no click at the start of a note when LFO 1 moves the volume; a rare restart with CHORUS, PING-PONG and PLATE all playing is fixed.
+
+### Compatibility
+- Patches that use a removed effect play the closest remaining one.
+- Patches saved with 0.2.1 that use DIRT DRY are not converted: they keep the number, so they sound cleaner than before.
+- Matrix slots 9 to 12 are empty in older patches.
+
+### Known
+- The button lights can dim while a key is held.
+
 ## 0.2.1 beta (2026-11-30)
 
 ### Changed

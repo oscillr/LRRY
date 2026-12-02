@@ -74,7 +74,7 @@ static int compact_project(void)
     t->step[3] = (step_t){{60, 67}, 2, ST_NOTE, SF_ACCENT, 110, 0x81, 0x80, 0};
     for (uint32_t k = 0; k < NMSLOT; k++)                /* (2026-11-27: an empty matrix first: the power-on patch uses all 8 slots, so the retired card's route had no slot to move into
                                                          * (mod.c mod_legacy_move counts it as not moved, by design); the test is about the project's round trip) */
-        t->p[MSLOT_ID(k)] = t->p[MSLOT_ID(k) + 1u] = t->p[MSLOT_ID(k) + 2u] = 0;
+        t->p[MSLOT_ID(k)] = t->p[MSLOT_DST(k)] = t->p[MSLOT_AMT(k)] = 0;
     step_set_chance(&t->step[3], 25); t->p[P_M5SRC] = MS_LFO; t->p[P_M5DST] = MD_PAN; t->p[P_M5AMT] = 40; t->p[P_ED_FLT] = -50;   /* (item 138: a matrix route in slot 5 and one on a retired DEST card's id; a load packs away a slot whose SRC is OFF) */
     motion_set_event(t, 3, P_ATK, 110);
     project_t before, after; project_store_t packed, corrupt;

@@ -68,7 +68,7 @@ typedef struct {
 #define BS(nm, rf, bs, ...) {.name = nm, .ref = rf, .base = bs, .grp = BG_BUS, .e = {E_ON}, .n = {1}, __VA_ARGS__}
 #define MS(nm, bs, ...) {.name = nm, .ref = "BUS ON ST", .base = bs, .grp = BG_MASTER, .e = {E_ON}, .n = {1}, __VA_ARGS__}
 #define TYP .e = {E_ON}, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_DIGITAL + 1, .rtype = 3
-#define HVY .e = {E_ON}, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_RAND + 1, .rtype = 4, .shp = SHP_DOWN + 1, .shm = 50, .width = 150, .bm = 5
+#define HVY .e = {E_ON}, .cho = 100, .dly = 100, .rev = 100, .dmode = DMD_PING + 1, .rtype = 6, .width = 150, .bm = 5   /* (2026-12-02: the dearest effects left, PING-PONG and PLATE; RANDOM and SHIM are gone) */
 #define SC(nm, k, ...) {.name = nm, .grp = BG_SCENE, .n = {k}, __VA_ARGS__}
 static const bench_scn_t BENCH_SCN[] BENCH_RO = {
     /* the idle mixer and the buses: nothing playing, the power-on sound */
@@ -86,15 +86,9 @@ static const bench_scn_t BENCH_SCN[] BENCH_RO = {
     BS("CHORUS ST", "BUS OFF ST", "bus/STEREO/CHORUS_(STEREO:_the_stereo_chor", .cho = 100),
     BS("DL DIGI ST", "BUS OFF ST", "bus/STEREO/DIGITAL", .dly = 100, .dmode = DMD_DIGITAL + 1),
     BS("DL PING ST", "BUS OFF ST", "bus/STEREO/PING-PONG", .dly = 100, .dmode = DMD_PING + 1),
-    BS("DL RAND ST", "BUS OFF ST", "bus/STEREO/RANDOM", .dly = 100, .dmode = DMD_RAND + 1),
-    BS("DL OCT+ ST", "BUS OFF ST", "bus/STEREO/OCT_UP", .dly = 100, .dmode = DMD_OCTUP + 1),
     BS("RV ROOM ST", "BUS OFF ST", "bus/STEREO/ROOM", .rev = 100, .rtype = 1, .shp = SHP_UP + 1),
-    BS("RV SPRING ST", "BUS OFF ST", "bus/STEREO/SPRING", .rev = 100, .rtype = 2, .shp = SHP_UP + 1),
     BS("RV HALL ST", "BUS OFF ST", "bus/STEREO/HALL", .rev = 100, .rtype = 3, .shp = SHP_UP + 1),
-    BS("RV SHIM ST", "BUS OFF ST", "bus/STEREO/SHIM", .rev = 100, .rtype = 4, .shp = SHP_UP + 1),
-    BS("RV RESO ST", "BUS OFF ST", "bus/STEREO/RESO", .rev = 100, .rtype = 5, .shp = SHP_UP + 1),
     BS("RV PLATE ST", "BUS OFF ST", "bus/STEREO/PLATE", .rev = 100, .rtype = 6, .shp = SHP_UP + 1),
-    BS("SHIM DN ST", "BUS OFF ST", "bus/STEREO/SHIM_PITCH_DOWN", .rev = 100, .rtype = 4, .shp = SHP_DOWN + 1),
     /* the master stages */
     MS("WIDTH 150", "master/WIDTH", .width = 150), MS("BASS MONO", "master/BASSMONO", .bm = 5),
     /* the scenes: the bench's sound, typical and heavy effects, 4 and 8 notes */
@@ -1156,18 +1150,15 @@ static BENCH_FN uint32_t bench_ms_to_h(uint32_t ms) { return (ms * 441u * 2u + 1
         (f).dly_w = (f).cho_w = (f).cho_ph = 0;                                                                \
         (f).dm_pl = (f).dm_pr = 0, (f).dm_xl = (f).dm_xr = (f).dm_dev = 0;                                     \
         (f).pl_ph1 = (f).pl_ph2 = 0;                                                                           \
-        (f).sh_ph = (f).sp_ph = 0;                                                                             \
         (h).ph = 0;                                                                                            \
         for (k_ = 0; k_ < 4u; k_++) /* the write points of the reverb lines (the lines are cleared by STOP ALL's flush: all 0) */ \
             (f).comb_i[k_] = 0;                                                                                \
         (f).ap_i[0] = (f).ap_i[1] = 0;                                                                         \
         for (k_ = 0; k_ < 10u; k_++)                                                                           \
             (f).pl_w[k_] = 0;                                                                                  \
-        (f).sh_w = (f).sh_pu = (f).sh_pd = (f).sh_l1 = (f).sh_l2 = 0;                                          \
-        (f).rs_w = (f).sp_w = 0;                                                                               \
         for (k_ = 0; k_ < HL_NL; k_++)                                                                         \
             (h).i[k_] = 0;                                                                                     \
-        (h).d[0] = (h).d[1] = 0;                                                                               \
+        (h).d[0] = (h).d[1] = (h).ds[0] = (h).ds[1] = 0;                                                       \
     } while (0)
 static BENCH_FN void bench_reset_phases(void)
 {
@@ -1214,9 +1205,8 @@ static BENCH_FN void bench_reset_phases(void)
     memset(&mx_lv, 0, sizeof mx_lv);
     memset(&mx_sd, 0, sizeof mx_sd);
     BENCH_RESET_BUS(fx, hl);                           /* the effect buses: the chorus, the delay's modulation, the reverbs' drifts and write points */
-    fx.lo_lp = fx.lo_k = fx.lo_g = 0;                  /* the reverb's LOW CUT from rest (as snd_lines_clear): in the joined line the owner's M07 (LOW CUT 79) left its low-pass set and
+    fx.lo_lp = fx.lo_lpr = fx.lo_k = fx.lo_g = 0;      /* the reverb's LOW CUT from rest (as snd_lines_clear): in the joined line the owner's M07 (LOW CUT 79) left its low-pass set and
                                                        * M08 after it did not repeat (benchsim); found by clearing the fx fields one at a time, join0233 */
-    dlyev_clear();                                     /* the delay's RANDOM / OCT UP voices and generator */
     lim_env = lim_env_r = LIM_T;                       /* the master: limiters, BASS MONO, the compressor, WIDTH, the DC blockers, PERFORM's lines */
     memset(&bm, 0, sizeof bm);
     memset(&wdn, 0, sizeof wdn);
@@ -1786,7 +1776,7 @@ static BENCH_FN void bench_con_sound(const char *p)    /* sound PART DEAR|N: L/R
     apply_preset_to(t, (uint32_t)k);
     t->p[P_LEVEL] = TP[P_LEVEL].def, t->p[P_PAN] = TP[P_PAN].def, t->p[P_MUTE] = 0;
     for (i = 0; i < NMSLOT; i++)
-        t->p[MSLOT_ID(i)] = t->p[MSLOT_ID(i) + 1] = t->p[MSLOT_ID(i) + 2] = 0;
+        t->p[MSLOT_ID(i)] = t->p[MSLOT_DST(i)] = t->p[MSLOT_AMT(i)] = 0;
     t->p[P_TWTYPE] = TT_OFF, t->p[P_DRV2] = 0, t->p[P_RES2] = 0;
     XV(t, X_SUBLVL) = 0, XV(t, X_SUBBAL) = 0;
     t->p[P_KTRK] = 0, t->p[P_FREEA] = UF_STEPS, t->p[P_FREEB] = 40, t->p[P_FREEC] = 0, t->p[P_FREED] = 1;   /* (the filter bypassed: the budget's "MULTI off") */
@@ -2410,6 +2400,31 @@ static BENCH_FN void bench_con(const char *p)
         }
         bench_set(&BENCH_SCN[i]);                      /* (a cost row: the budget open) */
         bench_say("OK scene", p, 0);
+        return;
+    }
+    if (bench_ieq(w, "notesdbg")) {                    /* (2026-12-01, bench only: the counter's figures for the part, 1 .. 8 notes: the predicted peak, k x au against the effects cap) */
+        bd_t b;
+        uint32_t k, g;
+        bd_build(&b);
+        g = BD_U(b.idle + b.fx);
+        con_kv("two", (int32_t)BD_TWO_NOW());
+        con_kv("dev", (int32_t)bd_dev_pct());
+        con_kv("g", (int32_t)g);
+        con_kv("au", (int32_t)bd_lr_au(&b.p));
+        con_kv("sends", (int32_t)bd_lr_sends);
+        con_kv("cplim", (int32_t)LRRY_CP_LIM);
+        con_kv("fxcap", (int32_t)LRRY_FXCAP);
+        con_kv("cap", (int32_t)b.p.cap);
+        for (k = 1; k <= 8u; k++) {
+            con_puts("k");
+            con_dec((int32_t)k);
+            con_puts(" pk ");
+            con_dec((int32_t)bd_lr_peak(&b.p, g, k, BD_TWO_NOW(), bd_dev_pct()));
+            con_puts(" fx ");
+            con_dec((int32_t)(k * bd_lr_au(&b.p)));
+            con_puts("\r\n");
+        }
+        con_kv("notes", (int32_t)part_notes());
         return;
     }
     if (bench_ieq(w, "budget")) {

@@ -33,7 +33,7 @@ ok(!!pageByTitle("MULTI FILTER 1/2") && !!pageByTitle("MULTI FILTER 2/2") && !L.
   const tr = valueText(L.TP[ID.P_TRIM], L.TP[ID.P_TRIM].def); ok(tr.val === "-4.0" && tr.unit === "dB" && L.TP[ID.P_TRIM].label === "TRIM" && L.TP[0].label === "LVL" && L.TP[0].def === 112 && L.TP[ID.P_TRIM].def === 104, `value text: the PATCH TRIM default as the unit shows it (${tr.val} ${tr.unit})`);
   ok(valueText(L.TP[ID.P_FREEA], 82).unit.toLowerCase().includes("khz") && valueText(L.TP[ID.P_FREEA], 0).val.startsWith("30"), "value text: the multimode CUT shows its cutoff, 30 Hz .. kHz, as the firmware formats it");
   ok(enumOrder(L.TP[ID.P_LSYNC])[0] === 0 && enumOrder(L.TP[ID.P_LSYNC]).length === 18 && enumOrder(L.TP[ID.P_SDIV]).length === 17, "value order: enums list in the order the unit's knob steps them (SYNC, DIV)");
-  const dst = L.TP[ID.P_M1SRC + 1]; ok(enumOrder(dst).length === L.MD.N && enumOrder(dst).join() === [0, 1, 11, 26, 27, 28, 29, 2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41, 4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 32, 33, 34, 35, 36, 10, 20, 21, 22, 43, 44, 45, 42].join(), "value order: the matrix DST list in the unit's grouped order (params.c MDST_ORDER: PITCH group, then MULTI CUTOFF, MULTI RES ... )");
+  const dst = L.TP[ID.P_M1SRC + 1]; ok(enumOrder(dst).length === L.MD.N && enumOrder(dst).join() === [0, 1, 11, 26, 27, 28, 29, 64, 2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41, 4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65, 3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 32, 33, 34, 35, 36, 10, 20, 21, 22, 43, 44, 45, 42].join(), "value order: the matrix DST list in the unit's grouped order (params.c MDST_ORDER: PITCH group, then MULTI CUTOFF, MULTI RES ... )");
 }
 // ---- the hide rule (a control that does not apply is not shown; inertReason / ginert return why, null: it applies)
 {
@@ -43,30 +43,23 @@ ok(!!pageByTitle("MULTI FILTER 1/2") && !!pageByTitle("MULTI FILTER 2/2") && !L.
     ok(gdescOf(g, ID.G_DMDEP).label === "MDEPTH" && ginert(g, ID.G_DMRATE) === null && ginert(g, ID.G_PINGSPREAD) === "DIGI", "hide rule: delay MODE DIGITAL: DEPTH is DEPTH, RATE live, SPREAD hidden (the plain delay has no side)");
     g[ID.G_DMODE] = 1;
     ok(gdescOf(g, ID.G_DMDEP).label === "MDEPTH" && ginert(g, ID.G_DMRATE) === null && ginert(g, ID.G_PINGSPREAD) === null, "hide rule: delay MODE PING-PONG: nothing hidden (SPREAD, the modulation)");
-    g[ID.G_DMODE] = 2;
-    ok(gdescOf(g, ID.G_DMDEP).label === "CHANCE" && gdescOf(g, ID.G_DMDEP).max === 100 && ginert(g, ID.G_DMRATE) === "RAND" && ginert(g, ID.G_PINGSPREAD) === null, "hide rule: delay MODE RANDOM: DEPTH is CHANCE, RATE hidden, SPREAD live");
-    g[ID.G_DMODE] = 3;
-    ok(ginert(g, ID.G_DMRATE) === "OCT+" && gdescOf(g, ID.G_DMODE).label === "MODE" && gdescOf(g, ID.G_DMODE).names.join() === "DIGITAL,PING-PONG,RANDOM,OCTAVE UP", "hide rule: delay MODE OCT UP; MODE lists DIGITAL, PING-PONG, RANDOM, OCT UP");
-    g[ID.G_DMODE] = 9; ok(gdescOf(g, ID.G_DMDEP).label === "MDEPTH" && ginert(g, ID.G_PINGSPREAD) === "DIGI", "hide rule: a stored mode past OCT UP plays as DIGITAL");
-    {   // 0.2.19: SHIM's PITCH (id 26) and MOD (id 17) are the unit's page REVERB 2/2: hidden unless TYPE is SHIMMER, the page after REVERB 1/2
+    for (const m of [2, 3, 9]) {   // (2026-12-02, the stereo plan: RANDOM and OCT UP are gone; a stored 2, 3 or anything past plays PING-PONG, nothing hidden)
+      g[ID.G_DMODE] = m;
+      ok(gdescOf(g, ID.G_DMDEP).label === "MDEPTH" && ginert(g, ID.G_DMRATE) === null && ginert(g, ID.G_PINGSPREAD) === null, `hide rule: a stored MODE ${m} plays PING-PONG: DEPTH is the modulation's, nothing hidden`);
+    }
+    ok(gdescOf(g, ID.G_DMODE).label === "MODE" && gdescOf(g, ID.G_DMODE).names.join() === "DIGITAL,PING-PONG" && L.DMD.full.join() === "DIGITAL,PING-PONG" && !("chance" in L.DMD), "MODE lists DIGITAL, PING-PONG; no CHANCE");
+    {   // 2026-12-02: SHIM is gone: REVERB 2/2 keeps only the reverb's MIX (where it was); TYPE steps ROOM, HALL, PLATE (the stored codes 0, 2, 5)
       const sh = pageByTitle("REVERB 2/2"), rv = pageByTitle("REVERB 1/2");
-      ok(sh && sh.fam === "FX" && sh.scope === "GLOBAL" && sh.ids.join() === [ID.G_SHPITCH, ID.G_SHMOD, -1, -1].join() && ID.G_SHPITCH === 26 && ID.G_SHMOD === 17 && L.PAGES.indexOf(sh) === L.PAGES.indexOf(rv) + 1 &&
-         rv.ids.join() === [ID.G_RTYPE, 8, 9, 21].join(), "layout: REVERB 2/2 follows REVERB 1/2 (PITCH id 26, MOD id 17), both FX's (2026-11-22: the patch's); REVERB is still TYPE SIZE DAMP LOCUT");
-      const d0 = L.GP[ID.G_SHPITCH], d1 = L.GP[ID.G_SHMOD];
-      ok(d0.label === "PITCH" && d0.names.join() === "UP,DOWN" && d0.max === 1 && d0.def === 0 && d1.label === "MOD" && d1.min === 0 && d1.max === 100 && d1.def === 0 && L.G_COUNT === 27, "layout: PITCH UP / DOWN (default UP; BOTH removed in 0.2.25), MOD 0..100 (default 0), G_COUNT still 27");
+      ok(sh && sh.fam === "FX" && sh.scope === "GLOBAL" && !sh.ids.includes(ID.G_SHPITCH) && !sh.ids.includes(ID.G_SHMOD) && L.PAGES.indexOf(sh) === L.PAGES.indexOf(rv) + 1 &&
+         rv.ids.join() === [ID.G_RTYPE, 8, 9, 21].join(), "layout: REVERB 2/2 follows REVERB 1/2 without SHIM's PITCH and MOD; REVERB is still TYPE SIZE DAMP LOCUT");
+      ok(L.GP[ID.G_RTYPE].order.join() === "0,2,5" && L.GP[ID.G_RTYPE].names[5] === "PLATE", "layout: REVERB TYPE steps ROOM, HALL, PLATE (SPRING, SHIM, RESO are gone; their codes stay)");
       const q = []; q[ID.G_RTYPE] = 3;
-      ok(ginert(q, ID.G_SHPITCH) === null && ginert(q, ID.G_SHMOD) === null && shimShown(q), "hide rule: TYPE SHIM shows PITCH and MOD");
-      let all = true; for (const t of [0, 1, 2, 4, 5]) { q[ID.G_RTYPE] = t; all = all && ginert(q, ID.G_SHPITCH) === L.GP[ID.G_RTYPE].names[t] && ginert(q, ID.G_SHMOD) === L.GP[ID.G_RTYPE].names[t] && !shimShown(q); }
-      ok(all, "hide rule: any other TYPE hides PITCH and MOD (the model's name is the reason), as the unit leaves the page out of its cycle");
+      ok(ginert(q, ID.G_SHPITCH) !== null && ginert(q, ID.G_SHMOD) !== null && !shimShown(q), "hide rule: PITCH and MOD are on no card (SHIM is gone)");
     }
     ok(!pageByTitle("DELAY MODE") && pageByTitle("DELAY 1/2").ids.join() === [ID.G_DMODE, 4, 5, 6].join() && pageByTitle("DELAY 2/2").ids[0] === ID.G_PINGSPREAD && pageByTitle("DELAY 2/2").ids[3] === -1 && pageByTitle("DELAY 2/2").mix.knob === 4 && pageByTitle("DELAY 2/2").mix.id === L.FXMIX.DELAY && L.FXMIX.DELAY === 35,   /* (2026-11-23: K4 the delay's one MIX, the part's P_DLY: layout "mix") */ "layout: the delay has two pages, MODE first on DELAY 1/2 and MIX last on DELAY 2/2 (no DELAY MODE page)");
-    {   // the CHANCE default (the unit's params.c dly_mode_changed): MODE into RANDOM / OCT UP with DEPTH 0 starts CHANCE at 40; back to a plain mode it returns to 0 unless the player set it
+    {   // 2026-12-02: a MODE change sets nothing else (the CHANCE default went with RANDOM / OCT UP)
       const h = []; h[ID.G_DMDEP] = 0;
-      let r1 = dmdAfterMode(h, 1, 2, false);
-      ok(L.DMD.chanceDef === 40 && r1.depth === 40 && r1.auto && dmdAfterMode(h, 0, 1, false).depth === null, "default: MODE PING-PONG -> RANDOM with DEPTH 0 sets CHANCE 40 (DIGITAL -> PING-PONG sets nothing)");
-      h[ID.G_DMDEP] = 40; ok(dmdAfterMode(h, 2, 3, true).depth === null && dmdAfterMode(h, 2, 3, true).auto, "default: RANDOM -> OCT UP keeps it");
-      ok(dmdAfterMode(h, 3, 0, true).depth === 0 && dmdAfterMode(h, 3, 1, true).depth === 0 && dmdAfterMode(h, 3, 0, false).depth === null, "default: back to a plain mode: 0 again only when the editor set it");
-      h[ID.G_DMDEP] = 25; ok(dmdAfterMode(h, 0, 2, false).depth === null, "default: a DEPTH that is not 0 is left alone");
+      ok(dmdAfterMode(h, 1, 0, false).depth === null && dmdAfterMode(h, 0, 1, true).depth === null, "default: a MODE change sets no DEPTH");
     }
   }
   {   // 0.2.18, the page-order audit: the editor follows the firmware table (layout.json)
@@ -83,14 +76,14 @@ ok(!!pageByTitle("MULTI FILTER 1/2") && !!pageByTitle("MULTI FILTER 2/2") && !L.
       ok(!tab.includes("VCF") && !tab.includes("TRIO FILTER") && !tab.includes("NOISE FILT") && !tab.some((t) => t.startsWith("MULTI FILTER")) && ft.join() === "MULTI FILTER 1/2,MULTI FILTER 2/2,TWIN FILTER,TWIN MOD,ROUTING",
          "layout (2026-11-23, the Force's keys): the SOURCES key has no filter pages; the FILTERS key holds the two filters' pages, MULTI FILTER first, then ROUTING (layout A, 2026-11-24: LAYOUT and BLEND; the BUS of each source is on its MIXER page)"); }
     ok(lab("ARP 1/3") === "MODE HOLD ORD OCT" && lab("ARP 2/3") === "RATE GATE PROB", "page order: ARP 1/3 MODE HOLD ORD OCT, ARP 2/3 RATE GATE PROB (owner 2026-11-24: no SWING on ARP, the one swing is TEMPO's)");
-    ok(lab("VOICE 1/2") === "VCE PRIO DTUNE TRN" && lab("VOICE 2/2") === "GLMOD GLD TRIM", "page order: VOICE 1/2 VCE PRIO DTUNE TRN (T0227: no ALLOC; 1.1: TRANSPOSE, the patch's, is K4), VOICE 2/2 GLMOD GLD TRIM (ANALOG DRIFT on ROUTING since 2026-11-26; 0.2.19: the patch trim; the mixer level is the part header's LVL)");
+    ok(lab("VOICE 1/2") === "VCE PRIO DTUNE TRN" && lab("VOICE 2/2") === "GLMOD GLD TRIM BASS GUARD", "page order: VOICE 1/2 VCE PRIO DTUNE TRN (T0227: no ALLOC; 1.1: TRANSPOSE, the patch's, is K4), VOICE 2/2 GLMOD GLD TRIM BASS GUARD (owner 2026-12-02: K4 BASS GUARD; ANALOG DRIFT on ROUTING since 2026-11-26; 0.2.19: the patch trim; the mixer level is the part header's LVL)");
   }
   const r = mk(); r.p[ID.P_LSYNC] = 3; ok(inertReason(r, ID.P_LRATE) === "SYNC ON" && inertReason(r, ID.P_L2RATE) === null, "hide rule: a synced LFO's RATE is hidden");
   ok(L.MD.E1 === -100 && JSON.stringify(L.MXH.rm) === "[]", "matrix (owner 2026-11-24): no engine slot is a destination; every destination offered (2026-11-25: 56, 62 are DIRT A / B DRY; LFO 1 / 2 LEVEL and the four effect values are)");
 ok(dstWhy(mk(), L.MD.RES) === null, "matrix: RES is live");
   ok(L.MD.INSA === -100 && L.MD.BUS === -100 && dstWhy(mk(), 2) === null, "matrix (L/RRY phase 51): no effect bus value among the destinations; MULTI CUTOFF is live");
   const w = mk(); ok(dstName(w, 6) === "NZPAN" && dstName(w, 12) === "O1P1" && dstName(w, 53) === "FDRV" && dstName(w, 59) === "APAN", "matrix (L/RRY phase 51): the freed numbers carry the L/RRY keys (6 NOISE PAN, 12 OSC 1's first model control; 53 DIRT A DRIVE, 59 MULTI FILTER PAN kept)");
-  ok(matrixSlots(pageByTitle("MATRIX", "LFO")).map((s) => s.src).join() === "49,52,55,58,61,64,67,70" && matrixSlots(pageByTitle("MATRIX", "LFO")).map((s) => s.n).join() === "1,2,3,4,5,6,7,8", "matrix (owner 2026-11-24): one MATRIX page, slots 1..8 at ids 49..");
+  ok(matrixSlots(pageByTitle("MATRIX", "LFO")).map((s) => s.src).join() === "49,52,55,58,61,64,67,70,88,103,111,107" && matrixSlots(pageByTitle("MATRIX", "LFO")).map((s) => s.amt).slice(8).join() === "90,105,113,110" && matrixSlots(pageByTitle("MATRIX", "LFO")).map((s) => s.n).join() === "1,2,3,4,5,6,7,8,9,10,11,12", "matrix (owner 2026-11-24; 12 slots 2026-12-01): one MATRIX page, slots 1..8 at ids 49.., 9..12 on 88, 103, 111, 107");
   ok(L.TP[ID.P_CUT2].label === "CUTOFF" && pageByTitle("SEND FX").global === 0 && pageByTitle("SEND FX").scope === "FXSUM" && !L.PAGES.some((p) => p.title === "GLOBAL FX"), "pages: SEND FX is the part's (not global)");
 }
 // ---- connect, read, live edit with WATCH
@@ -260,13 +253,13 @@ ok(dstWhy(mk(), L.MD.RES) === null, "matrix: RES is live");
   const { existsSync } = await import("node:fs");
   ok(!existsSync(new URL("./editor/curves.js", import.meta.url)), "pictures (T0229, owner): the STEREO MASTER picture is gone from the editor (curves.js deleted)");
   const { PART, GLOBAL, MASTER } = await import("./editor/labels.js");
-  ok(PART[0][0] === "LEVEL" && PART[39][0] === "PAN" && PART[40][0] === "MUTE" && PART[109][0] === "PATCH LEVEL" && PART[22][0] === "CHANCE" && GLOBAL[17][0] === "DRIFT" && MASTER.WIDTH[0] === "WIDTH",
-     "names: the MIXER block's LEVEL, PAN, MUTE; PATCH LEVEL; CHANCE (the arp); DRIFT (the shimmer); STEREO MASTER's WIDTH");
+  ok(PART[0][0] === "LEVEL" && PART[39][0] === "PAN" && PART[40][0] === "MUTE" && PART[109][0] === "PATCH LEVEL" && PART[22][0] === "CHANCE" && !GLOBAL[17] && MASTER.WIDTH[0] === "WIDTH",
+     "names: the MIXER block's LEVEL, PAN, MUTE; PATCH LEVEL; CHANCE (the arp); no shimmer DRIFT (2026-12-02); STEREO MASTER's WIDTH");
   ok([34, 35, 36].map((i) => PART[i][0]).join() === "CHORUS,DELAY,REVERB" && [15, 4, 7].map((i) => GLOBAL[i][0]).join() === "MODE,TIME,MIX",
      "names: no word twice on a card (SENDS: CHORUS DELAY REVERB; DELAY: MODE TIME MIX)");
   const { longDesc } = await import("./editor/labels.js");
   const g = []; g[ID.G_DMODE] = 0; const dDigi = longDesc(gdescOf(g, ID.G_DMDEP), "g13"); g[ID.G_DMODE] = 2; const dRand = longDesc(gdescOf(g, ID.G_DMDEP), "g13");
-  ok(dDigi.label === "MOD DEPTH" && dRand.label === "CHANCE", "names: the delay's depth card is MOD DEPTH in DIGITAL / PING-PONG and CHANCE in RANDOM / OCT UP, never both in one label");
+  ok(dDigi.label === "MOD DEPTH" && dRand.label === "MOD DEPTH", "names: the delay's depth card is MOD DEPTH (2026-12-02: a stored RANDOM plays PING-PONG, no CHANCE)");
 }
 // ---- cloud job I: protocol scope 2 (the extension slots), the TWIN FILTER's descriptors and hide rules, the FILTER tab's names
 {
@@ -312,8 +305,8 @@ ok(dstWhy(mk(), L.MD.RES) === null, "matrix: RES is live");
 
   {   // the matrix: the new destinations and the source CYCLE by the firmware's name tables
     const dn = L.TP[ID.P_M1SRC + 1].names, sn = L.TP[ID.P_M1SRC].names;
-    ok(L.MD.CUT2 === 51 && L.MD.RES2 === 52 && L.MD.DRIVE === 53 && L.MD.BLEND === 54 && L.MD.SUBLVL === 55 && L.MD.N === 64 && L.MD.S_CYCLE === 14 && dn.slice(51, 56).join() === "CUT2,FRES2,FDRV,FBLND,SUBLV" && sn[14] === "CYCLE",
-       "matrix: destinations 51..55 CUT2 FRES2 FDRV FBLND SUBLV and the source 14 CYCLE are the firmware's names (mod.h MD_N 64)");
+    ok(L.MD.CUT2 === 51 && L.MD.RES2 === 52 && L.MD.DRIVE === 53 && L.MD.BLEND === 54 && L.MD.SUBLVL === 55 && L.MD.N === 66 && L.MD.S_CYCLE === 14 && dn[64] === "DRIFT" && dn[65] === "WARMTH" && sn[17] === "BEND" && sn[18] === "SUS" && dn.slice(51, 56).join() === "CUT2,FRES2,FDRV,FBLND,SUBLV" && sn[14] === "CYCLE",
+       "matrix: destinations 51..55 CUT2 FRES2 FDRV FBLND SUBLV and the source 14 CYCLE are the firmware's names (MD_N 66 since 2026-12-01: 64 DRIFT, 65 WARMTH; sources 17 BEND, 18 SUS)");
     ok(longValue(ID.P_M1SRC + 1, "CUT2") === "TWIN CUTOFF" && longValue(ID.P_M1SRC + 1, "FRES2") === "TWIN RES" && longValue(ID.P_M1SRC + 1, "FDRV") === "DIRT A DRIVE" && longValue(ID.P_M1SRC + 1, "FBLND") === "ROUTING BLEND" && longValue(ID.P_M1SRC + 1, "SUBLV") === "SUB OSC LEVEL" && longValue(ID.P_M1SRC, "CYCLE") === "CYCLE",
        "matrix names: TWIN CUTOFF, TWIN RES, DIRT A DRIVE (mod.c), ROUTING BLEND, SUB OSC LEVEL (2026-11-24); the source CYCLE");
     const flat = (g) => g.flatMap(([, v]) => v);

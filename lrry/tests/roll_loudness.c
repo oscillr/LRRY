@@ -41,7 +41,7 @@ static uint32_t rl_group(const engine_t *e, uint32_t id)
         return G_FILTER;
     if ((id >= P_ATK && id <= P_REL) || (id >= P_E2ATK && id <= P_E2REL) || id == P_ED_SHP || id == P_E2SHP || id == P_ED_PIT)
         return G_ENV;
-    if (id >= P_M1SRC && id < P_M1SRC + 3u * NMSLOT)
+    if (mslot_of(id) >= 0)
         return G_MATRIX;
     if ((id >= P_DIST && id <= P_REV) || id == P_PAN || id == P_SPRD || (id >= P_IA && id <= P_IMIX))
         return G_FX;

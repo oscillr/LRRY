@@ -10,7 +10,7 @@ and the extension slots' (params.c XTP). The names an author writes are resolved
   - the P_ ids of core.h without the P_ (ATK DEC SUS REL TRIM GLIDE VOICE CHOR DLY REV FTYPE E2FLT L2PIT ...);
   - the aliases in ALIAS below (ENV2 FLT, LFO2 RATE, ARP MODE, ...);
   - the extension slots' names (X_O1LVL ...);
-  - MOD1..MOD8: a matrix slot, (SRC, DST, AMT) with N_MSRC / N_MDST names.
+  - MOD1..MOD12: a matrix slot (12 since 2026-12-01), (SRC, DST, AMT) with N_MSRC / N_MDST names.
 Values: an int (range-checked against TP / the EDIT table), or a value name of that parameter (SAW, LP, LEG, UPDN, 1/16).
 Errors (unknown name, value out of range, unknown value name, a parameter twice, a track-only parameter, MODW in the
 matrix, a name over 12 characters, a bad category, indices not 0..n-1) stop the build.
@@ -58,7 +58,7 @@ KEY_IDS = ["CHRD", "VOIC"]               # lent like the arp (ui.c ds_keys): a p
 ARP_IDS = ["AMODE", "ARATE", "AOCT", "AGATE", "ASWING", "APROB", "AHOLD", "AORDER"]
 CATS = ["BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"]
 BROWSE = ["PAD", "FX", "KEYS", "PLUCK", "ARP", "LEAD", "BASS", "PERC", "OTHER"]   # (ARP after PLUCK: owner 2026-11-24, the new category) the PATCHES list order (owner 2026-11-21: start with the pads and effects that show the stereo field, not BASS and LEAD); CATS stays the category numbers
-MAX_PAIRS = 120   # 2026-11-27 (owner: swap End A and End B of #15 MILK TEETH and #36 CURFEW: the rolled End B as End A sets ~115 values): was 96. 2026-11-22 (owner: the close sounds revised with more modulation and settings): was 84. 2026-11-22 (owner: all 8 matrix slots filled on every sound): was 72. 2026-11-13 (owner: the sounds get send effects): was 64, which left 31 of the 128 no room for even one send level. It is this file's guard, not the
+MAX_PAIRS = 132   # 2026-12-01 (owner: 12 matrix slots, 4 more routes = 12 more pairs): was 120. 2026-11-27 (owner: swap End A and End B of #15 MILK TEETH and #36 CURFEW: the rolled End B as End A sets ~115 values): was 96. 2026-11-22 (owner: the close sounds revised with more modulation and settings): was 84. 2026-11-22 (owner: all 8 matrix slots filled on every sound): was 72. 2026-11-13 (owner: the sounds get send effects): was 64, which left 31 of the 128 no room for even one send level. It is this file's guard, not the
                  # instrument's: sounds.c counts a sound's pairs in a byte, and the patch store reserves PT_WORST (every parameter off its default, upreset.c), so the
                  # promise that any 128 patches are always storable does not depend on it. 8 more pairs over 128 sounds is about 600 B of flash.
 # the patch's effect settings (owner 2026-11-22: "effects saved with the patch"; core.h FXP_ID, the same order): a sound's 'fx' dict, key -> a value or a
@@ -203,7 +203,7 @@ def parse_tp(ids):
         tp[m.group(1)] = (m.group(2), 0, len(n) - 1, int(m.group(4)), n)
     for m in re.finditer(r"\[(P_\w+)\]\s*=\s*\{\"([^\"]*)\",\s*\w+,\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),", body):
         tp[m.group(1)] = (m.group(2), int(m.group(3)), int(m.group(4)), int(m.group(5)), None)
-    for k in range(1, 9):
+    for k in range(1, 13):   # (owner 2026-12-01: 12 slots)
         tp[f"P_M{k}SRC"] = (f"SRC{k}", 0, len(names["N_MSRC"]) - 1, 0, names["N_MSRC"])
         tp[f"P_M{k}DST"] = (f"DST{k}", 0, len(names["N_MDST"]) - 1, 0, names["N_MDST"])
         tp[f"P_M{k}AMT"] = (f"AMT{k}", -64, 63, 0, None)
@@ -292,12 +292,16 @@ def build(data):
             pairs[pid] = v
 
         for label, v in s["p"].items():
-            m = re.fullmatch(r"MOD([1-8])", label)
+            if re.fullmatch(r"M([1-9]|1[0-2])DST", label) and v in (5, "PAN"):
+                die(f"{where}: {label}: no patch routes to PATCH PAN (owner 2026-12-02: \"we should never use it in any patch as a target\"): route to a source's pan")
+            m = re.fullmatch(r"MOD([1-9]|1[0-2])", label)
             if m:
                 k = int(m.group(1))
                 if not (isinstance(v, tuple) and len(v) == 3):
                     die(f"{where}: {label} must be (SRC, DST, AMT)")
                 src, dst, amt = v
+                if dst == "PAN":
+                    die(f"{where}: {label}: no patch routes to PATCH PAN (owner 2026-12-02: \"we should never use it in any patch as a target\"): route to a source's pan")
                 if src == "MODW":
                     die(f"{where}: {label}: MODW moves the MORPH fader now: no MODW routes in sounds")
                 put(ids[f"P_M{k}SRC"], resolve_value(where, label + " SRC", src, *tp[f"P_M{k}SRC"][1:3],
@@ -331,10 +335,12 @@ def build(data):
                 pairs[vid] = names["N_VOICE"].index("LEG")      # as the old presets' mono flag: LEGATO
         if (s["cat"] in ("BASS", "PERC") or "KICK" in name) and ids["P_KTRK"] not in pairs:
             pairs[ids["P_KTRK"]] = 0       # 0.2.22: KEY TRK defaults to +51 %; a bass, kick or percussion hit must not close its low notes: explicit 0
+        if s["cat"] in ("BASS", "LEAD") and ids["P_BGUARD"] not in pairs:
+            pairs[ids["P_BGUARD"]] = 1     # (owner 2026-12-02: "Bass Guard it's called. Default on for leads and basses."): ON in every LEAD and BASS patch, OFF (the default) in the others
         # 0.2.24 (owner): the matrix stays PACKED: a sound's used slots (SRC not OFF) move up in their order, the rest is left out
         # (sound-identical: the firmware sums the slots in slot order; it packs a sound with gaps as it loads anyway, mod.c mod_compact)
         slots = []
-        for k in range(1, 9):
+        for k in range(1, 13):   # (owner 2026-12-01: 12 slots)
             ks, kd, ka = ids[f"P_M{k}SRC"], ids[f"P_M{k}DST"], ids[f"P_M{k}AMT"]
             if pairs.get(ks, 0):
                 slots.append((pairs[ks], pairs.get(kd), pairs.get(ka)))

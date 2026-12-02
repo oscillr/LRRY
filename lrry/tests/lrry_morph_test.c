@@ -288,8 +288,8 @@ static void original(track_t *t, uint32_t kind)
         static const uint8_t D[] = {MD_CUT, MD_PAN, MD_AMP, MD_O1PAN, MD_FAPAN, MD_SUBPAN, MD_CUT2, MD_BDRV};
         for (i = 0; i < 3u; i++) {
             t->p[MSLOT_ID(i)] = (int16_t)(MS_LFO + fzr() % 4u);
-            t->p[MSLOT_ID(i) + 1u] = D[fzr() % sizeof D];
-            t->p[MSLOT_ID(i) + 2u] = (int16_t)rin(-64, 63);
+            t->p[MSLOT_DST(i)] = D[fzr() % sizeof D];
+            t->p[MSLOT_AMT(i)] = (int16_t)rin(-64, 63);
         }
         t->p[P_LRATE] = (int16_t)rin(40, 100);
     }

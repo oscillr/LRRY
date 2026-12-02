@@ -81,8 +81,8 @@ static void clean_globals(void)
 static void s_f24(track_t *t) { t->p[P_FREEA] = 52; t->p[P_FREEB] = 20; t->p[P_FREEC] = 0; t->p[P_FREED] = 2; }
 static void s_mx(track_t *t) { t->p[P_M1SRC] = MS_LFO; t->p[P_M1DST] = MD_CUT; t->p[P_M1AMT] = 30; }
 static void s_twin(track_t *t) { t->p[P_TWTYPE] = TT_COMB; t->p[P_DRV2] = 64; XV(t, X_ROUTE) = 3; XV(t, X_LFO1) = 20; }
-static void g_rand(void) { song.g[G_DMODE] = DMD_RAND; }
-static void g_shim(void) { song.g[G_RTYPE] = 3; song.g[G_SHPITCH] = SHP_DOWN; song.g[G_SHMOD] = 50; }
+static void g_rand(void) { song.g[G_DMODE] = DMD_PING; }   /* (2026-12-02: RANDOM is gone: the dearest delay left) */
+static void g_shim(void) { song.g[G_RTYPE] = 5; }           /* (2026-12-02: SHIM is gone: the dearest reverb left, PLATE) */
 
 /* ---- steal ---- */
 static uint32_t held_voices(const track_t *t)

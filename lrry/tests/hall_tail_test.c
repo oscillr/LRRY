@@ -47,7 +47,7 @@ static double run(int type, int size, int damp, int sig, double a_db, double sec
         }
         fx_buses(c, d, r, w, CTL);
         for (i = 0; i < CTL; i++) {
-            int32_t y = w[i] + (hl.side ? rev_side[i] : 0);
+            int32_t y = w[i] + rev_side[i];
             s += (double)y * y;
             nz |= y != 0;
             h ^= (uint32_t)y;

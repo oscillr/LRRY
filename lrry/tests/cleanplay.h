@@ -178,7 +178,7 @@ static int cp_in_event(uint32_t f)
 /* hit h (frame << 1 | channel) is the delay's exact repeat of a note edge in its input: see (a) above */
 static int cp_echo_of_note(uint32_t h)
 {
-    uint32_t f = h >> 1, b = cp_bd[f / CTL], d = b & 0xFFFFFFu, kn = (b >> 24) & 127u, lag = (h & 1u) && (b >> 31) ? DE_OFFR : 0u, k, j;
+    uint32_t f = h >> 1, b = cp_bd[f / CTL], d = b & 0xFFFFFFu, kn = (b >> 24) & 127u, lag = 0u, k, j;   /* (2026-12-02: no Haas lag: RANDOM / OCT UP are gone) */
     for (k = 1; k <= kn && d; k++) {
         int64_t s = (int64_t)f - (int64_t)k * d - lag;
         if (s < 2)
@@ -301,8 +301,7 @@ static void cp_block(void)
     uint32_t i, k;
     mix_block(o, CTL);
     if (cp_fpos + CTL <= CP_MAXF) {                                 /* the delay this block (fx.c fx_buses): its input, period, repeats, the right read's lag */
-        uint32_t dm = (uint32_t)song.g[G_DMODE], ev = (dm == DMD_RAND || dm == DMD_OCTUP) && !OVL_LITE;
-        uint32_t d = ev || dm == DMD_PING ? delay_split() : delay_samples(), k = 0;
+        uint32_t ev = 0, d = delay_split(), k = 0;             /* (2026-12-02: both modes on a half line each; RANDOM / OCT UP are gone) */
         if (ch_dm) {                                                /* (the delay's input open) */
             double g = (double)mulq15(SV_DFB, byp_dg) / 32768.0, lv = 1.0;
             k = 1;

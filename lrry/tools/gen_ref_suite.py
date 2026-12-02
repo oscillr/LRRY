@@ -12,7 +12,7 @@ Every test: a chord of 2 or 3 keys, then the octopus at mixed speeds while it so
   fast   TWIN CUTOFF (CC 21) back and forth every 0.3 s, PAN (CC 10) every 0.5 s
   MORPH  (CC 70) a slow sweep, then jumps (0 -> 127 -> 0 in 10 ms each)
   wheel  up and back
-Made patches (stress and random) load #1 BABEL VINE first and set their values over it (the values files list them).
+Made patches (stress and random) load #14 BABEL VINE first and set their values over it (the values files list them).
 """
 import importlib.util
 import pathlib
@@ -22,7 +22,7 @@ spec = importlib.util.spec_from_file_location("gen_random_suite", HERE / "gen_ra
 grs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(grs)
 
-REAL = [(1, "BABEL VINE"), (126, "NIGHTSHADE"), (17, "PANOPTICON"), (96, "POCKET FROG"), (27, "MOTH FUNERAL"), (62, "UNDERTOW")]
+REAL = [(14, "BABEL VINE"), (126, "NIGHTSHADE"), (17, "PANOPTICON"), (96, "POCKET FROG"), (27, "MOTH FUNERAL"), (62, "UNDERTOW")]
 RANDOM_SEEDS = [2611, 2633, 2659, 2671]
 NOTES = ["C3", "E3", "G3", "B3", "D4", "F4", "A4", "C5"]
 KEYS = (2, 3)
@@ -76,9 +76,9 @@ def main():
             out += [f"test R{num:03d}_{k}  #{num} {name}, {k} keys, octopus at mixed speeds", f'load patch 1 #{num:02d} "{name}"', "tune core1 on", *octopus(k), ""]
     for name, vals in made.items():
         tag = name.replace(" ", "_")
-        (HERE / "bench_suites" / f"REF_{tag}_values.txt").write_text(f"# {name} (LRRY-REF): id value, set over #1 BABEL VINE\n" + "".join(f"{i} {v}\n" for i, v in sorted(vals.items())))
+        (HERE / "bench_suites" / f"REF_{tag}_values.txt").write_text(f"# {name} (LRRY-REF): id value, set over #14 BABEL VINE\n" + "".join(f"{i} {v}\n" for i, v in sorted(vals.items())))
         for k in KEYS:
-            out += [f"test {tag}_{k}  {name}, {k} keys, octopus at mixed speeds", 'load patch 1 #01 "BABEL VINE"', *[f"set 1 {i} {v}" for i, v in sorted(vals.items())],
+            out += [f"test {tag}_{k}  {name}, {k} keys, octopus at mixed speeds", 'load patch 1 #14 "BABEL VINE"', *[f"set 1 {i} {v}" for i, v in sorted(vals.items())],
                     "tune core1 on", *octopus(k), ""]
     (HERE / "bench_suites" / "LRRY-REF.txt").write_text("\n".join(out) + "\n")
     print("LRRY-REF:", (len(REAL) + len(made)) * len(KEYS), "tests")

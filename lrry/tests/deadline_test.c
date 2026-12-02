@@ -96,7 +96,7 @@ static void clean(track_t *t, int va)
 {
     uint32_t i;
     for (i = 0; i < NMSLOT; i++)
-        t->p[MSLOT_ID(i)] = t->p[MSLOT_ID(i) + 1] = t->p[MSLOT_ID(i) + 2] = 0;
+        t->p[MSLOT_ID(i)] = t->p[MSLOT_DST(i)] = t->p[MSLOT_AMT(i)] = 0;
     t->p[P_TWTYPE] = TT_OFF, t->p[P_DRV2] = 0;
     for (i = 0; i < NX; i++)
         if (i != X_LINK && i != X_LFO1LVL && i != X_LFO2LVL)

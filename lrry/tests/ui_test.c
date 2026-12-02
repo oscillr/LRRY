@@ -2236,8 +2236,8 @@ static int test_item152_matrix(void)
         frames(64);
         morph_act(MQ_FADER, 127u);
         frames(160);
-        moved = morph_view(MSLOT_ID(0) + 2u) != TSEL->p[P_M1AMT];
-        param_format(&TP[P_M1AMT], morph_view(MSLOT_ID(0) + 2u), want, &u);
+        moved = morph_view(MSLOT_AMT(0)) != TSEL->p[P_M1AMT];
+        param_format(&TP[P_M1AMT], morph_view(MSLOT_AMT(0)), want, &u);
         param_format(&TP[P_M1AMT], TSEL->p[P_M1AMT], ex, &u);
         screen_read();
         for (k = 0, seed = 0; k < txt_n; k++)
@@ -2301,10 +2301,10 @@ static int c156_seg(uint32_t c, uint32_t i, uint32_t n, const char *what)
 static int test_item156_cells(void)
 {
     static const c156_case_t CS[] = {
-        {"REVERB 1/2", -1, -1, -1, 2, 4}, {"CHORUS", -1, -1, -1, -1, 4}, {"REVERB 2/2", -1, -1, -1, 3, 3}, {"DELAY 1/2", -1, -1, 0, -1, 4},   /* (owner 2026-11-23: each effect's MIX card; CHORUS RATE DEPTH HISS MIX, REVERB 2/2 with SHIMMER PITCH MOD MIX) */
-        {"DELAY 2/2", -1, -1, 0, -1, 3}, {"DELAY 2/2", -1, -1, 1, -1, 4}, {"DELAY 2/2", -1, -1, 2, -1, 3}, {"DELAY 2/2", -1, -1, 3, -1, 3},
+        {"REVERB 1/2", -1, -1, -1, 2, 4}, {"CHORUS", -1, -1, -1, -1, 4}, {"REVERB 2/2", -1, -1, -1, 2, 1}, {"DELAY 1/2", -1, -1, 0, -1, 4},   /* (owner 2026-11-23: each effect's MIX card; CHORUS RATE DEPTH HISS MIX, REVERB 2/2 with SHIMMER PITCH MOD MIX) */
+        {"DELAY 2/2", -1, -1, 0, -1, 3}, {"DELAY 2/2", -1, -1, 1, -1, 4}, {"DELAY 2/2", -1, -1, 2, -1, 4}, {"DELAY 2/2", -1, -1, 3, -1, 4},   /* (2026-12-02: a stored RANDOM / OCT UP plays PING-PONG: nothing hidden) */
         {"VOICE 1/2", V_POLY, -1, -1, -1, 2}, {"VOICE 1/2", V_MONO, -1, -1, -1, 3}, {"VOICE 1/2", V_LEGATO, -1, -1, -1, 3},
-        {"VOICE 2/2", V_POLY, -1, -1, -1, 3}, {"VOICE 2/2", V_MONO, -1, -1, -1, 3},   /* (L/RRY: VOICE 2/2 shows 3 cards in POLY too) */
+        {"VOICE 2/2", V_POLY, -1, -1, -1, 4}, {"VOICE 2/2", V_MONO, -1, -1, -1, 4},   /* (L/RRY: VOICE 2/2 shows the same cards in POLY too; owner 2026-12-02: K4 BASS GUARD, 4 cards) */
     };
     static const struct { const char *title; uint8_t grid; } KEEP[] = {   /* pages with a real picture: as they were */
         {"SUB + NOISE", 1}, {"AMP ENV", 1}, {"LFO 1", 1}, {"ARP 1/3", 16}, {"ARP 3/3", 14},   /* (L/RRY's ARP pages: template 16 and cells) */
@@ -2403,13 +2403,13 @@ static int test_item156_cells(void)
     /* the CHOICE segments */
     {
         static const c156_case_t RV = {"REVERB 1/2", -1, -1, -1, 0, 4}, DL = {"DELAY 1/2", -1, -1, 0, -1, 4}, VO = {"VOICE 1/2", V_POLY, -1, -1, -1, 2},
-                                 V2 = {"VOICE 2/2", V_POLY, -1, -1, -1, 4}, SH = {"REVERB 2/2", -1, -1, -1, 3, 2};
+                                 V2 = {"VOICE 2/2", V_POLY, -1, -1, -1, 4};   /* (2026-12-02: REVERB 2/2 has only its MIX: SHIM's PITCH is gone) */
         static const int8_t DIV_V[5] = {9, 0, 1, 12, 7}, DIV_R[5] = {0, 7, 10, 16, 2};   /* N_DIV stored -> its place by length: 4BAR first, 1/4 8th, 1/8 11th, 32T last, 1/1 3rd */
         c156_state(&RV);
-        for (i = 0; i < 6u; i++) {                       /* REVERB TYPE: 6 options in a 116 cell */
-            song.g[G_RTYPE] = (int16_t)i;
+        for (i = 0; i < 3u; i++) {                       /* REVERB TYPE: 3 options in a 116 cell (2026-12-02: ROOM, HALL, PLATE; the stored codes 0, 2, 5) */
+            song.g[G_RTYPE] = (int16_t)(i == 0u ? 0 : i == 1u ? 2 : 5);
             screen_read();
-            ok_seg &= c156_seg(0, i, 6, "REVERB TYPE");
+            ok_seg &= c156_seg(0, i, 3, "REVERB TYPE");
         }
         song.g[G_RTYPE] = 2;
         song.g[G_RSIZE] = 0;                             /* a value (SIZE) keeps its bar from the left */
@@ -2448,15 +2448,9 @@ static int test_item156_cells(void)
             screen_read();
             ok_sw &= c156_seg(0, i, 2, "GLIDE MODE");
         }
-        c156_state(&SH);
-        for (i = 0; i < 2u; i++) {
-            song.g[G_SHPITCH] = (int16_t)i;
-            screen_read();
-            ok_sw &= c156_seg(0, i, 2, "REVERB PITCH");
-        }
     }
-    bad += check("item 156: a CHOICE's segment bar: 1/N of the track at the option's place in the knob's order (REVERB TYPE 6, DELAY TIME 17 by length, VOICE MODE 3, PRIORITY 3; wide and narrow cells)", ok_seg);
-    bad += check("item 156:   .. a switch (GLIDE MODE, REVERB PITCH): the left or the right half", ok_sw);
+    bad += check("item 156: a CHOICE's segment bar: 1/N of the track at the option's place in the knob's order (REVERB TYPE 3, DELAY TIME 17 by length, VOICE MODE 3, PRIORITY 3; wide and narrow cells)", ok_seg);
+    bad += check("item 156:   .. a switch (GLIDE MODE): the left or the right half", ok_sw);
     bad += check("item 156:   .. a value (REVERB SIZE) keeps its bar from the left", ok_val);
     /* a card that shows or hides moves the cells: the screen equals a hard redraw (nothing stale), turning the knob as the owner does */
     {
@@ -2912,7 +2906,7 @@ static int test_item158_modlist(void)
     morph_act(MQ_FADER, 0u);
     frames(160);
     ok &= i158_modrow0(after, sizeof after);
-    param_format(&TP[P_M1AMT], morph_view(MSLOT_ID(0) + 2u), want, &u);
+    param_format(&TP[P_M1AMT], morph_view(MSLOT_AMT(0)), want, &u);
     param_format(&TP[P_M1AMT], TSEL->p[P_M1AMT], orig, &u);
     ok &= strcmp(want, orig) && !strcmp(after, want) && strcmp(after, before) && graph_signature() != s0;   /* (and the redraw signature follows it: graph_signature, GR_MOD) */
     printf("    item 158 (info): the old matrix list's row 1: '%s' before, '%s' after ROLL A at fader A (sounding '%s', stored '%s')\n", before, after, want, orig);

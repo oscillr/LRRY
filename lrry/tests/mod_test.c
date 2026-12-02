@@ -54,7 +54,15 @@ static void slot(track_t *t, uint32_t k, int32_t s, int32_t d, int32_t a)
 /* 0.2.25: the matrix's source slew (mod.c mx_slew) forgets the values of the block before: the next mod_begin takes every source at once */
 static void unslew(void) { mx_sl.ok = 0; }
 
-static void fresh(uint32_t k_snd)                 /* the boot state (no FX tails), the part = L/RRY sound k_snd */
+static uint32_t base_snd(void)                    /* (2026-12-01 b: #1 is STONE ORPHAN since the owner's new order; these checks were written on BABEL VINE, #14 now: found by name) */
+{
+    uint32_t i;
+    for (i = 0; i < DS_N; i++)
+        if (!strcmp(ds_name(i), "BABEL VINE"))
+            return i;
+    return 0;
+}
+static void fresh(uint32_t k_snd)                 /* the boot state (no FX tails), the part = L/RRY sound k_snd (0: BABEL VINE, base_snd) */
 {
     memset(dly_buf, 0, sizeof dly_buf);
     memset(cho_buf, 0, sizeof cho_buf);
@@ -66,9 +74,9 @@ static void fresh(uint32_t k_snd)                 /* the boot state (no FX tails
     memset(&trk.mdw, 0, sizeof trk.mdw);
         unslew();
     host_tracks_init();
-    host_ds_load(&trk, k_snd);
+    host_ds_load(&trk, k_snd ? k_snd : base_snd());
     for (uint32_t k = 0; k < NMSLOT; k++)            /* an empty matrix (the sound's own routes and the load's preselected pairs gone): each test names all it uses */
-        trk.p[MSLOT_ID(k)] = trk.p[MSLOT_ID(k) + 1u] = trk.p[MSLOT_ID(k) + 2u] = 0;
+        trk.p[MSLOT_ID(k)] = trk.p[MSLOT_DST(k)] = trk.p[MSLOT_AMT(k)] = 0;
     hash = 0xCBF29CE484222325ull;
 }
 
@@ -591,7 +599,7 @@ static void test_dest027(void)
     track_t *t = &trk;
     uint32_t k, ok;
     int16_t keep[P_COUNT];
-    check("  the editor's DESC lists every DST name (the limit is 64)", MD_N <= 64);
+    check("  the editor's DESC lists every DST name (the limit is 80 since 2026-12-01, editor.c)", MD_N <= 80);
     {   /* the DEST line: every offered destination has words (none empty), a few by name */
         char b[32];
         const char *more;
@@ -648,7 +656,7 @@ static void test_dest027(void)
     }
     check("LEVEL, ENV 2 ATK..REL FLT, RES: each moves its own value, by the rule", ok);
 
-    /* the morph: WILD rolls a route only among 0.2.6's destinations (saved seeds roll the same); a route into a new one rolls its AMT */
+    /* the morph: WILD rolls a route among 0.2.6's destinations and (owner 2026-12-01) the pans, ANALOG DRIFT / WARMTH and the detunes; a route into another new one rolls its AMT */
     {
         int8_t o[P_COUNT], end[P_COUNT];
         uint32_t sd, nn = 0, kept = 1, newd = 0;
@@ -657,21 +665,21 @@ static void test_dest027(void)
         for (sd = 0; sd < 400u; sd++) {
             uint32_t rs = morph_state(sd, 0), rz = morph_state(sd, 2);
             o[MSLOT_ID(0)] = MS_LFO;
-            o[MSLOT_ID(0) + 1u] = (int8_t)(sd & 1u ? MD_CUT : MD_LEVEL);
-            o[MSLOT_ID(0) + 2u] = 40;
+            o[MSLOT_DST(0)] = (int8_t)(sd & 1u ? MD_CUT : MD_LEVEL);
+            o[MSLOT_AMT(0)] = 40;
             memcpy(end, o, sizeof end);
             mrc = MC_WILD | MC_PIT;
             morph_slot(&rs, &rz, o, o, o, end, 0, 100, 1);
-            newd += (sd & 1u) && (uint8_t)end[MSLOT_ID(0) + 1u] >= MD_N_026;
-            nn += end[MSLOT_ID(0) + 1u] != o[MSLOT_ID(0) + 1u];
+            newd += (sd & 1u) && (uint8_t)end[MSLOT_DST(0)] >= MD_N_026 && !morph_new_dst((uint8_t)end[MSLOT_DST(0)]);   /* (owner 2026-12-01: the pans, ANALOG DRIFT / WARMTH and the detunes are reached too) */
+            nn += end[MSLOT_DST(0)] != o[MSLOT_DST(0)];
             rs = morph_state(sd, 1);
             mrc = MC_PIT;
             memcpy(end, o, sizeof end);
             morph_slot(&rs, &rz, o, o, o, end, 0, 100, 1);
-            kept &= end[MSLOT_ID(0)] == o[MSLOT_ID(0)] && end[MSLOT_ID(0) + 1u] == o[MSLOT_ID(0) + 1u];
+            kept &= end[MSLOT_ID(0)] == o[MSLOT_ID(0)] && end[MSLOT_DST(0)] == o[MSLOT_DST(0)];
         }
         mrc = sv;
-        check("MORPH WILD: a rolled route never lands on a destination past the first 23; SMART: a route into PATCH LEVEL keeps SRC and DST",
+        check("MORPH WILD: a rolled route never lands past the first 23 but on the pans, ANALOG DRIFT / WARMTH, the detunes; SMART: a route into PATCH LEVEL keeps SRC and DST",
               !newd && nn > 100u && kept);
     }
 }

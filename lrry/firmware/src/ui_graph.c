@@ -477,6 +477,8 @@ static const char *msrc_shown(int32_t s)
     case MS_KEY:  return "KEY\nTRACK";
     case MS_RAND: return "RANDOM";
     case MS_VEL:  return "VELOCITY";
+    case MS_BEND: return "PITCH\nBEND";     /* (owner 2026-12-01) */
+    case MS_SUS:  return "SUSTAIN\nPEDAL";
     case MS_SLEW: return "SMOOTH\nRANDOM";   /* (owner 2026-10-25: the held random value gliding to the next one; S&H stays) */
     default:      return N_MSRC[s];
     }
@@ -494,18 +496,17 @@ static void graph_mod(const track_t *t, uint16_t c)
     uint32_t k, base = mod_page_base(cur_page());      /* (MOD: slots 1..4, MOD 2: 5..8) */
     char line[32];
     const char *more;
-    int32_t dv = morph_view(MSLOT_ID(mod_ui_slot) + 1u);   /* (the DEST card's value) */
+    int32_t dv = morph_view(MSLOT_DST(mod_ui_slot));   /* (the DEST card's value) */
     for (k = 0; k < 4u; k++) {
-        const int16_t *p = &t->p[MSLOT_ID(base + k)];
-        int32_t am = morph_view(MSLOT_ID(base + k) + 2u);   /* item 158 (as item 152 E, graph_mod_new): the amount as the fader sounds it (at B the rolled End B's), not the stored Original */
+        const int16_t p[3] = {t->p[MSLOT_ID(base + k)], t->p[MSLOT_DST(base + k)], t->p[MSLOT_AMT(base + k)]};   /* (2026-12-01: slot 12's ids are not in a row) */
+        int32_t am = morph_view(MSLOT_AMT(base + k));   /* item 158 (as item 152 E, graph_mod_new): the amount as the fader sounds it (at B the rolled End B's), not the stored Original */
         int32_t y = 4 + (int32_t)k * 20, on = p[0] && p[1] && am && !mod_dst_why(t, p[1]), sel = base + k == mod_ui_slot, x;
         uint16_t bg = sel ? T_THEME : T_BG, col = sel ? T_INK : on ? c : T_DIM;
         char b[PV_LEN];
         const char *unit;
         if (sel)
             { CV_HL(6, y, 228, 17); cv_rrect(6, y, 228, 17, 4, T_THEME, T_BG); }
-        b[0] = (char)('1' + base + k);
-        b[1] = 0;
+        fmt_int(b, (int32_t)(base + k) + 1);            /* (owner 2026-12-01: slots 10..12, two digits) */
         GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
         cv_text_on(14, y + CAP_IN(M, 17), &AF_M, b, sel ? T_INK : T_MID, bg);
         GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
@@ -703,24 +704,24 @@ static void graph_mod_new(const track_t *t)
         }
         for (k = 0; k < 4u; k++) {
             const int32_t y = MX_Y0 + (int32_t)k * MX_PITCH;
-            const int16_t *tp = &t->p[MSLOT_ID(base + k)];
-            const int16_t p[3] = {tp[0], tp[1], (int16_t)morph_view(MSLOT_ID(base + k) + 2u)};   /* item 152 E: the amount as the fader sounds it (the AMT card shows that too): at B the rolled End B's, not the Original's */
+            const int16_t p[3] = {t->p[MSLOT_ID(base + k)], t->p[MSLOT_DST(base + k)], (int16_t)morph_view(MSLOT_AMT(base + k))};   /* item 152 E: the amount as the fader sounds it (the AMT card shows that too): at B the rolled End B's, not the Original's */
             int32_t sel = base + k == mod_ui_slot, on = p[0] && p[1] && p[2] && !mod_dst_why(t, p[1]);
             uint16_t bg = sel ? T_THEME : T_BG, big = sel ? T_INK : on ? T_TEXT : T_DIM, sm = sel ? T_INK : T_MID, amc = sel ? T_INK : on ? T_THEME : T_DIM;
-            char b[PV_LEN], sn[24], dn[40], line[32], num[2] = {(char)('1' + base + k), 0}, am[16];
+            char b[PV_LEN], sn[24], dn[40], line[32], num[4], am[16];
             const char *unit, *more = 0, *grp;
             int32_t x, aw, room;
             if (y + MX_H <= y0 || y >= y0 + (int32_t)cv_h)
                 continue;
+            fmt_int(num, (int32_t)(base + k) + 1);      /* (owner 2026-12-01: slots 10..12, two digits) */
             if (sel) CV_HL(3, y, 234, MX_H);
             cv_rrect(3, y, 234, MX_H, 4, bg, T_BG);
             one_line(sn, sizeof sn, msrc_shown(p[0]));
             one_line(dn, sizeof dn, mod_dst_name(t, p[1]));
             mod_dst_line(t, p[1], line, &more);
-            grp = mod_dst_why(t, p[1]) ? mod_dst_why(t, p[1]) : MDST_GRPNAME[p[1] >= 0 && p[1] < 64 ? MDST_GRP[p[1]] : 0];
+            grp = mod_dst_why(t, p[1]) ? mod_dst_why(t, p[1]) : MDST_GRPNAME[p[1] >= 0 && p[1] < MD_N ? MDST_GRP[p[1]] : 0];
             {   /* rule B1 (HANDOFF item 95, change list section D): where the row's small line says the category (AMP ENV, FILTER ENV, INSERT, DUCK, CHORUS, DELAY, REVERB), the name is the item alone
                  * (ATTACK, MIX, DEPTH, SEND, MOD DEPTH). Where the small line says a reason instead (INS OFF, OWN ENV ...), the category is not on the row, so the name keeps it (INSERT MIX) */
-                uint32_t gi = p[1] >= 0 && p[1] < 64 ? MDST_GRP[p[1]] : 0u, gl = str_len(MDST_GRPNAME[gi]);
+                uint32_t gi = p[1] >= 0 && p[1] < MD_N ? MDST_GRP[p[1]] : 0u, gl = str_len(MDST_GRPNAME[gi]);
                 if (MDST_GRP_STRIP[gi] && grp == MDST_GRPNAME[gi] && !memcmp(dn, MDST_GRPNAME[gi], gl) && dn[gl] == ' ')
                     str_cpy(dn, dn + gl + 1u, sizeof dn);
             }
@@ -729,7 +730,10 @@ static void graph_mod_new(const track_t *t)
             /* change list A.2 and D (owner): the amount's number in L (Bold 23, the name's big face), the % right after it with no space, in M (Medium 15: thinner and smaller), white, on the number's
              * baseline (the capitals' last row y + 34, UT_TY). 12 px for the % instead of 18 + a 5 px gap: the name has 11 px more room (130 px at +100 %, 132 at -100 %, 143 at two digits) */
             aw = text_w(&AF_L, am) + (unit[0] ? text_w(&AF_M, unit) + UT_A_UNIT_GAP : 0);
-            cv_text_on(12, y + HALF_UP(MX_H - AF_L_CAP_H) - AF_L_CAP_Y, &AF_L, num, sel ? T_INK : T_THEME, bg);
+            if (num[1])                                 /* (owner 2026-12-01: slots 10..12: the two digits in T, Bold 15, so they end before the source at x 34; 1..9 in L as before) */
+                cv_text_on(12, y + HALF_UP(MX_H - AF_T_CAP_H) - AF_T_CAP_Y, &AF_T, num, sel ? T_INK : T_THEME, bg);
+            else
+                cv_text_on(12, y + HALF_UP(MX_H - AF_L_CAP_H) - AF_L_CAP_Y, &AF_L, num, sel ? T_INK : T_THEME, bg);
             cv_text_on(34, y, &AF_S, sn, sm, bg);   /* (the source: whole, S 15 over the big line; the group follows after a gap, no rule) */
             if (grp[0])
                 cv_text_on(34 + text_w(&AF_S, sn) + 12, y, &AF_S, grp, sm, bg);
@@ -986,9 +990,9 @@ static void graph_twin(const track_t *t, uint16_t c, uint32_t kind)
             {2, {0, 1}, {{1, 3}, {2, 4}}, {0}},                     /* LANES */
             {2, {0, 1}, {{1}, {2}}, {3, 4}},                        /* FLT>DIRT */
             {2, {0, 1}, {{1}, {0}}, {2, 3, 4}},                     /* CHAIN */
-            {3, {0, 1, 2}, {{1}, {2}, {3}}, {4}},                   /* 3+1 */
+            {2, {0, 2}, {{1}, {3, 2}}, {4}},                         /* 3+1 (2026-12-01: DIRT A's lane into TWIN) */
             {3, {0, 1, 2}, {{3}, {4}, {1}}, {2}},                   /* 3>FLT */
-            {4, {0, 1, 2, 2}, {{1}, {2}, {3}, {4}}, {0}},           /* FOUR */
+            {2, {2, 2}, {{3, 1}, {4, 2}}, {0}},                     /* FOUR (2026-12-01: each DIRT into its filter, both on A+B) */
         };
         static const char *const W[5] = {"", "MULTI", "TWIN", "DIRT A", "DIRT B"}, *const IN[3] = {"A", "B", "A+B"};
         const uint32_t ly = (uint32_t)clamp(XV(t, X_ROUTE), 0, 8), nl = LG[ly].n;
@@ -1311,7 +1315,7 @@ static uint32_t graph_signature(void)
         uint32_t mb = mod_page_base(pg), mk;
         h ^= (mod_ui_slot + 1u) * 40503u;
         for (mk = 0; mk < 4u; mk++)                  /* item 152 E: the rows show the amounts as the fader sounds them (graph_mod_new) */
-            h = (h ^ (uint32_t)(morph_view(MSLOT_ID(mb + mk) + 2u) + 128)) * 16777619u;
+            h = (h ^ (uint32_t)(morph_view(MSLOT_AMT(mb + mk)) + 128)) * 16777619u;
     }
     if (pg->scope == SC_MIDI)                        /* step 6: the channels, the route, the mode, MIDI LEARN's state */
         h = (h ^ (((uint32_t)midi_pch | (uint32_t)(song.g[G_ROUTE] == 1) << 8 |
@@ -2101,9 +2105,9 @@ static int32_t rg_lfo(const track_t *t, int32_t *use)   /* the LFOs as heard: LF
             a = t->p[D2[s]] < 0 ? -t->p[D2[s]] : t->p[D2[s]];
             if (a > l2) l2 = a;
         }
-        a = t->p[P_M1AMT + 3 * s] < 0 ? -t->p[P_M1AMT + 3 * s] : t->p[P_M1AMT + 3 * s];
-        if (t->p[P_M1SRC + 3 * s] == MS_LFO && a > l1) l1 = a;
-        if (t->p[P_M1SRC + 3 * s] == MS_LFO2 && a > l2) l2 = a;
+        a = t->p[MSLOT_AMT(s)] < 0 ? -t->p[MSLOT_AMT(s)] : t->p[MSLOT_AMT(s)];
+        if (t->p[MSLOT_ID(s)] == MS_LFO && a > l1) l1 = a;
+        if (t->p[MSLOT_ID(s)] == MS_LFO2 && a > l2) l2 = a;
     }
     {
         static const uint8_t X2[3] = {X_L2RES2, X_L2FAPAN, X_L2BLD};   /* LFO 2 DEST's extension depths (mod.c VR) */
@@ -2538,10 +2542,10 @@ static void graph_fxsum(void)
             }
         str_cpy(st + str_len(st), " INACTIVE", 10);
     }
-    dm = N_DMODE_FULL[dly_mode_ui() & 3u];             /* (L/RRY 1.1: the full word, not DIGI PING RAND OCT+) */
+    dm = N_DMODE_FULL[dly_mode_ui()];                  /* (L/RRY 1.1: the full word, not DIGI PING) */
     param_format(glob_desc(G_DTIME), song.g[G_DTIME], tm, &unit2);
     u1 = unit2 + (unit2[0] == ' ');                     /* (the unit is drawn small after the value, no gap, no space) */
-    rt = val_shown(glob_desc(G_RTYPE), N_RTYPE[(uint32_t)clamp(song.g[G_RTYPE], 0, 5)]);   /* (SHIMMER, RESONATOR in full) */
+    rt = val_shown(glob_desc(G_RTYPE), N_RTYPE[rtype_run(song.g[G_RTYPE])]);   /* (the type as it plays: ROOM, HALL, PLATE) */
     param_format(glob_desc(G_RSIZE), song.g[G_RSIZE], sz, &unit2);
     u2 = unit2 + (unit2[0] == ' ');
     cv_begin(240, FXS_Y1 - FXS_Y0, T_BG);

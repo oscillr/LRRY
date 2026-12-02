@@ -212,7 +212,7 @@ static uint32_t mod_src_icon(int32_t s)
 {
     static const uint8_t I[MS_N] = {ICON_MOD, ICON_LFO_WAVE, ICON_ENV, ICON_ACCENT, ICON_KEYTRACK, ICON_PROB,
                                     ICON_MOD, ICON_MIDI, ICON_LEVEL, ICON_W_SH, ICON_GLIDE, [MS_ENV2] = ICON_ENV, [MS_LFO2] = ICON_LFO_WAVE,
-                                    [MS_MORPH] = ICON_MIX, [MS_CYCLE] = ICON_ENV, [MS_BREATH] = ICON_MIDI, [MS_FOOT] = ICON_MIDI};
+                                    [MS_MORPH] = ICON_MIX, [MS_CYCLE] = ICON_ENV, [MS_BREATH] = ICON_MIDI, [MS_FOOT] = ICON_MIDI, [MS_BEND] = ICON_PITCH, [MS_SUS] = ICON_MIDI};
     return I[clamp(s, 0, MS_N - 1)];
 }
 static uint32_t mod_dst_icon(const track_t *t, int32_t d)   /* (L/RRY phase 51: the pans PAN, the filters and the dirt drives CUTOFF, the levels LEVEL, TIMBRE and the model controls SHAPE, the rest the parameter's own) */

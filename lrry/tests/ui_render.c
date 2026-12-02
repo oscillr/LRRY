@@ -677,9 +677,9 @@ static void state(void)                          /* a playing song with steps on
 }
 static void mslot_ui(uint32_t k, int32_t s, int32_t d, int32_t a)   /* matrix slot k of the selected part (0.2.7 scenes) */
 {
-    TSEL->p[P_M1SRC + 3u * k] = (int16_t)s;
-    TSEL->p[P_M1DST + 3u * k] = (int16_t)d;
-    TSEL->p[P_M1AMT + 3u * k] = (int16_t)a;
+    TSEL->p[MSLOT_ID(k)] = (int16_t)s;                  /* (2026-12-01: 12 slots, 9..12 on other ids) */
+    TSEL->p[MSLOT_DST(k)] = (int16_t)d;
+    TSEL->p[MSLOT_AMT(k)] = (int16_t)a;
 }
 /* L/RRY: SAVE > PATTERNS, the one list of 32 slots (patslot.c): P01..P03 saved from part 1
  * (LEN 16, 32, 7), the row picked: v 0 a slot that holds its default (P05 TRANCE ROLL), 1 a saved one (P02), 2 SAVE picked on it, 3
@@ -728,7 +728,7 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_PRESETS, S_PRESETS_NOFAV
        S_MORPH_ROLLED, S_MORPH_TWIST, S_MORPH_SET, S_MORPH_SET_BOTH, S_MORPH_SET_WILD, S_MORPH_SAVE, S_MORPH_MID, S_MORPH_B, S_PATCH_SOUND,
        S_PATCH_RESTORE, S_PATCH_SAVE, S_GLO_METERS, S_GLO_CLIP, S_MIDI, S_MIDI_LAYER, S_MIDI_SEL, S_MIDI_LEARN_OFF, S_MIDI_LEARN_ON,
        S_MIDI_LEARN_PICK, S_MIDI_LEARN_CC, S_ABOUT_SCROLL, S_TEST, S_TEST_ALARM, S_SCL_CHROM, S_SCL_CHROM_PLAY, S_CHORD_NOSCALE, S_CHORD_NOSCALE7,
-       S_MOD_WAVE, S_MOD_WAVE_SYNC, S_MOD_WAVE_E7, S_MOD_BUS, S_MOD_BUS_STEREO, S_MOD_INS_OFF, S_QUICK_FILTER,
+       S_MOD_WAVE, S_MOD_WAVE_SYNC, S_MOD_WAVE_E7, S_MOD_BUS, S_MOD_BUS_STEREO, S_MOD_INS_OFF, S_MOD_HI, S_QUICK_FILTER,
        S_QUICK_GLO, S_MODULES, S_MODULES_OFF, S_MODS_FX, S_MODS_ARP, S_MODS_ARP_SEQ, S_MODS_MIXER, S_MODS_AUTO, S_MODS_QUICK_ARP,
        S_TOOLS_RESTORE, S_CONFIRM_RESTORE_ALL, S_PATCH_SAVE_NAMED, S_NAME_SAVE_PATCH, S_FXSUM,
        S_SMASTER, S_SMASTER_WIDE, S_FILT_MULTI, S_FILT_MULTI24, S_FILT_VCF, S_ARP_PATTERN,
@@ -753,7 +753,7 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "morph_rolled", "morph_twist", "morph_set", "morph_set_both", "morph_set_wild", "morph_save", "morph_mid", "morph_b", "patches_sound",
     "patches_restore", "patches_save", "glo_meters", "glo_clip", "midi", "midi_layer", "midi_sel", "midi_learn_off",
     "midi_learn_on", "midi_learn_pick", "midi_learn_cc", "about_scroll", "test", "test_alarm", "scl_chromatic", "scl_chromatic_play",
-    "chord_noscale", "chord_noscale7", "mod_wave", "mod_wave_sync", "mod_wave_e7", "mod_bus", "mod_bus_stereo", "mod_ins_off",
+    "chord_noscale", "chord_noscale7", "mod_wave", "mod_wave_sync", "mod_wave_e7", "mod_bus", "mod_bus_stereo", "mod_ins_off", "mod_hi",
     "layer_quick_filter", "quick_glo", "modules", "modules_off", "mods_fx", "mods_arp", "mods_arp_seq", "mods_mixer",
     "mods_auto", "mods_quick_arp", "tools_restore", "confirm_restore_all", "patches_save_named", "name_save_patch",
     "fxsum", "stereo_master", "stereo_master_wide", "filt_multi", "filt_multi24",
@@ -959,12 +959,16 @@ static void setup(int s)
     case S_MOD_BUS: case S_MOD_BUS_STEREO:
         mslot_ui(0, MS_LFO2, MD_NZPAN, 44); mslot_ui(1, MS_MODW, MD_DALVL, 63); mslot_ui(2, MS_ENV, MD_FMODE, -30);   /* (L/RRY: no effect destinations; pans, a DIRT level, MULTI MODE) */ mod_ui_slot = 0;
         go_title("MATRIX"); break;
+    case S_MOD_HI:                                /* owner 2026-12-01: slots 9..12 (two-digit numbers, SLOT /12), the new sources and destinations; slot 11 selected */
+        apply_preset_to(TSEL, 0);
+        mslot_ui(8, MS_LFO2, MD_O2PAN, 30); mslot_ui(9, MS_SH, MD_DBPAN, -22); mslot_ui(10, MS_BEND, MD_DRIFT, 24); mslot_ui(11, MS_SUS, MD_WARMTH, -18);
+        mod_ui_slot = 10; go_title("MATRIX"); break;
     case S_MOD_INS_OFF:
         mslot_ui(0, MS_VEL, MD_DBLVL, 40); mslot_ui(1, MS_LFO, MD_RGBAL, -20); mslot_ui(2, MS_ENV2, MD_E2FLT, 12);   /* (L/RRY: no INSERT or EQ destinations) */ mod_ui_slot = 0;
         go_title("MATRIX"); break;
     case S_FX: go_title("FX"); break;
     case S_DLY: go_title("DELAY 1/2"); break;
-    case S_FXSUM: go_title("SEND FX"); song.g[G_DMODE] = DMD_RAND; song.g[G_DTIME] = 1; song.g[G_RTYPE] = 5; song.g[G_RSIZE] = 90; TSEL->p[P_CHOR] = 41; TSEL->p[P_DLY] = 71; TSEL->p[P_REV] = 101; break;   /* 0.2.22: FX's last page, the selected part's sends: RAND 1/8, PLATE 71 % */
+    case S_FXSUM: go_title("SEND FX"); song.g[G_DMODE] = DMD_PING; song.g[G_DTIME] = 1; song.g[G_RTYPE] = 5; song.g[G_RSIZE] = 90; TSEL->p[P_CHOR] = 41; TSEL->p[P_DLY] = 71; TSEL->p[P_REV] = 101; break;   /* 0.2.22: FX's last page, the selected part's sends: RAND 1/8, PLATE 71 % */
     /* 0.2.25 layout round: the pictures (EQ curve, compressor, STEREO MASTER, the filters, the arp pattern), the two-line labels */
     case S_SMASTER: song.bm = 8; song.ms[0] = 100; go_title("MIXER: FILTER + STEREO"); break;
     case S_SMASTER_WIDE: song.bm = 0; song.ms[0] = 200; go_title("MIXER: FILTER + STEREO"); ui.hot_col = 2; ui.hot_t = 30; break;
@@ -1400,14 +1404,14 @@ static void sweep_columns(void)
     {   /* 0.2.7: every destination's card, rows and DEST lines (no INSERT, so P_ITYPE stays 0): the names, the reasons and the bus lines all fit */
         int32_t v;
         uint32_t m;
-        for (m = 0; m < 2u; m++) {
+        for (m = 0; m < 3u; m++) {                      /* (2026-12-01: slots 9..12 too) */
             state(); pal(UI_GREY_INDEX);
-            go_title("MATRIX"); mod_ui_slot = m ? 4u : 0u;   /* (one page, owner 2026-11-24: the rows of slots 5..8 show with the cursor there) */
+            go_title("MATRIX"); mod_ui_slot = (uint8_t)(m * 4u);   /* (one page, owner 2026-11-24: the rows of slots 5..8 show with the cursor there) */
             cur_name = "MOD DEST sweep";
             for (v = 0; v < MD_N; v++) {
-                uint32_t k = (m ? 4u : 0u) + (uint32_t)(v & 3);
-                TSEL->p[P_M1SRC + 3u * k] = (int16_t)(1 + v % (MS_N - 1)); TSEL->p[P_M1DST + 3u * k] = (int16_t)v;
-                TSEL->p[P_M1AMT + 3u * k] = (int16_t)(v * 3 - 64);
+                uint32_t k = m * 4u + (uint32_t)(v & 3);
+                TSEL->p[MSLOT_ID(k)] = (int16_t)(1 + v % (MS_N - 1)); TSEL->p[MSLOT_DST(k)] = (int16_t)v;
+                TSEL->p[MSLOT_AMT(k)] = (int16_t)(v * 3 - 64);
                 mod_ui_slot = (uint8_t)k;   /* (the absolute slot since 2026-11-24) */
                 draw(-1);
                 lint();

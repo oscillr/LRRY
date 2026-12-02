@@ -151,7 +151,7 @@ static void load_heavy(void)                            /* the steady scene: one
         t->p[P_DRIFT] = 0; t->p[P_WARMTH] = 0;
         XV(t, X_NZLVL) = 0; XV(t, X_RGLVL) = 0;
         for (k = 0; k < NMSLOT; k++)
-            t->p[MSLOT_ID(k) + 2u] = 0;
+            t->p[MSLOT_AMT(k)] = 0;
     }
     song.g[G_RTYPE] = 3;
     song.g[G_DMODE] = DMD_PING;

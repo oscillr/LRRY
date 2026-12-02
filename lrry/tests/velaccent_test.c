@@ -70,7 +70,7 @@ static void render_child(uint32_t pi, uint32_t vel)   /* pi: L/RRY sound pi */
         uint32_t k;
         for (k = 0; k < NMSLOT; k++)
             if (t->p[MSLOT_ID(k)] == MS_VEL)
-                t->p[MSLOT_ID(k) + 2u] = 0;
+                t->p[MSLOT_AMT(k)] = 0;
     }
     trk_note_on(t, note_x, vel);
     for (n = 0; n < NSKIP; n++)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // L/RRY editor: the tabs that are not a grid of parameters: PATCHES, PATTERNS, SETTINGS (MENU), MIDI (routing and learn map), the SEQ steps.
 import { h, clear, ask, askText } from "./ui_util.js";
-import { L, ID, descOf, CATEGORIES, partWord } from "./layout.js";
+import { L, ID, descOf, CATEGORIES, partWord, isMatrixId } from "./layout.js";
 import { dropZone, hasFiles, filesOf, readBytes, saveText } from "./dropzone.js";
 import * as S from "./stored.js";
 import { MENU_LONG, longDesc } from "./labels.js";
@@ -156,7 +156,7 @@ export function buildMidiMap(app, wrap, card) {
     const groups = new Map();
     for (let id = 0; id < L.P_COUNT; id++) {
       const d = descOf(p, id); if (!d || d.label[0] === "-" || d.max <= d.min || !(pageOf.has(id) || boxOf.has(id))) continue;
-      if (id >= ID.P_M1SRC && id <= 72 && id !== 0) continue;
+      if (isMatrixId(id)) continue;   // (owner 2026-12-01: the 12 slots' ids, layout.js MSLOT_IDS)
       if (id === ID.P_LEVEL) continue;   // (owner 2026-11-23: no MIXER LEVEL on L/RRY; the unit refuses it as a target)   // (the matrix's own rows are not MIDI destinations of their own)
       const { box, name } = destOf(p, id);
       if (!groups.has(box)) groups.set(box, []);

@@ -5,7 +5,7 @@
  *   build/host/hostsim SOUND OUT.wav     SOUND: an L/RRY sound number (sounds.c, 0..127)
  * env: SECS=n renders n s (the 2 s note pattern repeats), CHORD[=k] holds k keys (default 4, up to 8),
  * NOTE=k one key held, OCT=o, SENDS=c,d,r, PSET=id:v,..., PSWEEP=id:a:b, STEPS=n,n,... (a pattern, 0 = rest),
- * LEVEL=l (the TRIM), BENCH=1 prints the render time, VOICES=1 the most voices at once.
+ * LEVEL=l (the TRIM), BENCH=1 prints the render time, VOICES=1 the most voices at once, OWNFX=1 the sound's own effect settings.
  * The other host tests include this file (with main renamed) for its helpers. */
 #include <stdio.h>
 #include <unistd.h>
@@ -143,6 +143,19 @@ int main(int argc, char **argv)
         nk = atoi(getenv("CHORD")) > 4 ? (uint32_t)atoi(getenv("CHORD")) : 4u;
     host_tracks_init();
     host_ds_load(&inst, snd);
+    if (getenv("OWNFX")) {                               /* OWNFX=1 (2026-12-02): the sound's own effect settings (REVERB TYPE, DELAY MODE, .., BASS MONO, WIDTH), as the unit loads them */
+        uint8_t fxb[NFXP] = {0};
+        uint32_t q;
+        if (ds_fx(inst.preset, fxb))
+            for (q = 0; q < NFXP; q++) {
+                if (FXP_ID[q] == G_BM)
+                    bm_sel = fxb[q];
+                else if (FXP_ID[q] == G_WD)
+                    wd_sel = fxb[q];
+                else if (FXP_ID[q] != G_DMIX)
+                    song.g[FXP_ID[q]] = (int16_t)param_fit(&GP[FXP_ID[q]], fxb[q]);
+            }
+    }
     if (getenv("SENDS"))                                 /* SENDS=chorus,delay,reverb */
         sscanf(getenv("SENDS"), "%hd,%hd,%hd", &inst.p[P_CHOR], &inst.p[P_DLY], &inst.p[P_REV]);
     if (getenv("OCT"))                                   /* OCT=o: keyboard octave shift (key 7 = C4 + 12 o) */

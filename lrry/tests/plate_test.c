@@ -105,7 +105,7 @@ static uint32_t run_hash(uint32_t secs, int away)
         fx_buses(c, d, r, w, CTL);
         for (i = 0; i < CTL; i++) {
             h = (h ^ (uint32_t)w[i]) * 16777619u;
-            h = (h ^ (uint32_t)(hl.side ? rev_side[i] : 0)) * 16777619u;
+            h = (h ^ (uint32_t)rev_side[i]) * 16777619u;
         }
     }
     xs = x0;
@@ -271,7 +271,7 @@ static double plate_rt60(int32_t size, int32_t damp)
         }
         fx_buses(c, d, r, w, CTL);
         for (i = 0; i < CTL; i++)
-            irl[b * CTL + i] = w[i] + (hl.side ? rev_side[i] : 0);
+            irl[b * CTL + i] = w[i] + rev_side[i];
     }
     return rt60(irl, IRN);
 }
@@ -330,7 +330,7 @@ static void test_switch(void)
     static int32_t c[CTL], d[CTL], r[CTL], w[CTL];
     uint32_t b, i, dir, m;
     char what[200];
-    for (m = 0; m < 5u; m++)
+    for (m = 0; m < 3u; m += 2u)                       /* (ROOM, HALL: 2026-12-02, SPRING, SHIM and RESO are gone) */
         for (dir = 0; dir < 2u; dir++) {
             int from = dir ? 5 : (int)m, to = dir ? (int)m : 5;
             int32_t prev = 0, step = 0, own = 0, after = 0;
@@ -344,8 +344,8 @@ static void test_switch(void)
                 }
                 fx_buses(c, d, r, w, CTL);
                 for (i = 0; i < CTL; i++) {
-                    int32_t L = w[i] + (hl.side ? rev_side[i] : 0), s = abs(L - prev);
-                    int32_t an = abs(w[i]) + (hl.side ? abs(rev_side[i]) : 0);
+                    int32_t L = w[i] + rev_side[i], s = abs(L - prev);
+                    int32_t an = abs(w[i]) + abs(rev_side[i]);
                     if (b >= 2u * FS / CTL - 4u && b <= 2u * FS / CTL + 4u)
                         step = s > step ? s : step;
                     else if (b > FS / CTL + 100u && b < 2u * FS / CTL - 4u)
@@ -373,20 +373,20 @@ static double cost_of(int m)
     for (b = 0; b < nb; b++) {
         for (i = 0; i < CTL; i++)
             w[i] = 0;
-        rev_run((uint32_t)m, r, w, CTL);
+        rev_run((uint32_t)m, r, r, w, w, CTL);
     }
     return (double)(instr_now() - i0) / (nb * CTL);
 }
 static void test_cost(void)
 {
-    double room = cost_of(0), hall = cost_of(2), shim = cost_of(3), pl = cost_of(5);
+    double room = cost_of(0), hall = cost_of(2), pl = cost_of(5);
     char w[220];
     if (!room) {
         printf("plate: cost not measured (no instruction counter)\n");
         return;
     }
-    snprintf(w, sizeof w, "cost, host instructions per sample (device CPU at 1.7 %% per 100): ROOM %.0f (%.1f %%), HALL %.0f (%.1f %%), SHIM %.0f (%.1f %%), PLATE %.0f (%.1f %%) = %.2f x ROOM",
-             room, room * 0.017, hall, hall * 0.017, shim, shim * 0.017, pl, pl * 0.017, pl / room);
+    snprintf(w, sizeof w, "cost, host instructions per sample (device CPU at 1.7 %% per 100): ROOM %.0f (%.1f %%), HALL %.0f (%.1f %%), PLATE %.0f (%.1f %%) = %.2f x ROOM",
+             room, room * 0.017, hall, hall * 0.017, pl, pl * 0.017, pl / room);
     check(w, pl < 2.0 * room);
 }
 
@@ -426,7 +426,7 @@ static void demo(const char *dir)
             }
             fx_buses(c, d, r, w, CTL);
             for (i = 0; i < CTL; i++) {
-                int32_t dry = r[i] / 2, s = hl.side ? rev_side[i] : 0;
+                int32_t dry = r[i] / 2, s = rev_side[i];
                 dl[b * CTL + i] = dry + w[i] + s;
                 dr[b * CTL + i] = dry + w[i] - s;
             }

@@ -2,8 +2,8 @@
 # Run on a LRRY_NOLIMIT bench build: no note is cut, so each row shows what the unit really carries (missed halves, peak, clicks). Read: the most keys with no missed half and no click.
 suite LRRY-NOTES-REAL
 
-test N001_2  #1 BABEL VINE: 2 keys, MORPH and six knobs turning
-load patch 1 #01 "BABEL VINE"
+test N001_2  #14 BABEL VINE: 2 keys, MORPH and six knobs turning
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  chord C3 E3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -19,8 +19,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N001_3  #1 BABEL VINE: 3 keys, MORPH and six knobs turning
-load patch 1 #01 "BABEL VINE"
+test N001_3  #14 BABEL VINE: 3 keys, MORPH and six knobs turning
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -36,8 +36,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N001_4  #1 BABEL VINE: 4 keys, MORPH and six knobs turning
-load patch 1 #01 "BABEL VINE"
+test N001_4  #14 BABEL VINE: 4 keys, MORPH and six knobs turning
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -53,8 +53,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N001_5  #1 BABEL VINE: 5 keys, MORPH and six knobs turning
-load patch 1 #01 "BABEL VINE"
+test N001_5  #14 BABEL VINE: 5 keys, MORPH and six knobs turning
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -70,8 +70,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N001_6  #1 BABEL VINE: 6 keys, MORPH and six knobs turning
-load patch 1 #01 "BABEL VINE"
+test N001_6  #14 BABEL VINE: 6 keys, MORPH and six knobs turning
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -87,8 +87,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N001_7  #1 BABEL VINE: 7 keys, MORPH and six knobs turning
-load patch 1 #01 "BABEL VINE"
+test N001_7  #14 BABEL VINE: 7 keys, MORPH and six knobs turning
+load patch 1 #14 "BABEL VINE"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -104,8 +104,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N003_2  #3 SUNDIAL: 2 keys, MORPH and six knobs turning
-load patch 1 #03 "SUNDIAL"
+test N003_2  #15 SUNDIAL: 2 keys, MORPH and six knobs turning
+load patch 1 #15 "SUNDIAL"
 tune core1 on
 at 0.0  chord C3 E3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -121,8 +121,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N003_3  #3 SUNDIAL: 3 keys, MORPH and six knobs turning
-load patch 1 #03 "SUNDIAL"
+test N003_3  #15 SUNDIAL: 3 keys, MORPH and six knobs turning
+load patch 1 #15 "SUNDIAL"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -138,8 +138,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N003_4  #3 SUNDIAL: 4 keys, MORPH and six knobs turning
-load patch 1 #03 "SUNDIAL"
+test N003_4  #15 SUNDIAL: 4 keys, MORPH and six knobs turning
+load patch 1 #15 "SUNDIAL"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -155,8 +155,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N003_5  #3 SUNDIAL: 5 keys, MORPH and six knobs turning
-load patch 1 #03 "SUNDIAL"
+test N003_5  #15 SUNDIAL: 5 keys, MORPH and six knobs turning
+load patch 1 #15 "SUNDIAL"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -172,8 +172,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N003_6  #3 SUNDIAL: 6 keys, MORPH and six knobs turning
-load patch 1 #03 "SUNDIAL"
+test N003_6  #15 SUNDIAL: 6 keys, MORPH and six knobs turning
+load patch 1 #15 "SUNDIAL"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -189,8 +189,8 @@ tail 1
 measure 0.0 4.0
 expect report
 
-test N003_7  #3 SUNDIAL: 7 keys, MORPH and six knobs turning
-load patch 1 #03 "SUNDIAL"
+test N003_7  #15 SUNDIAL: 7 keys, MORPH and six knobs turning
+load patch 1 #15 "SUNDIAL"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -513,7 +513,7 @@ measure 0.0 4.0
 expect report
 
 test N017_2  #17 PANOPTICON: 2 keys, MORPH and six knobs turning
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -530,7 +530,7 @@ measure 0.0 4.0
 expect report
 
 test N017_3  #17 PANOPTICON: 3 keys, MORPH and six knobs turning
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -547,7 +547,7 @@ measure 0.0 4.0
 expect report
 
 test N017_4  #17 PANOPTICON: 4 keys, MORPH and six knobs turning
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -564,7 +564,7 @@ measure 0.0 4.0
 expect report
 
 test N017_5  #17 PANOPTICON: 5 keys, MORPH and six knobs turning
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -581,7 +581,7 @@ measure 0.0 4.0
 expect report
 
 test N017_6  #17 PANOPTICON: 6 keys, MORPH and six knobs turning
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -598,7 +598,7 @@ measure 0.0 4.0
 expect report
 
 test N017_7  #17 PANOPTICON: 7 keys, MORPH and six knobs turning
-load patch 1 #17 "PANOPTICON"
+load patch 1 #10 "PANOPTICON"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -1023,7 +1023,7 @@ measure 0.0 4.0
 expect report
 
 test N113_2  #113 BAILOUT: 2 keys, MORPH and six knobs turning
-load patch 1 #113 "BAILOUT"
+load patch 1 #08 "BAILOUT"
 tune core1 on
 at 0.0  chord C3 E3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -1040,7 +1040,7 @@ measure 0.0 4.0
 expect report
 
 test N113_3  #113 BAILOUT: 3 keys, MORPH and six knobs turning
-load patch 1 #113 "BAILOUT"
+load patch 1 #08 "BAILOUT"
 tune core1 on
 at 0.0  chord C3 E3 G3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -1057,7 +1057,7 @@ measure 0.0 4.0
 expect report
 
 test N113_4  #113 BAILOUT: 4 keys, MORPH and six knobs turning
-load patch 1 #113 "BAILOUT"
+load patch 1 #08 "BAILOUT"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -1074,7 +1074,7 @@ measure 0.0 4.0
 expect report
 
 test N113_5  #113 BAILOUT: 5 keys, MORPH and six knobs turning
-load patch 1 #113 "BAILOUT"
+load patch 1 #08 "BAILOUT"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -1091,7 +1091,7 @@ measure 0.0 4.0
 expect report
 
 test N113_6  #113 BAILOUT: 6 keys, MORPH and six knobs turning
-load patch 1 #113 "BAILOUT"
+load patch 1 #08 "BAILOUT"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 vel 100
 at 0.3  cc 70 0 127 over 1.2
@@ -1108,7 +1108,7 @@ measure 0.0 4.0
 expect report
 
 test N113_7  #113 BAILOUT: 7 keys, MORPH and six knobs turning
-load patch 1 #113 "BAILOUT"
+load patch 1 #08 "BAILOUT"
 tune core1 on
 at 0.0  chord C3 E3 G3 B3 D4 F4 A4 vel 100
 at 0.3  cc 70 0 127 over 1.2

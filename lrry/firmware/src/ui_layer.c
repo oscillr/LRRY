@@ -975,7 +975,7 @@ static void smix_cards_of(const page_t *pg)
         }
         v = card_vv(vp);
         param_format(d, (int16_t)v, val, &unit);
-        if (smix_is_pan(pg->id[c]) || (smix_is_bus(pg->id[c]) && d->min < 0))   /* PAN and BUS: their bar from the centre */
+        if (smix_is_pan(pg->id[c]) || smix_is_bus(pg->id[c]))   /* PAN and BUS: their bar from the centre (the SUB's BUS too: A at the left, B in the middle, C at the right, owner 2026-12-02) */
             card_ctr_next = 1;
         draw_column(c, smix_name(pg, pg->id[c], c), val, unit, glo_sounding() ? T_PTHEME : T_DIM, RATIO(d, v), ICON_AUTO);
     }
