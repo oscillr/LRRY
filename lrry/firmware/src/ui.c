@@ -941,6 +941,7 @@ static void load_end(track_t *t)
     mod_compact(t);                               /* (0.2.24: a sound with gaps in its matrix is packed as it loads, before the morph's ends are taken: sound-identical) */
     if (load_mo & 1u) {                           /* a sound load: the motion on the common parameters stays */
         ui.patch_hi_t0 = fm1_ms ? fm1_ms : 1u;           /* every sound load (program change, preset step, browse): the footer's patch label in the accent colour for UI_PATCH_HI_MS (ui_draw.c draw_foot) */
+        t->p[P_PAN] = 0;                          /* (owner 2026-12-04: PATCH PAN "should be in the dead center at all times on every single patch": every patch load puts it in the middle) */
         morph_rebase(t);                          /* L/RRY: the MORPH's ends belong to the sound before (morph.c) */
         lrry_mcut = 0, lrry_mcut_snap = 1;        /* (2026-12-02: at once, no glide over the new patch) (owner 2026-12-01: "cutoff macro doesn't reset on the fm-1": the MORPH page's CUTOFF knob back to the middle with every new patch, as the Force's macros) */
         if ((load_mo & 2u) && motion_count(t))

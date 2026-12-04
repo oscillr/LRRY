@@ -6,7 +6,7 @@ by OSCILL/R
 
 > **Install L/RRY at your own risk.** It has been flashed to and run on **one** real FM-1, the author's (it works). The way back to the official firmware (V15 or V16) has worked on that unit and has not been tried on others. The FM-1 has a single-bank layout and there is no known rollback. No warranty. L/RRY is not affiliated with M-VAVE, and M-VAVE's firmware is not distributed here. Read [RECOVERY.md](RECOVERY.md), [KNOWN_LIMITS.md](KNOWN_LIMITS.md) and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) first.
 >
-> The installer page is <https://oscillr.github.io/LRRY/install/>; the package `lrry-0.3.0-beta.fwsc` is attached to the [release](https://github.com/oscillr/LRRY/releases) (compare its SHA-256 with the `SHA256SUMS` file there). If the page ever shows "L/RRY firmware is not yet released", no package was found and the install flow stays hidden.
+> The installer page is <https://oscillr.github.io/LRRY/install/>; the package `lrry-0.3.1-beta.fwsc` is attached to the [release](https://github.com/oscillr/LRRY/releases) (compare its SHA-256 with the `SHA256SUMS` file there). If the page ever shows "L/RRY firmware is not yet released", no package was found and the install flow stays hidden.
 
 ## What you need
 - An M-VAVE FM-1.
@@ -26,7 +26,7 @@ The installer page is `lrry/web/install/index.html`.
 
 | Command | File written to `lrry/build/` |
 |---|---|
-| `tools/build.py --release` (recommended) | `lrry-<VERSION>.fwsc` (e.g. `lrry-0.3.0-beta.fwsc`; the version is the `VERSION` file; a 0.x.y test version is named `lrry-<VERSION>-beta.fwsc`), plus a folder `release-<VERSION>/` with the package, the app, `SHA256SUMS`, licences |
+| `tools/build.py --release` (recommended) | `lrry-<VERSION>.fwsc` (e.g. `lrry-0.3.1-beta.fwsc`; the version is the `VERSION` file; a 0.x.y test version is named `lrry-<VERSION>-beta.fwsc`), plus a folder `release-<VERSION>/` with the package, the app, `SHA256SUMS`, licences |
 | `tools/build.py` (no flag) | the same package, without the release folder |
 
 Every build also writes `lrry-latest.fwsc` (the same file) and `lrry-version.json` next to it.

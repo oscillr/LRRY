@@ -409,7 +409,7 @@ static void bd_global(uint32_t *idle, uint32_t *fx)     /* host instructions a s
     if (!m)                                             /* (2026-11-12: WIDTH and BASS MONO at their unit measurement, in place of the Mac rows at 71 %; COMP only when LRRY_COMP builds it back) */
         t += (wd_sel != 100u && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_WIDTH - ((int32_t)BD_WIDTH * (int32_t)BD_LR_FIXED_PCT + 50) / 100 : 0) +
              (bm_sel && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_BMONO - ((int32_t)BD_BMONO * (int32_t)BD_LR_FIXED_PCT + 50) / 100 : 0) +
-             (aw_sel && !(byp_sh & BYS_MST) ? (int32_t)BD_LR_WARM : 0);       /* what is left of t: the buses (only with LRRY_FX_SENDS 1) and COMP / WIDTH / BASS MONO / KEY SENSE, the old Mac rows at 71 %: ESTIMATES, not measured on the unit */
+             (aw_sel ? (int32_t)BD_LR_WARM : 0);   /* (2026-12-04: the STEREO bypass no longer stops ANALOG WARMTH) */       /* what is left of t: the buses (only with LRRY_FX_SENDS 1) and COMP / WIDTH / BASS MONO / KEY SENSE, the old Mac rows at 71 %: ESTIMATES, not measured on the unit */
     *fx = (uint32_t)t;
 }
 static uint32_t global_cost(void)

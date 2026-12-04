@@ -42,7 +42,7 @@ export const MODULE_PAGES = {
 export const PAIR_PAGES = {
   filters: { sides: [["MULTI FILTER", "mfilter", ["multi", [47, 45, 46, 48]]], ["TWIN FILTER", "tfilter", ["twin", [43, 106, 25, 129]]]],
     cells: [[0, 0, 45], [1, 0, 46], [2, 0, 106], [3, 0, 25], [0, 1, 47], [1, 1, 27], [2, 1, 43], [3, 1, 130], [0, 2, 114], [1, 2, 14], [2, 2, 131], [3, 2, 132], [0, 3, 117], [1, 3, 48], [2, 3, 133], [3, 3, 129]] },
-  dirt: { sides: [["DIRT A", null, ["dirt", [182, 26]]], ["DIRT B", null, ["dirt", [185, 186]]]],
+  dirt: { sides: [["DIRT A", "dirta", ["dirt", [182, 26]]], ["DIRT B", "dirtb", ["dirt", [185, 186]]]],
     cells: [[0, 0, 182], [1, 0, 26], [2, 0, 185], [3, 0, 186], [0, 1, 184], [1, 1, 183], [2, 1, 188], [3, 1, 187]] },
 };
 // SUB NOISE RING: three groups side by side, each top to bottom (null: an empty place; "pic": the group's picture)

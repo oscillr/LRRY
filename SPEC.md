@@ -1,4 +1,4 @@
-# L/RRY 0.3.0 beta: pages and controls
+# L/RRY 0.3.1 beta: pages and controls
 
 Every page of the unit, by the button that opens it. Each page has four cards, one per knob (K1 to K4). Pages marked *(hidden)* appear only when they can do something.
 

@@ -11,8 +11,8 @@
 #define ED_HDR0 0x7D
 #define ED_HDR1 0x46
 #define ED_HDR2 0x4C
-enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, ED_PRESET, ED_FREE9, ED_NAMES,   /* (9, 11..15: unused numbers) */
-       ED_FREE11, ED_FREE12, ED_FREE13, ED_FREE14, ED_FREE15,
+enum { ED_INFO = 1, ED_GET, ED_SET, ED_DUMP, ED_DESC, ED_STEP_GET, ED_STEP_SET, ED_PRESET, ED_FREE9, ED_NAMES,   /* (9, 12..15: unused numbers) */
+       ED_CORES,   /* 11 (2026-12-03, the save-crash test): 0 the second core's state, 1 hold it for this session */ ED_FREE12, ED_FREE13, ED_FREE14, ED_FREE15,
        ED_UP_LIST, ED_UP_GET, ED_UP_PUT, ED_UP_STORE, ED_UP_LOAD, ED_UP_ERASE,   /* v2: user presets */
        ED_WATCH, ED_CHANGED, ED_RELOAD, ED_PING, ED_STEP_CHANGED,              /* v2: live sync */
        ED_TRACK, ED_TRACK_MIX, ED_TRACK_DUMP, ED_TRACK_STEP,                    /* v3: tracks */
@@ -389,6 +389,8 @@ static void ed_motion_reply(uint32_t k, uint32_t rc, uint32_t kinds, uint32_t fu
 static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     switch (cmd) {
+    case ED_CORES:
+        return n == 1u && a[0] <= 1u;
     case ED_INFO: case ED_DUMP: case ED_PING:
     case ED_UI_STATE: case ED_UI_PALETTES: case ED_LEARN_GET:
         return !n;
@@ -454,6 +456,33 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         if (ed_morph_handle(cmd, a, na)) ed_send();
         return;
     }
+    if (cmd == ED_CORES) {                                     /* (the one-core half of the save-crash test, reports/save-crash_2026-12-03.md: no power-off needed) */
+#if LRRY_TWOCORE
+        if (a[0] == 1u && tc.up) {
+            tc_flash_park();                                   /* (the open job closed first, as before a flash access) */
+            tc_hold_clean();                                   /* held for the session, no strike: the next power-on starts both cores again */
+        }
+        ed_b(tc.up); ed_b(tc.failed); ed_b(tcr.paused); ed_b(tc.boot_last);
+        {   /* the supply words CON0, CON5, CON6, CON9 as the boot loader left them, then after the stock setup (hal/fm1_sys.h fm1_supply_stock): two nibbles each */
+            uint32_t k, r;
+            for (k = 0; k < 2u; k++)
+                for (r = 0; r < 4u; r++) {
+                    ed_b(fm1_supply_regs[k][r] >> 4);
+                    ed_b(fm1_supply_regs[k][r] & 15u);
+                }
+        }
+        {   /* (2026-12-03) core 1 when it was held: pc, pc, pc after the hold, sp, usp, rets, its EMU message, DBG_MSG; 5 x 7 bits each, LSB first (hal/fm1_sys.h fm1_c1_snap) */
+            uint32_t k, r;
+            for (k = 0; k < 8u; k++)
+                for (r = 0; r < 5u; r++)
+                    ed_b(fm1_c1_snap[k] >> (7u * r));
+        }
+#else
+        ed_b(0); ed_b(0); ed_b(0); ed_b(0);
+#endif
+        ed_send();
+        return;
+    }
     switch (cmd) {
     case ED_MOTION: {
         track_t *t = &trk; uint32_t rc = 0;
@@ -509,6 +538,39 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
 #ifdef OTA_HEAD_V15
         ed_b(0x5D); ed_b(1); ed_b(ota_head_kind());   /* 2026-11-29 (owner: the installer picks V15 or V16 by itself): the official version this unit takes back, 1 V15, 2 V16, 0 neither (ota.c) */
 #endif
+        {                                    /* 2026-12-03 (owner: "figure out why did it crash"): the last crash record (hal/fm1_irq.h fm1_crash, kept in .noinit until power-off), so it can be
+                                              * read without a bench build: 5E n, then a flag (1: a record), crash_seen's match (1: the record is older than this boot), and 16 words of
+                                              * 5 x 7 bits, LSB first: count vec pc rets emu dbg sp psr icfg uptime_ms etm0..3 early boots. AFTER every other block: the older parsers stop at a tag they
+                                              * do not know (proto.js, lrrybackup.js), so they read everything before it as before */
+            uint32_t w[25] = {fm1_crash.count, fm1_crash.vec, fm1_crash.pc, fm1_crash.rets, fm1_crash.emu, fm1_crash.dbg, fm1_crash.sp, fm1_crash.psr,
+                                    fm1_crash.icfg, fm1_crash.uptime_ms, fm1_crash.etm[0], fm1_crash.etm[1], fm1_crash.etm[2], fm1_crash.etm[3], fm1_crash.early, lrry_dbg.boots,
+                                    /* (2026-12-03, the write fence: the record's fence words, then the same live: a core 1 hit may stop core 1 without a reset) */
+                                    fm1_crash_x.dbg, fm1_crash_x.num, fm1_crash_x.prp_id, 0, 0, 0, 0, 0, 0};
+            uint32_t k, j;
+            fm1_fence_live(&w[19]);
+            {   /* (2026-12-03, the save-crash test) the second core's state, then how deep each stack has been this session in bytes (main.c c0_stack_paint, core 1: tc_stack_peak) */
+                extern char _ustack_top[];
+                const uint32_t *q;
+                uint32_t ss, us;
+                for (q = (const uint32_t *)(uintptr_t)_sstack_lo; q < (const uint32_t *)(uintptr_t)_sstack_top && *q == C0_STK_FILL; q++)
+                    ;
+                ss = (uint32_t)((uintptr_t)_sstack_top - (uintptr_t)q);
+                for (q = (const uint32_t *)(uintptr_t)_ustack_lo; q < (const uint32_t *)(uintptr_t)_ustack_top && *q == C0_STK_FILL; q++)
+                    ;
+                us = (uint32_t)((uintptr_t)_ustack_top - (uintptr_t)q);
+                w[23] = (ss & 0xFFFFu) | (us & 0xFFFFu) << 16;
+#if LRRY_TWOCORE
+                w[22] = tc.up | (uint32_t)tc.failed << 8 | (uint32_t)tcr.paused << 16 | (uint32_t)tc.boot_last << 24;
+                w[24] = tc_stack_peak(fm1_c1_stack, FM1_C1_STACK_WORDS + 64u) | (tc.parks > 0xFFFFu ? 0xFFFFu : tc.parks) << 16;
+#endif
+            }
+            ed_b(0x5E); ed_b(2u + 25u * 5u);
+            ed_b(fm1_crash.magic == FM1_CRASH_MAGIC);
+            ed_b(0);
+            for (k = 0; k < 25u; k++)
+                for (j = 0; j < 5u; j++)
+                    ed_b(w[k] >> (7u * j));
+        }
         break;
     case ED_GET:
     case ED_SET:
@@ -842,7 +904,7 @@ static void ed_service(void)
     if (!ota_frame_get(&p, &n) || n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)
         return;
     ed_w.last_ms = fm1_ms;                                 /* any request keeps WATCH alive */
-    if (p[3] >= ED_FREE11) {                               /* large frames: handled in place, then freed */
+    if (p[3] >= ED_CORES) {                               /* large frames: handled in place, then freed */
         ed_handle(p, n);
         ota_frame_done();
         return;

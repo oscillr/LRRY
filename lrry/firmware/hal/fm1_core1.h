@@ -39,10 +39,11 @@
  * fm1_cpu1_start before core 1 runs). Measured on bench 1110 / 1111A: core 1 peaked at 3,300 B of the 3,584 B array in every test, 28 B above the limit, because
  * lrry_voice's frame alone is about 2,768 B (2,716 B of local buffers). Now about 800 B above the limit . The tight RAM block (.data + .bss, 72 KB)
  * gains 3,584 B; the pool has about 165 KB free) */
-#define FM1_C1_USER_BYTES 4096                                         /* core 1's user stack: 3 KB (memory trim 1; was 4 KB). Its lowest 256 B are the limit's margin (fm1_c1_main), so 2,816 B are usable;
-                                                                        * the deepest use measured is 1,744 B in the bench runs BENCHM1 / BENCHT1 (tc_stack_peak counts the 256 B supervisor stack above it, so 1,488 B of user stack)
-                                                                        * (a margin of 1.9 x); the plan's new code (chain, SUB, CYCLE) is expected to add one or two small frames */
-#define FM1_C1_TOP_BYTES 4352                                          /* .. plus its supervisor stack (256 B): the whole array */
+/* (2026-12-03, the core 1 stop in the overload bench run, reports/save-crash_2026-12-03.md: 4,096 -> 6,144 B.) Bench 1203O, #14 BABEL VINE with MORPH and six
+ * knobs turning: core 1 ran past its stack limit (its saved user stack pointer 20 B below the limit, its last call the fault handler, which holds it
+ * silently); the save-crash test on 0.3.0-test-2026-12-03-d had measured 4,052 B of the 4,096 B already. 2 KB more from the pool */
+#define FM1_C1_USER_BYTES 6144                                         /* core 1's user stack. Its lowest 256 B are the limit's margin (fm1_c1_main), so 5,888 B are usable */
+#define FM1_C1_TOP_BYTES 6400                                          /* .. plus its supervisor stack (256 B): the whole array */
 #define FM1_C1_STACK_WORDS (FM1_C1_USER_BYTES / 4u)
 #define FM1_STR_(x) #x
 #define FM1_STR(x) FM1_STR_(x)
@@ -143,4 +144,5 @@ static int fm1_cpu1_start(void)
     fm1_guard_enable(FM1_GUARD_PC);             /* armed again (core 1 runs .c1_text and core 1's voice code: inside the RAM window, local stage 1) */
     return TC_LD(&tc_mb.alive) ? 0 : -1;
 }
+
 #endif

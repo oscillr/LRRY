@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 L/RRY contributors */
 /* BYPASS for the editor (web/EDITOR_PROTOCOL.md "BYPASS"; INFO 5B 01 caps, bit 0 = command 89). Temporary switches for sound design, RAM only (core.h byp_m, byp_sh): no parameter id, not in DUMP,
-  *              1, part, lo, hi   SET the part (part 0 only; part 1 is reserved and gets no reply; reserved bits 6..9 and bits above 10 dropped): replies 1, part, lo, hi as held
+  *              1, part, lo, hi   SET the part (part 0 only; part 1 is reserved and gets no reply; reserved bits 8, 9 and bits above 10 dropped; bit 6 DIRT A, bit 7 DIRT B since 2026-12-03): replies 1, part, lo, hi as held
  *              2, mask           SET the shared mask (bits above 3 dropped): replies 2, mask as held
  *              anything else     no reply */
 enum { ED_BYPASS = 89 };

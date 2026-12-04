@@ -30,6 +30,12 @@
 #define FM1_DBG_MSG (*(volatile uint32_t *)0x1EEE244u)
 #define FM1_DBG_MSG_CLR (*(volatile uint32_t *)0x1EEE248u)
 #define FM1_DBG_EN (*(volatile uint32_t *)0x1EEE340u)
+/* 2026-12-03 (the save crash, reports/save-crash_2026-12-03.md): who hit a write fence (hal/fm1_guard.h). Register map: Jieli-Tech/fw-Bootloader
+ * include_lib/cpu/wl82/csfr.h JL_TypeDef_corex2, words d8..db; the debug block is shared by both cores (DBG_MSG bit 2 a DMA write, 11 core 1, 13 core 0) */
+#define FM1_C0_WR_ERR_NUM (*(volatile uint32_t *)0x1EEE360u)
+#define FM1_C1_WR_ERR_NUM (*(volatile uint32_t *)0x1EEE364u)
+#define FM1_PRP_WR_ERR_NUM (*(volatile uint32_t *)0x1EEE368u)
+#define FM1_PRP_WR_ID (*(volatile uint32_t *)0x1EEE36Cu)
 
 enum { FM1_IRQ_EXCEPTION = 1, FM1_IRQ_ALNK0 = 11, FM1_IRQ_SPI1 = 16, FM1_IRQ_UART1 = 20,
        FM1_IRQ_SARADC = 24, FM1_IRQ_SPI2 = 37, FM1_IRQ_TIMER5 = 63, FM1_IRQ_SOFT0 = 120 };
@@ -53,6 +59,16 @@ typedef struct {
  * tools/build.py fails such a build: tools/elfcheck.py checks after every link that each .noinit object is
  * one symbol of its C size (NOINIT_OBJECTS: a new .noinit object goes there), the .noinit size, the entry. */
 fm1_crash_t fm1_crash __attribute__((section(".noinit")));
+/* 2026-12-03: the fence words at the fault, read before anything else (dbg as the fault left it, the window numbers c0 | c1 << 8 | dma << 16,
+ * the DMA device's id); 0 words when the crash was no fence hit. Shown by the editor link's INFO block 5E */
+typedef struct { uint32_t dbg, num, prp_id, rsv; } fm1_crash_x_t;
+fm1_crash_x_t fm1_crash_x __attribute__((section(".noinit")));
+static inline void fm1_fence_live(uint32_t w[3])   /* the same three words now (the editor link's INFO block 5E) */
+{
+    w[0] = FM1_DBG_MSG;
+    w[1] = (FM1_C0_WR_ERR_NUM & 0xFFu) | (FM1_C1_WR_ERR_NUM & 0xFFu) << 8 | (FM1_PRP_WR_ERR_NUM & 0xFFu) << 16;
+    w[2] = FM1_PRP_WR_ID;
+}
 #ifndef FM1_RESET_PREP
 #define FM1_RESET_PREP() ((void)0)                 /* (hal/fm1_sys.h: LRRY_TWOCORE holds core 1 there; nothing anywhere else) */
 #endif
@@ -104,6 +120,10 @@ void fm1_fault_c(uint32_t *f)
     uint32_t i, count = fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.count : 0;
     uint32_t early = fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.early : 0;
     fm1_irq_off();
+    fm1_crash_x.dbg = FM1_DBG_MSG;                /* (first: before the core 1 hold below touches the debug block) */
+    fm1_crash_x.num = (FM1_C0_WR_ERR_NUM & 0xFFu) | (FM1_C1_WR_ERR_NUM & 0xFFu) << 8 | (FM1_PRP_WR_ERR_NUM & 0xFFu) << 16;
+    fm1_crash_x.prp_id = FM1_PRP_WR_ID;
+    fm1_crash_x.rsv = 0;
 #if LRRY_TWOCORE
     FM1_RESET_PREP();                         /* (LRRY_TWOCORE only: core 1 held first, hal/fm1_sys.h; nothing in every other build) */
 #endif

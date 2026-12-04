@@ -57,6 +57,29 @@ static int32_t lrry_pan_slew(lrry_pp_t *P, uint32_t i, int32_t target)
     return now;
 }
 /* the part's block: every value the voice reads from the stored ones, once a block */
+/* RESONANCE and TWIN RES (SVF, LADDER) glide (2026-12-04, bench LRRY-CRACKLE A032: #32 IRIS SCAN's RESONANCE 67 -> 10 in one CC stepped filter A in one block and clicked,
+ * 5 times in 5 on the unit). As the CUTOFF dials (lrry_dial_tick below): only the STORED value glides (a knob, MIDI, MORPH); the matrix's routes on it are added as they are,
+ * so every patch's own modulation sounds exactly as before. A move of the stored value of more than 4 steps glides, 1/4 of what is left a block (~6 ms); a smaller one (a slow MORPH)
+ * is taken at once. The decode is not skipped while one glides (pan_moving: voice.c's cache); at once after a silent block (lrry_res_snap, from lrry_dial_tick). A value that
+ * holds still is itself exactly: the same bits as before */
+#define LRRY_RES_STEP (4 << 8)
+static int32_t lrry_res_now[2];
+static uint8_t lrry_res_snap = 1;
+static int32_t lrry_res_glide(const track_t *t, lrry_pp_t *P, uint32_t i, uint32_t id)
+{
+    const mod_win_t *mod = &MODW(t);
+    int32_t v = t->p[id], st = v, tg, d, j;
+    if (mod->on)                                        /* (the matrix holds the stored value while it has written the block's into t->p: mod.c mod_begin / mod_end) */
+        for (j = 0; j < (int32_t)mod->nk; j++)
+            if (mod->kid[j] == id)
+                st = mod->keep[j];
+    tg = clamp(st, 0, 127) << 8, d = tg - lrry_res_now[i];
+    lrry_res_now[i] = lrry_res_snap || (d >= -LRRY_RES_STEP && d <= LRRY_RES_STEP) ? tg : lrry_res_now[i] + (d > 0 ? (d + 3) / 4 : (d - 3) / 4);
+    if (lrry_res_now[i] == tg)
+        return clamp(v, 0, 127);                        /* (still: exactly as before) */
+    P->pan_moving = 1;
+    return clamp((lrry_res_now[i] >> 8) + v - st, 0, 127);
+}
 static void lrry_decode(const track_t *t, lrry_pp_t *P)
 {
     const int16_t *p = t->p;
@@ -178,7 +201,7 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     P->fa_mode = (uint8_t)clamp(p[P_FREEC], 0, UF_HP);   /* L/RRY's blend, 0 .. 127 */
     P->fa_p24 = p[P_FREED] == 2;
     P->bguard = p[P_BGUARD] != 0;                         /* BASS GUARD (owner 2026-12-02; lrry_voice.c LK_BK) */
-    P->fa_res = clamp(p[P_FREEB], 0, 127);
+    P->fa_res = lrry_res_glide(t, P, 0, P_FREEB);       /* (a jump of the stored value glides, 2026-12-04: lrry_res_glide) */
     P->fa_always = P->fa_mode != 0 || P->fa_res > 0;    /* (L/RRY's bypass: MODE LP with the effective cut at the open end. 2026-11-26, owner "yes, fix it": not with RESONANCE above 0:
                                                          * a resonant filter at the open end is not the same as none, and switching it off and on as the cut crossed the open end was a jump
                                                          * (#27 MOTH FUNERAL's note-start burst: ENV 2 threw the cut past the top in the note's first blocks, bench probe fprobe) */
@@ -186,7 +209,7 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     ty = clamp(p[P_TWTYPE], 0, 6);
     P->fb_kind = ty == 0 ? LB_OFF : ty <= 4 ? LB_SVF : ty == 5 ? LB_LADDER : LB_COMB;
     P->fb_mode = (uint8_t)(ty >= 1 && ty <= 4 ? ty - 1 : 0);
-    P->fb_res = clamp(p[P_RES2], 0, 127);
+    P->fb_res = lrry_res_glide(t, P, 1, P_RES2);        /* (the same; the COMB's FEEDBACK below has its own ramp, fault 7) */
     P->fb_comb_fb = clamp(p[P_RES2], -63, 63) * LRRY_COMBFB;
     P->comb_damp = Q31C(0.3);
     lrry_pan_set(&P->pb, pq[LS_N + 2]);
@@ -201,7 +224,8 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
         else if (dt)
             P->d_drive[s] = 16777216 + ds * LRRY_DRV_STEP;
         P->d_lvl[s] = clamp(XV(t, s ? X_DBLVL : X_DALVL), 0, 127) * LRRY_K127;
-        P->d_dry[s] = dt ? clamp(p[s ? P_DBDRY : P_DADRY], 0, 127) * LRRY_K127 : 0;   /* DIRT A / B DRY (owner 2026-11-25; 2026-12-02 a true dry / wet: lrry_voice.c) */
+        P->d_dry[s] = !dt ? 0 : BYP(t, s ? BY_DIRTB : BY_DIRTA) ? (1 << 28)   /* BYPASS (owner 2026-12-03): DRY at exactly 1.0, the clean input alone; the DRY ramp makes the switch one block long, no click */
+                    : clamp(p[s ? P_DBDRY : P_DADRY], 0, 127) * LRRY_K127;   /* DIRT A / B DRY (owner 2026-11-25; 2026-12-02 a true dry / wet: lrry_voice.c) */
         lrry_pan_set(&P->pd[s], pq[LS_N + 3 + s]);
         P->any_dirt |= dt != 0;
     }
@@ -227,6 +251,7 @@ static void lrry_dial_tick(const int16_t *p, int snap)
         d = tg[k] - lrry_dial[k];
         lrry_dial[k] = snap ? tg[k] : lrry_dial[k] + (d > 0 ? (d < 4 ? d : (d + 3) / 4) : (d > -4 ? d : (d - 3) / 4));
     }
+    lrry_res_snap = (uint8_t)(snap != 0);              /* (the RESONANCE glide, lrry_res_glide: at once after a silent block, as the dials) */
 }
 
 /* one voice's block: its pitch and cutoffs (the voice's own: pitch with glide, bend, LFO and ENV to pitch, the per-note cutoff routes m->cutoff, KEY TRK, filter B's routes).

@@ -26,6 +26,8 @@
 #define FM1_WR_LIMIT_H(n) FM1_X2(0x280u + 4u * (n))
 #define FM1_WR_LIMIT_L(n) FM1_X2(0x2C0u + 4u * (n))
 #define FM1_C0_WR_LIMIT_EN FM1_X2(0x348u)
+#define FM1_C1_WR_LIMIT_EN FM1_X2(0x34Cu)           /* (csfr.h corex2 word d3; d4 below: DMA writes into the window raise the exception) */
+#define FM1_PRP_WR_LIMIT_EN FM1_X2(0x350u)
 #define FM1_PC_LIMIT0_H FM1_X2(0x380u)
 #define FM1_PC_LIMIT0_L FM1_X2(0x384u)
 #define FM1_PC_LIMIT1_H FM1_X2(0x388u)
@@ -102,6 +104,29 @@ static void fm1_guard_lock_top(void)
     FM1_WR_LIMIT_L(2) = 0x01C7FD50u;
     FM1_WR_LIMIT_H(2) = 0x01C7FFFFu;
     FM1_C0_WR_LIMIT_EN |= 4u;
+    FM1_C1_WR_LIMIT_EN |= 4u;                   /* (2026-12-03: core 1 and DMA fenced out of the vectors too) */
+    FM1_PRP_WR_LIMIT_EN |= 4u;
+    /* (here, not in fm1_guard_enable: after core 1's start, whose ROM boot may use RAM, and after the last vector) */
+    {   /* 2026-12-03, the save crash (reports/save-crash_2026-12-03.md): the RAM code fenced against every writer (core 0, core 1, DMA), so a write
+         * into it stops the chip at once and the crash record names the writer (fm1_crash_x). Window 5: the flash driver and the hot block;
+         * with LRRY_RAMPLACE also 3 (range X) and 4 (range Z). Nothing writes there after the start-up copies (ramplace.c only compares) */
+        uint32_t w = 1u << 5;
+        FM1_WR_LIMIT_L(5) = (uint32_t)(uintptr_t)_rt_start;
+        FM1_WR_LIMIT_H(5) = (uint32_t)(uintptr_t)_rt_end - 1u;
+#if LRRY_RAMPLACE
+        {
+            extern uint32_t _rx_start[], _rx_end[], _rz_start[], _rz_end[];
+            FM1_WR_LIMIT_L(3) = (uint32_t)(uintptr_t)_rx_start;
+            FM1_WR_LIMIT_H(3) = (uint32_t)(uintptr_t)_rx_end - 1u;
+            FM1_WR_LIMIT_L(4) = (uint32_t)(uintptr_t)_rz_start;
+            FM1_WR_LIMIT_H(4) = (uint32_t)(uintptr_t)_rz_end - 1u;
+            w |= 3u << 3;
+        }
+#endif
+        FM1_C0_WR_LIMIT_EN |= w;
+        FM1_C1_WR_LIMIT_EN |= w;
+        FM1_PRP_WR_LIMIT_EN |= w;
+    }
     fm1__dbg_lock();
 }
 
@@ -110,5 +135,7 @@ static void fm1_guard_unlock_top(void)
 {
     fm1__dbg_unlock();
     FM1_C0_WR_LIMIT_EN &= ~4u;
+    FM1_C1_WR_LIMIT_EN &= ~4u;
+    FM1_PRP_WR_LIMIT_EN &= ~4u;
     fm1__dbg_lock();
 }

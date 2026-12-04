@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.1 beta (2026-12-04)
+
+### Changed
+- Every patch has its own stereo width and BASS MONO, set by its kind: basses keep their low end in the centre, pads spread wider.
+- PATCH PAN stays in the centre, and MORPH leaves it there.
+- STEREO FIELD has one BYPASS for WIDTH and BASS MONO; ANALOG WARMTH keeps playing.
+- DIRT A and DIRT B each have a BYPASS.
+- Patch levels are balanced across all patches, and several patches are revised.
+- 7 patches have a new MORPH end.
+- Fixed: a restart when saving a patch while playing, or when playing at full load.
+- Fixed: on heavy patches with knobs moving, the unit could drop to half its sound engine until switched off and on.
+- Fixed: a click when RESONANCE jumps.
+
+### Known
+- The button lights can dim while a key is held.
+
 ## 0.3.0 beta (2026-12-02)
 
 ### New

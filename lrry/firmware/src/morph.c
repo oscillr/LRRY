@@ -171,7 +171,7 @@ static const mtag_t MT[P_E0] = {
     [P_SLEN] = T_NEV, [P_SDIV] = T_NEV, [P_SSWING] = T_NEV, [P_SGATE] = T_NEV,
     [P_FREE_33] = T_GONE(0), [P_CHOR] = T_CF(MF_CEIL, MORPH_CHOR_CEIL), [P_DLY] = T_CF(MF_CEIL, MORPH_SEND_CEIL),
     [P_REV] = T_CF(MF_CEIL, MORPH_SEND_CEIL),   /* (owner 2026-11-26, the Teensy's effect caps: DELAY and REVERB at most ~50 %, CHORUS ~60 %; an Original above keeps its own) */
-    [P_VOICE] = T_EX, [P_GLIDE] = T_CF(MF_LOG | MF_ZERO, 0), [P_PAN] = T_CF(MF_STEREO, 0), [P_MUTE] = T_NEV,
+    [P_VOICE] = T_EX, [P_GLIDE] = T_CF(MF_LOG | MF_ZERO, 0), [P_PAN] = T_CF(MF_STEREO | MF_WILD, 0), [P_MUTE] = T_NEV,   /* (owner 2026-12-04: PATCH PAN "always center", "morph never moves it"; WILD may) */
     [P_GLMODE] = T_HARD, [P_PRIO] = T_HARD, [P_TWTYPE] = T_HARD, [P_DETUNE] = T_CF(MF_CAP, 32),   /* 127 ~ 40 ct: 10 ct */
     [P_FREEA] = T_GONE(0), [P_FREEB] = T_GONE(0), [P_FREEC] = T_GONE(0), [P_FREED] = T_GONE(1),   /* free (the SLICER's
                                        * SLCR PAT RATE DEPTH, removed): never, as T_NEV, with the draws they had (MF_GONE) */
@@ -366,8 +366,12 @@ static mtag_t morph_tag(const int8_t *o, uint32_t id, uint32_t stereo)
     }
     if (id < P_E0) {
         g = morph_cfg_tag(MT[id], id, stereo);
-        if ((MT[id].flags & MF_WILD) && !(mrc & (MC_WILD | MC_LIST)))
-            return (mtag_t)T_EX;                        /* SMART: PATCH LEVEL stays */
+        if ((MT[id].flags & MF_WILD) && !(mrc & (MC_WILD | MC_LIST))) {
+            mtag_t x = T_EX;                            /* SMART: PATCH LEVEL stays */
+            if (id == P_PAN)
+                x.flags = MF_DRAW;                      /* (owner 2026-12-04: SMART never moves PATCH PAN; it still draws, so every other value of a seed rolls as before) */
+            return x;
+        }
         if (MORPH_OLD(id))
             return morph_twin_gate(g, o, id);           /* the TWIN FILTER's five ids */
         return g;
@@ -1725,6 +1729,13 @@ static const xb_endb_t *morph_ld;
 static xb_endb_t morph_ds_eb;                            /* a unit sound's End B as exact values while it loads (sounds.c ds_endb; static: 182 bytes off the stack) */
 static uint16_t mb_said;                                 /* the last message of the B edits (kind << 8 | id), once each until the fader leaves 127 / the sound changes */
 static void morph_b_load(morph_part_t *mp, const xb_endb_t *eb);
+/* (owner 2026-12-04: PATCH PAN "always center", "morph never moves it") a loaded End B (a saved patch's, a unit sound's exact one) keeps End A's PATCH PAN: an End B rolled
+ * before this rule moved it on 127 of the 128 unit sounds, and PATCH PAN stayed off centre on every patch after */
+static void morph_pan_home(morph_part_t *mp)
+{
+    mp->h[1][mp->top[1]][P_PAN] = mp->base[P_PAN];
+    mp->pin[mp->top[1] % EDITB_PINH][P_PAN >> 3] &= (uint8_t)~(1u << (P_PAN & 7u));
+}
 static void morph_rebase_part(void)               /* ends = the Original, no history; then (v2) the fader at A and a B */
 {
     morph_part_t *mp = &mph;
@@ -1754,9 +1765,11 @@ static void morph_rebase_part(void)               /* ends = the Original, no his
     if (morph_ld && morph_ld->amt) {                     /* End B as saved: the Original with the saved values on top, each one End B's own (pinned: it stays when the Original is edited) */
         mp->amount = (uint8_t)(morph_ld->amt - 1u > 100u ? 100u : morph_ld->amt - 1u);   /* the patch's own AMOUNT knob */
         morph_b_load(mp, morph_ld);
+        morph_pan_home(mp);
     } else if (!t->user && t->preset < ds_count() && ds_endb(t->preset, &morph_ds_eb)) {   /* a unit sound with its End B as exact values (sounds.c ds_endb, 2026-11-24): as a saved patch's */
         mp->amount = (uint8_t)(morph_ds_eb.amt - 1u > 100u ? 100u : morph_ds_eb.amt - 1u);
         morph_b_load(mp, &morph_ds_eb);
+        morph_pan_home(mp);
     } else if (!t->user && t->preset < ds_count()) {   /* L/RRY: a unit sound (sounds.c): its own B, always
                                                          * stream (on either part); PAN only where the mode lets it (3b).
                                                          * The part's AMOUNT knob stays the player's (a setting, kept over

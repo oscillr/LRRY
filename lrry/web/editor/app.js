@@ -352,7 +352,7 @@ function picEl(p, kind, ids, cls = "") {
 // the stereo field (the Force's fourth column): each stage's place from its PAN, lit while it sounds; the patch's STEREO WIDTH under it
 // the STEREO FIELD box of the columns page: the picture, and at its right the patch's STEREO WIDTH and BASS MONO (owner 2026-11-23)
 function fieldBox(p) {
-  const el = card("", [], { reset: false });
+  const el = card("", [], { reset: false, bypass: "m:stereo" });   // (owner 2026-12-04: one BYPASS for the stereo panel: WIDTH and BASS MONO together, the whole box greys)
   const w = fcell(p, "m42"), b = fcell(p, "m33");
   el.grid.className = "ffieldbox";
   el.grid.replaceChildren(fieldEl(p), h("div", { class: "fstereo" }, w.el, b.el));
@@ -515,8 +515,8 @@ function modBox(p, k) {
     case "routing": return lines(p, "ROUTING", m.pic, [["", [128, 101, 98, 99]]], { picTop: true, sub: k });   // (owner 2026-11-24: LAYOUT and BLEND in one row under the diagram, from the left; the diagram gets the box's width. Owner 2026-11-26: ANALOG DRIFT and ANALOG WARMTH in the same row, beside BLEND, as on the unit's ROUTING page)
     case "mfilter": return lines(p, "MULTI FILTER", PAIR_PAGES.filters.sides[0][2], [["", [47, 48]], ["", [45, 46, 27]], ["", [114, 14, 117]]], { picTop: true, grow: true, bypass: `p${p}:mfilter` });
     case "tfilter": return lines(p, "TWIN FILTER", PAIR_PAGES.filters.sides[1][2], [["", [43, 129]], ["", [106, 25, 130]], ["", [131, 132, 133]]], { picTop: true, grow: true, dim: true, bypass: `p${p}:tfilter` });   // (owner 2026-11-24: its controls greyed while it is OFF, never gone)
-    case "dirta": return lines(p, "DIRT A", null, [["", [182, 26]]]);
-    case "dirtb": return lines(p, "DIRT B", null, [["", [185, 186]]]);
+    case "dirta": return lines(p, "DIRT A", null, [["", [182, 26]]], { bypass: `p${p}:dirta` });
+    case "dirtb": return lines(p, "DIRT B", null, [["", [185, 186]]], { bypass: `p${p}:dirtb` });
     case "ampenv": return lines(p, "AMP ENV", m.pic, [["", [1, 2, 3, 4]], ["", [102, 6, 7, 143]]], { picTop: true, sub: k, dest: [6, 7, 143] });
     case "filterenv": return lines(p, "FILTER ENV", m.pic, [["", [73, 74, 75, 76]], ["", [114, 131, 189, 115]]], { picTop: true, bypass: `p${p}:fenv`, sub: k, dest: [114, 131, 189, 115], names: { 114: "MULTI CUTOFF", 131: "TWIN CUTOFF", 189: "PITCH", 115: "TIMBRE" } });
     case "cycle": return lines(p, "CYCLE ENV", m.pic, [["", [139, 140, 141, 138]], ["", [142, 147, 148, 149]]], { picTop: true, bypass: `p${p}:cycle`, sub: k, dest: [147, 148, 149] });
@@ -535,8 +535,8 @@ function modBox(p, k) {
     // (owner 2026-11-23: lines of three under a bigger picture: the kind, the frequency, what moves it)
     case "mfilter": return lines(p, "MULTI FILTER", PAIR_PAGES.filters.sides[0][2], [["", [47, 48, 180]], ["", [45, 46, 27]], ["", [114, 14, 117]]], { per: 3, picTop: true, grow: true, bypass: `p${p}:mfilter` });
     case "tfilter": return lines(p, "TWIN FILTER", PAIR_PAGES.filters.sides[1][2], [["", [43, 129, 181]], ["", [106, 25, 130]], ["", [131, 132, 133]]], { per: 3, picTop: true, grow: true, bypass: `p${p}:tfilter` });
-    case "dirta": return lines(p, "DIRT A", null, ARR === "2" ? [["", [182, 26]], ["", [184, 183]]] : [["", [182, 26, 184, 183]]]);
-    case "dirtb": return lines(p, "DIRT B", null, ARR === "2" ? [["", [185, 186]], ["", [188, 187]]] : [["", [185, 186, 188, 187]]]);
+    case "dirta": return lines(p, "DIRT A", null, ARR === "2" ? [["", [182, 26]], ["", [184, 183]]] : [["", [182, 26, 184, 183]]], { bypass: `p${p}:dirta` });
+    case "dirtb": return lines(p, "DIRT B", null, ARR === "2" ? [["", [185, 186]], ["", [188, 187]]] : [["", [185, 186, 188, 187]]], { bypass: `p${p}:dirtb` });
     case "ampenv": return lines(p, "AMP ENV", m.pic, [["", [1, 2, 3, 4]], [["", [102]], ["→", [6, 7, 143]]]], { sub: k, dest: [6, 7, 143] });
     case "filterenv": return lines(p, "FILTER ENV", m.pic, [["", [73, 74, 75, 76]], ["→", [114, 131, 189, 115]]], { bypass: `p${p}:fenv`, sub: k, dest: [114, 131, 189, 115], names: { 114: "MULTI CUTOFF", 131: "TWIN CUTOFF", 189: "PITCH", 115: "TIMBRE" } });   // (owner 2026-11-23: the unit's FILTER ENV DEST)
     case "cycle": return lines(p, "CYCLE ENV", m.pic, [["", [139, 140, 141, 138]], [["", [142]], ["→", [147, 148, 149]]]], { bypass: `p${p}:cycle`, sub: k, dest: [147, 148, 149] });

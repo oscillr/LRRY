@@ -608,8 +608,8 @@ static uint32_t clock_src(void);
 /* the CPU load meter's counters (audio.c writes them per I2S half, ui_menu.c cpu_meter_poll reads them) and the half's time */
 #define CPU_BUDGET_US (HALF_FRAMES * 1000000u / FS)
 static volatile uint32_t cpu_sum, cpu_n, cpu_pk, cpu_miss;
+#define C0_STK_FILL 0xC0C0C0C0u                                              /* main.c c0_stack_paint, bench.c c0_stack_peak: core 0's stack marks (every build since 2026-12-03; editor.c INFO 5E) */
 #if LRRY_BENCH
-#define C0_STK_FILL 0xC0C0C0C0u                                              /* main.c c0_stack_paint, bench.c c0_stack_peak: core 0's stack marks, developer builds only */
 static void c0_stack_bounds(uint32_t **b);                                   /* b[0..3] = the user stack's bottom and top, the exception stack's bottom and top (main.c; a host test names its own) */
 #endif
 #if LRRY_BENCH                  /* src/bench.c (bench builds only): its hooks in ui_input.c (first: the BENCH screen's input, the run's clock), ui_menu.c (its
@@ -655,9 +655,11 @@ static volatile uint8_t mods_off;
 #define BY_LFO2  (1u << 3)
 #define BY_ENV2  (1u << 4)       /* FILTER ENV */
 #define BY_CYC   (1u << 5)       /* CYCLE ENV */
-/* bits 6 .. 9 are reserved (protocol: always 0; they were the part's SATURATOR, INSERT, EQUALIZER and DUCKING) */
+#define BY_DIRTA (1u << 6)       /* DIRT A (owner 2026-12-03: "a bypass for the dirt sections"): the unit's DRY glides to 100 % over one block, so only its clean input passes (lrry_param.c) */
+#define BY_DIRTB (1u << 7)       /* DIRT B, the same */
+/* bits 8 and 9 are reserved (protocol: always 0; they were the part's EQUALIZER and DUCKING; 6 and 7 were SATURATOR and INSERT) */
 #define BY_SEND  (1u << 10)      /* the part's SENDS */
-#define BY_ALL   0x43Fu
+#define BY_ALL   0x4FFu
 #define BYS_CHO  1u              /* the shared effects: CHORUS, DELAY, REVERB, STEREO MASTER (BASS MONO and WIDTH) */
 #define BYS_DLY  2u
 #define BYS_REV  4u

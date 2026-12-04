@@ -156,6 +156,10 @@ int main(int argc, char **argv)
                     song.g[FXP_ID[q]] = (int16_t)param_fit(&GP[FXP_ID[q]], fxb[q]);
             }
     }
+    if (getenv("BM"))                                    /* BM=n (2026-12-04, the stereo check): BASS MONO 0 OFF .. BM_N, over the sound's own */
+        bm_sel = (uint8_t)atoi(getenv("BM"));
+    if (getenv("WD"))                                    /* WD=n: STEREO WIDTH 0..200 %, over the sound's own */
+        wd_sel = (uint8_t)atoi(getenv("WD"));
     if (getenv("SENDS"))                                 /* SENDS=chorus,delay,reverb */
         sscanf(getenv("SENDS"), "%hd,%hd,%hd", &inst.p[P_CHOR], &inst.p[P_DLY], &inst.p[P_REV]);
     if (getenv("OCT"))                                   /* OCT=o: keyboard octave shift (key 7 = C4 + 12 o) */
@@ -214,6 +218,19 @@ int main(int argc, char **argv)
                 n |= 1u << K[k];
             fm1_in.notes = (fp > FS / 10 && fp < FS * 3 / 2) ? n : 0;
         }
+        if (getenv("CKEYS")) {          /* CKEYS=k,k,..: these keys held 0.1 .. 1.5 s (2026-12-04, the IRIS SCAN click: the bench's D3 F3 A3 C4 = 9,12,16,19 with OCT=-1) */
+            const char *s = getenv("CKEYS");
+            uint32_t n = 0;
+            int k, c;
+            while (sscanf(s, "%d%n", &k, &c) == 1) {
+                if (k >= 0 && k < 32)
+                    n |= 1u << k;
+                s += c;
+                if (*s == ',')
+                    s++;
+            }
+            fm1_in.notes = (f > FS / 10 && f < FS * 3 / 2) ? n : 0;
+        }
         if (getenv("LEVEL"))
             inst.p[P_TRIM] = (int16_t)atoi(getenv("LEVEL"));
         if (getenv("NOTE"))             /* NOTE=k: one key (7 = C4, see OCT) held to 0.5 s before the end */
@@ -222,6 +239,35 @@ int main(int argc, char **argv)
             int id, a, b;
             if (sscanf(getenv("PSWEEP"), "%d:%d:%d", &id, &a, &b) == 3 && id >= 0 && id < P_COUNT)
                 inst.p[id] = (int16_t)(a + (int64_t)(b - a) * f / frames);
+        }
+        if (getenv("PSTEP")) {          /* PSTEP=secs/id:cc,id:cc (2026-12-04, the IRIS SCAN click): at secs, set each parameter as a CC of value cc would (midi_control.c midi_cc_set) */
+            static int done;
+            const char *s = getenv("PSTEP");
+            double at = atof(s);
+            if (!done && f >= (uint32_t)(at * FS) && (s = strchr(s, '/')) != 0) {
+                int id, cc, k;
+                s++;
+                while (sscanf(s, "%d:%d%n", &id, &cc, &k) == 2) {
+                    if (id >= 0 && id < P_COUNT) {
+                        const param_desc_t *d = param_desc_of((uint32_t)id);
+                        inst.p[id] = (int16_t)(d->min + (cc * (d->max - d->min) + 63) / 127);
+                    }
+                    s += k;
+                    if (*s == ',')
+                        s++;
+                }
+                done = 1;
+            }
+        }
+        if (getenv("MRAMP")) {          /* MRAMP=t0:t1:from:to (2026-12-04, the IRIS SCAN click): the MORPH fader from .. to between t0 and t1 s, as MIDI CC 70 moves it (morph_do MQ_FADER) */
+            double t0, t1, tn = (double)f / FS;
+            int a, b;
+            static int last = -1;
+            if (sscanf(getenv("MRAMP"), "%lf:%lf:%d:%d", &t0, &t1, &a, &b) == 4 && tn >= t0 && t1 > t0) {
+                int v = tn >= t1 ? b : a + (int)((b - a) * (tn - t0) / (t1 - t0));
+                if (v != last)
+                    (void)morph_do(MQ_FADER, (uint32_t)v), last = v;
+            }
         }
         mix_block(o, CTL);
         {   /* VOICES=1: report the most voices active at once */
@@ -242,6 +288,8 @@ int main(int argc, char **argv)
             fwrite(&s, 2, 1, w);
         }
     }
+    if (getenv("NOTES"))                                 /* NOTES=1 (2026-12-04): the screen's NOTES after the render and the VOICE mode (0 POLY 1 MONO 2 LEGATO 3 UNISON) */
+        fprintf(stderr, "NOTES %u VOICE %d\n", (unsigned)trk_nvoice_shown(&trk), (int)trk.p[P_VOICE]);
     if (getenv("BENCH"))
         fprintf(stderr, "%.1f s audio in %.1f ms (%.2f %% of real time)\n", (double)frames / FS,
                 (double)(clock() - c0) * 1000.0 / CLOCKS_PER_SEC,

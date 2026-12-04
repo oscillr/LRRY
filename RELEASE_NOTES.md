@@ -1,10 +1,21 @@
-# L/RRY 0.3.0 beta
+# L/RRY 0.3.1 beta
 
 **Try it first in your browser:** <https://oscillr.github.io/LRRY/emu/>  
 **Best with headphones:** L/RRY lives in stereo.  
 **Install:** <https://oscillr.github.io/LRRY/install/> (Chrome or Edge, USB, back up first)
 
 > **A personal note.** L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.
+
+## Changed in 0.3.1
+- Every patch has its own stereo width and BASS MONO, set by its kind: basses keep their low end in the centre, pads spread wider.
+- PATCH PAN stays in the centre, and MORPH leaves it there.
+- STEREO FIELD has one BYPASS for WIDTH and BASS MONO; ANALOG WARMTH keeps playing.
+- DIRT A and DIRT B each have a BYPASS.
+- Patch levels are balanced across all patches, and several patches are revised.
+- 7 patches have a new MORPH end.
+- Fixed: a restart when saving a patch while playing, or when playing at full load.
+- Fixed: on heavy patches with knobs moving, the unit could drop to half its sound engine until switched off and on.
+- Fixed: a click when RESONANCE jumps.
 
 ## New in 0.3.0
 - **True stereo effects:** CHORUS, DELAY and REVERB keep and build on the stereo soundscape.

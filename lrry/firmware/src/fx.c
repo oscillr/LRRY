@@ -1242,10 +1242,10 @@ static __attribute__((noinline)) void mix_master(int32_t *out, uint32_t n, int32
     uint32_t wds = wd_sel, bms = bm_sel, aws;
     aw_sel = (uint8_t)clamp(mod_aw >= 0 ? mod_aw : trk.p[P_WARMTH], 0, 100);   /* ANALOG WARMTH: the patch's (2026-11-26); a matrix route's value this block (mod.c mod_aw, owner 2026-12-01) */
     aws = aw_sel;
-    if (byp_sh & BYS_MST) {                             /* L/RRY 1.1 BYPASS of STEREO MASTER (WIDTH and BASS MONO) and of the COMPRESSOR: the stage's setting reads as neutral for this block, so its own fade takes it out and back in (no click) */
+    if (byp_sh & BYS_MST) {                             /* L/RRY 1.1 BYPASS of STEREO MASTER (WIDTH and BASS MONO): the stage's setting reads as neutral for this block, so its own fade takes it out and back in (no click).
+                                                         * (owner 2026-12-04: one BYPASS for the stereo panel, "bypassing both width and base mono for easier testing patches"; ANALOG WARMTH, the patch's own colour, no longer drops with it) */
         wd_sel = 100;
         bm_sel = 0;
-        aw_sel = 0;
     }
     if (wd_sel != 100u || wdn.k)
         width_stage(n);                                 /* L/RRY 0.2.23 WIDTH, the master stereo width (100 %: this test only) */

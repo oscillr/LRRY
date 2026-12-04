@@ -1904,6 +1904,7 @@ static int byp_card(const page_t *pg, const int16_t *vp)
         {"LFO 1", BY_LFO1, 0}, {"LFO 1 TRIG", BY_LFO1, 0}, {"LFO 1 DEST", BY_LFO1, 0},
         {"LFO 2", BY_LFO2, 0}, {"LFO 2 TRIG", BY_LFO2, 0}, {"LFO 2 DEST", BY_LFO2, 0},
         {"ENV 2", BY_ENV2, 0}, {"ENV 2 DEST", BY_ENV2, 0}, {"CYCLE ENV 1/2", BY_CYC, 0}, {"CYCLE ENV 2/2", BY_CYC, 0},
+        {"DIRT A", BY_DIRTA, 0}, {"DIRT B", BY_DIRTB, 0},   /* (owner 2026-12-03) */
         {"SEND FX", BY_SEND, 0},
         {"CHORUS", 0, BYS_CHO}, {"DELAY 1/2", 0, BYS_DLY}, {"DELAY 2/2", 0, BYS_DLY}, {"REVERB 1/2", 0, BYS_REV}, {"REVERB 2/2", 0, BYS_REV},
         };

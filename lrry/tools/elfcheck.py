@@ -31,6 +31,7 @@ APP_SLOT = 0x8DFBC                 # fm1pkg_make.APP_SLOT (XIP 0x02000120 + 0x8D
 # Every object the sources put in .noinit, with its C size (sizeof). Most hold a 32-bit magic or guard word first.
 NOINIT_OBJECTS = {
     "fm1_crash": 64,               # hal/fm1_irq.h fm1_crash_t: magic "CRSH" + 15 words (the crash record)
+    "fm1_crash_x": 16,             # hal/fm1_irq.h fm1_crash_x_t (2026-12-03): the write fence's words at the fault
     "lrry_dbg": 92,             # src/audio.c: magic "DBG1" + 22 words (diagnostics)
     "bootguard": 12,               # src/core.h: magic, failed, pending (the boot guard: 2 failed starts -> UBOOT)
     "panel": 32,                   # src/panel.c panel_t: magic + the learned button / encoder table
@@ -40,8 +41,8 @@ NOINIT_OBJECTS = {
     "tc_nv": 12,                   # hal/fm1_core1.h (LRRY_TWOCORE builds only): the second core's record across a reset
 }
 NOINIT_OPTIONAL = {"bench_c1_nv", "tc_nv"}  # compiled in only by some builds
-NOINIT_SIZE = {"default": 0xDC,    # release 0.2.12 / 0.2.13 and bench builds A, C (and B2): 220 B
-               "probe": 0xE8}      # LRRY_CORE1_PROBE=1 (bench D, E): + bench_c1_nv; LRRY_TWOCORE=1: + tc_nv
+NOINIT_SIZE = {"default": 0xEC,    # release 0.2.12 / 0.2.13 and bench builds A, C (and B2): 220 B; + fm1_crash_x (16 B) from 0.3.0-test-2026-12-03-b
+               "probe": 0xF8}      # LRRY_CORE1_PROBE=1 (bench D, E): + bench_c1_nv; LRRY_TWOCORE=1: + tc_nv
 NOINIT_SLACK = 8                   # bytes the section may move (alignment) before the build fails
 NOINIT_DECL = re.compile(r"\b(\w+)\s+__attribute__\s*\(\(\s*section\s*\(\s*\"\.noinit[\w.]*\"\s*\)")
 

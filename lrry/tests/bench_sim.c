@@ -86,6 +86,10 @@ static uint32_t host_boots = 3u;                       /* (the device's restart 
 /* core 0's stack marks (main.c c0_stack_paint / c0_stack_bounds on the unit): two small stand-in stacks */
 static uint32_t host_c0u[256], host_c0s[64];
 static void c0_stack_bounds(uint32_t **b) { b[0] = host_c0u; b[1] = host_c0u + 256; b[2] = host_c0s; b[3] = host_c0s + 64; }
+/* (2026-12-04: bench.c's notesdbg word prints through console.c's helpers; the twin's stand-ins write to its log) */
+static void con_puts(const char *s) { host_out(s); }
+static void con_dec(int32_t v) { char b[16]; snprintf(b, sizeof b, "%d", (int)v); host_out(b); }
+static void con_kv(const char *k, int32_t v) { con_puts(k); con_puts(" "); con_dec(v); con_puts("\r\n"); }
 #include "../firmware/src/bench.c"
 /* the twin's core 1 (BENCH_SIM_TC=<scenario> in --serve; the default is "ok"): per half, 4 blocks counted as the runner (twocore_run.c) would:
  *   ok         core 1 up, every block in time
@@ -207,7 +211,7 @@ static void sim_tc_half(void)
         sim_tm_job(1);
 }
 
-#define BENCH_NA 27u                                   /* the automatic rows (bench.c BENCH_SCN without STRESS) */
+#define BENCH_NA 21u                                   /* the automatic rows (bench.c BENCH_SCN without STRESS) */
 _Static_assert(BENCH_NA == sizeof BENCH_SCN / sizeof BENCH_SCN[0] - 1u, "BENCH_NA: the automatic rows");
 static uint8_t host_erase_row_of(void) { return bench.on ? (uint8_t)(bench.row + 1u) : 0u; }   /* (1-based; 0: not running) */                                   /* (BENCH_NA: the automatic rows; the STRESS row after them) */
 

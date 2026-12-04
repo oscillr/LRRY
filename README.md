@@ -3,7 +3,7 @@
 **Stereo-Field Morphing Synthesizer**  
 **by OSCILL/R**
 
-**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.3.0 beta**.
+**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.3.1 beta**.
 
 **Try it in your browser, no FM-1 needed:** <https://oscillr.github.io/LRRY/emu/>
 
@@ -26,7 +26,7 @@
 3. Do not unplug while the firmware is written. If the screen stays dark the write may still be running: wait for the installer to say Done.
 4. Going back: the installer's **Return to official firmware** (it shows whether your FM-1 takes V15 or V16), **Install DUELL**, or M-VAVE's own updater.
 
-The package is `lrry-0.3.0-beta.fwsc` (compare its SHA-256 with `SHA256SUMS` on the release page).
+The package is `lrry-0.3.1-beta.fwsc` (compare its SHA-256 with `SHA256SUMS` on the release page).
 
 ## What is in it
 

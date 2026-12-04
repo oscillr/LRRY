@@ -268,7 +268,16 @@ static void cdc_task(void) {}
 #define usb_detach() ((void)0)
 #include "../../firmware/src/bootguard.h"   /* main.c uses its BG_ macros (lrry.c includes it in the firmware build) */
 #include "../../firmware/src/master.c"
+/* main.c's stack bounds (2026-12-04, its crash readout reads core 0's stacks; the linker scripts and hal/fm1_guard.h on the unit): one word here, every bound the same, so the paint
+ * and the depth read touch nothing in the browser */
+char _ustack_top[1];
+#define _ustack_lo _ustack_top
+#define _sstack_lo _ustack_top
+#define _sstack_top _ustack_top
 #include "../../firmware/src/main.c"
+#undef _ustack_lo
+#undef _sstack_lo
+#undef _sstack_top
 #undef usb_poll
 #undef usb_start
 #undef usb_retry

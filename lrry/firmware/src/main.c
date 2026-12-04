@@ -4,7 +4,7 @@
  * guards; then LCD, input (TIMER5 IRQ, 10 kHz), audio (ALNK0 IRQ). */
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
-#if LRRY_BENCH
+#if 1   /* (2026-12-03: every build paints, the editor link's INFO 5E reads the depths; was LRRY_BENCH only) */
 extern char _ustack_top[];                       /* core 0's user and exception stacks (the linker scripts; the others: hal/fm1_guard.h) */
 static void c0_stack_bounds(uint32_t **b)
 {
@@ -357,12 +357,10 @@ void fm1_cstart(void)
     uint32_t *s, *d, p3, src, wdt;
     int bg_enter;
 #if LRRY_TWOCORE
-    fm1_cpu1_halt;                           /* (after the original firmware: a second core still running from before this reset would read the
+    fm1_cpu1_halt();                         /* (2026-12-03: the brackets were missing, so this never ran; reports/save-crash_2026-12-03.md) (after the original firmware: a second core still running from before this reset would read the
                                                 * RAM cleared below; hal/fm1_sys.h) */
 #endif
-#if LRRY_BENCH
-    c0_stack_paint();
-#endif
+    c0_stack_paint();                          /* (every build since 2026-12-03, was LRRY_BENCH only) */
     fm1_time_init();
     fm1_reset_reason();
     p3 = fm1_boot.p3_rst;
