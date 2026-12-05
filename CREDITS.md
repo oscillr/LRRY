@@ -11,6 +11,7 @@ Thank you. Each line names the source, the link, the licence and what L/RRY uses
 - **Felucca** by Leo Kuroshita (@kurogedelic), Hügelton Instruments, <https://github.com/hugelton/Felucca>, GPL-3.0. L/RRY is a modified version of it.
 
 **Ideas and code that came into L/RRY**
+- **Skiff** by **illuminus5**, <https://github.com/illuminus5/skiff>, GPL-3.0. How the way back to the official firmware puts back its own sounds (the update writes V15's sound area from the official file).
 - **Velo** (fm1-velocity) by **Charles Vestal**, <https://github.com/charlesvestal/fm1-velocity>, GPL-3.0-only. The method of key velocity and aftertouch (KEY SENSE). The code is written again for L/RRY; none is copied.
 - **JIANT** by juanjiant-bit, <https://github.com/juanjiant-bit/JIANT>, GPL-3.0. The SHIM and RESO reverbs.
 - **CHOMPI Club**, <https://github.com/CHOMPI-Club/CHOMPI>, MIT. The idea of the PLATE reverb (Emilie Gillet's plate reverb, rewritten as integer code) and of the RAND and OCT+ delay modes; no code copied. The name and logo of CHOMPI are not used.

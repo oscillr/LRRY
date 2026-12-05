@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 beta (2026-12-06)
+
+### New
+- Going back to M-VAVE's official V15 puts back its own patches (after Skiff by illuminus5, GPL-3.0).
+- The installer finds the Donner POCKET FM.
+
 ## 0.3.1 beta (2026-12-04)
 
 ### Changed

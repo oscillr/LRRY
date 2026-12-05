@@ -1,10 +1,14 @@
-# L/RRY 0.3.1 beta
+# L/RRY 0.3.2 beta
 
 **Try it first in your browser:** <https://oscillr.github.io/LRRY/emu/>  
 **Best with headphones:** L/RRY lives in stereo.  
 **Install:** <https://oscillr.github.io/LRRY/install/> (Chrome or Edge, USB, back up first)
 
 > **A personal note.** L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.
+
+## New in 0.3.2
+- **Back to the official firmware, sounds included.** Going back from L/RRY to M-VAVE's official V15 now also puts back the official firmware's own patches, so every patch has its name and its sound again. The way it is done comes from Skiff by illuminus5.
+- **Donner POCKET FM.** The installer finds the Donner POCKET FM too: it is the FM-1 under another name.
 
 ## Changed in 0.3.1
 - Every patch has its own stereo width and BASS MONO, set by its kind: basses keep their low end in the centre, pads spread wider.

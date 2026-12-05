@@ -39,7 +39,7 @@ STOCK_V15_SHA256 = "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7e
 # (2026-11-29, GitHub #1 / #3) and V16, M-VAVE's download since 2026-10-21 (web/fm1pkg.js STOCKS). The unit takes only the one whose start-up area
 # it already has (owner: "Same area only"; ota.c ota_isd_find): the other one stops with Failed -5 on its screen and writes nothing.
 STOCK_SHA256 = {STOCK_V15_SHA256, "d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5"}
-PORT_RE = re.compile(r"fm-1|lrry|l/rry|duell|ota|felucca update|composite|sinco|usb-midi", re.I)   # never probe other gear (2026-11-26: macOS may keep an older name for the loader port, "Felucca Update", as web/fm1ota.js knows; "FM-1 LRRY Update" is the loader since 2026-11-25, "LRRY Update" before; duell: "DUELL" and "DUELL Update", the installer's DUELL card, 2026-11-29)
+PORT_RE = re.compile(r"fm-1|pocket fm|lrry|l/rry|duell|ota|felucca update|composite|sinco|usb-midi", re.I)   # never probe other gear (2026-11-26: macOS may keep an older name for the loader port, "Felucca Update", as web/fm1ota.js knows; "FM-1 LRRY Update" is the loader since 2026-11-25, "LRRY Update" before; duell: "DUELL" and "DUELL Update", the installer's DUELL card, 2026-11-29)
 
 # seconds; the tests shorten them
 DELAY = {"open": 0.3, "start": 2.0, "reply": 0.01, "loader": 3.0, "reboot": 3.0, "retry": 1.0,
@@ -116,6 +116,11 @@ def printable(b):
     return "".join(chr(c) if 32 <= c < 127 else "?" for c in b)
 
 
+# (owner 2026-12-05) devices that are an FM-1 under another name: the Donner POCKET FM is the FM-1's board with M-VAVE's
+# firmware renamed ("POCKET FM_015" = FM-1_015, port "POCKET FM Midi"); its model counts as FM-1, its own name stays in text
+SAME_HW = {"POCKET FM": "FM-1", "OTA-POCKET FM": "ota-FM-1"}
+
+
 def parse_identity(pkt):
     if len(pkt) < 2 or pkt[0] != 0xF0 or pkt[-1] != 0xF7:
         return None
@@ -124,7 +129,7 @@ def parse_identity(pkt):
         return None
     txt = printable(d[6:33].split(b"\0")[0])   # (2026-11-10: the name up to its first 0; firmwares put the flash chip's ID after it)
     m = re.fullmatch(r"([^_]+)_(\d+)", txt)
-    return Identity(txt, m[1], int(m[2])) if m else None
+    return Identity(txt, SAME_HW.get(m[1].upper(), m[1]), int(m[2])) if m else None
 
 
 # --------------------------------------------------------------- package ---
