@@ -249,7 +249,7 @@ async function spacing() {
       await U(`u.writeParam(0, 43, 1); u.writeX(0, 54, 1)`); b = await box(); mx = await mixer();
       ok(labs(b, "TWIN FILTER") === "TYPE,LINK,OFFSET,RESONANCE,KEY TRACK,FILTER ENV DEPTH,LFO 1 DEPTH,LFO 2 DEPTH" && labs(b, "DIRT A") === "TYPE,DRIVE" && mx.cols[5] === "LEVEL,PAN",
          `FILTERS / TYPE LP, DIRT A SOFT: TWIN FILTER, DIRT A (TYPE, DRIVE; LEVEL and PAN in the MIXER) (${labs(b, "TWIN FILTER")} | ${labs(b, "DIRT A")} | ${mx.cols[5]})`);
-      ok(labs(b, "ROUTING") === "LAYOUT,BLEND,ANALOG DRIFT,ANALOG WARMTH", `ROUTING / TYPE LP: LAYOUT, BLEND, ANALOG DRIFT and ANALOG WARMTH in one row under the diagram (owner 2026-11-26) (${labs(b, "ROUTING")})`);
+      ok(labs(b, "ROUTING") === "ROUTING,BLEND,ANALOG DRIFT,ANALOG WARMTH", `ROUTING / TYPE LP: ROUTING, BLEND, ANALOG DRIFT and ANALOG WARMTH in one row under the diagram (owner 2026-11-26) (${labs(b, "ROUTING")})`);
       const pans = JSON.parse(await E(`JSON.stringify([...window.__app.cols[0].body.querySelectorAll('.cell.pan .lab')].map((l) => l.textContent.replace(/^\\d/, '').toUpperCase()))`));
       ok(pans.length >= 8 && pans.every((x) => /PAN$/.test(x)) && !pans.includes("OSC 1 PAN"), `PAN: every PAN marked, not the modulation amounts that move a PAN (owner 2026-11-23) (${pans.join(", ")})`);
       const pv = JSON.parse(await E(`JSON.stringify([...window.__app.cols[0].body.querySelectorAll('.mxgrid .cell.pan .val')].map((v) => v.textContent))`));

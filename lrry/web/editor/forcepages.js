@@ -11,7 +11,7 @@ export const FORCE_KEYS = [
   { key: "sources", label: "SOURCES", subs: [["osc1", "OSC 1"], ["osc2", "OSC 2"], ["snr", "SUB NOISE RING"]] },
   { key: "filters", label: "FILTERS", subs: [["filters", "FILTERS"], ["routing", "ROUTING"]] },
   { key: "dirt", label: "DIRT", subs: [["dirt", "DIRT"]] },
-  { key: "fx", label: "FX", subs: [["sends", "SENDS"], ["chorus", "CHORUS"], ["delay", "DELAY"], ["reverb", "REVERB"]] },
+  { key: "fx", label: "FX", subs: [["sends", "EFFECTS"], ["chorus", "CHORUS"], ["delay", "DELAY"], ["reverb", "REVERB"]] },
   { key: "mod", label: "MOD", subs: [["ampenv", "AMP ENV"], ["filterenv", "FILTER ENV"], ["cycle", "CYCLE ENV"], ["lfo1", "LFO 1"], ["lfo2", "LFO 2"], ["lfodest", "LFO DEST"], ["matrix", "MATRIX"]] },
   { key: "common", label: "COMMON", subs: [["common", "COMMON"], ["arp", "ARP"], ["seq", "SEQUENCE"]] },
 ];

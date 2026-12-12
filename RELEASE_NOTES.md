@@ -1,10 +1,26 @@
-# L/RRY 0.3.2 beta
+# L/RRY 0.3.3 beta
 
 **Try it first in your browser:** <https://oscillr.github.io/LRRY/emu/>  
 **Best with headphones:** L/RRY lives in stereo.  
 **Install:** <https://oscillr.github.io/LRRY/install/> (Chrome or Edge, USB, back up first)
 
 > **A personal note.** L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.
+
+## New in 0.3.3
+- **FM-1 Live and FM-1 Big Screen.** See L/RRY's screen, its lights and its panel on your computer, and play it from there. The big screen comes from [FM-1 Big Screen](https://github.com/pfkellogg/fm1-big-screen-builds) by Patrick F. Kellogg, the panel from PANEL OUT by PolarPatch.
+- **SUB OSC BUS in the matrix.** Modulate where the sub goes: through the filters, or clean around them.
+
+## Changed in 0.3.3
+- New patches: #104 DUST CHOIR, #105 CHAPEL RUST, #126 NIGHTSHADE and #127 COMPANY TOWN.
+- Several patches have a new MORPH end or a cleaner sub bass, and levels are balanced across all patches.
+- The pans of both filters and both dirt stages keep the sound's loudness and the place of every source.
+- Patterns follow the patch's TRANSPOSE, as the keys and MIDI do.
+- The 9 filter routings are under ROUTING, the switch for CHORUS, DELAY and REVERB is called EFFECTS.
+- DIRT A sits right before DIRT B, and the reverb's MIX is on knob 1.
+- The patch name shows on the FX and GLO pages too.
+- The editor finds L/RRY on any MIDI port.
+- The computer shows the unit as "FM-1 LRRY".
+- Fixed: a short gap when MORPH jumps from one end to the other on heavy patches.
 
 ## New in 0.3.2
 - **Back to the official firmware, sounds included.** Going back from L/RRY to M-VAVE's official V15 now also puts back the official firmware's own patches, so every patch has its name and its sound again. The way it is done comes from Skiff by illuminus5.
@@ -39,6 +55,7 @@
 - The button lights no longer flicker when the unit saves; the FILTER SWEEP knob no longer clicks; no click at the start of a note when LFO 1 moves the volume; a rare restart with CHORUS, PING-PONG and PLATE all playing is fixed.
 
 ## Compatibility
+- A pattern you saved on a patch with TRANSPOSE now plays shifted by that TRANSPOSE. Move its notes, or set TRANSPOSE to 0.
 - Patches that use a removed effect (SPRING, SHIMMER, RESONATOR, RANDOM, OCTAVE UP) play the closest remaining one.
 - Your own patches saved with 0.2.1 that use DIRT DRY are not converted: they keep the number, so they sound cleaner than before.
 - Matrix slots 9 to 12 are empty in older patches.

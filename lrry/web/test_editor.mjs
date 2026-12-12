@@ -9,7 +9,7 @@ import { Unit, UnitError } from "./editor/unit.js";
 import { parseInfo } from "./editor/proto.js";
 import { loadItemIntoPart as loadItemIntoPartT } from "./editor/librarian.js";
 import { themeVars, palette, isDark, lum, mix } from "./editor/theme.js";
-import { sysexGranted, watchUnit, HINT } from "./editor/autoconnect.js";
+import { sysexGranted, watchUnit, findUnit, HINT } from "./editor/autoconnect.js";
 
 let fails = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(104)} ${c ? "ok" : "FAIL"}`); if (!c) fails++; };
@@ -33,7 +33,7 @@ ok(!!pageByTitle("MULTI FILTER 1/2") && !!pageByTitle("MULTI FILTER 2/2") && !L.
   const tr = valueText(L.TP[ID.P_TRIM], L.TP[ID.P_TRIM].def); ok(tr.val === "-4.0" && tr.unit === "dB" && L.TP[ID.P_TRIM].label === "TRIM" && L.TP[0].label === "LVL" && L.TP[0].def === 112 && L.TP[ID.P_TRIM].def === 104, `value text: the PATCH TRIM default as the unit shows it (${tr.val} ${tr.unit})`);
   ok(valueText(L.TP[ID.P_FREEA], 82).unit.toLowerCase().includes("khz") && valueText(L.TP[ID.P_FREEA], 0).val.startsWith("30"), "value text: the multimode CUT shows its cutoff, 30 Hz .. kHz, as the firmware formats it");
   ok(enumOrder(L.TP[ID.P_LSYNC])[0] === 0 && enumOrder(L.TP[ID.P_LSYNC]).length === 18 && enumOrder(L.TP[ID.P_SDIV]).length === 17, "value order: enums list in the order the unit's knob steps them (SYNC, DIV)");
-  const dst = L.TP[ID.P_M1SRC + 1]; ok(enumOrder(dst).length === L.MD.N && enumOrder(dst).join() === [0, 1, 11, 26, 27, 28, 29, 64, 2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41, 4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65, 3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 32, 33, 34, 35, 36, 10, 20, 21, 22, 43, 44, 45, 42].join(), "value order: the matrix DST list in the unit's grouped order (params.c MDST_ORDER: PITCH group, then MULTI CUTOFF, MULTI RES ... )");
+  const dst = L.TP[ID.P_M1SRC + 1]; ok(enumOrder(dst).length === L.MD.N && enumOrder(dst).join() === [0, 1, 11, 26, 27, 28, 29, 64, 2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41, 66, 4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65, 3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 32, 33, 34, 35, 36, 10, 20, 21, 22, 43, 44, 45, 42].join(), "value order: the matrix DST list in the unit's grouped order (params.c MDST_ORDER: PITCH group, then MULTI CUTOFF, MULTI RES ... )");
 }
 // ---- the hide rule (a control that does not apply is not shown; inertReason / ginert return why, null: it applies)
 {
@@ -241,12 +241,34 @@ ok(dstWhy(mk(), L.MD.RES) === null, "matrix: RES is live");
   const ev = (name, state) => access.onstatechange({ port: { name, state, type: "output" } });
   ev("FM-1 L/RRY", "connected"); ev("FM-1 L/RRY", "connected"); fire();
   ok(went === 1 && before === 2, "auto-connect: the unit plugged in later (input and output events) connects once after the delay; the page's own statechange handler still runs");
-  ev("Some Other Synth", "connected"); fire(); ev("FM-1 L/RRY", "disconnected"); fire();
-  ok(went === 1, "auto-connect: another device, or a disconnect, does not connect");
+  ev("FM-1 DUELL", "connected"); fire();
+  ok(went === 2, "auto-connect: a port of any name that appears connects (2026-12-09: the Mac may keep another firmware's name; the connect asks it)");
+  ev("FM-1 L/RRY", "disconnected"); fire();
+  ok(went === 2, "auto-connect: a disconnect does not connect");
   want = false; ev("FM-1 L/RRY", "connected"); fire();
-  ok(went === 1, "auto-connect: not wanted (already connected, or the user pressed Disconnect): no connect");
+  ok(went === 2, "auto-connect: not wanted (already connected, or the user pressed Disconnect): no connect");
   want = true; ev("FM-1 L/RRY", "connected"); want = false; fire();
-  ok(went === 1, "auto-connect: no longer wanted when the timer fires: no connect");
+  ok(went === 2, "auto-connect: no longer wanted when the timer fires: no connect");
+}
+// ---- findUnit (2026-12-09): every port is asked INFO; the one answering L/RRY is the unit, whatever name the computer keeps for it
+{
+  const pair = (name, version, state = "connected") => {   // a device: version null = it never answers; the output's send answers on its input
+    const unit = version ? new MockUnit({ version }) : null, input = { name, state, onmidimessage: null }, asked = [];
+    const output = { name, state, send: async (f) => { asked.push(f[4]); if (!unit) return; const a = await unit.request([f[4], f.slice(5, -1)]); input.onmidimessage?.({ data: Uint8Array.from([240, 125, 70, 76, f[4], ...a, 247]) }); } };
+    return { input, output, asked };
+  };
+  const access = (...ps) => ({ inputs: new Map(ps.map((p, i) => [i, p.input])), outputs: new Map(ps.map((p, i) => [i, p.output])) });
+  const iac = pair("IAC Driver Bus 1", null), duell = pair("FM-1 DUELL", "L/RRY 0.2.25 bet"), other = pair("FM-1", "DUELL 1.5.1");
+  const f1 = await findUnit(access(iac, other, duell), { timeout: 50 });
+  ok(f1?.input === duell.input && f1.output === duell.output && /L\/RRY/.test(f1.version), "find: the unit on a port the Mac calls \"FM-1 DUELL\" is found by its answer, not its name");
+  ok(other.asked.join() === "1" && iac.asked.join() === "1" && duell.asked.join() === "1", "find: every port is asked INFO only, once (no other request)");
+  ok(await findUnit(access(iac, other), { timeout: 50 }) === null, "find: a unit answering DUELL, or a port that never answers: not taken (null)");
+  const named = pair("FM-1 LRRY", "L/RRY 0.2.25 bet"), other2 = pair("FM-1", "DUELL 1.5.1");
+  const f2 = await findUnit(access(other2, named), { timeout: 50 });
+  ok(f2?.input === named.input && other2.asked.length === 0, "find: a port named L/RRY is asked first (the usual case stays quick)");
+  const gone = pair("FM-1 LRRY", "L/RRY 0.2.25 bet", "disconnected");
+  ok(await findUnit(access(gone), { timeout: 50 }) === null && gone.asked.length === 0, "find: a disconnected port is not asked");
+  ok(duell.input.onmidimessage === null, "find: the probe lets go of every port it asked (the page's own link takes it next)");
 }
 // ---- 0.2.25 layout round, T0229: no pictures in the editor (curves.js is gone); the MIXER / PATCH blocks' words, the names
 {
@@ -269,7 +291,7 @@ ok(dstWhy(mk(), L.MD.RES) === null, "matrix: RES is live");
   const names = Object.keys(X);
   ok(NX === 64 && XW_BASE === 128 && L.XTP.length === NX && names.length === 64 && names.every((n, k) => X[n] === k) && L.XTP[NX - 1].label === "TYPE", "scope 2 layout: NX 64 slots (X63 the NOISE TYPE; ext.h), the slot numbers by name, wide ids from 128");
   {   // each slot's descriptor, as params.c XTP says (label, format, range, default, names)
-    const want = [["LAYOUT", 0, 8, 0, "DRIVE IN,SANDWICH,CROSS,LANES,FLT>DIRT,CHAIN,3+1,3>FLT,FOUR"], ["LINK", 0, 1, 1, "OFF,ON"], ["KTRK2", -63, 63, 0], ["ENV2", -64, 63, 0], ["LFO1", -64, 63, 0], ["LFO2", -64, 63, 0], ["LEVEL", 0, 127, 0], ["OCTAVE", 0, 2, 1, "-2,-1,0"],
+    const want = [["ROUTING", 0, 8, 0, "DRIVE IN,SANDWICH,CROSS,LANES,FLT>DIRT,CHAIN,3+1,3>FLT,FOUR"], ["LINK", 0, 1, 1, "OFF,ON"], ["KTRK2", -63, 63, 0], ["ENV2", -64, 63, 0], ["LFO1", -64, 63, 0], ["LFO2", -64, 63, 0], ["LEVEL", 0, 127, 0], ["OCTAVE", 0, 2, 1, "-2,-1,0"],
       ["WAVE", 0, 3, 0, "SINE,TRI,SQUARE,PULSE"], ["BAL", -64, 63, 0], ["MODE", 0, 1, 0, "LOOP,ONCE"], ["RISE", 0, 127, 10], ["FALL", 0, 127, 70], ["CURVE", -64, 63, 0], ["SYNC", 0, 1, 0, "OFF,ON"]];
     ok(want.every(([l, mn, mx, df, nm], k) => { const d = L.XTP[k]; return d.label === l && d.min === mn && d.max === mx && d.def === df && (nm == null ? !d.names : d.names?.join() === nm); }), "scope 2 layout: the 15 slots' labels, ranges, defaults and value names are the cloud plan's (LAYOUT (2026-11-22) LINK KTRK2 ENV2 LFO1 LFO2 | LEVEL OCTAVE WAVE BAL (SUB BAL, 2026-11-23) | MODE RISE FALL CURVE SYNC)");
     ok(L.XSYNC.length === 2 && L.XSYNC[0].label === "RISE" && L.XSYNC[1].label === "FALL" && L.XSYNC.every((d) => d.min === 0 && d.max === 127 && d.fk >= 0 && valueText(d, 0).val !== valueText(L.XTP[X.X_CYRISE], 0).val),
@@ -305,8 +327,8 @@ ok(dstWhy(mk(), L.MD.RES) === null, "matrix: RES is live");
 
   {   // the matrix: the new destinations and the source CYCLE by the firmware's name tables
     const dn = L.TP[ID.P_M1SRC + 1].names, sn = L.TP[ID.P_M1SRC].names;
-    ok(L.MD.CUT2 === 51 && L.MD.RES2 === 52 && L.MD.DRIVE === 53 && L.MD.BLEND === 54 && L.MD.SUBLVL === 55 && L.MD.N === 66 && L.MD.S_CYCLE === 14 && dn[64] === "DRIFT" && dn[65] === "WARMTH" && sn[17] === "BEND" && sn[18] === "SUS" && dn.slice(51, 56).join() === "CUT2,FRES2,FDRV,FBLND,SUBLV" && sn[14] === "CYCLE",
-       "matrix: destinations 51..55 CUT2 FRES2 FDRV FBLND SUBLV and the source 14 CYCLE are the firmware's names (MD_N 66 since 2026-12-01: 64 DRIFT, 65 WARMTH; sources 17 BEND, 18 SUS)");
+    ok(L.MD.CUT2 === 51 && L.MD.RES2 === 52 && L.MD.DRIVE === 53 && L.MD.BLEND === 54 && L.MD.SUBLVL === 55 && L.MD.N === 67 && L.MD.S_CYCLE === 14 && dn[64] === "DRIFT" && dn[65] === "WARMTH" && dn[66] === "SUB OSC BUS" && sn[17] === "BEND" && sn[18] === "SUS" && dn.slice(51, 56).join() === "CUT2,FRES2,FDRV,FBLND,SUBLV" && sn[14] === "CYCLE",
+       "matrix: destinations 51..55 CUT2 FRES2 FDRV FBLND SUBLV and the source 14 CYCLE are the firmware's names (MD_N 67 since 2026-12-07: 64 DRIFT, 65 WARMTH, 66 SUB OSC BUS; sources 17 BEND, 18 SUS)");
     ok(longValue(ID.P_M1SRC + 1, "CUT2") === "TWIN CUTOFF" && longValue(ID.P_M1SRC + 1, "FRES2") === "TWIN RES" && longValue(ID.P_M1SRC + 1, "FDRV") === "DIRT A DRIVE" && longValue(ID.P_M1SRC + 1, "FBLND") === "ROUTING BLEND" && longValue(ID.P_M1SRC + 1, "SUBLV") === "SUB OSC LEVEL" && longValue(ID.P_M1SRC, "CYCLE") === "CYCLE",
        "matrix names: TWIN CUTOFF, TWIN RES, DIRT A DRIVE (mod.c), ROUTING BLEND, SUB OSC LEVEL (2026-11-24); the source CYCLE");
     const flat = (g) => g.flatMap(([, v]) => v);

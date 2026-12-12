@@ -782,6 +782,7 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
     uint32_t next = t->seq_pos > cur / 2u, sounds;
     int32_t off = rec_nudge(t->seq_pos >= cur ? 0 : next ? -(int32_t)(cur - t->seq_pos) : (int32_t)t->seq_pos, period);
     step_t *s;
+    uint32_t raw = (uint32_t)clamp((int32_t)note - t->p[P_TRANS], 0, 127);   /* (owner 2026-12-11) the step keeps the note without the part's TRANSPOSE: playback adds it */
     if (next)
         idx = (idx + 1u) % len;
     s = &t->step[idx];
@@ -794,12 +795,12 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
         s->vel = 0;
         step_set_nudge(s, off);
     }
-    for (k = 0; k < s->n && s->note[k] != note; k++)
+    for (k = 0; k < s->n && s->note[k] != raw; k++)
         ;
     if (k == s->n) {
         if (s->n < 4u)
             s->n++;
-        s->note[s->n - 1u] = (uint8_t)note;
+        s->note[s->n - 1u] = (uint8_t)raw;
     }
     s->time = ST_NOTE;
     if (vel > 110)
@@ -812,7 +813,7 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
             t->rskip_n = 0;
         t->rskip_idx = (uint8_t)idx;
         if (t->rskip_n < 4u)
-            t->rskip[t->rskip_n++] = (uint8_t)note;
+            t->rskip[t->rskip_n++] = (uint8_t)raw;   /* (as the step keeps it: seq_play compares) */
     }
     if (!t->rh_n || t->rh_start != idx) {           /* a new hold (one in another step ends) */
         t->rh_n = 0;
@@ -1223,8 +1224,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
             t->rat_left = (uint8_t)(hits - 1u);
     }
     for (i = 0; i < s->n && i < 4u; i++) {
-        uint32_t x = s->note[i];
-        x = (uint32_t)clamp(note_snap(t, (int32_t)x), 0, 127);   /* the global scale at playback (the step keeps its raw note) */
+        uint32_t x = (uint32_t)clamp(note_snap(t, (int32_t)s->note[i] + t->p[P_TRANS]), 0, 127);   /* the part's TRANSPOSE and the global scale at playback
+                                                     * (owner 2026-12-11: a step sounds as the same note from the keys or MIDI does; the step keeps its raw note) */
         nn[m] = (uint8_t)x;
         vv[m] = (uint8_t)vel;
         sk |= ((skip >> i) & 1u) << m;

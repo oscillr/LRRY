@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.3 beta (2026-12-12)
+
+### New
+- FM-1 Live and FM-1 Big Screen: L/RRY's screen, lights and panel on a computer, over USB (FM-1 Big Screen by Patrick F. Kellogg, PANEL OUT by PolarPatch, both MIT).
+- SUB OSC BUS is a matrix destination.
+
+### Changed
+- New patches: #104 DUST CHOIR, #105 CHAPEL RUST, #126 NIGHTSHADE and #127 COMPANY TOWN.
+- Several patches have a new MORPH end or a cleaner sub bass, and levels are balanced across all patches.
+- The pans of both filters and both dirt stages keep the sound's loudness and the place of every source.
+- Patterns follow the patch's TRANSPOSE, as the keys and MIDI do.
+- The 9 filter routings are under ROUTING, the switch for CHORUS, DELAY and REVERB is called EFFECTS.
+- DIRT A sits right before DIRT B, and the reverb's MIX is on knob 1.
+- The patch name shows on the FX and GLO pages too.
+- The editor finds L/RRY on any MIDI port.
+- The computer shows the unit as "FM-1 LRRY".
+- Fixed: a short gap when MORPH jumps from one end to the other on heavy patches.
+
+### Compatibility
+- A pattern you saved on a patch with TRANSPOSE now plays shifted by that TRANSPOSE. Move its notes, or set TRANSPOSE to 0.
+
+### Known
+- The button lights can dim while a key is held.
+
 ## 0.3.2 beta (2026-12-06)
 
 ### New

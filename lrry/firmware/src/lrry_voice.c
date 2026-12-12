@@ -14,7 +14,7 @@
  * (SOFT HARD FOLD FUZZ CRUSH), each with drive, pan and level, series or parallel -> the amp ramp (L/RRY's) -> the voice gain (24000 / 32768, the host's level plan item 2).
  * PANS (phase 50, owner): a MONO source (SAW TRI SINE PULSE SYNC FM FOLD, NOISE, RING, SUB, SUPER with SPREAD 0 or one saw) has the constant power law (lt_pan_lr: unity at the centre, 1.414 on the
  * panned side). The SUPER with SPREAD and more than one saw is BALANCED: pan right attenuates the LEFT only, the far gain is the mono law's far side, 0 at +-63. The four STAGES (filter A, filter B,
- * dirt A, dirt B: their L and R have their own states) have a power-keeping STEREO pan (lrry_pan_set, owner 2026-11-21): the far channel folds into the near one, nothing is thrown away, the
+ * dirt A, dirt B: their L and R have their own states) have a LOUDNESS-KEEPING BALANCE (lrry_pan_set, owner 2026-12-09; a fold 2026-11-21 .. 12-09): the far channel down, the near one up to +3 dB, the
  * centre is exact identity. The output MID / SIDE stage is removed.
  * Differences from the host voice, all deliberate: (0) 32-bit (4.3c): every product is a 32-bit multiply-high behind lrry_mac.h's one macro, the filters are the host's variant 4 (Q31 coefficients, Q26 states), the 64-bit filter path is gone; (1) the envelope is L/RRY's (the host had its own); (2) the filters' RES and the levels are the table steps of the parameters (lrry_param.c);
  * (3) the SYNC correction of the slave's reset (host SYNC_CORR, off by default there) is not ported; (4) every SUPER oscillator has its own phases (the host shared one set of seven between the
@@ -214,38 +214,36 @@ static inline void lrry_pan_mono(int32_t pan_q15, int32_t *gl, int32_t *gr)
     else if (pan_q15 <= -32767)
         *gr = 0;
 }
-/* (owner 2026-11-21) A STAGE pan (MULTI FILTER, TWIN FILTER, DIRT A, DIRT B) is a power-keeping stereo pan, not a balance: the far channel is folded into the near one, nothing is thrown
- * away. Panned right by t (0 .. 1): L' = cos(t 90) L, R' = R + sin(t 90) L (left: the mirror). Centre: identity, exact. Wide input keeps its power at every pan; at a hard pan the unit's whole
- * stereo picture lands on that side. The balance it replaces muted the far channel (0 at +-63), so two units in SERIES panned opposite ways went silent (DUST BOWL); the owner's Teensy design
- * folded too (dsp.h stereoPanMix), with the gains 1.414 cos - 1 instead of sin (the far side at 41 %, -2.3 dB on wide sounds); this one keeps the level (Fable review 2026-11-21) */
+/* (owner 2026-12-09: "Loudness-keeping", after listening to reports/pan balance samples) A STAGE pan (MULTI FILTER, TWIN FILTER, DIRT A, DIRT B) is a LOUDNESS-KEEPING BALANCE:
+ * the sources' pan law (lrry_pan_mono: unity at the centre, the far side 0 at +-63, the near side up to 1.414 = +3 dB). Panned right the LEFT channel goes down and the RIGHT one up
+ * (left: the mirror); nothing moves from one channel to the other, so the stereo picture a source made before the stage (an oscillator's moving pan) is kept, and a panned stage keeps
+ * the sound about as loud as at the centre. Centre: identity, exact. g: the far side's gain, c: the near side's. From 2026-11-21 to 2026-12-09 it was a fold (the far channel moved into
+ * the near one): every sound stayed but a panned stage pulled the whole picture to its side. Known with a balance: two stages in SERIES panned hard opposite ways leave nothing (DUST BOWL,
+ * 2026-11-21; MORPH's pan rule, morph.c morph_pan_open, keeps a roll from it). */
 static inline void lrry_pan_set(lrry_pan_t *p, int32_t pan_q15)
 {
-    int32_t a = pan_q15 < 0 ? -pan_q15 : pan_q15, x, y;
+    int32_t gl, gr;
     p->side = pan_q15 > 0 ? 1 : pan_q15 < 0 ? -1 : 0;
     if (!p->side) {
-        p->g = LRRY_ONE, p->c = 0;
+        p->g = p->c = LRRY_ONE;
         return;
     }
-    if (a >= 32767) {
-        p->g = 0, p->c = LRRY_ONE;
-        return;
-    }
-    lt_pan_lr(2 * a - 32768, &x, &y);                  /* (sqrt2 cos, sqrt2 sin of |pan| x 90 deg) */
-    p->g = MUL_Q28(x, Q28C(0.70710678));
-    p->c = MUL_Q28(y, Q28C(0.70710678));
+    lrry_pan_mono(pan_q15, &gl, &gr);
+    p->g = pan_q15 > 0 ? gl : gr;                       /* the far side */
+    p->c = pan_q15 > 0 ? gr : gl;                       /* the near side */
 }
 /* L/RRY phase 56 (owner, test2: crackle in the stereo field on the arp): a stage pan (MULTI FILTER, TWIN FILTER, DIRT A, DIRT B) the matrix, a DEST card or CYCLE moves was a gain step once a block
  * (32 samples), a zipper; an envelope route with a fast attack made a step on every note, on the release tails of the notes before it too. Now it ramps from the last block's to this block's over
- * the block, sample by sample, as the sources' gains do (g0 << CTL_LOG2 plus the step each sample). A pan that did not move is applied as one fixed fold (lrry_pan_pass); while one moves,
+ * the block, sample by sample, as the sources' gains do (g0 << CTL_LOG2 plus the step each sample). A pan that did not move is applied as one fixed balance (lrry_pan_pass); while one moves,
  * a side whose gain is 1.0 at both ends is left untouched (exact) */
 typedef struct { int64_t acc[4]; int32_t step[4]; uint8_t on[4], moving; } lrry_pr_t;   /* the 2 x 2 matrix ll lr rl rr (L' = ll L + lr R, R' = rl L + rr R), each ramped */
 static inline void lrry_pan_mat(const lrry_pan_t *p, int32_t m[4])
 {
     m[0] = m[3] = LRRY_ONE, m[1] = m[2] = 0;
     if (p->side > 0)
-        m[0] = p->g, m[2] = p->c;
+        m[0] = p->g, m[3] = p->c;                      /* (the balance: the far side g, the near side c, no cross entries) */
     else if (p->side < 0)
-        m[3] = p->g, m[1] = p->c;
+        m[3] = p->g, m[0] = p->c;
 }
 static inline void lrry_pr_init(lrry_pr_t *r, const lrry_pan_t *p0, const lrry_pan_t *p1)
 {
@@ -765,26 +763,19 @@ LK_INL void lrry_bus_pair(int32_t *dL, int32_t *dR, const int32_t *src, int32_t 
         }
     }
 }
-/* ---- a stage pan over the block: not moving: the fold of the far channel into the near one (centre: nothing); moving: the four matrix entries ramped sample by sample */
+/* ---- a stage pan over the block: not moving: the loudness-keeping balance, the far channel down and the near one up (centre: nothing); moving: the four matrix entries ramped sample by sample */
 LK_INL void lrry_pan_pass(const lrry_pr_t *r, const lrry_pan_t *p1, int32_t *L, int32_t *R, uint32_t n)
 {
     uint32_t i;
     if (!r->moving) {
-        int32_t g = p1->g, c = p1->c, *F, *N;           /* F: the far channel (moves over), N: the near one */
+        int32_t g = p1->g, c = p1->c, *F, *N;           /* F: the far channel, turned down; N: the near one, up to +3 dB */
         if (!p1->side)
             return;
         F = p1->side > 0 ? L : R, N = p1->side > 0 ? R : L;
-        if (g)
-            for (i = 0; i < n; i++) {
-                int32_t x = F[i];
-                N[i] += MUL_Q28(x, c);
-                F[i] = MUL_Q28(x, g);
-            }
-        else
-            for (i = 0; i < n; i++) {
-                N[i] += F[i];                           /* (hard: c = 1.0, the far side empty) */
-                F[i] = 0;
-            }
+        for (i = 0; i < n; i++) {
+            F[i] = MUL_Q28(F[i], g);
+            N[i] = MUL_Q28(N[i], c);
+        }
         return;
     }
     {

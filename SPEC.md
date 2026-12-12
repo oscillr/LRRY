@@ -1,4 +1,4 @@
-# L/RRY 0.3.2 beta: pages and controls
+# L/RRY 0.3.3 beta: pages and controls
 
 Every page of the unit, by the button that opens it. Each page has four cards, one per knob (K1 to K4). Pages marked *(hidden)* appear only when they can do something.
 
@@ -23,9 +23,9 @@ The SUB OSC has a third bus, **C**: the clean bus, after both filters and both d
 | **SUB + NOISE** | SUB WAVE (SINE, TRI, SQUARE, PULSE) | SUB OCTAVE (-2, -1, 0) | NOISE TYPE (WHITE, PINK, BROWN) | |
 | **MULTI FILTER 1/2** | CUTOFF | RES | MODE (LP, BP, HP, NOTCH) | SLOPE (12 or 24 dB) |
 | **MULTI FILTER 2/2** | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | PAN |
-| **DIRT A** | TYPE (OFF, SOFT, HARD, FOLD, FUZZ, CRUSH) | DRIVE (on CRUSH: bit depth) | LEVEL | PAN |
 | **TWIN FILTER** | TYPE (OFF, LP, BP, HP, NOTCH, LADDER, COMB) | LINK | CUTOFF (with LINK: offset from the MULTI FILTER; on COMB: tune) | RES |
 | **TWIN MOD** *(hidden with TWIN OFF)* | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | LFO 2 DEPTH |
+| **DIRT A** | TYPE (OFF, SOFT, HARD, FOLD, FUZZ, CRUSH) | DRIVE (on CRUSH: bit depth) | LEVEL | PAN |
 | **DIRT B** | TYPE | DRIVE | LEVEL | PAN |
 
 ### The oscillator models
@@ -49,7 +49,7 @@ RING is OSC 1 x OSC 2.
 | **DELAY 1/2** | MODE (DIGITAL, PING-PONG) | TIME | FDBK | COLOR |
 | **DELAY 2/2** | SPREAD (PING-PONG) | MOD RATE | MOD DEPTH | MIX |
 | **REVERB 1/2** | TYPE (ROOM, HALL, PLATE) | SIZE | DAMPING | LOW CUT |
-| **REVERB 2/2** | | | MIX | |
+| **REVERB 2/2** | MIX | | | |
 
 CHORUS, then DELAY, then REVERB, in that order, each with its own MIX. All three are true stereo. In PING-PONG the first echo starts on the sound's own side; SPREAD sets how far left and right the echoes go.
 
@@ -101,6 +101,8 @@ CHORUS, then DELAY, then REVERB, in that order, each with its own MIX. All three
 | **STEP** | STEP | NOTE | TIME | FLAG |
 | **TEMPO** | CLOCK (INT, USB, TRS, AUTO) | TEMPO | TAP | SWING |
 
+A pattern follows the patch's TRANSPOSE, as the keys and MIDI do.
+
 **SEQUENCER HELP** (the symbols in words), **PARAMETER LOCKS** (every lock, chance and ratchet as one list).
 
 ## HOME: MORPH
@@ -111,24 +113,25 @@ CHORUS, then DELAY, then REVERB, in that order, each with its own MIX. All three
 
 FILTER SWEEP is a performance filter, not saved with the patch. It moves the MULTI FILTER and TWIN FILTER cutoffs (the TWIN cutoff stays put with LINK on or on COMB) and adds a third filter on the whole sound: darker to the left, thinner to the right. It goes back to the middle with every new patch.
 
-**MORPH SET**: what the morph moves and how the roll works. The ALGORITHM knob moves the morph on every page. MENU > CONTROL > ALGORITHM KNOB can give it MORPH AMOUNT or any matrix destination instead.
+**MORPH SET**: what the morph moves and how the roll works. The ALGORITHM knob moves the morph on every page. SETTINGS > PLAYING > ALGORITHM KNOB can give it MORPH AMOUNT or any matrix destination instead.
 
-## GLO: routing, mixer and settings
+## GLO: routing, mixer and voice
 
 | Page | K1 | K2 | K3 | K4 |
 |---|---|---|---|---|
-| **ROUTING** | LAYOUT (the 9 filter routings) | BLEND | ANALOG DRIFT | ANALOG WARMTH |
+| **ROUTING** | ROUTING (the 9 filter routings) | BLEND | ANALOG DRIFT | ANALOG WARMTH |
 | **MIXER: OSC 1**, **OSC 2**, **NOISE**, **RING** | LEVEL | PAN | BUS (A, both, B) | |
 | **MIXER: SUB OSC** | LEVEL | PAN | BUS (A, B, C, with blends between) | |
 | **MIXER: DIRT A**, **DIRT B** | LEVEL | PAN | DRY (0 only the dirt, 100 % only the clean sound) | |
 | **MIXER: FILTER + STEREO** | MULTI FILTER PAN | TWIN FILTER PAN | WIDTH | BASS MONO |
 | **VOICE 1/2** | MODE (POLY, MONO, LEGATO) | PRIORITY | DETUNE | TRANSPOSE |
 | **VOICE 2/2** | GLIDE MODE | GLIDE | PATCH LEVEL | BASS GUARD (ON, OFF) |
-| **MODULES** | ARP | SEQ | SENDS | |
-| **MIDI** | channel and MIDI input | | | |
-| **MIDI LEARN** | LEARN | CLEAR | | |
 
 The mixer pages hold the patch's own values, so the morph moves them. BASS GUARD is saved with the patch and the morph does not move it: it keeps the low end under a resonant LADDER and a COMB in the TWIN FILTER, and under DIRT FOLD.
+
+## SETTINGS (hold HOME)
+
+**PLAYING**: KEY VELOCITY, AFTERTOUCH, ALGORITHM KNOB, TUNE. **RECORDING**: the click, the count-in and the step keys. **MORPH**: SMART, ARP, PITCH. **MODULES**: ARP, SEQ and EFFECTS on or off. **MIDI**: the channel, MIDI IN, MIDI LEARN. **SYSTEM**: the look, the feel of the knobs and buttons, ABOUT, ERASE DATA.
 
 ## SAVE
 
@@ -136,7 +139,7 @@ The mixer pages hold the patch's own values, so the morph moves them. BASS GUARD
 
 ## Voices
 
-Both cores play voices; every new note goes to the freer core. The number on the HOME screen is always what really plays. When more keys are held than it shows, a voice fades out instead of crackling. Effects cost voices; GLO > MODULES > SENDS OFF gives them back. An effect at MIX 0 or bypassed gives its voices back by itself once its tail has died away.
+Both cores play voices; every new note goes to the freer core. The number on the HOME screen is always what really plays. When more keys are held than it shows, a voice fades out instead of crackling. Effects cost voices; SETTINGS > MODULES > EFFECTS OFF gives them back. An effect at MIX 0 or bypassed gives its voices back by itself once its tail has died away.
 
 ## Effects and their cost
 

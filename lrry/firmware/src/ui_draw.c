@@ -2026,8 +2026,8 @@ static uint32_t foot_playhead(const track_t *t)
 static uint32_t foot_names(void)
 {
     const page_t *pg = cur_page();
-    if (pg->scope == SC_GLOBAL && !ui.layer && !name_on())
-        return 0u;                                      /* (a GLOBAL page edits the instrument, not the patch: no patch name) */
+    if (pg->scope == SC_GLOBAL && pg->fam != FAM_FX && pg->fam != FAM_GLO && !ui.layer && !name_on())
+        return 0u;                                      /* (a GLOBAL page edits the instrument, not the patch: no patch name; owner 2026-12-09: the FX and GLO pages show it too) */
     return 2u;                                          /* the patch label only */
 }
 /* how far a patch name wider than its room w is scrolled now (px; 0 when it fits): it stands still 1.2 s, runs at 25 px a second to its end, stands 1.2 s, and starts over (L/RRY 1.1, owner item 83) */
@@ -2503,7 +2503,7 @@ static void draw_columns(void)
     }
 #endif
     if (cur_page()->scope == SC_MODS) {                /* GLO's MODULES (owner 2026-10-29, PROPOSAL_MODULES_PAGE.png): TEMPLATE 8, a 2 x 2 of choice cells ARP, SEQ, SENDS with the segment line; ARP and SEQ OFF / ON / KEEPS RUNNING (mods_run_get), SENDS and PART FX OFF / ON */
-        static const char *const L[3] = {"ARP", "SEQ", "SENDS"};
+        static const char *const L[3] = {"ARP", "SEQ", "EFFECTS"};   /* (owner 2026-12-07: was SENDS) */
         for (c = 0; c < 4u; c++) {
             uint32_t rv = c < 2u ? mods_run_get(c) : ((mods_off >> c) & 1u) ? 0u : 1u;
             if (MODS_HIDDEN(c)) {                       /* (the empty fourth cell, see slot_hidden) */
@@ -3361,6 +3361,9 @@ static void ui_draw_page(uint32_t counting)
     draw_columns();
     lrry_dbg.stage = 5;
     draw_graph();
+#if FM1_BIG_SCREEN
+    fm1bs_quiet = 0;                                 /* (only the picture is kept from the app) */
+#endif
     if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {     /* the second message (ui_notices) */
         str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
         ui.msg2[0] = 0;

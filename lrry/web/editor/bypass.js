@@ -8,7 +8,7 @@
 // CHORUS / DELAY / REVERB cards zero the part's send to that bus), the multimode filter (its bypass is CUT fully open with MODE LOW-PASS: a sound setting,
 // not an effect), the arpeggiator / chord (not effects). The unit's own MODULES switches (SENDS) bypass more at once but are device settings.
 export const PART_SECTIONS = {
-  sends: { label: "SENDS", items: [[34, 0], [35, 0], [36, 0]] },
+  sends: { label: "EFFECTS", items: [[34, 0], [35, 0], [36, 0]] },
 };
 export const BUS_SECTIONS = {
   chorus: { label: "CHORUS", send: 34 }, delay: { label: "DELAY", send: 35 }, reverb: { label: "REVERB", send: 36 },

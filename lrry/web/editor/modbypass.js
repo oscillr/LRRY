@@ -12,7 +12,7 @@ export const MODULES = {
   cycle: { bit: 5, label: "CYCLE ENV", what: "send" },
   dirta: { bit: 6, label: "DIRT A", what: "pass" },   // (owner 2026-12-03: the unit's DRY at 100 %: only its clean input passes)
   dirtb: { bit: 7, label: "DIRT B", what: "pass" },
-  sends: { bit: 10, label: "SENDS", what: "skip" },
+  sends: { bit: 10, label: "EFFECTS", what: "skip" },   // (owner 2026-12-07: EFFECTS, was SENDS)
 };
 export const GLOBALS = {
   chorus: { bit: 0, label: "CHORUS", what: "skip" },

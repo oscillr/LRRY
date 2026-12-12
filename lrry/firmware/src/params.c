@@ -98,7 +98,8 @@ static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN",
                                      "AATK", "ADEC", "ASUS", "AREL",
                                      "CUT2", "FRES2", "FDRV", "FBLND", "SUBLV", "DADRY",
                                      "O1PAN", "O2PAN", "APAN", "BPAN", "SUB PAN", "DBDRY", "BDRV",
-                                     "DRIFT", "WARMTH"};   /* owner 2026-12-01: ANALOG DRIFT, ANALOG WARMTH (mod.c MD_DRIFT, MD_WARMTH) */
+                                     "DRIFT", "WARMTH",   /* owner 2026-12-01: ANALOG DRIFT, ANALOG WARMTH (mod.c MD_DRIFT, MD_WARMTH) */
+                                     "SUB OSC BUS"};   /* 2026-12-07: SUB OSC BUS (mod.c MD_SUBBUS), its shown name */
 
 /* ARP TARGET's names (atgt_bits below): the values stay 0 ALL, 1 OSC 1, 2 OSC 2 (saved patches load unchanged); 3 NOISE, 4 SUB, 5 RING added 2026-11-22 */
 static const char *const N_SDIR[] = {"FORWARD", "REVERSE", "PING PONG", "RANDOM"};   /* P_SDIR (core.h SDIR_*) */
@@ -215,7 +216,7 @@ static const param_desc_t TP[P_COUNT] = {
  * Every label fits a 50 px card in the small font (tests/xvalues_test.c measures them with the unit's own font table); a longer name would break at a space or be cut.
  * The pages (job H) and the editor's layout generator (tests/editordump.c, job I) read this table: they need no other. A value read by other code through XV(t, k) */
 static const param_desc_t XTP[NX] = {
-    [X_ROUTE] = PE("LAYOUT", N_LAYOUT, 0),        /* LAYOUT (owner 2026-11-22; was ROUTE SERIES / PARALLEL): DRIVE IN by default, the smooth one */
+    [X_ROUTE] = PE("ROUTING", N_LAYOUT, 0),       /* ROUTING (owner 2026-12-07: named ROUTING, was LAYOUT; owner 2026-11-22; was ROUTE SERIES / PARALLEL): DRIVE IN by default, the smooth one */
     [X_LINK] = PE("LINK", N_ONOFF, 1),             /* ON: filter 2's cutoff = filter 1's effective cutoff + OFFSET (CUTOFF 2); OFF: CUTOFF 2 is its own cutoff */
     [X_KTRK2] = PD("KTRK2", F_KTRK, -63, 63, 0),   /* filter 2's own KEY TRK, as P_KTRK's */
     [X_ENV2] = PD("ENV2", F_BIPCT, -64, 63, 0),    /* ENV 2 -> CUTOFF 2 (TUNE on COMB) */
@@ -479,14 +480,14 @@ static const uint8_t LSYNC_ORDER[18] = {0, 1, 2, 3, 14, 4, 15, 12, 5, 16, 11, 6,
 static const uint8_t MSRC_ORDER[19] = {0, 2, 11, 14, 1, 12, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 18};   /* (owner 2026-12-01: BEND, SUSTAIN after FOOT) */   /* OFF AENV ENV2 CYCLE LFO1 LFO2 VEL..SLEW MORPH BREATH FOOT (CYCLE after ENV 2: the envelopes together; L/RRY phase 51: no DUCK) */
 /* L/RRY phase 51 (owner: "populate the matrix the way L/RRY does", destinations by group as L/RRY's change list 2026-10-28 section D; MDST_GRP below names the groups): the DESTINATION knob steps
  * OFF; PITCH: PITCH, LFO 1 DEPTH, OSC 1 COARSE, OSC 1 FINE, OSC 2 COARSE, OSC 2 FINE;
- * FILTER: MULTI CUTOFF, MULTI RES, MULTI MODE, TWIN CUTOFF, TWIN RES, DIRT A DRIVE, DIRT A LEVEL, DIRT B DRIVE, DIRT B LEVEL, ROUTING BLEND, OSC 1 / OSC 2 / NOISE / RING BUS;
+ * FILTER: MULTI CUTOFF, MULTI RES, MULTI MODE, TWIN CUTOFF, TWIN RES, DIRT A DRIVE, DIRT A LEVEL, DIRT B DRIVE, DIRT B LEVEL, ROUTING BLEND, OSC 1 / OSC 2 / NOISE / RING / SUB OSC BUS;
  * AMP: AMP LEVEL, PATCH LEVEL, PATCH PAN, then the nine pans in the order of the signal (OSC 1, OSC 2, SUB, NOISE, RING, MULTI FILTER, TWIN FILTER, DIRT A, DIRT B);
  * ENGINE: TIMBRE, OSC 1 LEVEL, OSC 2 LEVEL, SUB LEVEL, NOISE LEVEL, RING LEVEL, OSC 1's model controls, OSC 2's; AMP ENV: ATTACK DECAY SUSTAIN RELEASE; FILTER ENV: ATTACK DECAY SUSTAIN RELEASE, MULTI CUTOFF;
  * LFO: LFO 1 RATE, LFO 1 LEVEL, LFO 2 RATE, LFO 2 LEVEL (offered again 2026-11-24); EFFECTS: CHORUS MIX, DELAY MIX, DELAY FEEDBACK, REVERB MIX (the chain's order, owner 2026-11-24); then the spares (never offered). Only the order: every number keeps its meaning.
  * The PARAMETER LOCKS list (ui_events.c) and the editor (labels.js MATRIX_GROUPS, layout.json "order") follow this order */
-static const uint8_t MDST_ORDER[66] = {0,
+static const uint8_t MDST_ORDER[67] = {0,
                                        1, 11, 26, 27, 28, 29, 64,   /* (owner 2026-12-01: ANALOG DRIFT, the tuning's drift, ends PITCH; ANALOG WARMTH ends AMP) */
-                                       2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41,   /* (DIRT A DRIVE LEVEL DRY, DIRT B DRIVE LEVEL DRY: 2026-11-25) */
+                                       2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41, 66,   /* (DIRT A DRIVE LEVEL DRY, DIRT B DRIVE LEVEL DRY: 2026-11-25; SUB OSC BUS after the other BUSes, 2026-12-07) */
                                        4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65,
                                        3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17,
                                        47, 48, 49, 50,
@@ -496,7 +497,7 @@ static const uint8_t MDST_ORDER[66] = {0,
 _Static_assert(sizeof MDST_ORDER == NELEM(N_MDST) && sizeof MSRC_ORDER == NELEM(N_MSRC), "the matrix lists' knob order: every value once");
 /* the destinations' groups along the DESTINATION knob (L/RRY's change list 2026-10-28 section D; L/RRY phase 51, mod.c MD_*): index the stored destination number, entry the group in MDST_GRPNAME.
  * The effects' groups (INSERT, DUCK, PART FX, CHORUS, DELAY, REVERB, SPACE) are gone with their destinations. The MATRIX page's rows (ui_graph.c graph_mod_new) and the tests read it */
-static const uint8_t MDST_GRP[66] = {
+static const uint8_t MDST_GRP[67] = {
     0, 1, 2, 4, 3, 3, 3, 3, 3, 3,       /*  0 OFF, PITCH, MULTI CUTOFF, TIMBRE (ENGINE), AMP LEVEL, PAN, NOISE PAN, RING PAN, DIRT A PAN, DIRT B PAN (AMP, as L/RRY's PAN) */
     7, 1,                               /* 10 LFO 1 RATE, 11 LFO 1 DEPTH (the pitch's) */
     4, 4, 4, 4, 4, 4, 4, 4,             /* 12 .. 17 OSC 1 / OSC 2's model controls, 18 OSC 1 LEVEL, 19 OSC 2 LEVEL (as SUB LEVEL) */
@@ -509,7 +510,8 @@ static const uint8_t MDST_GRP[66] = {
     2, 2, 2, 2,                         /* 51 TWIN CUTOFF, 52 TWIN RES, 53 DIRT A DRIVE (L/RRY's FILTER DRIVE), 54 FILTER BLEND */
     4, 2,                               /* 55 SUB LEVEL, 56 DIRT A DRY (FILTER, beside its LEVEL; 2026-11-25) */
     3, 3, 3, 3, 3, 2, 2,                /* 57 .. 61 OSC 1 PAN, OSC 2 PAN, MULTI FILTER PAN, TWIN FILTER PAN, SUB PAN, 62 DIRT B DRY, 63 DIRT B DRIVE (FILTER) */
-    1, 3};                              /* 64 ANALOG DRIFT (PITCH), 65 ANALOG WARMTH (AMP) (owner 2026-12-01) */
+    1, 3,                               /* 64 ANALOG DRIFT (PITCH), 65 ANALOG WARMTH (AMP) (owner 2026-12-01) */
+    2};                                 /* 66 SUB OSC BUS (FILTER, beside the other BUSes; 2026-12-07) */
 static const char *const MDST_GRPNAME[9] = {"", "PITCH", "FILTER", "AMP", "ENGINE", "AMP ENV", "FILTER ENV", "LFO", "EFFECTS"};
 /* rule B1 (owner): the categories whose word is NOT repeated in the item under it: the row says AMP ENV over ATTACK, FILTER ENV over DECAY.
  * The other categories keep their items' own names as the owner decided them (PITCH, AMP LEVEL, FILTER BLEND, LFO 1 RATE: change list section H 2 .. 4) */
@@ -881,9 +883,9 @@ static const page_t PAGES[] = {
     {"MULTI FILTER 2/2", FAM_EDIT, SC_TRACK, GR_FILT, {P_KTRK, P_E2FLT, P_LD_FLT, XW_BASE + X_FAPAN}},   /* PHASE58 (owner): K4 PAN, the MULTI FILTER's own pan (the stored X_FAPAN, also GLO > STAGE PAN) */   /* (L/RRY 1.1: K4, the LFO 2 cutoff depth, is gone with the LFO 2 DEST card: it no longer acts) */   /* 0.2.21: K1 KEY TRK (voice.c: the cutoff follows the note); 0.2.22: K2 ENV 2, K3 LFO 1, K4 LFO 2 (owner: no AMP ENV card) -> the cutoff:
                                                                              * the SAME stored values as the DEST pages' FLT cards (P_E2FLT, P_LD_FLT, P_L2FLT; page_desc gives them their names here). A depth connects two modules, so it is
                                                                              * reachable at both: on the multimode filter's page and on its source's DEST page (owner 2026-10-16). All four cards always show */
-    {"DIRT A", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_DATYPE, P_DRV2, XW_BASE + X_DALVL, XW_BASE + X_DAPAN}},   /* PHASE58 (owner): K4 PAN (X_DAPAN, also GLO > STAGE PAN), hidden with DIRT A's TYPE OFF */   /* TYPE, DRIVE (BITS on CRUSH), LEVEL; DRIVE and LEVEL hide with DIRT A's own TYPE OFF (L/RRY's P_DRV2 is DIRT A's DRIVE) */
     {"TWIN FILTER", FAM_EDIT, SC_TRACK, GR_FILT, {P_TWTYPE, XW_BASE + X_LINK, P_CUT2, P_RES2}},
     {"TWIN MOD", FAM_EDIT, SC_TRACK, GR_FILT, {XW_BASE + X_KTRK2, XW_BASE + X_ENV2, XW_BASE + X_LFO1, XW_BASE + X_LFO2}},
+    {"DIRT A", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_DATYPE, P_DRV2, XW_BASE + X_DALVL, XW_BASE + X_DAPAN}},   /* PHASE58 (owner): K4 PAN (X_DAPAN, also GLO > STAGE PAN), hidden with DIRT A's TYPE OFF */   /* TYPE, DRIVE (BITS on CRUSH), LEVEL; DRIVE and LEVEL hide with DIRT A's own TYPE OFF (L/RRY's P_DRV2 is DIRT A's DRIVE) */   /* (owner 2026-12-09: EDIT page 9, right before DIRT B; it was page 7, after MULTI FILTER 2/2) */
     {"DIRT B", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_DBTYPE, XW_BASE + X_DBDRV, XW_BASE + X_DBLVL, XW_BASE + X_DBPAN}},   /* TYPE, DRIVE (BITS on CRUSH), LEVEL, PAN; the cards after TYPE hide with TYPE OFF */
     /* 1.2 (Discussion #153): a family's pages go round in this order, a tap of its button each (ui.c open_family) */
     /* L/RRY (SPEC 1.3, step 6; reworked 2026-10-12, 2026-10-16): GLO's pages, in this order (the CPU TEST is not one of them: MENU > SYSTEM > TEST): TEMPO (graph GR_TEMPO): KNOB 1 CLK,
@@ -916,7 +918,7 @@ static const page_t PAGES[] = {
     {"DELAY 1/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DMODE, G_DTIME, G_DFDBK, G_DCOLOR}},   /* 0.2.16, top-down: MODE first, then the loop: TIME, FDBK, COLR */
     {"DELAY 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_PINGSPREAD, G_DMRATE, G_DMDEP, GP_MIX + 1u}},   /* SPREAD (PING-PONG, RANDOM, OCT UP), the delay's MODULATION RATE, DEPTH (CHANCE in RANDOM / OCT UP), MIX last (2026-11-23: the one MIX, P_DLY) */
     {"REVERB 1/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_RTYPE, G_RSIZE, G_RDAMP, G_RLOCUT}},   /* K4 LOCUT (0.2.14); TYPE: ROOM / SPRING / HALL / SHIM / RESO / PLATE */
-    {"REVERB 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {0xFF, 0xFF, GP_MIX + 2u, 0xFF}},   /* (2026-12-02: SHIM is gone, so its PITCH and MOD cards; the MIX stays on K3 where it was) */   /* 0.2.19: SHIMMER's PITCH (UP, DOWN, BOTH), MOD (their cards only while TYPE is SHIMMER: ui_draw.c card_hidden_vp); 2026-11-23: K3 the reverb's MIX (no empty slot before it, A1), so the page is always there */
+    {"REVERB 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {GP_MIX + 2u, 0xFF, 0xFF, 0xFF}},   /* (2026-12-02: SHIM is gone, so its PITCH and MOD cards; owner 2026-12-09: the MIX, the page's only card, on K1, it was left on K3) */   /* 0.2.19: SHIMMER's PITCH (UP, DOWN, BOTH), MOD (their cards only while TYPE is SHIMMER: ui_draw.c card_hidden_vp); 2026-11-23: K3 the reverb's MIX (no empty slot before it, A1), so the page is always there */
     {"MODULES", FAM_GLO, SC_MODS, GR_MODS, {0xFF, 0xFF, 0xFF, 0xFF}},   /* L/RRY 0.2.14 (owner): K1 ARP, K2 SEQ, K3 SENDS, each ON / OFF (core.h MODS_*) */
     {"MIDI", FAM_GLO, SC_MIDI, GR_MIDI, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"MIDI LEARN", FAM_GLO, SC_MIDI, GR_MLEARN, {0xFF, 0xFF, 0xFF, 0xFF}},

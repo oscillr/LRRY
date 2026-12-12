@@ -289,6 +289,9 @@ static void fm1_main(void)
         ann_poll();                                     /* a screen reader's SysEx, before the editor and the updater look */
         ed_service();                                   /* web editor SysEx */
         ota_service();                                  /* M-UPGRADE handshake */
+#if FM1_BIG_SCREEN
+        fm1bs_service();                        /* FM-1 Big Screen (fm1bs_mirror.c) */
+#endif
         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
             usb.ota_req = 0;
             panic_req = 1u;               /* every track (bit per track) */
@@ -338,6 +341,10 @@ static void fm1_main(void)
         ui_draw();
         ui_speak();                                   /* what changed on the screen, to a listening screen reader (ui_speak.c) */
         ann_tick(fm1_ms);
+#if LRRY_PANEL_OUT
+        if (po_on())                                  /* PANEL OUT: the panel as it is (the buttons' and keys' ids are the protocol's), key 0's note, MASTER 0..127 */
+            po_tick(fm1_ms, fm1_in.buttons, fm1_in.notes, song.octave, kb_map(TSEL, 0u), master_knob >> 7);
+#endif
         lrry_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
             ui_input();

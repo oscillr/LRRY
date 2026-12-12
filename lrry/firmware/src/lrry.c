@@ -6,6 +6,33 @@
 /* ---------------------------------------------------- build options --- */
 /* build.py: LRRY_<NAME>=0 / 1 in the environment overrides these. Elsewhere: LRRY_ICONS (icons.c, the parameter icons; on by default),
  * LRRY_OTA_RAMONLY (ota.c). */
+/* FM-1 Big Screen (Patrick F. Kellogg, MIT: fm1bs_mirror.c, fm1bs_panel.c, screen_mirror.c; owner 2026-12-06): while an app asks
+ * (F0 7D 'F' 'S' 00 F7, about once a second: FM-1 Live, FM-1 Big Screen), the screen goes out over USB SysEx, the panel's lights with
+ * it, and the app may turn the knobs, set MASTER and press buttons and keys as a finger would (nothing blocked, owner 2026-12-06).
+ * Silent with nobody asking: a DAW on the same port never sees a byte. FM1_BIG_SCREEN=0 leaves it out. */
+#include <stdint.h>
+#ifndef FM1_BIG_SCREEN
+#define FM1_BIG_SCREEN 1
+#endif
+#if FM1_BIG_SCREEN
+#define FM1BS_MASTER 1
+#define FM1BS_GLOW(c) (fm1_led_dim[c] | fm1_led_breath[c] | fm1_led_mid[c])   /* the softer lights, sent apart from the lit ones */
+#define FM1BS_HELD 1
+static volatile uint8_t fm1bs_held_raw[16];   /* the app's presses, per column, ORed into the key scan (hal/fm1_input.h) */
+#define FM1BS_BUFFER 6144u                    /* the screen's send buffer */
+#define FM1BS_NAME LRRY_VERSION_SHOWN         /* the name the app shows ("L/RRY 0.3.2 beta") */
+#define FM1BS_SOUND ""                        /* the sound's name to the app: none (as DUELL, owner 2026-12-07: FM-1 Live wrote the name it was given over the screen's header) */
+/* The MORPH picture's motion (as DUELL, owner 2026-12-07: its motion over USB made the app slow): the app gets the picture once, when the
+ * page opens or the whole screen is redrawn; after that it stays still there and moves on the unit only.
+ * fm1bs_still: the picture of page pg is about to be drawn (force: a whole-screen draw); fm1bs_quiet keeps it from the app */
+static uint8_t fm1bs_quiet;
+static const void *fm1bs_still_pg;
+#define FM1BS_QUIET fm1bs_quiet
+static void fm1bs_still(const void *pg, int force) { fm1bs_quiet = !force && pg && fm1bs_still_pg == pg; fm1bs_still_pg = pg; }
+static void fm1bs_service(void);   /* fm1bs_mirror.c */
+static void fm1bs_redraw(void);   /* the whole screen again: at the end of this file */
+static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;   /* MASTER from the app until the real knob moves (fm1bs_panel.c) */
+#endif
 #ifndef LRRY_FLASH
 #define LRRY_FLASH 1          /* flash driver + storage.c: settings, projects, user presets */
 #endif
@@ -68,6 +95,23 @@
 #include "fm1_timer.h"
 #include "fm1_audio.h"
 #include "fm1_adc.h"
+#if FM1_BIG_SCREEN
+/* Big Knobs: MASTER set from the app (fm1bs_mirror.c) until the real knob moves */
+static int32_t fm1bs_adc_read(uint32_t ch)
+{
+    int32_t v = fm1_adc_read(ch);
+    if (ch != FM1_ADC_MASTER || fm1bs_master < 0 || v < 0)
+        return v;
+    if (fm1bs_master_pot < 0)
+        fm1bs_master_pot = v;
+    else if (v > fm1bs_master_pot + 24 || v < fm1bs_master_pot - 24) {
+        fm1bs_master = -1;
+        return v;
+    }
+    return fm1bs_master;
+}
+#define fm1_adc_read fm1bs_adc_read
+#endif
 #define FM1_LCD_BL_LATE 1        /* item 163: the backlight on only after the panel's first black frame (lcd.c lcd_init); the loader keeps 0 */
 #include "fm1_lcd_hw.h"
 #if LRRY_TWOCORE
@@ -106,7 +150,11 @@
 #include "budget.c"             /* the NOTES budget (reads the master and bus settings of fx.c)*/
 
 /* ------------------------------------------------- MIDI, sequencer --- */
+#if FM1_BIG_SCREEN
+#define SXQ 512u                 /* the SysEx send queue: the screen to FM-1 Big Screen at ~67 KB/s (128: ~25 KB/s, BIG_SCREEN.md); the loader keeps 64 */
+#else
 #define SXQ 128u                 /* the SysEx send queue holds a whole screen reader SAY ((ANN_MAX + 9) / 3 packets; the loader keeps 64) */
+#endif
 #include "usb.c"
 /* the screen reader (announce.c, included by ui.c; fm1-reader INTEGRATION.md section 2). The unit sends nothing until a reader page
  * says HELLO over USB, and stops 5 s after the last one */
@@ -125,6 +173,26 @@ static int ann_wire_send(const uint8_t *p, uint32_t n)   /* one whole message, n
     return -1;
 #endif
 }
+#if LRRY_OTA
+/* PANEL OUT (PolarPatch, MIT, panel_out.c as published; as DUELL 1.5.6, owner 2026-12-07): the buttons and keys held, the octave and
+ * each knob turned, to an app that draws the FM-1's panel (FM-1 Live). Silent until an app asks; it only reports */
+#define LRRY_PANEL_OUT 1
+#define PO_NAME LRRY_VERSION_SHOWN
+static int po_wire_send(const uint8_t *p, uint32_t n) { return ann_wire_send(p, n) ? -1 : 0; }   /* (no room: not sent, again next pass) */
+#include "panel_out.c"
+#else
+#define LRRY_PANEL_OUT 0
+#endif
+#if FM1_BIG_SCREEN
+/* The screen reader (announce.c) and PANEL OUT drop a message that finds no room in the USB queue, and the screen can keep it full
+ * (DUELL, owner's test 2026-12-07: FM-1 Live's Play page got almost nothing). While a reader or PANEL OUT listens, the screen leaves
+ * room for one whole SAY (ANN_MAX) */
+#if LRRY_PANEL_OUT
+#define FM1BS_KEEP (ann_on() || po_on() ? (ANN_MAX + 9u) / 3u + 1u : 0u)
+#else
+#define FM1BS_KEEP (ann_on() ? (ANN_MAX + 9u) / 3u + 1u : 0u)
+#endif
+#endif
 #if LRRY_UART
 #include "midi_uart.c"
 #endif
@@ -165,7 +233,11 @@ static void ann_poll(void)       /* a screen reader's SysEx (announce.c), taken 
 {
     const uint8_t *p;
     uint32_t n;
-    if (ota_frame_get(&p, &n) && ann_frame(p, n, fm1_ms))
+    if (ota_frame_get(&p, &n) && (ann_frame(p, n, fm1_ms)
+#if LRRY_PANEL_OUT
+                                  || po_frame(p, n, fm1_ms)          /* (PANEL OUT's HELLO, BYE, STATE) */
+#endif
+                                  ))
         ota_frame_done();
 }
 #endif
@@ -177,6 +249,9 @@ static void ann_poll(void)       /* a screen reader's SysEx (announce.c), taken 
 #endif
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
 #include "bootguard.h"          /* the boot guard's rules (main.c; tests/bootguard_test.c runs the same lines) */
+#if FM1_BIG_SCREEN
+#include "fm1bs_mirror.c"           /* FM-1 Big Screen (MIT) */
+#endif
 #include "main.c"
 
 /* ------------------------------------------------- L/RRY BENCH (bench builds only) --- */
@@ -191,4 +266,7 @@ static void ann_poll(void)       /* a screen reader's SysEx (announce.c), taken 
 #define BENCH_RO __attribute__((section(".bench_rodata")))
 #define BENCH_BSS __attribute__((section(".bench_bss")))
 #include "bench.c"
+#endif
+#if FM1_BIG_SCREEN
+static void fm1bs_redraw(void) { ui.force = 1; }   /* FM-1 Big Screen: a new viewer gets the whole screen */
 #endif

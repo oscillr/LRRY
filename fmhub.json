@@ -8,5 +8,6 @@
   "play": "https://oscillr.github.io/LRRY/emu/",
   "editor": "https://oscillr.github.io/LRRY/editor/",
   "cheat": "https://oscillr.github.io/LRRY/cheatsheet/",
-  "color": "#FF6A1A"
+  "color": "#FF6A1A",
+  "sounds": "own"
 }

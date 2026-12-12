@@ -139,7 +139,7 @@ static uint32_t step_leds(void)
     for (k = 0; k < 27u; k++) {
         note = kb_map(t, k);
         for (i = 0; i < st->n && i < 4u; i++)
-            if (st->note[i] == note && !((used >> i) & 1u)) {
+            if ((uint32_t)clamp((int32_t)st->note[i] + t->p[P_TRANS], 0, 127) == note && !((used >> i) & 1u)) {   /* (the note as it sounds: the step keeps it without TRANSPOSE, 2026-12-11) */
                 used |= 1u << i;
                 m |= 1u << k;
             }
@@ -517,7 +517,7 @@ static void step_edit(uint32_t slot, int32_t steps)
         break;
     case 1:                                               /* NOTE: transpose the step */
         if (!st->n) {
-            st->note[0] = last_note;
+            st->note[0] = (uint8_t)clamp((int32_t)last_note - TSEL->p[P_TRANS], 0, 127);   /* (the step keeps the note without TRANSPOSE) */
             st->n = 1;
             st->time = ST_NOTE;
             break;
@@ -525,7 +525,7 @@ static void step_edit(uint32_t slot, int32_t steps)
         for (i = 0; i < st->n; i++)
             st->note[i] = (uint8_t)clamp(st->note[i] + steps, 1, 127);
         st->time = ST_NOTE;
-        last_note = st->note[0];
+        last_note = (uint8_t)clamp((int32_t)st->note[0] + TSEL->p[P_TRANS], 0, 127);   /* (the note as it sounds) */
         break;
     case 2:                                               /* TIME; a note's LEN (1.5: ui.c note_set_len) */
         if (step_on(st)) {
@@ -1468,6 +1468,8 @@ static void seq_entry(uint32_t pressed)
             }
         }
         n = chord_make(t, note, ch, &r, &mask);        /* (CHRD OFF, a kit: the note alone; MONO: the root) */
+        for (i = 0; i < n; i++)                         /* (owner 2026-12-11) the step keeps the notes without the part's TRANSPOSE: playback adds it */
+            ch[i] = (uint8_t)clamp((int32_t)ch[i] - t->p[P_TRANS], 0, 127);
         if (add)
             step_toggle(t, st, ch, n);
         else if (t->p[P_VOICE]) {

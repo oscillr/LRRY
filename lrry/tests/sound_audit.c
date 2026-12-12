@@ -153,7 +153,7 @@ static void au_run(au_t *a, lz_t *L, uint32_t n, const char *only)
             static char dn[256];
             const char *dd = getenv("SOUND_DUMP");
             lz_dump_name = 0;
-            if (dd && !a[j].b && !a[j].chord && !a[j].tap) {
+            if (dd && (getenv("SOUND_DUMPB") ? a[j].b == 1u : !a[j].b) && !a[j].chord && !a[j].tap) {   /* SOUND_DUMPB: End B's render instead (2026-12-09) */
                 snprintf(dn, sizeof dn, "%s/S%u.i32", dd, (unsigned)a[j].k);
                 lz_dump_name = dn;
             }

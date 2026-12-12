@@ -3,7 +3,7 @@
 **Stereo-Field Morphing Synthesizer**  
 **by OSCILL/R**
 
-**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.3.2 beta**.
+**Every voice is a stereo field.** L/RRY is free, open-source firmware (GPL-3.0) for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. Modulate the pans and the sound moves around you. A morph glides between two versions of every sound. This is **L/RRY 0.3.3 beta**.
 
 **Try it in your browser, no FM-1 needed:** <https://oscillr.github.io/LRRY/emu/>
 
@@ -26,7 +26,7 @@
 3. Do not unplug while the firmware is written. If the screen stays dark the write may still be running: wait for the installer to say Done.
 4. Going back: the installer's **Return to official firmware** (it shows whether your FM-1 takes V15 or V16), **Install DUELL**, or M-VAVE's own updater.
 
-The package is `lrry-0.3.2-beta.fwsc` (compare its SHA-256 with `SHA256SUMS` on the release page).
+The package is `lrry-0.3.3-beta.fwsc` (compare its SHA-256 with `SHA256SUMS` on the release page).
 
 ## What is in it
 
@@ -48,8 +48,8 @@ Every note plays through the whole chain below, in stereo.
 ### Movement
 - **AMP ENV**, **ENV 2** and the **CYCLE** envelope (it can loop and run as a modulation source).
 - **LFO 1** and **LFO 2**, free or synced to the tempo, with their own trigger and fade.
-- A **12-slot modulation matrix** that can reach every pan, the model controls, both filters, both dirt stages, ANALOG DRIFT and ANALOG WARMTH. PITCH BEND and the SUSTAIN pedal are sources too.
-- **MORPH**: glide between two versions of the same patch with one fader. End A is the sound; End B is rolled from it by a smart randomizer (ROLL, UNDO, AMOUNT). The MORPH page's FILTER SWEEP is a performance filter, not saved with the patch: it sweeps both cutoffs and adds a third filter on the whole sound. The ALGORITHM knob moves the morph on every page (MENU > CONTROL > ALGORITHM KNOB picks what it turns).
+- A **12-slot modulation matrix** that can reach every pan, the SUB OSC's bus, the model controls, both filters, both dirt stages, ANALOG DRIFT and ANALOG WARMTH. PITCH BEND and the SUSTAIN pedal are sources too.
+- **MORPH**: glide between two versions of the same patch with one fader. End A is the sound; End B is rolled from it by a smart randomizer (ROLL, UNDO, AMOUNT). The MORPH page's FILTER SWEEP is a performance filter, not saved with the patch: it sweeps both cutoffs and adds a third filter on the whole sound. The ALGORITHM knob moves the morph on every page (SETTINGS > PLAYING > ALGORITHM KNOB picks what it turns).
 
 ### Playing
 POLY, MONO and LEGATO, glide, BASS GUARD (it keeps the low end under a resonant LADDER filter, a COMB filter and DIRT FOLD), an arpeggiator, chords with STRUM, scales, and the 64-step sequencer with parameter locks. Key velocity and aftertouch.
@@ -57,16 +57,19 @@ POLY, MONO and LEGATO, glide, BASS GUARD (it keeps the low end under a resonant 
 ### Effects
 A chain of true stereo effects: the **BBD CHORUS** (the analog bucket-brigade chorus from DUELL), a **DELAY** with two modes (DIGITAL, PING-PONG) and three **REVERB** types (ROOM, HALL, PLATE), each with its own MIX. A sound keeps its place left or right through all three. **WIDTH** and **BASS MONO** shape the whole stereo picture (GLO > MIXER: FILTER + STEREO).
 
-Effects cost voices. An effect at MIX 0 or bypassed rests and gives its voices back. **GLO > MODULES > SENDS OFF** switches them all off.
+Effects cost voices. An effect at MIX 0 or bypassed rests and gives its voices back. **SETTINGS > MODULES > EFFECTS OFF** switches them all off.
 
 ### Voices
 Both cores of the FM-1 play voices. The number on the screen is always what really plays, and it never promises more than you hear.
 
 ### Patches
-**128 patches**: 33 FX, 21 PAD, 21 LEAD, 18 BASS, 17 KEYS, 8 ARP, 6 PLUCK, 4 PERC. Every one uses both filters, both dirt stages and moving pans. Save your own into any of the 128 slots.
+**128 patches**: 32 FX, 22 PAD, 21 LEAD, 18 BASS, 18 KEYS, 8 ARP, 5 PLUCK, 4 PERC. Every one uses both filters, both dirt stages and moving pans. Save your own into any of the 128 slots.
 
 ### Editor
 A refined web editor, with one page for sound design, and the patch librarian: <https://oscillr.github.io/LRRY/editor/> (Chrome or Edge, USB).
+
+### Big screen
+L/RRY works with **FM-1 Live** and **FM-1 Big Screen**: the unit's screen, its lights and its panel on your computer, over USB.
 
 ## Known limits in the beta
 - One part. L/RRY puts everything into one stereo voice instead of DUELL's two parts.
@@ -83,4 +86,6 @@ A refined web editor, with one page for sound design, and the patch librarian: <
 
 ## Credits and licence
 
-L/RRY is built on **DUELL** by OSCILL/R, which is a fork of **Felucca** by Leo Kuroshita (@kurogedelic), Hügelton Instruments. It is licensed under the **GPL-3.0-only** ([LICENSE](LICENSE)). The L/RRY logo and artwork are the work of OSCILL/R and are not part of the GPL licence. L/RRY is an independent project and is not affiliated with M-VAVE.
+L/RRY's sound engine is OSCILL/R's own design, first built as a Teensy synthesizer and ported to the FM-1. The device code around it (screen, storage, MIDI, sequencer, update) started from Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments: <https://github.com/hugelton/Felucca> (GPL-3.0). Those files keep Felucca's copyright notice, changed for L/RRY.
+
+Every other part and its licence is listed in [CREDITS.md](CREDITS.md). L/RRY is licensed under the **GPL-3.0-only** ([LICENSE](LICENSE)). The L/RRY logo and artwork are the work of OSCILL/R and are not part of the GPL licence. L/RRY is an independent project and is not affiliated with M-VAVE.

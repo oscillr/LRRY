@@ -26,7 +26,7 @@ export const XB_NAMES = ["TWIN ROUTE", "TWIN LINK", "TWIN KEY TRACK", "TWIN FILT
   "OSC 2 MODEL", "OSC 2 COARSE", "OSC 2 FINE", "OSC 2 LEVEL", "OSC 2 PAN", "OSC 2 BALANCE", "OSC 2 P1", "OSC 2 P2", "OSC 2 P3",
   "NOISE LEVEL", "NOISE PAN", "NOISE BALANCE", "RING LEVEL", "RING PAN", "RING BALANCE", "FILTER A PAN", "FILTER B PAN",
   "DIRT A TYPE", "DIRT A PAN", "DIRT A LEVEL", "DIRT B TYPE", "DIRT B DRIVE", "DIRT B PAN", "DIRT B LEVEL", "FILTER ENV PITCH", "SUB PAN", "NOISE TYPE"];   // (ext.h X0 .. X63)
-export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER", "ARP"];
+export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];
 const STORE_ZERO = new Set([27, 45, 48, 84, 92, 105, 111]);   // KEY TRK (0.2.22: the editor default is 32), CUT, SLOPE, LFO 2 TRIG, LFO 1 TRIG, DUCK CURVE, DUCK SRC (0.2.24: the editor default is OFF, 3; the store keeps PUMP, 0): 0 in the store (the editor defaults are 32, 82, 1, 1, 1, 1, 3)
 const AK_IDS = [17, 18, 19, 20, 21, 22, 23, 24, 26, 81, 82, 29, 30, 31, 32, 94];   // the ordinals 0..15: ARP x8, SCALE (retired), CHRD, VOIC, LEN DIV SWG GATE QNT
 const AK_GROUP = (o) => (o < 8 ? 1 : o < 11 ? 2 : 4);

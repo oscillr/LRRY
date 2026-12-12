@@ -583,7 +583,7 @@ static void test_ui(void)
     set(MODS_SENDS, 1u);
     trk.p[P_REV] = 50;
     show("REVERB 2/2");                                 /* (2026-11-23: no FX page of send levels; each effect's MIX is on its page: REVERB 2/2 K4) */
-    expect("SENDS OFF, REVERB 2/2 (K3 the reverb's MIX): a SENDS notice page",
+    expect("SENDS OFF, REVERB 2/2 (K1 the reverb's MIX): a SENDS notice page",
            off_module(cur_page()) == MODS_SENDS);
     show("CHORUS");
     expect("  .. CHORUS: a SENDS notice page", off_module(cur_page()) == MODS_SENDS);

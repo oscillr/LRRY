@@ -66,6 +66,31 @@ static void lcd_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
 
 static uint16_t lcd_fillbuf[240];
 
+#if FM1_BIG_SCREEN
+static void fm1bs_lcd(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint32_t stride, uint16_t c);   /* fm1bs_mirror.c */
+#endif
+#if FM1_BIG_SCREEN
+static void lcd_fill_raw(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
+{
+    uint32_t i, n, k, sw = (uint16_t)((c >> 8) | (c << 8));
+    if (!w || !h || x >= 240u || y >= 240u)
+        return;
+    if (x + w > 240u)
+        w = 240u - x;
+    if (y + h > 240u)
+        h = 240u - y;
+    lcd_sync();
+    k = 240u / w * w;                       /* whole rows per transfer (narrow fills: one DMA) */
+    for (i = 0; i < k; i++)
+        lcd_fillbuf[i] = (uint16_t)sw;
+    lcd_window(x, y, x + w - 1u, y + h - 1u);
+    for (n = w * h; n; n -= k) {
+        if (k > n)
+            k = n;
+        lcd_data(lcd_fillbuf, k * 2u);
+    }
+}
+#else
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, n, k, sw = (uint16_t)((c >> 8) | (c << 8));
@@ -86,7 +111,25 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
         lcd_data(lcd_fillbuf, k * 2u);
     }
 }
+#endif
+#if FM1_BIG_SCREEN
+static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
+{
+    fm1bs_lcd(x, y, w, h, 0, 0, c);       /* FM-1 Big Screen (fm1bs_mirror.c) */
+    lcd_fill_raw(x, y, w, h, c);
+}
+#endif
 
+
+#if FM1_BIG_SCREEN
+static void lcd_blit_raw(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
+{
+    if (!w || !h)
+        return;
+    lcd_window(x, y, x + w - 1u, y + h - 1u);
+    lcd_data(px, w * h * 2u);
+}
+#else
 static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
 {
     if (!w || !h)
@@ -94,6 +137,15 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
     lcd_window(x, y, x + w - 1u, y + h - 1u);
     lcd_data(px, w * h * 2u);
 }
+#endif
+#if FM1_BIG_SCREEN
+static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
+{
+    fm1bs_lcd(x, y, w, h, px, w, 0);       /* FM-1 Big Screen (fm1bs_mirror.c) */
+    lcd_blit_raw(x, y, w, h, px);
+}
+#endif
+
 
 /* ST7789V init: reset, then 16-bit colour, scan direction and IPS inversion;
  * voltage and gamma stay at the defaults. Format: cmd, n, n data bytes;

@@ -3,7 +3,7 @@
 // textContent. Nothing here sends a frame except the INFO and BACKUP_* requests; no update frames, no addresses.
 import { BackupConnection } from "../fm1backup.js";
 import { detectUnit } from "../installer_state.js";
-import { sysexGranted, watchUnit, HINT } from "./autoconnect.js";
+import { sysexGranted, watchUnit, findUnit, HINT } from "./autoconnect.js";
 import { GROUPS, CAPS_PATTERNS, CAPS_PATCH_RECORDS, isPatchKey, objectLabel, parseInfo, readArchive, captureBackup, listUnit, planRestore, runRestore, verifyRestore, describe, fileName, rawLines } from "./lrrybackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -53,13 +53,12 @@ async function connect() {
       request = (r, o) => unit.request(r, o);
     } else {
       try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch { say("unit", "MIDI access with SysEx was refused. Allow it and press Connect again.", "warn"); return; }
-      const named = (p) => /l\/?rry|larry/i.test(p.name || "") && p.state !== "disconnected";
-      const input = [...midi.inputs.values()].find(named), output = [...midi.outputs.values()].find(named);
       if (watched !== midi) {   // (the unit may come later: watched from here on)
         watched = midi;
         midi.onstatechange = (e) => { if (link && e.port.state === "disconnected" && ports.includes(e.port)) { if (!busy) drop("The FM-1 was disconnected."); else say("unit", "The FM-1 was disconnected.", "warn"); } };
         watchUnit(midi, { wanted: () => auto && !link && !busy, go: connect });
       }
+      const { input, output } = await findUnit(midi) || {};   // (every port is asked: the computer may keep another name for it)
       if (!input || !output) { say("unit", "No FM-1 found. Connect it by USB, close other programs that use it (an editor, the installer) and press Connect again.", "warn"); return; }
       link = new BackupConnection(input, output);
       request = (r, o) => link.request(r, o);

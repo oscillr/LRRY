@@ -336,11 +336,11 @@ static void test_cards(void)
     XV(TSEL, X_ROUTE) = 0;
     TSEL->p[P_BLEND] = 0;
     frames(64);
-    expect("(c) ROUTING: LAYOUT DRIVE IN, BLEND BOTH, ANALOG DRIFT, ANALOG WARMTH", cards_are("LAYOUT|DRIVE IN", "BLEND|BOTH", "ANALOG DRIFT", "ANALOG WARMTH"));
+    expect("(c) ROUTING: ROUTING DRIVE IN, BLEND BOTH, ANALOG DRIFT, ANALOG WARMTH", cards_are("ROUTING|DRIVE IN", "BLEND|BOTH", "ANALOG DRIFT", "ANALOG WARMTH"));
     XV(TSEL, X_ROUTE) = 3;
     TSEL->p[P_BLEND] = -64;
     frames(64);
-    expect("(c) .. LANES, BLEND MULTI at -64", cards_are("LAYOUT|LANES", "BLEND|MULTI|", "ANALOG DRIFT", "ANALOG WARMTH"));
+    expect("(c) .. LANES, BLEND MULTI at -64", cards_are("ROUTING|LANES", "BLEND|MULTI|", "ANALOG DRIFT", "ANALOG WARMTH"));
     TSEL->p[P_BLEND] = 63;
     frames(64);
     expect("(c) .. BLEND TWIN at +63", card_is(1, "BLEND|TWIN|"));

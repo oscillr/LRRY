@@ -1335,7 +1335,7 @@ typedef struct {
      * choice and route), the live values they replace (clive, put back by morph_end) and the blend (cval, cxf). Valid while
      * the list, the fader, the stereo mode and those live values stay (no ramp): a block then only writes cval */
     uint8_t cvalid, cfader, cst, cn;
-    volatile uint8_t cbusy;                              /* (2026-11-10, ) the main loop is writing the cache (morph_prep): the hook neither reads nor writes it meanwhile */
+    volatile uint8_t cbusy;                              /* (2026-11-10, ) the main loop is copying a finished blend into the cache (morph_prep; on the unit with the interrupts off): the hook neither reads nor writes it meanwhile */
     uint8_t cid[MV_N];
     int16_t clive[MV_N], cval[MV_N];
     mxf_t cxf;
@@ -1633,24 +1633,33 @@ static void morph_end(track_t *t)
 /* THE FADER'S BLEND IN THE MAIN LOOP (2026-11-10, ported where it ended the knob crackle: a moving fader made the hook blend the whole list
  * in the audio ISR at every half's first block, 100..220 us of core 0 in a half already full; L/RRY's morph_begin is the same hook, and a note start calls it too).
  * When the fader moves (the knob, its CC, the bench), the main loop blends the list on a copy of the live values and leaves the result in the hook's cache, as
- * morph_begin would have; the next block only writes it. The same values: morph_apply on the same live values at the same fader, the same cache rule. cbusy keeps
- * the ISR out of the cache while it is written (a block that comes meanwhile blends for itself, as before). Not during a ramp (a roll's 50 ms: every block anew)
+ * morph_begin would have; the next block only writes it. The same values: morph_apply on the same live values at the same fader, the same cache rule. A block that
+ * comes meanwhile plays the position before. Not during a ramp (a roll's 50 ms: every block anew)
  * nor for another sound (stale): the hook does those as before */
-static void morph_prep(void)
+/* 2026-12-12 (owner "Yes, fix and test"; the dropout of bench 1212N at a MORPH jump): the new fader and its finished blend reach the hook TOGETHER. Before, the fader
+ * changed first and cbusy stood for the whole blend: an audio half that started meanwhile could neither read the cache nor keep its own blend, so all its blocks blended
+ * the whole list again (HALF_FRAMES / CTL = 4 times), in a half already full. Now the blend is made in mprep, off the cache, and the hook plays the last finished
+ * position until the new one is put in its place with the interrupts off (a short copy): at most about one half later. cbusy stands for that copy only (a host with an audio thread) */
+static struct {
+    uint8_t cid[MV_N];
+    int16_t clive[MV_N], cval[MV_N];
+    int16_t live[EXT_P_LEN];                             /* the live values the blend is made from: an edit that comes meanwhile does not match clive, so the hook blends again */
+} mprep;
+static void morph_prep(uint32_t f)                       /* the fader to f */
 {
     track_t *t;
     morph_part_t *mp;
     int16_t q[EXT_P_LEN];
     mxf_t xf;
-    uint32_t j, k, n = 0, f;
+    uint32_t j, k, n = 0;
     t = &trk;
     mp = &mph;
-    f = mp->fader;
-    if (!mp->nid || mp->sm_r < 32768u || morph_stale(t, mp))
+    if (!mp->nid || mp->sm_r < 32768u || morph_stale(t, mp)) {
+        mp->fader = (uint8_t)f;
         return;
-    mp->cbusy = 1;
-    __asm__ volatile("" ::: "memory");
-    memcpy(q, t->p, sizeof q);
+    }
+    memcpy(mprep.live, t->p, sizeof mprep.live);
+    memcpy(q, mprep.live, sizeof q);
     memset(&xf, 0, sizeof xf);
     morph_apply(mp, q, morph_wb(f), 1, &xf);
     for (j = 0; j < mp->nid; j++) {
@@ -1658,21 +1667,28 @@ static void morph_prep(void)
         uint32_t kind = en->kind & 0x3Fu;
         for (k = 0; k < (kind == MK_SLOT ? 3u : 1u); k++) {
             uint32_t id = MSLOT_F(en->id, k);
-            int16_t v = t->p[id];
+            int16_t v = mprep.live[id];
             if (q[id] != v || (en->kind & MK_PIN) || kind != MK_CONT || v <= en->lo || v >= en->hi) {
-                mp->cid[n] = (uint8_t)id;
-                mp->clive[n] = v;
-                mp->cval[n++] = q[id];
+                mprep.cid[n] = (uint8_t)id;
+                mprep.clive[n] = v;
+                mprep.cval[n++] = q[id];
             }
         }
     }
+    MORPH_LOCK();
+    mp->cbusy = 1;
+    __asm__ volatile("" ::: "memory");
+    memcpy(mp->cid, mprep.cid, n);
+    memcpy(mp->clive, mprep.clive, n * sizeof mp->clive[0]);
+    memcpy(mp->cval, mprep.cval, n * sizeof mp->cval[0]);
     mp->cn = (uint8_t)n;
     mp->cxf = xf;
-    mp->cfader = (uint8_t)f;
+    mp->cfader = mp->fader = (uint8_t)f;
     mp->cst = 1u;
     mp->cvalid = 1;
     __asm__ volatile("" ::: "memory");
     mp->cbusy = 0;
+    MORPH_UNLOCK();
 }
 
 /* ------------------------------------------------------------- the display (main loop) --- */
@@ -2161,12 +2177,12 @@ static int morph_undo(uint32_t x)
 static void morph_set_fader(uint32_t f)                  /* the MORPH fader, 0..127 (CC 70 on the part's channel, MIDI_MAP_DEFAULTS.csv) */
 {
     morph_part_t *mp = morph_ready();
-    mp->fader = (uint8_t)(f > 127u ? 127u : f);
-    if (mp->fader != 127u) {
+    f = f > 127u ? 127u : f;
+    if (f != 127u) {
         mp->bstay = 0;                                   /* (EDITABLE B: the next arrival at the B end starts a new stay) */
         mb_said = 0;
     }
-    morph_prep();                                        /* (the blend now, not in the audio ISR) */
+    morph_prep(f);                                       /* (the blend now, not in the audio ISR; the fader moves with it) */
 }
 static void morph_set_amount(uint32_t a)                 /* AMOUNT 0..100 % */
 {
@@ -2216,12 +2232,13 @@ static uint32_t morph_do(uint32_t kind, uint32_t v)
         seed = morph_new_seed();
     switch (kind) {
     case MQ_FADER:
-        morph_ready()->fader = (uint8_t)(v > 127u ? 127u : v);
-        if (mph.fader != 127u) {
+        (void)morph_ready();
+        v = v > 127u ? 127u : v;
+        if (v != 127u) {
             mph.bstay = 0;                               /* (EDITABLE B: the next arrival at the B end starts a new stay) */
             mb_said = 0;
         }
-        morph_prep();                                    /* (the blend now, not in the audio ISR) */
+        morph_prep(v);                                   /* (the blend now, not in the audio ISR; the fader moves with it) */
         break;
     case MQ_AMOUNT: morph_ready()->aset = morph_ready()->amount = (uint8_t)(v > 100u ? 100u : v); break;
     case MQ_ROLL: morph_roll_seed(v & 1u, seed); break;

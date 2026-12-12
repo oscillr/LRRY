@@ -403,7 +403,11 @@ static void fm1_input_scan(void)
         fm1__led_lines(0);
         fm1__sr_word(0xFFFFu ^ (1u << p) ^ (p < 2u ? 1u << (11u + p) : 0u));
         fm1__wait(FM1_SETTLE_US);
-        fm1_in.raw[p] = (uint8_t)fm1__rows();
+        fm1_in.raw[p] = (uint8_t)(fm1__rows()
+#ifdef FM1BS_HELD
+        | fm1bs_held_raw[p]   /* FM-1 Big Screen: the app's presses (fm1bs_mirror.c) */
+#endif
+        );
         fm1__keys(p);
         fm1__led_lines(fm1_led[p]);
         fm1__wait(FM1_LED_US);
@@ -859,7 +863,11 @@ static void fm1_input_tick(void)
 #if LRRY_VELO
     fm1_in.raw[p] = (uint8_t)((fm1__rows() & ~drv) | (fm1_in.raw[p] & drv));   /* (a row driven for the converter keeps its last frame's bit) */
 #else
-    fm1_in.raw[p] = (uint8_t)fm1__rows();          /* column p has been latched one tick (the lines dark) */
+    fm1_in.raw[p] = (uint8_t)(fm1__rows()
+#ifdef FM1BS_HELD
+        | fm1bs_held_raw[p]   /* FM-1 Big Screen: the app's presses (fm1bs_mirror.c) */
+#endif
+        );          /* column p has been latched one tick (the lines dark) */
 #endif
     if (p == 0u)
         fm1__breath_frame();

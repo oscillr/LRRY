@@ -7,14 +7,16 @@
 Thank you. Each line names the source, the link, the licence and what L/RRY uses. The same list, with the exact files, is in [NOTICE.md](NOTICE.md) and [lrry/LICENSING.md](lrry/LICENSING.md). L/RRY itself is GPL-3.0-only.
 
 **The base**
-- **DUELL** by OSCILL/R, <https://github.com/oscillr/DUELL>, GPL-3.0. The origin of L/RRY: L/RRY is built on the DUELL firmware (same author).
-- **Felucca** by Leo Kuroshita (@kurogedelic), Hügelton Instruments, <https://github.com/hugelton/Felucca>, GPL-3.0. L/RRY is a modified version of it.
+- L/RRY's sound engine is **OSCILL/R's own design**, first built as a Teensy synthesizer and ported to the FM-1.
+- **DUELL** by OSCILL/R, <https://github.com/oscillr/DUELL>, GPL-3.0. OSCILL/R's other firmware for the FM-1; the device code came to L/RRY through it.
+- **Felucca** by Leo Kuroshita (@kurogedelic), Hügelton Instruments, <https://github.com/hugelton/Felucca>, GPL-3.0. The device code around L/RRY's sound engine (screen, storage, MIDI, sequencer, update) started from it; those files keep Felucca's copyright notice, changed for L/RRY.
 
 **Ideas and code that came into L/RRY**
 - **Skiff** by **illuminus5**, <https://github.com/illuminus5/skiff>, GPL-3.0. How the way back to the official firmware puts back its own sounds (the update writes V15's sound area from the official file).
+- **FM-1 Big Screen** by **Patrick F. Kellogg**, <https://github.com/pfkellogg/fm1-big-screen-builds>, MIT. The unit's screen, lights and panel on a computer over USB, for FM-1 Live and FM-1 Big Screen.
+- **PANEL OUT** by **PolarPatch**, <https://github.com/PolarPatch/Arctic-scream-FM-1>, MIT. The buttons, keys and knobs as played, sent to an app such as FM-1 Live.
 - **Velo** (fm1-velocity) by **Charles Vestal**, <https://github.com/charlesvestal/fm1-velocity>, GPL-3.0-only. The method of key velocity and aftertouch (KEY SENSE). The code is written again for L/RRY; none is copied.
-- **JIANT** by juanjiant-bit, <https://github.com/juanjiant-bit/JIANT>, GPL-3.0. The SHIM and RESO reverbs.
-- **CHOMPI Club**, <https://github.com/CHOMPI-Club/CHOMPI>, MIT. The idea of the PLATE reverb (Emilie Gillet's plate reverb, rewritten as integer code) and of the RAND and OCT+ delay modes; no code copied. The name and logo of CHOMPI are not used.
+- **CHOMPI Club**, <https://github.com/CHOMPI-Club/CHOMPI>, MIT. The idea of the PLATE reverb (Emilie Gillet's plate reverb, rewritten as integer code); no code copied. The name and logo of CHOMPI are not used.
 - **Emilie Gillet** (Mutable Instruments), <https://github.com/pichenettes/eurorack>, MIT. Rings and Clouds reverb design, and Rings' sympathetic strings (PHYS engine).
 - **DaisySP** by Electrosmith, <https://github.com/electro-smith/DaisySP>, MIT. The PHYS engine's modal and string models.
 - **msfa** from **Dexed** by Google Inc. and Pascal Gauthier, <https://github.com/asb2m10/dexed>, Apache-2.0. The FM6 engine's synthesis.

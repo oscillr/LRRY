@@ -18,7 +18,7 @@ import { dropZone, guardPage, hasFiles, hasSlot, slotOf, filesOf } from "./dropz
 import { PatternStore } from "./roll.js";
 import { createRollView } from "./rollview.js";
 import { createLocksView } from "./lockview.js";
-import { sysexGranted, watchUnit, HINT } from "./autoconnect.js";
+import { sysexGranted, watchUnit, findUnit, HINT } from "./autoconnect.js";
 import { longDesc, tipOf, whyText, TAB, CATEGORY_NAMES, MATRIX_GROUPS, GROUP_WORD, VALUE_NAMES, matrixDstFull } from "./labels.js";
 import { voiceWhy, modulesWhy, strumWhy } from "./layout.js";
 import { UndoStack } from "./undo.js";
@@ -267,9 +267,9 @@ const PAGE_TIPS = {
   "MULTI FILTER 1/2": "The multimode filter.", "MULTI FILTER 2/2": "How far the played key, the FILTER ENV and LFO 1 move the cutoff, and where the filter sits in the stereo picture.",
   "TWIN FILTER": "The second filter, after MULTI FILTER. TYPE OFF leaves it out. LINK ON: its cutoff follows MULTI FILTER's and OFFSET is the distance between them. COMB is a row of peaks tuned to the note.",
   "TWIN MOD": "How far the played key, the FILTER ENV and the LFOs move TWIN FILTER's cutoff.",
-  "TWIN CHAIN": "LAYOUT: how the two filters and the two DIRT units are wired. How the filters are mixed, and where TWIN FILTER sits in the stereo picture.",
+  "TWIN CHAIN": "ROUTING: how the two filters and the two DIRT units are wired. How the filters are mixed, and where TWIN FILTER sits in the stereo picture.",
   "DIRT A": "The first overload unit. TYPE OFF leaves it out. On CRUSH DRIVE reads BITS.",
-  "DIRT B 1/2": "The second overload unit. TYPE OFF leaves it out. Where it sits against DIRT A and the filters: LAYOUT on ROUTING.",
+  "DIRT B 1/2": "The second overload unit. TYPE OFF leaves it out. Where it sits against DIRT A and the filters: ROUTING on the ROUTING page.",
   "DIRT B 2/2": "Where DIRT B sits in the stereo picture.",
   "MIXER 1/3": "The level and pan of both oscillators.", "MIXER 2/3": "The level of the SUB and the noise, and the pan of the SUB and the noise.", "MIXER 3/3": "The level and pan of the ring modulator.",
   "FILTER BALANCE 1/2": "How each source is shared between MULTI FILTER and TWIN FILTER.",
@@ -396,14 +396,14 @@ function fcell(p, id, name) {
 const FTIPS = {
   osc1: "The first oscillator: its MODEL and what shapes it under the picture; its tuning, LEVEL and PAN in the third column.",
   osc2: "The second oscillator: its MODEL and what shapes it under the picture; its tuning, LEVEL and PAN in the third column.",
-  routing: "LAYOUT: how the two filters and the two DIRT units are wired (the picture). Under it how much of each source goes to TWIN FILTER rather than MULTI FILTER; BLEND mixes the two filters.",
+  routing: "ROUTING: how the two filters and the two DIRT units are wired (the picture). Under it how much of each source goes to TWIN FILTER rather than MULTI FILTER; BLEND mixes the two filters.",
   ampenv: "The volume over a note, and what it moves as well: PITCH, TIMBRE, DIRT B DRIVE. SYNC makes the times of both envelopes note values of the tempo.",
   filterenv: "The second envelope and what it moves. Its depth on the MULTI FILTER's cutoff is on FILTERS.",
   cycle: "A rise and fall that can repeat while the key is held (a source in the MATRIX too). With SYNC on, RISE and FALL are note values of the tempo.",
   lfo1: "LFO 1. LEVEL is its master depth: it scales every amount. Where it goes: LFO DEST, and FILTERS for the cutoffs.",
   lfo2: "LFO 2. LEVEL is its master depth: it scales every amount. Where it goes: LFO DEST, and FILTERS for the cutoffs.",
   lfodest: "Where the two LFOs go: LFO 1 on the left, LFO 2 in the third column. The cutoff depths are on FILTERS.",
-  sends: "How much of this patch goes to CHORUS, DELAY and REVERB. MORPH moves these.",
+  sends: "The MIX of CHORUS, DELAY and REVERB, each from dry to wet. MORPH moves these.",
   chorus: "Saved with the patch.", delay: "Saved with the patch.", reverb: "Saved with the patch.",
   arp: "The arpeggiator. The picture: the order the notes of a held chord come in. The steps of its SEQUENCE mode are on COMMON > SEQUENCE.",
 };
@@ -593,11 +593,11 @@ function flowPage(p, sub, title) {
     flowCard(p, "SUB OSC", 2, [], [136, 135, 134, 190], { fit: true }), flowCard(p, "NOISE", 2, [], [191, 174, 175], { fit: true }), flowCard(p, "RING", 1, [], [177, 178], { fit: true }));   // (no pictures for NOISE and RING, owner 2026-11-23)
   if (sub === "common")   // one card (owner 2026-11-23: no box for each; PATCH LEVEL only in the PATCH row): VOICE, GLIDE, CHORD, STEREO
     return flowCard(p, "", 10, [], [37, 42, 28, 41, 38, 81, 82, 155, "m42", "m33"], { rows: 1, fit: true, tip: "How the patch plays its notes (MODE, TRANSPOSE), how they glide, the chord one key plays (TYPE and VOICING belong to the part, STRUM is saved with the patch), and the stereo picture (below BASS MONO mono, above it as wide as STEREO WIDTH)." });
-  if (sub === "sends") return flowCard(p, "SENDS", 2, [["sends", [34, 35, 36], 1, 1]], [34, 35, 36], { bypass: `p${p}:sends`, tip: FTIPS[sub] ?? "" });
+  if (sub === "sends") return flowCard(p, "EFFECTS", 2, [["sends", [34, 35, 36], 1, 1]], [34, 35, 36], { bypass: `p${p}:sends`, tip: FTIPS[sub] ?? "" });
   // (owner 2026-11-23: the effects are not send effects: each holds its own amount; the firmware's MIX change waits, OPEN_LIST G)
-  if (sub === "chorus") return flowCard(p, "CHORUS", 2, [["chorus", ["g10", "g11"], 1, 1]], [34, "g10", "g11", "m64"], { names: { 34: "SEND" }, bypass: "bus:chorus", tip: FTIPS[sub] ?? "" });
-  if (sub === "delay") return flowCard(p, "DELAY", 5, [["delay", ["g15", "g4", "g5", "g7"], 1, 1]], [35, "g15", "g4", "g5", "g6", "g25", "g12", "g13", "g7"], { names: { 35: "SEND" }, bypass: "bus:delay", tip: FTIPS[sub] ?? "", fit: true });
-  if (sub === "reverb") return flowCard(p, "REVERB", 4, [["reverb", ["g24", "g8", "g9"], 1, 1]], [36, "g24", "g8", "g9", "g21"], { names: { 36: "SEND" }, bypass: "bus:reverb", tip: FTIPS[sub] ?? "", fit: true });
+  if (sub === "chorus") return flowCard(p, "CHORUS", 2, [["chorus", ["g10", "g11"], 1, 1]], [34, "g10", "g11", "m64"], { names: { 34: "MIX" }, bypass: "bus:chorus", tip: FTIPS[sub] ?? "" });
+  if (sub === "delay") return flowCard(p, "DELAY", 5, [["delay", ["g15", "g4", "g5", "g7"], 1, 1]], [35, "g15", "g4", "g5", "g6", "g25", "g12", "g13", "g7"], { names: { 35: "MIX" }, bypass: "bus:delay", tip: FTIPS[sub] ?? "", fit: true });
+  if (sub === "reverb") return flowCard(p, "REVERB", 4, [["reverb", ["g24", "g8", "g9"], 1, 1]], [36, "g24", "g8", "g9", "g21"], { names: { 36: "MIX" }, bypass: "bus:reverb", tip: FTIPS[sub] ?? "", fit: true });
   return pageEl(p, sub, title);
 }
 // one page of a key, without the stereo field (the key's view shows it once)
@@ -617,9 +617,9 @@ function pageEl(p, sub, title) {
     return h("div", { class: "fgroups common three" }, at(voice, 1, 1, 1, 2), at(glide, 2, 1), at(stereo, 3, 1), at(chord, 2, 2, 2, 1));
   }
   if (sub === "arp") return fillPage(p, sub, "ARP", ["arp", [17, 19, 20, "g1"]], [17, 87, 86, 23, 18, 20, 22, 24, 19, ID.P_SQNT]);   // (owner 2026-11-24: one swing, TEMPO's: no ARP SWING; the picture swings with TEMPO's)
-  if (sub === "sends") return fillPage(p, sub, "SENDS", ["sends", [34, 35, 36]], [34, 35, 36], { bypass: `p${p}:sends` });
+  if (sub === "sends") return fillPage(p, sub, "EFFECTS", ["sends", [34, 35, 36]], [34, 35, 36], { bypass: `p${p}:sends` });
   if (sub === "chorus") return fillPage(p, sub, "CHORUS", ["chorus", ["g10", "g11"]], ["g10", "g11", "m64"], { bypass: "bus:chorus" });
-  if (sub === "delay") return fillPage(p, sub, "DELAY", ["delay", ["g15", "g4", "g5", "g7"]], ["g15", "g4", "g5", "g6", "g25", "g12", "g13", "g7"], { names: { 35: "SEND" }, bypass: "bus:delay", place: ONE_PAGE ? [[3, 1], [3, 2], [3, 3], [3, 4], [1, 3], [2, 3], [1, 4], [2, 4]] : null });
+  if (sub === "delay") return fillPage(p, sub, "DELAY", ["delay", ["g15", "g4", "g5", "g7"]], ["g15", "g4", "g5", "g6", "g25", "g12", "g13", "g7"], { names: { 35: "MIX" }, bypass: "bus:delay", place: ONE_PAGE ? [[3, 1], [3, 2], [3, 3], [3, 4], [1, 3], [2, 3], [1, 4], [2, 4]] : null });
   if (sub === "reverb") return fillPage(p, sub, "REVERB", ["reverb", ["g24", "g8", "g9"]], ["g24", "g8", "g9", "g21"], { bypass: "bus:reverb" });
   return null;
 }
@@ -1200,13 +1200,12 @@ async function connect() {
     } else {
       let midi;
       try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch { setStatus("MIDI access with SysEx was refused. Allow it and press Connect again.", "warn"); return; }
-      const named = (p) => /l\/?rry|larry/i.test(p.name || "") && p.state !== "disconnected";
-      const input = [...midi.inputs.values()].find(named), output = [...midi.outputs.values()].find(named);
       if (app.midi !== midi) {   // (the unit may come later: watched from here on)
         app.midi = midi;
         midi.onstatechange = (e) => { if (e.port.state === "disconnected" && app.ports?.includes(e.port) && app.unit) lost("The FM-1 was disconnected."); };
         watchUnit(midi, { wanted: () => auto && !app.unit && !connecting, go: connect });
       }
+      const { input, output } = await findUnit(midi) || {};   // (every port is asked: the computer may keep another name for it)
       if (!input || !output) { setStatus("No FM-1 found. Connect it by USB, close other programs that use it (the installer, another editor) and press Connect again.", "warn"); return; }
       link = new Link(input, output);
       app.ports = [input, output];

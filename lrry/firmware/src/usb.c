@@ -8,7 +8,7 @@
  * SysEx F0 22 24 35 7D F7 (the stock soft key, tools/fm1_softkey.py) asks
  * the main loop to enter UBOOT. VID 0x1209 / PID 0x0001 is the pid.codes
  * TEST id: fine for the bench, must be replaced before any release
- * (L/RRY 0.2.14: product string "LRRY", maker "OSCILL/R"; VID / PID kept; "FM-1 LRRY" since 2026-11-25).
+ * (L/RRY 0.2.14: product string "LRRY", maker "OSCILL/R"; VID / PID kept; "FM-1 LRRY" since 2026-11-25; serial number "LRRY" on the running firmware since 2026-12-09).
  * LRRY_CDC=1 adds a CDC-ACM serial function (IAD composite: EP2 notify,
  * EP3 bulk data) for the console in console.c; LRRY_USB_LAYOUT picks how
  * the composite presents itself, usb_cdc_switch / LRRY_CDC_DEFAULT=0 leave
@@ -308,7 +308,12 @@ static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
     (0x10 * (LRRY_UAC + LRRY_UAC_48K) + 0x08 * LRRY_UAC_AS_FIRST + ((cdc) ? 0x01 + 2 * LRRY_USB_LAYOUT : 0))
 #define D_DEV(bcdusb, cls, sub, proto, cdc)                                                          \
     18, 1, (bcdusb) & 0xFF, (bcdusb) >> 8, (cls), (sub), (proto), 64, 0x09, 0x12, LRRY_USB_PID & 0xFF, \
-    LRRY_USB_PID >> 8, BCD_LO(cdc), 0x03, 1, 2, 0, 1
+    LRRY_USB_PID >> 8, BCD_LO(cdc), 0x03, 1, 2, USB_SERIAL_IX, 1
+#ifdef LRRY_LOADER
+#define USB_SERIAL_IX 0   /* the update loader: no serial number (unchanged) */
+#else
+#define USB_SERIAL_IX 3   /* the running firmware: serial number "LRRY" (owner 2026-12-09): DUELL and L/RRY share VID / PID, and without a serial the Mac reuses the name it saved for that socket ("FM-1 DUELL"); with it, the Mac files L/RRY as its own device */
+#endif
 
 /* without the console (LRRY_CDC=0, or usb_cdc_on = 0): class 0, no IAD, as a plain USB-MIDI / audio device */
 #define CFG_LEN_PLAIN (9 + AUD_LEN)
@@ -361,6 +366,7 @@ static const uint8_t STR2[] = {34, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'L
 #else                                                   /* L/RRY 0.2.14: maker "OSCILL/R", product "FM-1 LRRY" (owner 2026-11-25, GitHub issues #1 / #2: other installers find an FM-1 only by "FM-1" in the port name; macOS turns a "/" in the product name into "_" in Audio MIDI Setup, so the USB name says LRRY; VID / PID as ever; the host's port name is the product) */
 static const uint8_t STR1[] = {18, 3, 'O', 0, 'S', 0, 'C', 0, 'I', 0, 'L', 0, 'L', 0, '/', 0, 'R', 0};
 static const uint8_t STR2[] = {20, 3, 'F', 0, 'M', 0, '-', 0, '1', 0, ' ', 0, 'L', 0, 'R', 0, 'R', 0, 'Y', 0};
+static const uint8_t STR3[] = {10, 3, 'L', 0, 'R', 0, 'R', 0, 'Y', 0};   /* the serial number (owner 2026-12-09) */
 #endif
 
 static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
@@ -388,6 +394,12 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
             *d = STR2;
             *l = sizeof STR2;
             return 1;
+#ifndef LRRY_LOADER
+        case 3:
+            *d = STR3;
+            *l = sizeof STR3;
+            return 1;
+#endif
         default:
             return 0;
         }
@@ -756,6 +768,9 @@ stall:
 }
 
 /* SysEx assembly: only short commands matter here */
+#if FM1_BIG_SCREEN
+static int fm1bs_sysex(const uint8_t *m, unsigned n);   /* FM-1 Big Screen, Big Knobs (fm1bs_mirror.c) */
+#endif
 static void sysex_byte(uint8_t b)
 {
     static const uint8_t UBOOT_KEY[6] = {0xF0, 0x22, 0x24, 0x35, 0x7D, 0xF7};
@@ -794,6 +809,10 @@ static void sysex_byte(uint8_t b)
             ok = usb.sysex[i] == UBOOT_KEY[i];
         if (ok)
             usb.uboot_req = 1;
+#if FM1_BIG_SCREEN
+        else if (usb.sx_len >= 6u && usb.sx_len <= 8u && usb.sysex[1] == 0x7D && usb.sysex[2] == 'F' && usb.sysex[3] == 'S')
+            fm1bs_sysex(usb.sysex, usb.sx_len);   /* FM-1 Big Screen hello, Big Knobs */
+#endif
 #if LRRY_OTA
         else if (usb.sx_len == 6u && usb.sysex[1] == 0x22 && usb.sysex[2] == 0x24 && usb.sysex[3] == 0x35 &&
                  usb.sysex[4] == 0x7F)

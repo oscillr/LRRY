@@ -108,6 +108,8 @@ enum { MD_OFF, MD_PITCH, MD_CUT,
        MD_BDRV,                                   /* 63 DIRT B DRIVE (on CRUSH the bit depth) */
        MD_DRIFT, MD_WARMTH,                       /* 64 ANALOG DRIFT (P_DRIFT, per block: voice.c reads it in the part's window), 65 ANALOG WARMTH (P_WARMTH: the master's stage, mix_master reads the
                                                    * block's modulated value, mod_aw) (owner 2026-12-01). Real stored values: a lock records the value itself, never a virtual target (192 + d stays < 256) */
+       MD_SUBBUS,                                 /* 66 SUB OSC BUS (X_SUBBAL, per block as the other sources' BUS; owner 2026-11-29: "the next version should widen it", SUB BUS among the
+                                                   * new targets; done 2026-12-07). A real stored value: a lock records the value itself */
        MD_N };
 #define MD_PER_VOICE(d) ((d) == MD_PITCH || (d) == MD_CUT || (d) == MD_AMP)   /* the destinations each voice sums for itself (vmod_t); every other one is per block */
 #define MD_SPARE(d) ((void)(d), 0)               /* (no spare numbers since 2026-11-25: 56 and 62 are DIRT A / B DRY) */
@@ -115,7 +117,7 @@ enum { MD_OFF, MD_PITCH, MD_CUT,
 #define MD_N_026 (MD_DEPTH2 + 1)                  /* 0.2.6's destinations: the morph's WILD roll picks among these only (morph.c) */
 _Static_assert(NELEM(N_MSRC) == MS_N && NELEM(N_MDST) == MD_N, "N_MSRC / N_MDST == MS_* / MD_*");
 _Static_assert(MD_TIMBRE == 3 && MD_DBPAN == 9 && MD_O1P1 == 12 && MD_O2LVL == 19 && MD_LEVEL == 23 && MD_DBLVL == 31 && MD_O1BAL == 37 && MD_RES == 38 && MD_RGBAL == 41 && MD_FMODE == 46 && MD_AATK == 47 &&
-               MD_DADRY == 56 && MD_DBDRY == 62 && MD_O1PAN == 57 && MD_BDRV == 63 && MD_DRIFT == 64 && MD_WARMTH == 65 && MD_N == 66, "matrix DST: the L/RRY numbers (phase 51; 64, 65 owner 2026-12-01)");
+               MD_DADRY == 56 && MD_DBDRY == 62 && MD_O1PAN == 57 && MD_BDRV == 63 && MD_DRIFT == 64 && MD_WARMTH == 65 && MD_SUBBUS == 66 && MD_N == 67, "matrix DST: the L/RRY numbers (phase 51; 64, 65 owner 2026-12-01; 66 2026-12-07)");
 _Static_assert(MD_CUT2 == EXT_MD_CUT2 && MD_RES2 == EXT_MD_RES2 && MD_DRIVE == EXT_MD_DRIVE && MD_BLEND == EXT_MD_BLEND && MD_SUBLVL == EXT_MD_SUBLVL && MS_CYCLE == EXT_MS_CYCLE && MS_BREATH == 15 && MS_FOOT == 16 && MS_BEND == 17 && MS_SUS == 18 && MS_N == 19,
                "ext.h: the matrix numbers 51..55 and source 14");
 _Static_assert(P_DEC == P_ATK + 1 && P_SUS == P_ATK + 2 && P_REL == P_ATK + 3, "the AMP ENV times in a row");
@@ -179,7 +181,7 @@ static uint32_t mod_param(uint32_t d)
                                        [MD_O1PAN] = XW_BASE + X_O1PAN, [MD_O2PAN] = XW_BASE + X_O2PAN, [MD_FAPAN] = XW_BASE + X_FAPAN, [MD_FBPAN] = XW_BASE + X_FBPAN,
                                        [MD_SUBPAN] = XW_BASE + X_SUBPAN, [MD_BDRV] = XW_BASE + X_DBDRV, [MD_REV] = P_REV,
                                        [MD_CHO] = P_CHOR, [MD_DLY] = P_DLY, [MD_DEPTH] = XW_BASE + X_LFO1LVL, [MD_DEPTH2] = XW_BASE + X_LFO2LVL,
-                                       [MD_DRIFT] = P_DRIFT, [MD_WARMTH] = P_WARMTH};   /* (owner 2026-11-24; DEPTH / DEPTH2 routes never reach the per-block list: these ids are their locks'; DELAY FEEDBACK has none: a shared value) */   /* (CUTOFF 2 is per note, mod_begin leaves it to mod_f2_voice; the rest per block; wide ids fit the byte; the spares 0) */
+                                       [MD_DRIFT] = P_DRIFT, [MD_WARMTH] = P_WARMTH, [MD_SUBBUS] = XW_BASE + X_SUBBAL};   /* (owner 2026-11-24; DEPTH / DEPTH2 routes never reach the per-block list: these ids are their locks'; DELAY FEEDBACK has none: a shared value) */   /* (CUTOFF 2 is per note, mod_begin leaves it to mod_f2_voice; the rest per block; wide ids fit the byte; the spares 0) */
     return d < MD_N ? ID[d] : 0u;
 }
 
@@ -837,6 +839,7 @@ static __attribute__((noinline)) const char *mod_dst_name(const track_t *t, int3
     case MD_O2BAL:  return "OSC 2\nBUS";
     case MD_NZBAL:  return "NOISE\nBUS";
     case MD_RGBAL:  return "RING\nBUS";
+    case MD_SUBBUS: return "SUB OSC\nBUS";             /* (2026-12-07) */
     case MD_FMODE:  return "MULTI\nMODE";
     case MD_AATK:   return "AMP ENV\nATTACK";            /* (owner 2026-10-25: no short row forms; the category and the item in full) */
     case MD_ADEC:   return "AMP ENV\nDECAY";

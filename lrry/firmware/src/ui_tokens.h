@@ -245,7 +245,7 @@
 #define UT_OFF_W 222            /* the longest line: x 9 .. 231 */
 #define UT_OFF_TXT_ARP "THE ARPEGGIATOR IS SWITCHED OFF"
 #define UT_OFF_TXT_SEQ "THE SEQUENCER IS SWITCHED OFF"
-#define UT_OFF_TXT_SENDS "THE EFFECT SENDS ARE SWITCHED OFF"
+#define UT_OFF_TXT_SENDS "THE EFFECTS ARE SWITCHED OFF"   /* (owner 2026-12-07: EFFECTS, was "THE EFFECT SENDS") */
 #define UT_OFF_NOTE_IT "Turn a knob to switch it on in SETTINGS > MODULES"      /* ARP, SEQ */
 #define UT_OFF_NOTE_THEM "Turn a knob to switch them on in SETTINGS > MODULES"  /* SENDS */
 #define UT_T5_X 9               /* state text, row labels and note */

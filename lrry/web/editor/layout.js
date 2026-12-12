@@ -310,4 +310,4 @@ export const MSLOT_IDS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [ID.P_M1SRC + 3 * k
 export const isMatrixId = (id) => MSLOT_IDS.some((t) => t.includes(id));
 export function matrixSlots(pg) { void pg; return MSLOT_IDS.map(([src, dst, amt], k) => ({ src, dst, amt, n: k + 1 })); }
 
-export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER", "ARP"];
+export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];

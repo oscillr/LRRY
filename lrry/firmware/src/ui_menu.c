@@ -140,7 +140,7 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"https://github.com/pichenettes/eurorack", MC_URL},
     {"", MC_TEXT},
     {"CHOMPI CLUB", MC_TITLE},
-    {"The PLATE reverb and the delay modes RAND and OCT+ are based on the CHOMPI firmware (MIT)", MC_TEXT},
+    {"The PLATE reverb is based on the CHOMPI firmware (MIT)", MC_TEXT},
     {"https://github.com/CHOMPI-Club/CHOMPI", MC_URL},
     {"", MC_TEXT},
     {"INTER TIGHT", MC_TITLE},
@@ -157,6 +157,21 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"FM-1 SCREEN READER", MC_TITLE},              /* announce.c and tools/gen_words.py, MPL-2.0 */
     {"Charles Vestal / MPL-2.0", MC_TEXT},
     {"https://github.com/charlesvestal/fm1-reader", MC_URL},
+#if FM1_BIG_SCREEN
+    {"", MC_TEXT},
+    {"FM-1 BIG SCREEN", MC_TITLE},                 /* screen_mirror.c, fm1bs_mirror.c, fm1bs_panel.c: the screen, the panel's lights and the remote panel over USB (MIT, owner 2026-12-06) */
+    {"Patrick F. Kellogg / MIT", MC_TEXT},
+    {"https://github.com/pfkellogg/fm1-big-screen-builds", MC_URL},
+#endif
+#if LRRY_PANEL_OUT
+    {"", MC_TEXT},
+    {"PANEL OUT", MC_TITLE},                       /* panel_out.c, MIT: the panel as played, to an app (FM-1 Live); as DUELL 1.5.6 (owner 2026-12-07) */
+    {"PolarPatch / MIT", MC_TEXT},
+#endif
+    {"", MC_TEXT},
+    {"SKIFF", MC_TITLE},                           /* ota.c: the way back to the official firmware writes V15's sound area from the official file, the method of Skiff (owner 2026-12-06: on the unit's credits too) */
+    {"illuminus5 / GPL-3.0", MC_TEXT},
+    {"https://github.com/illuminus5/skiff", MC_URL},
 #if LRRY_VELO
     {"", MC_TEXT},
     {"VELO", MC_TITLE},                            /* KEY VELOCITY and aftertouch (sense.c): the method of Velo, built on the original firmware; in builds with KEY SENSE, where the method is */
@@ -631,6 +646,9 @@ static void draw_page_screen(const page_t *p)
     draw_head();
     draw_columns();
     draw_graph();
+#if FM1_BIG_SCREEN
+    fm1bs_quiet = 0;                                 /* (only the picture is kept from the app) */
+#endif
     if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
         str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
         ui.msg2[0] = 0;

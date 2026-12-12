@@ -349,8 +349,8 @@ static void fxp_put(const uint8_t *b)
 }
 /* the page's cards, K1..K3 = bits 0..2 (MODS_ARP SEQ SENDS): names, icons. A module OFF hides its cards (ui_draw.c card_hidden_vp); MODS_FULL
  * is the header's line for the PLAY button, which still runs the clock */
-static const char *const MODS_NAME[3] = {"ARP", "SEQ", "SENDS"};
-static const char *const MODS_FULL[3] = {"MODULES: ARP OFF", "MODULES: SEQ OFF", "MODULES: SENDS OFF"};
+static const char *const MODS_NAME[3] = {"ARP", "SEQ", "EFFECTS"};   /* (owner 2026-12-07: EFFECTS, they are not sends any more; was SENDS) */
+static const char *const MODS_FULL[3] = {"MODULES: ARP OFF", "MODULES: SEQ OFF", "MODULES: EFFECTS OFF"};
 /* the module a parameter belongs to (MODS_*; 0: none): glob a song.g id, else a part's. SENDS: the three sends and the CHORUS, DELAY 1/2,
  * 2/2 and REVERB pages' globals; ARP: the arp's nine; SEQ: the
  * steps' DIV and SWING (they only time the playback; LEN and GATE also serve the editing and STEP PREVIEW) */

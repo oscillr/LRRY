@@ -43,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(longDesc(L.TP[37], 37) === vce && L.TP[37].label === "VCE", "labels: the same descriptor object for the same control (a drag is never rebuilt) and the firmware's table untouched");
   let lenOk = true; for (const [k, m] of Object.entries(VALUE_NAMES)) { const d = /^\d+$/.test(k) ? L.TP[+k] : null; if (d?.names) lenOk = lenOk && longDesc(d, +k).names.length === d.names.length; }
   ok(lenOk, "labels: a long value list keeps the firmware list's length and order");
-  ok(CATEGORY_NAMES.length === 10 && CATEGORY_NAMES[6] === "PERCUSSION" && CATEGORY_NAMES[9] === "ARP", "labels: the ten categories in the unit's order (6 is PERC on the unit, not DRUM; 9 ARP, owner 2026-11-24)");
+  ok(CATEGORY_NAMES.length === 10 && CATEGORY_NAMES[6] === "PERC" && CATEGORY_NAMES[7] === "FX" && CATEGORY_NAMES[9] === "ARP", "labels: the ten categories in the unit's order (6 PERC, 7 FX as on the unit, owner 2026-12-09; 9 ARP, owner 2026-11-24)");
   ok(L.TP[48].names.join() === "12dB,24dB", "layout: SLOPE's value names fixed (the dump wrote them from index 0: '-' for 12 dB)");
   ok(whyText("UNUSED") === "" && whyText("SYNC ON").length > 5 && Object.values(WHY).every((t) => t.length <= 60), "labels: every hide reason is a short plain line (none for an unused control)");
 }

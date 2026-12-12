@@ -2527,7 +2527,7 @@ static void graph_fxsum(void)
         n += off[c];
     }
     if (sends_off) {
-        str_cpy(st, "SENDS OFF: SETTINGS > MODULES", sizeof st);   /* (MODULES left GLO for SETTINGS) */
+        str_cpy(st, "EFFECTS OFF: SETTINGS > MODULES", sizeof st);   /* (MODULES left GLO for SETTINGS) */
     } else if (!n) {
         str_cpy(st, "ALL THREE ACTIVE", sizeof st);
     } else if (n == 3u) {
@@ -2746,6 +2746,9 @@ static void draw_graph(void)
         return;
     }
     ui.graph_sig = sig;
+#if FM1_BIG_SCREEN
+    fm1bs_still(pg->graph == GR_MORPH ? (const void *)pg : 0, ui.force);   /* (the MORPH picture: to the app once, lrry.c) */
+#endif
     if (grid_on == 2)                                /* L/RRY 1.1: the cards carry the text, no panel */
         return;
     if (grid_on == 14)                               /* TEMPLATE 8 (item 156): the CELL pages have no picture (the calm curve is gone), their cells fill the body */

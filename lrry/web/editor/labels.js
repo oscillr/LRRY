@@ -97,7 +97,7 @@ for (let k = 0; k < 8; k++) {
 // the extension slots (cloud job I; protocol scope 2, firmware ext.h / params.c XTP): [long label, tooltip] by slot number. The card's title carries the context (TWIN FILTER, SUB OSC, CYCLE ENV), so a
 // control never says TWIN or FILTER again (naming rule R1); FILTER ENV is the one name with the word, as the owner wrote it for CUTOFF MOD
 export const XPART = {
-  0: ["LAYOUT", "How MULTI FILTER, TWIN FILTER, DIRT A and DIRT B are wired. DRIVE IN: each lane drives, then filters (smooth). SANDWICH: DIRT A and MULTI, then TWIN and DIRT B on both. CROSS: one lane drives into MULTI, the other filters into DIRT B. LANES: each filter then its DIRT. FILTERS, THEN DIRT: both filters, then both DIRT units. CHAIN: all four in a row. THREE + ONE: MULTI on A beside DIRT A into TWIN on both, then DIRT B. THREE INTO FILTER: both DIRT units and a MULTI lane, into TWIN. FOUR WIDE: both sources into two lanes side by side, DIRT A into MULTI and DIRT B into TWIN."],
+  0: ["ROUTING", "How MULTI FILTER, TWIN FILTER, DIRT A and DIRT B are wired. DRIVE IN: each lane drives, then filters (smooth). SANDWICH: DIRT A and MULTI, then TWIN and DIRT B on both. CROSS: one lane drives into MULTI, the other filters into DIRT B. LANES: each filter then its DIRT. FILTERS, THEN DIRT: both filters, then both DIRT units. CHAIN: all four in a row. THREE + ONE: MULTI on A beside DIRT A into TWIN on both, then DIRT B. THREE INTO FILTER: both DIRT units and a MULTI lane, into TWIN. FOUR WIDE: both sources into two lanes side by side, DIRT A into MULTI and DIRT B into TWIN."],
   1: ["LINK", "ON: TWIN FILTER's cutoff follows MULTI FILTER's, OFFSET is the distance between them. OFF: TWIN FILTER has its own CUTOFF."],
   2: ["KEY TRACK", "How much TWIN FILTER's cutoff follows the played note (+100 %: one octave per octave)."],
   3: ["FILTER ENV DEPTH", "How far the FILTER ENV moves TWIN FILTER's cutoff (on COMB its tuning)."],
@@ -224,7 +224,7 @@ export const VALUE_NAMES = {
   // unit's words for a model without them (where the knob is) until it reads the MODEL (not built: PHASE51_MATRIX_REPORT.md)
   dst: { PITCH: "PITCH", VIB: "LFO 1 PITCH DEPTH", O1CRS: "OSC 1 COARSE", O1FIN: "OSC 1 FINE", O2CRS: "OSC 2 COARSE", O2FIN: "OSC 2 FINE",
     CUT: "MULTI CUTOFF", FRES: "MULTI RES", FMODE: "MULTI MODE", CUT2: "TWIN CUTOFF", FRES2: "TWIN RES", FDRV: "DIRT A DRIVE", DALVL: "DIRT A LEVEL", DADRY: "DIRT A DRY", BDRV: "DIRT B DRIVE", DBLVL: "DIRT B LEVEL", DBDRY: "DIRT B DRY",
-    FBLND: "ROUTING BLEND", O1BAL: "OSC 1 BUS", O2BAL: "OSC 2 BUS", NZBAL: "NOISE BUS", RGBAL: "RING BUS",
+    FBLND: "ROUTING BLEND", O1BAL: "OSC 1 BUS", O2BAL: "OSC 2 BUS", NZBAL: "NOISE BUS", RGBAL: "RING BUS", "SUB OSC BUS": "SUB OSC BUS",
     AMP: "AMP LEVEL", TRIM: "PATCH LEVEL", PAN: "PATCH PAN", O1PAN: "OSC 1 PAN", O2PAN: "OSC 2 PAN", "SUB PAN": "SUB OSC PAN", DRIFT: "ANALOG DRIFT", WARMTH: "ANALOG WARMTH", NZPAN: "NOISE PAN", RGPAN: "RING PAN",
     APAN: "MULTI FILTER PAN", BPAN: "TWIN FILTER PAN", DAPAN: "DIRT A PAN", DBPAN: "DIRT B PAN",
     SHP: "OSC 1+2 TIMBRE", O1LVL: "OSC 1 LEVEL", O2LVL: "OSC 2 LEVEL", SUBLV: "SUB OSC LEVEL", NZLVL: "NOISE LEVEL", RGLVL: "RING LEVEL",
@@ -303,13 +303,13 @@ export const MATRIX_GROUPS = {
   src: [["", [0]], ["LFO", [1, 12, 9, 10]], ["ENV", [2, 11, 14]], ["PLAYING", [3, 4, 5, 6, 7, 8]], ["OTHER", [13, 15, 16, 17, 18]]],   // 15 BREATH (MIDI CC2) and 16 FOOT (MIDI CC4): the end of the source list (owner); L/RRY phase 51: L/RRY's DUCK (14) removed, CYCLE is 14
   // change list 2026-10-28 section D (owner): the unit's categories in the unit's knob order (params.c MDST_ORDER, ui_graph.c MDST_GRP); SHARED FX and SENDS are gone
   // L/RRY phase 51: the unit's groups in the unit's knob order (params.c MDST_ORDER, MDST_GRP); L/RRY's effect groups are gone with their destinations
-  dst: [["", [0]], ["PITCH", [1, 11, 26, 27, 28, 29, 64]], ["FILTER", [2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41]], ["AMP", [4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65]],
+  dst: [["", [0]], ["PITCH", [1, 11, 26, 27, 28, 29, 64]], ["FILTER", [2, 38, 46, 51, 52, 53, 30, 56, 63, 31, 62, 54, 37, 39, 40, 41, 66]], ["AMP", [4, 23, 5, 57, 58, 61, 6, 7, 59, 60, 8, 9, 65]],
     ["ENGINE", [3, 18, 19, 55, 24, 25, 12, 13, 14, 15, 16, 17]], ["AMP ENV", [47, 48, 49, 50]], ["FILTER ENV", [32, 33, 34, 35, 36]], ["LFO", [10, 20, 21, 22]], ["EFFECTS", [43, 44, 45, 42]]],   // (owner 2026-11-24: LFO 1 / 2 LEVEL offered again; CHORUS MIX, DELAY MIX, DELAY FEEDBACK, REVERB MIX; not on the Force)
 };
 // inside the AMP ENV, FILTER ENV, CHORUS, DELAY and REVERB groups the names go without the group word (rule B1, as the unit's rows: ATTACK, MULTI CUTOFF, MIX, FEEDBACK, DEPTH, SEND, MOD DEPTH, CHANCE,
 // DAMPING); PITCH, FILTER, AMP, ENGINE, LFO, PART FX and SPACE keep their items' own names (owner, change list section H). The stored numbers are unchanged
 export const GROUP_WORD = { 32: "FILTER ENV ", 33: "FILTER ENV ", 34: "FILTER ENV ", 35: "FILTER ENV ", 36: "FILTER ENV ", 47: "AMP ENV ", 48: "AMP ENV ", 49: "AMP ENV ", 50: "AMP ENV " };   // (L/RRY phase 51: only AMP ENV and FILTER ENV strip their word)
-export const CATEGORY_NAMES = ["NONE", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERCUSSION", "EFFECTS", "OTHER", "ARP"];   // the unit's CAT_NAME (category.c: -, BASS .. PERC, FX, OTHER), spelled out
+export const CATEGORY_NAMES = ["NONE", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];   // the unit's CAT_NAME (category.c), the same words (owner 2026-12-09: PERC and FX, never DRUM, PERCUSSION or EFFECTS)
 
 // a matrix destination's full name, as the unit's DEST card says it (firmware mod.c mod_dst_name; owner 2026-11-24: "whatever that knob is, I want to write an accurate name"): the oscillators'
 // model controls by the MODEL (OSC 1 WIDTH; OSC 1 NO CONTROL where the MODEL has none), TIMBRE as OSC 1+2 TIMBRE (it moves both, owner 2026-11-24),

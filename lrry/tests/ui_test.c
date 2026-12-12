@@ -1012,7 +1012,7 @@ static int edit_cycle(const char *const *want, uint32_t n)   /* EDIT tapped from
 static int test_edit_cycle(void)
 {
     /* EDIT's family is the voice in the order the sound flows (layout A, owner 2026-11-24): the sources, the filters and DIRT (TWIN MOD skipped: filter 2 OFF here) */
-    static const char *const CYC[] = {"OSC 1", "OSC 2", "TUNING", "SUB + NOISE", "MULTI FILTER 1/2", "MULTI FILTER 2/2", "DIRT A", "TWIN FILTER", "DIRT B", "OSC 1"};
+    static const char *const CYC[] = {"OSC 1", "OSC 2", "TUNING", "SUB + NOISE", "MULTI FILTER 1/2", "MULTI FILTER 2/2", "TWIN FILTER", "DIRT A", "DIRT B", "OSC 1"};
     int bad = 0, ok;
     uint32_t i;
     ui_power_on();
@@ -1022,7 +1022,7 @@ static int test_edit_cycle(void)
     bad += check("EDIT opens OSC 1, when let go (not on press)", ok && str_eq(cur_page()->title, "OSC 1"));
     ui_power_on();
     TSEL->p[P_TWTYPE] = 0;
-    bad += check("EDIT cycle: OSC 1, OSC 2, TUNING, SUB + NOISE, MULTI FILTER 1/2, 2/2, DIRT A, TWIN FILTER, DIRT B, and round", edit_cycle(CYC, NELEM(CYC)));
+    bad += check("EDIT cycle: OSC 1, OSC 2, TUNING, SUB + NOISE, MULTI FILTER 1/2, 2/2, TWIN FILTER, DIRT A, DIRT B, and round", edit_cycle(CYC, NELEM(CYC)));
     go_title("SUB + NOISE"); ui.fam_last[FAM_EDIT] = ui.page;
     go_main_to(HP_MORPH); press(B_EDIT);
     bad += check("EDIT remembers its last page (as every family)", str_eq(cur_page()->title, "SUB + NOISE"));

@@ -140,7 +140,7 @@ export function buildMidi(app, wrap, globalCell, card) {
 // ---------------------------------------------------------------- MIDI MAP (1.1, owner item 15): the CC assignments (the unit's MIDI learn map, up to 16) shown and changed on the computer.
 // One row per assignment: CC number (click, type, Enter), PART, DESTINATION (a drop-down with the box as heading and the destination's name under it, as in the matrix). The unit has no MIDI MAP page.
 const BOX_OF = { "AMP ENV": [1, 2, 3, 4, 6, 7, 102], "FILTER ENV": [73, 74, 75, 76, 114], "LFO 1": [10, 9, 91, 12, 92, 11, 93, 13, 14, 15, 16], "LFO 2": [78, 77, 83, 80, 84, 79, 85],
-  "MULTI FILTER": [45, 46, 47, 48, 27], "TWIN FILTER": [43, 25, 26, 101, 106], "SENDS": [34, 35, 36], MIXER: [0, 39] };
+  "MULTI FILTER": [45, 46, 47, 48, 27], "TWIN FILTER": [43, 25, 26, 101, 106], "EFFECTS": [34, 35, 36], MIXER: [0, 39] };
 const DEST_LABEL = { 6: "PITCH", 7: "TIMBRE", 102: "ENV SYNC", 114: "MULTI CUTOFF", 13: "PITCH", 14: "MULTI CUTOFF", 15: "TIMBRE", 16: "AMP" };
 const TITLE_BOX = { "VOICE 1/2": "VOICE", "VOICE 2/2": "VOICE",
   "ARP 1/3": "ARPEGGIATOR", "ARP 2/3": "ARPEGGIATOR", "ARP 3/3": "ARPEGGIATOR", CHORD: "CHORD", "MULTI FILTER 1/2": "MULTI FILTER", "MULTI FILTER 2/2": "MULTI FILTER", "AMP DEST": "AMP ENV", "ENV 2": "FILTER ENV", "ENV 2 DEST": "FILTER ENV" };
