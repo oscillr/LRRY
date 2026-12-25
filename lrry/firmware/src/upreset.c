@@ -46,7 +46,7 @@ static int32_t up_def(uint32_t id)
 {
     if (id == P_LEVEL)
         return 104;
-    return id == P_LTRIG || id == P_L2TRIG || id == P_FREEA || id == P_FREED || id == P_KTRK ? 0 : param_desc_of(id)->def;
+    return id == P_LTRIG || id == P_L2TRIG || id == P_MF_CUTOFF || id == P_MF_SLOPE || id == P_KTRK ? 0 : param_desc_of(id)->def;
 }
 
 static int up_name_ok(const uint8_t *s, uint32_t n)
@@ -606,7 +606,7 @@ static up_rec_t *up_rec(uint32_t k)
                 up_set_value(r, p[pr + 2u * i], (int16_t)p[pr + 2u * i + 1u] - 64);
     }
     if (!(p[4] & PTF_TR)) {
-        up_set_value(r, P_TRIM, up_value(r, P_LEVEL));
+        up_set_value(r, P_PATCH_LEVEL, up_value(r, P_LEVEL));
         up_set_value(r, P_LEVEL, (int16_t)up_def(P_LEVEL));
     }
     r->packed[UP_CAT_AT] = p[6];

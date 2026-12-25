@@ -2,8 +2,8 @@
 import { L, ID, descOf, xdescOf, dstOffered, dlyMode, twinComb, lockKind, lockTarget } from "./layout.js";
 import { longDesc, MATRIX_GROUPS, GROUP_WORD, matrixDstFull } from "./labels.js";
 
-const PID = { 2: ID.P_FREEA, 5: ID.P_PAN, 6: 33, 7: 34, 8: 35, 9: 36, 10: ID.P_LRATE, 11: 13, 21: ID.P_L2RATE, 23: ID.P_TRIM,
-  32: ID.P_E2ATK, 33: ID.P_E2DEC, 34: ID.P_E2SUS, 35: ID.P_E2REL, 36: ID.P_E2FLT, 38: 46, 46: ID.P_FREEC, 47: ID.P_ATK, 48: ID.P_DEC, 49: ID.P_SUS, 50: ID.P_REL, 51: ID.P_CUT2, 52: ID.P_RES2, 53: ID.P_DRV2, 54: ID.P_BLEND };
+const PID = { 2: ID.P_MF_CUTOFF, 5: ID.P_PAN, 6: 33, 7: 34, 8: 35, 9: 36, 10: ID.P_LRATE, 11: 13, 21: ID.P_L2RATE, 23: ID.P_PATCH_LEVEL,
+  32: ID.P_FE_ATK, 33: ID.P_FE_DEC, 34: ID.P_FE_SUS, 35: ID.P_FE_REL, 36: ID.P_FE_FLT, 38: 46, 46: ID.P_MF_MODE, 47: ID.P_ATK, 48: ID.P_DEC, 49: ID.P_SUS, 50: ID.P_REL, 51: ID.P_TW_CUTOFF, 52: ID.P_TW_RES, 53: ID.P_DA_DRIVE, 54: ID.P_BLEND };
 export const SUB_SLOT = 6;
 export function targetOfDst(d) {
   const M = L.MD;

@@ -12,7 +12,7 @@ export const keyOfSub = (sub) => FORCE_KEYS.find((k) => k.subs.some(([s]) => s =
 export const OLD_KEYS = { edit: "osc1", routing: "routing", filter: "filters", effects: "sends", envelope: "ampenv", lfo: "lfo1", matrix: "matrix", arpseq: "arp", roll: "seq", locks: "seq" };
 
 export const NAMES = { 114: "FILTER ENV DEPTH", 131: "FILTER ENV DEPTH", 14: "LFO 1 DEPTH", 132: "LFO 1 DEPTH", 133: "LFO 2 DEPTH", 117: "LFO 2 DEPTH",
-  143: "DIRT B DRIVE", 147: "TWIN CUTOFF", 150: "TWIN RES", 151: "MULTI FILTER PAN", 152: "FILTER BLEND",
+  143: "DIRT B DRIVE", 147: "TWIN CUTOFF", 150: "TWIN RES", 151: "MULTI FILTER PAN", 152: "ROUTING BLEND",
   109: "PATCH LEVEL", 41: "GLIDE MODE", 27: "KEY TRACK", 130: "KEY TRACK", 16: "AMP", 6: "PITCH", 7: "TIMBRE", 13: "PITCH", 15: "TIMBRE", 149: "PITCH", 148: "OSC 1 PAN",
   161: "OSC 1", 170: "OSC 2", 137: "SUB OSC", 176: "NOISE", 179: "RING", 180: "MULTI FILTER PAN", 181: "TWIN FILTER PAN", 102: "SYNC" };
 

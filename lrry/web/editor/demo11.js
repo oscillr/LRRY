@@ -16,7 +16,7 @@ export function seedDemo(m) {
   m.demoTwin = true;
   const srcNames = L.TP[49].names, dstNames = L.TP[50].names;
   const demoX = {
-    0: { X_AMPSAT: 12, X_E2BLND: 10, X_E2DRV: 6, X_E2RES: 14, X_CYTW: 8, X_CYPAN: 10, X_CYPIT: 0, X_L1LVL: 100, X_L2TWR: 6, X_L2MOD: 0, X_L2BLND: 8, X_L2LVL: 127, X_ENV2: 20, X_LFO1: 5, X_LFO2: 8, X_KTRK2: 0 },
+    0: { X_AMPSAT: 12, X_FE_BLND: 10, X_FE_DRV: 6, X_FE_MF_RES: 14, X_CYTW: 8, X_CYPAN: 10, X_CYPIT: 0, X_L1LVL: 100, X_L2TWR: 6, X_L2MOD: 0, X_L2BLND: 8, X_L2LVL: 127, X_TW_FE: 20, X_TW_LFO1: 5, X_TW_LFO2: 8, X_TW_KTRK: 0 },
   };
   m.parts.forEach((q, p) => {
     q.x = xDefaults().map((d, i) => q.x?.[i] ?? d);
@@ -25,7 +25,7 @@ export function seedDemo(m) {
   });
   const depths = { 0: { 7: 12, 114: 24, 13: 5, 14: 6, 15: 10 } };
   m.parts.forEach((q, p) => { for (const [id, v] of Object.entries(depths[p])) q.p[+id] = v; });
-  const matrix = [[["MODW", "CUT", 32], ["AT", "SHP", 20], ["VEL", "FRES", -14], ["LFO1", "PITCH", 7], ["ENV2", "SAT", 24], ["LFO2", "PAN", 12], ["KEY", "SHP", -8]]];
+  const matrix = [[["MODW", "MFCUT", 32], ["AT", "TIMBRE", 20], ["VEL", "MFRES", -14], ["LFO1", "PITCH", 7], ["FENV", "SAT", 24], ["LFO2", "PAN", 12], ["KEY", "TIMBRE", -8]]];
   m.parts.forEach((q) => { for (let k = 0; k < 8; k++) { q.p[49 + 3 * k] = 0; q.p[50 + 3 * k] = 0; q.p[51 + 3 * k] = 0; } });
   matrix.forEach((rows, p) => rows.forEach(([s, d, a], k) => {
     const si = idx(srcNames, s), di = idx(dstNames, d), q = m.parts[p].p;
@@ -33,7 +33,7 @@ export function seedDemo(m) {
   }));
   m.parts.forEach((q) => preselectMatrix(q.p));
   m.motion = [
-    { track: 0, step: 4, tid: ID.P_FREEA, v: 52, lock: true },
+    { track: 0, step: 4, tid: ID.P_MF_CUTOFF, v: 52, lock: true },
     { track: 0, step: 8, tid: ID.P_PAN, v: -32, lock: true },
     { track: 0, step: 12, tid: 192 + 56, v: 16, lock: true },
     { track: 0, step: 0, tid: 46, v: 20, lock: false },

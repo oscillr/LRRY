@@ -12,7 +12,7 @@ enum { LD_OFF, LD_SOFT, LD_HARD, LD_FOLD, LD_FUZZ, LD_CRUSH };
 
 enum { LO_END, LO_FA, LO_FB, LO_DA, LO_DB, LO_ADD, LO_SET, LO_HALF, LO_THIRD };
 enum { LY_DRIVEIN, LY_SANDWICH, LY_CROSS, LY_LANES, LY_FLTDIRT, LY_CHAIN, LY_3P1, LY_3FLT, LY_FOUR, LRRY_NLAYOUT };
-static const uint8_t LRRY_LAYOUT[LRRY_NLAYOUT][34] = {
+static const uint8_t LRRY_ROUTING[LRRY_NLAYOUT][34] = {
     [LY_DRIVEIN]  = {LO_DA, 0, 0, LO_FA, 0, 0, LO_DB, 1, 1, LO_FB, 1, 1},
     [LY_SANDWICH] = {LO_DA, 0, 0, LO_FA, 0, 0, LO_ADD, 1, 0, LO_FB, 1, 1, LO_DB, 1, 1},
     [LY_CROSS]    = {LO_DA, 0, 0, LO_FA, 0, 0, LO_FB, 1, 1, LO_DB, 1, 1},
@@ -123,6 +123,7 @@ typedef struct {
     int32_t sub_gp[2];
     uint8_t sub_gp_ok;
     int32_t sub_lv;
+    int32_t sub_bp[3];
     int32_t dcb[2][4];
     int32_t dry[2][CTL];
     int32_t bk[2];
@@ -138,12 +139,12 @@ typedef struct {
     uint32_t m_ema;
     uint8_t m_core, m_pad[3];
 #endif
-#if defined(LRRY_BENCH) && LRRY_BENCH
+#if defined(LRRY_VAGE) && LRRY_VAGE
     uint16_t b_fm, b_im;
     uint32_t b_ts[4];
 #endif
 } lrry_vs_t;
-#if defined(LRRY_BENCH) && LRRY_BENCH
+#if defined(LRRY_VAGE) && LRRY_VAGE
 #define LRRY_VP_MISS(V, f) ((V)->f++)
 #else
 #define LRRY_VP_MISS(V, f) ((void)0)
@@ -157,7 +158,7 @@ lrry_fp_t lrry_fp[16];
 volatile uint32_t lrry_fp_n, lrry_fp_arm;
 const void *volatile lrry_fp_v;
 #endif
-#if defined(LRRY_BENCH) && LRRY_BENCH && defined(LRRY_TWOCORE) && LRRY_TWOCORE
+#if defined(LRRY_VAGE) && LRRY_VAGE && defined(LRRY_TWOCORE) && LRRY_TWOCORE
 #define LRRY_VST(V, k) ((V)->b_ts[k] = TC_TICKS())
 #else
 #define LRRY_VST(V, k) ((void)0)
@@ -268,8 +269,10 @@ static inline int32_t lrry_fa_tick(const lrry_svfc_t *c, lrry_svfs_t *s, int32_t
 static inline void lrry_lad_coef(lrry_ladc_t *c, int32_t pos_q8, int32_t res)
 {
     uint32_t g = lt_g(pos_q8);
-    c->G = (int32_t)lrry_q31(((uint64_t)g * lt_recip31((1u << 28) + g)) >> 28);
-    c->k = res * 16401408;
+    int32_t fg, fk;
+    lt_lad_fix(pos_q8, res, &fg, &fk);
+    c->G = (int32_t)lrry_q31((lrry_q31(((uint64_t)g * lt_recip31((1u << 28) + g)) >> 28) * (uint64_t)fg) >> 14);
+    c->k = (int32_t)(((int64_t)(res * 16401408) * fk) >> 14);
 }
 static inline int32_t lrry_lad_tick(const lrry_ladc_t *c, int32_t *st, int32_t *y4, int32_t in)
 {
@@ -308,8 +311,22 @@ LK_COMB_INL int32_t lk_comb_tick(int16_t rdv, int16_t *wr, int32_t *lp, int32_t 
     return lt_softclip(out);
 }
 
+LK_COMB_INL int64_t lk_comb_side(const int16_t *r, const int16_t *q, int16_t *wr, uint32_t cf, int32_t *lp, int32_t damp, int32_t fbk, int64_t fa, int64_t fs, int ramp, uint32_t run, int32_t *X)
+{
+    int32_t l = *lp, c1 = (int32_t)cf, c0 = 256 - (int32_t)cf, *const e = X + run;
+    for (; X != e; X++, r++, q++, wr++) {
+        if (ramp) {
+            fa += fs;
+            fbk = (int32_t)(fa >> CTL_LOG2);
+        }
+        *X = lk_comb_tick((int16_t)(((int32_t)*r * c0 + (int32_t)*q * c1) >> 8), wr, &l, damp, fbk, *X);
+    }
+    *lp = l;
+    return fa;
+}
+
 #define LK_BK_A 45893412
-#define LK_BK_K0 (16 * 16401408)
+#define LK_BK_R0 16
 #define LK_BK(lp, a, t) ((lp) += LRRY_MULH((t) - (lp), (a)) * 2)
 #define LK_BK_DONE(lp) do { if ((lp) > -64 && (lp) < 64) (lp) = 0; } while (0)
 static inline int32_t lk_bk_a(uint32_t g_q28)
@@ -354,10 +371,10 @@ static inline int32_t lrry_fold_F(int32_t x)
     int32_t u = (int32_t)(((uint32_t)(x + 16384)) & 0xFFFFu) - 32768;
     return 16384 * u - ((u * (u < 0 ? -u : u)) >> 1);
 }
-static inline int32_t lrry_fold_aa(int32_t v, int32_t *s, int32_t *p)
+static inline int32_t lrry_fold_aa(int32_t v, int32_t *s, int32_t *p, int32_t ch)
 {
     int32_t x = v >> 8, F = lrry_fold_F(x), x0 = s[0], d = x - x0, y;
-    if (!*p) {
+    if (!(*p & ch)) {
         y = lrry_dirt_shape(LD_FOLD, v, 24);
     } else if (d > 1 || d < -1) {
         y = (F - s[1]) / d;
@@ -367,7 +384,7 @@ static inline int32_t lrry_fold_aa(int32_t v, int32_t *s, int32_t *p)
     }
     s[0] = x;
     s[1] = F;
-    *p = 1;
+    *p |= ch;
     return y;
 }
 static inline void lrry_dirt_pair(int ty, int32_t gq24, int bits, int32_t *l, int32_t *r)
@@ -405,14 +422,14 @@ static inline int32_t lrry_saw(uint32_t p, uint32_t inc, uint64_t inv) { return 
 static inline int32_t lrry_pulse(uint32_t p, uint32_t inc, uint64_t inv, uint32_t pw) { return (p < pw ? LRRY_FS - 1 : -LRRY_FS) + lrry_blep(p, inc, inv) - lrry_blep(p - pw, inc, inv); }
 static inline int32_t lrry_subw(uint32_t w, uint32_t p, uint32_t inc, uint64_t inv)
 {
-    if (w == 1u) { int32_t x = (int32_t)(p + 0x40000000u); x = x < 0 ? -x - 1 : x; return (x >> 7) - LRRY_FS + 1; }
+    if (w == 1u) { int32_t x = (int32_t)(p + 0x40000000u); x = x < 0 ? ~x : x; return (x >> 7) - LRRY_FS + 1; }
     if (w == 2u)
         return lrry_pulse(p + 0x80000000u, inc, inv, 0x80000000u);
     if (w == 3u)
         return (int32_t)(((int64_t)lrry_pulse(p + 0x40000000u, inc, inv, 0x40000000u) * 2) / 3) + LRRY_FS / 3;
     return lt_sin(p);
 }
-static inline int32_t lrry_tri(uint32_t p) { int32_t x = (int32_t)(p + 0x40000000u); x = x < 0 ? -x - 1 : x; return (x >> 7) - LRRY_FS + 1; }
+static inline int32_t lrry_tri(uint32_t p) { int32_t x = (int32_t)(p + 0x40000000u); x = x < 0 ? ~x : x; return (x >> 7) - LRRY_FS + 1; }
 
 static inline void lrry_state_clear(lrry_vs_t *s, uint32_t note)
 {
@@ -713,15 +730,6 @@ LK_INL int32_t lk_fa_tick(const lrry_svfc_t *c, lrry_svfs_t *s, int32_t in, int 
         return v2 >> 3;
     return (int32_t)(((int64_t)wx * x + (int64_t)wb * (LRRY_MULH(v1, c->k) * 4) + (int64_t)wl * v2) >> 10) >> 3;
 }
-LK_INL int32_t lk_fa_tick_nx(const lrry_svfc_t *c, lrry_svfs_t *s, int32_t in, int32_t wb, int32_t wl)
-{
-    int32_t x = in * 8, v3 = x - s->ic2, v1, v2;
-    v1 = (LRRY_MULH(c->a1, s->ic1) + LRRY_MULH(c->a2, v3)) * 2;
-    v2 = s->ic2 + (LRRY_MULH(c->a2, s->ic1) + LRRY_MULH(c->a3, v3)) * 2;
-    s->ic1 = lk_stc(v1, s->ic1);
-    s->ic2 = lk_stc(v2, s->ic2);
-    return (int32_t)(((int64_t)wb * (LRRY_MULH(v1, c->k) * 4) + (int64_t)wl * v2) >> 10) >> 3;
-}
 LK_INL int32_t lk_svf_tick(const lrry_svfc_t *c, lrry_svfs_t *s, int32_t in, int mode)
 {
     int32_t x = in * 8, v3 = x - s->ic2, v1, v2, out;
@@ -753,57 +761,112 @@ LK_INL int32_t lk_lad_tick(const lrry_ladc_t *c, int32_t *st, int32_t *y4, int32
     *y4 = y;
     return lt_softclip(y >> 3);
 }
-LK_INL void lrry_fa_pass(const lrry_svfc_t *c, lrry_svfs_t *sL, lrry_svfs_t *sR, int lp, int32_t fax, int32_t fab, int32_t fal, int32_t fdx, int32_t fdb, int32_t fdl, uint32_t n, int32_t *L, int32_t *R)
+#define LK_OUT(t) ((uint32_t)(t) + (uint32_t)LK_STB)
+#define LK_IN(o) (((o) >> 30) == 0u)
+enum { LK_LP, LK_BP, LK_HP, LK_NOTCH, LK_NX, LK_MODE, LK_RAMP };
+LK_INL void lk_svf_side(const lrry_svfc_t *c, lrry_svfs_t *s, int kind, int32_t fax, int32_t fab, int32_t fal, int32_t fdx, int32_t fdb, int32_t fdl, uint32_t n, int32_t *X)
 {
-    lrry_svfs_t l = *sL, r = *sR;
-    uint32_t i;
-    if (lp) {
-        for (i = 0; i < n; i++) {
-            L[i] = lk_fa_tick(c, &l, L[i], 1, 0, 0, 0);
-            R[i] = lk_fa_tick(c, &r, R[i], 1, 0, 0, 0);
-        }
-    } else if (!(fdx | fdb | fdl)) {
-        int32_t wx = fax >> 5, wb = fab >> 5, wl = fal >> 5;
-        if (!wx)
-            for (i = 0; i < n; i++) {
-                L[i] = lk_fa_tick_nx(c, &l, L[i], wb, wl);
-                R[i] = lk_fa_tick_nx(c, &r, R[i], wb, wl);
-            }
-        else
-            for (i = 0; i < n; i++) {
-                L[i] = lk_fa_tick(c, &l, L[i], 0, wx, wb, wl);
-                R[i] = lk_fa_tick(c, &r, R[i], 0, wx, wb, wl);
-            }
-    } else {
-        for (i = 0; i < n; i++) {
-            int32_t wx, wb, wl;
+    const int32_t a1 = c->a1, a2 = c->a2, a3 = c->a3, ck = c->k;
+    int32_t i1 = s->ic1, i2 = s->ic2, *const e = X + n;
+    int32_t wx = fax >> 5, wb = fab >> 5, wl = fal >> 5;
+    for (; X != e; X++) {
+        int32_t x = *X * 8, v3 = x - i2, v1, v2, t1, t2, out;
+        v1 = (LRRY_MULH(a1, i1) + LRRY_MULH(a2, v3)) * 2;
+        v2 = i2 + (LRRY_MULH(a2, i1) + LRRY_MULH(a3, v3)) * 2;
+        t1 = (int32_t)(2u * (uint32_t)v1 - (uint32_t)i1);
+        t2 = (int32_t)(2u * (uint32_t)v2 - (uint32_t)i2);
+        if (__builtin_expect(!LK_IN(LK_OUT(x) | LK_OUT(t1) | LK_OUT(t2)), 0))
+            break;
+        i1 = t1;
+        i2 = t2;
+        if (kind == LK_RAMP) {
             fax += fdx; fab += fdb; fal += fdl;
             wx = fax >> 5; wb = fab >> 5; wl = fal >> 5;
-            L[i] = lk_fa_tick(c, &l, L[i], 0, wx, wb, wl);
-            R[i] = lk_fa_tick(c, &r, R[i], 0, wx, wb, wl);
         }
+        switch (kind) {
+        case LK_LP: out = v2; break;
+        case LK_BP: out = v1; break;
+        case LK_HP: out = x - LRRY_MULH(v1, ck) * 4 - v2; break;
+        case LK_NOTCH: out = x - LRRY_MULH(v1, ck) * 4; break;
+        case LK_NX: out = (int32_t)(((int64_t)wb * (LRRY_MULH(v1, ck) * 4) + (int64_t)wl * v2) >> 10); break;
+        default: out = (int32_t)(((int64_t)wx * x + (int64_t)wb * (LRRY_MULH(v1, ck) * 4) + (int64_t)wl * v2) >> 10);
+        }
+        *X = out >> 3;
     }
-    *sL = l;
-    *sR = r;
+    s->ic1 = i1;
+    s->ic2 = i2;
+    for (; X != e; X++) {
+        if (kind == LK_RAMP) {
+            fax += fdx; fab += fdb; fal += fdl;
+            wx = fax >> 5; wb = fab >> 5; wl = fal >> 5;
+        }
+        *X = kind == LK_LP ? lk_fa_tick(c, s, *X, 1, 0, 0, 0) : kind >= LK_NX ? lk_fa_tick(c, s, *X, 0, wx, wb, wl) : lk_svf_tick(c, s, *X, kind == LK_BP ? LF_BP : kind == LK_HP ? LF_HP : LF_NOTCH);
+    }
 }
-#define LK_FB_SVF_LOOP(MODE) do { \
-        lrry_svfs_t l = *sL, r = *sR; \
-        uint32_t i; \
-        for (i = 0; i < n; i++) { \
-            L[i] = lk_svf_tick(c, &l, L[i], MODE); \
-            R[i] = lk_svf_tick(c, &r, R[i], MODE); \
-        } \
-        *sL = l; \
-        *sR = r; \
-    } while (0)
+LK_INL void lrry_fa_pass(const lrry_svfc_t *c, lrry_svfs_t *sL, lrry_svfs_t *sR, int lp, int32_t fax, int32_t fab, int32_t fal, int32_t fdx, int32_t fdb, int32_t fdl, uint32_t n, int32_t *L, int32_t *R)
+{
+    uint32_t d;
+    for (d = 0; d < 2u; d++) {
+        lrry_svfs_t *s = d ? sR : sL;
+        int32_t *X = d ? R : L;
+        if (lp)
+            lk_svf_side(c, s, LK_LP, 0, 0, 0, 0, 0, 0, n, X);
+        else if (fdx | fdb | fdl)
+            lk_svf_side(c, s, LK_RAMP, fax, fab, fal, fdx, fdb, fdl, n, X);
+        else if (fax >> 5)
+            lk_svf_side(c, s, LK_MODE, fax, fab, fal, 0, 0, 0, n, X);
+        else
+            lk_svf_side(c, s, LK_NX, fax, fab, fal, 0, 0, 0, n, X);
+    }
+}
 LK_INL void lrry_fb_svf(const lrry_svfc_t *c, lrry_svfs_t *sL, lrry_svfs_t *sR, int mode, uint32_t n, int32_t *L, int32_t *R)
 {
-    switch (mode) {
-    case LF_BP: LK_FB_SVF_LOOP(LF_BP); break;
-    case LF_HP: LK_FB_SVF_LOOP(LF_HP); break;
-    case LF_NOTCH: LK_FB_SVF_LOOP(LF_NOTCH); break;
-    default: LK_FB_SVF_LOOP(LF_LP); break;
+    uint32_t d;
+    for (d = 0; d < 2u; d++) {
+        lrry_svfs_t *s = d ? sR : sL;
+        int32_t *X = d ? R : L;
+        switch (mode) {
+        case LF_BP: lk_svf_side(c, s, LK_BP, 0, 0, 0, 0, 0, 0, n, X); break;
+        case LF_HP: lk_svf_side(c, s, LK_HP, 0, 0, 0, 0, 0, 0, n, X); break;
+        case LF_NOTCH: lk_svf_side(c, s, LK_NOTCH, 0, 0, 0, 0, 0, 0, n, X); break;
+        default: lk_svf_side(c, s, LK_LP, 0, 0, 0, 0, 0, 0, n, X); break;
+        }
     }
+}
+LK_INL void lk_lad_side(const lrry_ladc_t *c, int32_t *st, int32_t *y4, int bk, int32_t *bs, int32_t ba, int32_t amt, uint32_t n, int32_t *X)
+{
+    const int32_t G = c->G, ck = c->k;
+    int32_t s0 = st[0], s1 = st[1], s2 = st[2], s3 = st[3], yl = *y4, bl = bk ? *bs : 0, *const e = X + n;
+    for (; X != e; X++) {
+        int32_t in = *X, y, v, t0, t1, t2, t3;
+        y = lt_softclip((in * 8 - LRRY_MULH(yl, ck) * 8) >> 3) * 8;
+        v = LRRY_MULH(y - s0, G) * 2; y = s0 + v; t0 = y + v;
+        v = LRRY_MULH(y - s1, G) * 2; y = s1 + v; t1 = y + v;
+        v = LRRY_MULH(y - s2, G) * 2; y = s2 + v; t2 = y + v;
+        v = LRRY_MULH(y - s3, G) * 2; y = s3 + v; t3 = y + v;
+        if (__builtin_expect(!LK_IN(LK_OUT(t0) | LK_OUT(t1) | LK_OUT(t2) | LK_OUT(t3)), 0))
+            break;
+        s0 = t0; s1 = t1; s2 = t2; s3 = t3;
+        yl = y;
+        y = lt_softclip(y >> 3);
+        if (bk) {
+            LK_BK(bl, ba, LRRY_MULH(in - y, amt) * 2);
+            y += bl;
+        }
+        *X = y;
+    }
+    st[0] = s0; st[1] = s1; st[2] = s2; st[3] = s3;
+    *y4 = yl;
+    for (; X != e; X++) {
+        int32_t in = *X, y = lk_lad_tick(c, st, y4, in);
+        if (bk) {
+            LK_BK(bl, ba, LRRY_MULH(in - y, amt) * 2);
+            y += bl;
+        }
+        *X = y;
+    }
+    if (bk)
+        *bs = bl;
 }
 #define LRRY_DCB_SH 9
 LK_INL void lrry_dcb_tick(int32_t *st, int32_t *x)
@@ -833,8 +896,8 @@ LK_INL void lrry_dirt_pass(int ty, int32_t gq24, int bits, int32_t lvl, uint32_t
     for (i = 0; i < n; i++) {
         int32_t l, r;
         if (ty == LD_FOLD) {
-            l = lrry_fold_aa(lrry_drive_mul(L[i], gq24), fo, fo + 4);
-            r = lrry_fold_aa(lrry_drive_mul(R[i], gq24), fo + 2, fo + 4);
+            l = lrry_fold_aa(lrry_drive_mul(L[i], gq24), fo, fo + 4, 1);
+            r = lrry_fold_aa(lrry_drive_mul(R[i], gq24), fo + 2, fo + 4, 2);
             if (bk) {
                 LK_BK(bl, LK_BK_A, bon ? L[i] - l : 0);
                 LK_BK(br, LK_BK_A, bon ? R[i] - r : 0);
@@ -872,8 +935,8 @@ LK_INL void lrry_dirt_ramp_t(int ty, int32_t g0, int32_t g1, int bits, int32_t v
         ga += gs; va += vs;
         g = (int32_t)(ga >> CTL_LOG2); v = (int32_t)(va >> CTL_LOG2);
         if (ty == LD_FOLD) {
-            l = lrry_fold_aa(lrry_drive_mul(L[i], g), fo, fo + 4);
-            r = lrry_fold_aa(lrry_drive_mul(R[i], g), fo + 2, fo + 4);
+            l = lrry_fold_aa(lrry_drive_mul(L[i], g), fo, fo + 4, 1);
+            r = lrry_fold_aa(lrry_drive_mul(R[i], g), fo + 2, fo + 4, 2);
             if (bk) {
                 LK_BK(bl, LK_BK_A, bon ? L[i] - l : 0);
                 LK_BK(br, LK_BK_A, bon ? R[i] - r : 0);
@@ -934,7 +997,10 @@ LK_INL uint64_t lk_inv(lrry_vs_t *V, uint32_t slot, uint32_t x)
 
 static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_t *V, int32_t sub_g, uint32_t incs, uint64_t sub_inv, int32_t sub_on, int64_t *sacc, const int32_t *sstep, uint32_t n, int32_t *aL, int32_t *aR, int32_t *bL, int32_t *bR)
 {
-    const int32_t ga = P->sub_ab[0], gb = P->sub_ab[1], gc = P->sub_c, two = gb != 0 || gc != 0;
+    int32_t ga = V->sub_bp[0], gb = V->sub_bp[1], gc = V->sub_bp[2];
+    const int32_t da = (P->sub_ab[0] - ga) >> CTL_LOG2, db = (P->sub_ab[1] - gb) >> CTL_LOG2, dc = (P->sub_c - gc) >> CTL_LOG2;
+    const int32_t c_on = (P->sub_c | gc) != 0, two = (P->sub_ab[1] | gb) != 0 || c_on;
+    V->sub_bp[0] = P->sub_ab[0]; V->sub_bp[1] = P->sub_ab[1]; V->sub_bp[2] = P->sub_c;
     int32_t *cL = V->dry[0], *cR = V->dry[1];
     uint32_t ph = V->sub_ph, i;
     int32_t v, gr[CTL];
@@ -963,8 +1029,8 @@ static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_
             acc0 += st0; \
             acc1 += st1; \
             { int32_t sl = MUL_Q28(v, (int32_t)(acc0 >> CTL_LOG2)), sr = MUL_Q28(v, (int32_t)(acc1 >> CTL_LOG2)); \
-              if (two) { aL[i] += MUL_Q28(sl, ga); aR[i] += MUL_Q28(sr, ga); bL[i] += MUL_Q28(sl, gb); bR[i] += MUL_Q28(sr, gb); \
-                         if (gc) { cL[i] = MUL_Q28(sl, gc); cR[i] = MUL_Q28(sr, gc); } } \
+              if (two) { ga += da; gb += db; gc += dc; aL[i] += MUL_Q28(sl, ga); aR[i] += MUL_Q28(sr, ga); bL[i] += MUL_Q28(sl, gb); bR[i] += MUL_Q28(sr, gb); \
+                         if (c_on) { cL[i] = MUL_Q28(sl, gc); cR[i] = MUL_Q28(sr, gc); } } \
               else { aL[i] += sl; aR[i] += sr; } } \
         } \
     else \
@@ -972,8 +1038,8 @@ static __attribute__((noinline)) void lrry_sub_pass(const lrry_pp_t *P, lrry_vs_
             v = (WAVE_EXPR); \
             v = MUL_Q28(MUL_Q28(v, gr[i]), LRRY_SGQ); \
             ph += incs; \
-            if (two) { int32_t va = MUL_Q28(v, ga), vb = MUL_Q28(v, gb); aL[i] += va; aR[i] += va; bL[i] += vb; bR[i] += vb; \
-                       if (gc) cL[i] = cR[i] = MUL_Q28(v, gc); } \
+            if (two) { ga += da; gb += db; gc += dc; int32_t va = MUL_Q28(v, ga), vb = MUL_Q28(v, gb); aL[i] += va; aR[i] += va; bL[i] += vb; bR[i] += vb; \
+                       if (c_on) cL[i] = cR[i] = MUL_Q28(v, gc); } \
             else { aL[i] += v; aR[i] += v; } \
         }
 #define LK_PULSEB(p, pw) (((p) < (pw) ? LRRY_FS - 1 : -LRRY_FS) + lrry_blep_b((p), &bb) - lrry_blep_b((p) - (pw), &bb))
@@ -1047,6 +1113,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
         V->sub_gp[0] = P->sub_tg[0];
         V->sub_gp[1] = P->sub_tg[1];
         V->sub_lv = sub_g;
+        V->sub_bp[0] = P->sub_ab[0]; V->sub_bp[1] = P->sub_ab[1]; V->sub_bp[2] = P->sub_c;
         V->sub_gp_ok = 1;
     }
     sub_on = (P->sub_tg[0] ^ LRRY_ONE) | (P->sub_tg[1] ^ LRRY_ONE) | (V->sub_gp[0] ^ LRRY_ONE) | (V->sub_gp[1] ^ LRRY_ONE);
@@ -1069,7 +1136,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             act[k >> 1][k & 1u] = (t0 | t1 | g0l | g0r) != 0;
         }
     }
-    b_live = fb_on || P->f_serial || (P->sub_ab[1] && P->sub_g);    
+    b_live = fb_on || P->f_serial || ((P->sub_ab[1] | V->sub_bp[1]) && P->sub_g);    
     for (s = 0; s < LS_N; s++)
         b_live |= act[s][1];
     ring_on = act[LS_RING][0] | act[LS_RING][1];
@@ -1278,12 +1345,12 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
             bL[i] = bR[i] = 0;
         b_init = 1;
     }
-    if ((sub_g | V->sub_lv) && P->sub_ab[1] && !b_init) {
+    if ((sub_g | V->sub_lv) && (P->sub_ab[1] | V->sub_bp[1]) && !b_init) {
         for (i = 0; i < n; i++)
             bL[i] = bR[i] = 0;
         b_init = 1;
     }
-    const int sub_cl = (sub_g | V->sub_lv) && P->sub_c;
+    const int sub_cl = (sub_g | V->sub_lv) && (P->sub_c | V->sub_bp[2]);
     if (sub_g | V->sub_lv)
         lrry_sub_pass(P, V, sub_g, C->incs, sub_inv, sub_on, sacc, sstep, n, aL, aR, bL, bR);
     if (sub_cl)
@@ -1297,7 +1364,7 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
     {
         int32_t *BL[4] = {aL, bL, os[0], os[1]}, *BR[4] = {aR, bR, orr[0], orr[1]};
         uint8_t live[4] = {1, (uint8_t)b_init, 0, 0};
-        const uint8_t *op = LRRY_LAYOUT[P->layout < LRRY_NLAYOUT ? P->layout : 0];
+        const uint8_t *op = LRRY_ROUTING[P->layout < LRRY_NLAYOUT ? P->layout : 0];
         uint32_t d, sr;
         for (; *op; op += 3) {
             d = op[1]; sr = op[2];
@@ -1366,38 +1433,17 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                     if (P->fb_kind == LB_SVF) {
                         lrry_fb_svf(&cb, &V->fb[0], &V->fb[1], P->fb_mode, n, XL, XR);
                     } else if (P->fb_kind == LB_LADDER) {
-                        int32_t l4[4], r4[4], ly0 = V->lad_y[0], ly1 = V->lad_y[1];
-                        for (k = 0; k < 4u; k++) {
-                            l4[k] = V->lad[0][k];
-                            r4[k] = V->lad[1][k];
+                        int32_t ba = P->bguard && lc.k ? lk_bk_a(lt_g(C->pos_b)) : 0;
+                        int32_t a = ba ? ba : LK_BK_A, amt = !ba ? 0 : P->fb_res >= LK_BK_R0 ? 0x7FFFFFFF : P->fb_res * (int32_t)(0x80000000u / LK_BK_R0);
+                        const int bk = ba | V->bk[0] | V->bk[1];
+                        for (k = 0; k < 2u; k++) {
+                            if (bk)
+                                lk_lad_side(&lc, V->lad[k], &V->lad_y[k], 1, &V->bk[k], a, amt, n, k ? XR : XL);
+                            else
+                                lk_lad_side(&lc, V->lad[k], &V->lad_y[k], 0, 0, 0, 0, n, k ? XR : XL);
+                            if (bk && !ba)
+                                LK_BK_DONE(V->bk[k]);
                         }
-                        int32_t bl = V->bk[0], br = V->bk[1], ba = P->bguard && lc.k ? lk_bk_a(lt_g(C->pos_b)) : 0;
-                        if (ba | bl | br) {
-                            int32_t a = ba ? ba : LK_BK_A, amt = !ba ? 0 : lc.k >= LK_BK_K0 ? 0x7FFFFFFF : (int32_t)(((int64_t)lc.k << 31) / LK_BK_K0);
-                            for (i = 0; i < n; i++) {
-                                int32_t xl = XL[i], xr = XR[i], yl = lk_lad_tick(&lc, l4, &ly0, xl), yr = lk_lad_tick(&lc, r4, &ly1, xr);
-                                LK_BK(bl, a, LRRY_MULH(xl - yl, amt) * 2);
-                                LK_BK(br, a, LRRY_MULH(xr - yr, amt) * 2);
-                                XL[i] = yl + bl;
-                                XR[i] = yr + br;
-                            }
-                            if (!ba) {
-                                LK_BK_DONE(bl);
-                                LK_BK_DONE(br);
-                            }
-                            V->bk[0] = bl;
-                            V->bk[1] = br;
-                        } else
-                            for (i = 0; i < n; i++) {
-                                XL[i] = lk_lad_tick(&lc, l4, &ly0, XL[i]);
-                                XR[i] = lk_lad_tick(&lc, r4, &ly1, XR[i]);
-                            }
-                        for (k = 0; k < 4u; k++) {
-                            V->lad[0][k] = l4[k];
-                            V->lad[1][k] = r4[k];
-                        }
-                        V->lad_y[0] = ly0;
-                        V->lad_y[1] = ly1;
                     } else {
                         uint32_t w = V->comb_w, D = (uint32_t)C->comb_d, cf = (uint32_t)C->comb_f & 255u;
                         int32_t lp0 = V->comb_lp[0], lp1 = V->comb_lp[1], damp = P->comb_damp, fbk = V->comb_fb_ok ? V->comb_fb : P->fb_comb_fb;
@@ -1405,39 +1451,24 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                         int32_t bl = V->bk[0], br = V->bk[1], bon = P->bguard && P->fb_comb_fb < 0, bc = bon ? -P->fb_comb_fb : 0;
                         const int bk = bon | bl | br;
                         for (i = 0; i < n;) {
-                            uint32_t rd = w >= D ? w - D : w + LRRY_COMB_LEN - D, run = n - i, t = LRRY_COMB_LEN - w, j;
+                            uint32_t rd = w >= D ? w - D : w + LRRY_COMB_LEN - D, run = n - i, t = LRRY_COMB_LEN - w;
                             int16_t *w0 = line[0] + w, *w1 = line[1] + w, *r0 = line[0] + rd, *r1 = line[1] + rd;
                             const int16_t *q0 = r0 + 1, *q1 = r1 + 1;
                             if (t < run) run = t;
                             t = LRRY_COMB_LEN - rd;
-                            if (cf) {
-                                if (t > 1u) {
-                                    if (t - 1u < run) run = t - 1u;
-                                } else {
-                                    run = 1u;
-                                    q0 = line[0];
-                                    q1 = line[1];
-                                }
-                            } else if (t < run)
-                                run = t;
-                            for (j = 0; j < run; j++) {
-                                if (fs) {
-                                    fa += fs;
-                                    fbk = (int32_t)(fa >> CTL_LOG2);
-                                }
-                                if (cf) {
-                                    XL[i + j] = lk_comb_tick((int16_t)(((int32_t)r0[j] * (256 - cf) + (int32_t)q0[j] * cf) >> 8), &w0[j], &lp0, damp, fbk, XL[i + j]);
-                                    XR[i + j] = lk_comb_tick((int16_t)(((int32_t)r1[j] * (256 - cf) + (int32_t)q1[j] * cf) >> 8), &w1[j], &lp1, damp, fbk, XR[i + j]);
-                                } else {
-                                    XL[i + j] = lk_comb_tick(r0[j], &w0[j], &lp0, damp, fbk, XL[i + j]);
-                                    XR[i + j] = lk_comb_tick(r1[j], &w1[j], &lp1, damp, fbk, XR[i + j]);
-                                }
-                                if (bk) {
-                                    LK_BK(bl, LK_BK_A, LRRY_MULH(XL[i + j], bc) * 2);
-                                    LK_BK(br, LK_BK_A, LRRY_MULH(XR[i + j], bc) * 2);
-                                    XL[i + j] += bl;
-                                    XR[i + j] += br;
-                                }
+                            if (t > 1u) {
+                                if (t - 1u < run) run = t - 1u;
+                            } else {
+                                run = 1u;
+                                q0 = line[0];
+                                q1 = line[1];
+                            }
+                            if (fs) {
+                                (void)lk_comb_side(r0, q0, w0, cf, &lp0, damp, fbk, fa, fs, 1, run, XL + i);
+                                fa = lk_comb_side(r1, q1, w1, cf, &lp1, damp, fbk, fa, fs, 1, run, XR + i);
+                            } else {
+                                (void)lk_comb_side(r0, q0, w0, cf, &lp0, damp, fbk, 0, 0, 0, run, XL + i);
+                                (void)lk_comb_side(r1, q1, w1, cf, &lp1, damp, fbk, 0, 0, 0, run, XR + i);
                             }
                             i += run;
                             w += run;
@@ -1445,6 +1476,12 @@ static __attribute__((noinline)) void lrry_voice(const lrry_pp_t *P, const lrry_
                                 w = 0u;
                         }
                         if (bk) {
+                            for (i = 0; i < n; i++) {
+                                LK_BK(bl, LK_BK_A, LRRY_MULH(XL[i], bc) * 2);
+                                LK_BK(br, LK_BK_A, LRRY_MULH(XR[i], bc) * 2);
+                                XL[i] += bl;
+                                XR[i] += br;
+                            }
                             if (!bon) {
                                 LK_BK_DONE(bl);
                                 LK_BK_DONE(br);

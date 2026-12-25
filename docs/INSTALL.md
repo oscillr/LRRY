@@ -4,9 +4,9 @@
 Stereo-Field Morphing Synthesizer
 by OSCILL/R
 
-> **Install L/RRY at your own risk.** It has been flashed to and run on **one** real FM-1, the author's (it works). The way back to the official firmware (V15 or V16) has worked on that unit and has not been tried on others. The FM-1 has a single-bank layout and there is no known rollback. No warranty. L/RRY is not affiliated with M-VAVE, and M-VAVE's firmware is not distributed here. Read [RECOVERY.md](RECOVERY.md), [KNOWN_LIMITS.md](KNOWN_LIMITS.md) and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) first.
+> **Install L/RRY at your own risk.** L/RRY is developed and tested on one FM-1, the author's, and other people have installed it on theirs. The way back to the official firmware (V15 or V16) has worked for the author. The FM-1 has a single-bank layout and there is no known rollback. No warranty. L/RRY is not affiliated with M-VAVE, and M-VAVE's firmware is not distributed here. Read [RECOVERY.md](RECOVERY.md), [KNOWN_LIMITS.md](KNOWN_LIMITS.md) and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) first.
 >
-> The installer page is <https://oscillr.github.io/LRRY/install/>; the package `lrry-0.3.3-beta.fwsc` is attached to the [release](https://github.com/oscillr/LRRY/releases) (compare its SHA-256 with the `SHA256SUMS` file there). If the page ever shows "L/RRY firmware is not yet released", no package was found and the install flow stays hidden.
+> The installer page is <https://oscillr.github.io/LRRY/install/>; the package `lrry-1.0.fwsc` is attached to the [release](https://github.com/oscillr/LRRY/releases) (compare its SHA-256 with the `SHA256SUMS` file there). If the page ever shows "L/RRY firmware is not yet released", no package was found and the install flow stays hidden.
 
 ## What you need
 - An M-VAVE FM-1.
@@ -26,7 +26,7 @@ The installer page is `lrry/web/install/index.html`.
 
 | Command | File written to `lrry/build/` |
 |---|---|
-| `tools/build.py --release` (recommended) | `lrry-<VERSION>.fwsc` (e.g. `lrry-0.3.3-beta.fwsc`; the version is the `VERSION` file; a 0.x.y test version is named `lrry-<VERSION>-beta.fwsc`), plus a folder `release-<VERSION>/` with the package, the app, `SHA256SUMS`, licences |
+| `tools/build.py --release` (recommended) | `lrry-<VERSION>.fwsc` (e.g. `lrry-1.0.fwsc`; the version is the `VERSION` file; a 0.x.y test version is named `lrry-<VERSION>-beta.fwsc`), plus a folder `release-<VERSION>/` with the package, the app, `SHA256SUMS`, licences |
 | `tools/build.py` (no flag) | the same package, without the release folder |
 
 Every build also writes `lrry-latest.fwsc` (the same file) and `lrry-version.json` next to it.
@@ -66,5 +66,5 @@ If anything stops: replug the cable and press Install again. The device stays in
 3. Choose that file in the card. It is checked in your browser (size and SHA-256 must match the unmodified file; nothing is uploaded).
 4. Press "Back up and return to the official firmware" in the amber RETURN card. The page saves a backup first (if the unit runs L/RRY), then writes the official firmware. All progress shows in that card only, under an amber banner. Keep the cable connected until the card says "Done. The official firmware is back. Switch the unit off and on." Then switch the unit off and on.
 
-Your L/RRY data cannot be opened by the official firmware. This path is the same method as for installing. It has worked on the author's unit about three times; it is untested on other units.
+Your L/RRY data cannot be opened by the official firmware. This path is the same method as for installing. It has worked on the author's unit, with V15 and with V16.
 

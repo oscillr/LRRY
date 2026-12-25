@@ -16,6 +16,27 @@ export function valueFromText(d, text) {
   return Math.min(d.max, Math.max(d.min, Math.round(n)));
 }
 
+let scrolledAt = -1e9;
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("wheel", (e) => { if (!e.defaultPrevented) scrolledAt = e.timeStamp; }, { passive: true });
+export function wheelTurns(input) {
+  let acc = 0;
+  input.addEventListener("wheel", (e) => {
+    if (input.disabled || e.ctrlKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.timeStamp - scrolledAt < 300) return;
+    e.preventDefault();
+    const px = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (acc * px < 0) acc = 0;
+    acc += Math.abs(px) >= 40 ? Math.sign(px) * 40 : px;
+    const n = Math.trunc(acc / 40);
+    if (!n) return;
+    acc -= n * 40;
+    const v = Math.max(+input.min, Math.min(+input.max, +input.value - n));
+    if (v === +input.value) return;
+    input.value = v;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, { passive: false });
+  return input;
+}
 export class Cell {
   constructor(src, opt = {}) {
     this.src = src; this.desc = null; this.opt = opt;
@@ -52,6 +73,7 @@ export class Cell {
       ctl = this.input;
     } else {
       this.input = h("input", { type: "range", min: d.min, max: d.max, step: 1, "aria-label": d.label, oninput: (e) => this.src.set(+e.target.value) });
+      wheelTurns(this.input);
       this.input.addEventListener("pointerdown", (e) => {
         const inp = e.currentTarget; if (e.button || inp.disabled || !inp.closest('.gpage')) return;
         e.preventDefault(); inp.focus(); inp.setPointerCapture(e.pointerId);

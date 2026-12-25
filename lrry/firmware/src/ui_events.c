@@ -25,9 +25,9 @@ static int ev_id_ok(const track_t *t, uint32_t id)
 }
 static void ev_name(const track_t *t, uint32_t id, char *b)
 {
-    const char *pre = id >= P_ATK && id <= P_ED_SHP ? "AMP ENV " : (id >= P_LRATE && id <= P_LD_AMP) || (id >= P_LSYNC && id <= P_LPOL) ? "LFO 1 " :
-                      (id >= P_E2ATK && id <= P_E2REL) || id == P_E2FLT || id == P_E2SHP ? "FILTER ENV " :
-                      (id >= P_L2PIT && id <= P_L2SHP) || (id >= P_L2RATE && id <= P_L2FADE) || (id >= P_L2SYNC && id <= P_L2POL) ? "LFO 2 " : "";
+    const char *pre = id >= P_ATK && id <= P_ED_TIMBRE ? "AMP ENV " : (id >= P_LRATE && id <= P_LD_AMP) || (id >= P_LSYNC && id <= P_LPOL) ? "LFO 1 " :
+                      (id >= P_FE_ATK && id <= P_FE_REL) || id == P_FE_FLT || id == P_FE_TIMBRE ? "FILTER ENV " :
+                      (id >= P_L2PIT && id <= P_L2_TIMBRE) || (id >= P_L2RATE && id <= P_L2FADE) || (id >= P_L2SYNC && id <= P_L2POL) ? "LFO 2 " : "";
     if (ev_sid(id)) {
         str_cpy(b, id == EV_CHANCE ? "CHANCE" : id == EV_RATCH ? "RATCHET" : id == EV_VEL ? "VEL" : "NUDGE", 32);
         return;

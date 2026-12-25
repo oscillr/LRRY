@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0 (2026-12-25)
+
+### New
+- MACRO page: press HOME, then HOME again. Each of the four knobs holds a macro (WIDTH, RES DRIVE, PAN, FILTER SWEEP, OSC MIX or MOVEMENT) or any parameter. SETTINGS > MORPH > MACRO KNOB 1 to 4 picks them, on the unit and in the editor.
+
+### Changed
+- The note number on the screen follows the sound as it plays, with MORPH where it stands, and many sounds play more notes.
+- When MORPH moves to a heavier sound, one held note fades to make room.
+- The LADDER in the TWIN FILTER rings at the cutoff the screen shows.
+- ANALOG WARMTH keeps its colour from one note to a full chord.
+- More headroom: the output is 3 dB lower and loud chords stay clean.
+- SUB BUS and DELAY MIX glide when you turn or modulate them.
+- OCT- and a knob puts a card on its default with MORPH on too.
+- MIDI LEARN and the editor use the names on the unit's screen.
+- The editor's loudness meter follows the patch.
+- FM-1 Big Screen: the buttons and keys pressed on the computer reach the unit.
+- Fixed: clicks on fast DELAY FEEDBACK changes, on two quick ROLLs, at the start of a note with DIRT on FOLD, and in the headphones.
+- Fixed: a quiet thump after the last note and faint ticks at the end of a tail with ANALOG WARMTH.
+- Fixed: the last row of the SETTINGS list, SYSTEM, was cut off.
+- The installer page fits a phone's screen.
+
+### Compatibility
+- Patches, patterns and settings saved with 0.3.3 stay as they are.
+- A patch that uses the LADDER can sound a little different, because the filter now rings where the screen says.
+
+### Known
+- The button lights can dim while a key is held.
+
 ## 0.3.3 beta (2026-12-12)
 
 ### New

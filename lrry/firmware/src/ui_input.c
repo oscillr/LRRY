@@ -545,6 +545,7 @@ static void algo_input(int32_t s)
             m[d] = ' ';
     ui_message(m);
 }
+static void macro_par_knob(uint32_t k, int32_t s);
 static void morph_knob(uint32_t slot, int32_t s)
 {
     int32_t d;
@@ -558,9 +559,19 @@ static void morph_knob(uint32_t slot, int32_t s)
             morph_act(MQ_PITCH, on);
         return;
     }
+    if (cur_page()->graph == GR_MACRO) {
+        static const uint8_t EN[4] = {EN_K1, EN_K2, EN_K3, EN_K4};
+        const uint32_t m = macro_knob_get(slot & 3u);
+        if (m >= MACRO_N) {
+            macro_par_knob(slot & 3u, s);
+            return;
+        }
+        lrry_macro[m] = (int8_t)clamp((int32_t)lrry_macro[m] + accel(EN[slot & 3u], s, 100), -100, 100);
+        return;
+    }
     switch (slot) {
     case 0:
-        lrry_mcut = (int8_t)clamp((int32_t)lrry_mcut + accel(EN_K1, s, 100), -100, 100);
+        lrry_sweep = (int8_t)clamp((int32_t)lrry_sweep + accel(EN_K1, s, 100), -100, 100);
         break;
     case 1:
         if ((d = gesture_det(0, s, 1)) != 0)
@@ -767,13 +778,13 @@ static void midi_knob(uint32_t slot, int32_t steps)
     }
 }
 
-static void scale_knob(uint32_t slot, int32_t steps)
+static void scale_knob(uint32_t slot, uint32_t knob, int32_t steps)
 {
     if (slot == 0u) {
-        int32_t v = clamp((int32_t)param_turn(&SCALE_D, scale_g, accel(EN_K1, steps, 0)), 0, SCALE_D.max);
+        int32_t v = clamp((int32_t)param_turn(&SCALE_D, scale_g, accel(EN_K1 + knob, steps, 0)), 0, SCALE_D.max);
         scale_g = (int16_t)v;
     } else if (slot == 1u) {
-        root_g = (int16_t)clamp((int32_t)param_turn(&ROOT_D, root_g, accel(EN_K1 + 1u, steps, ROOT_D.max - ROOT_D.min)), 0, 11);
+        root_g = (int16_t)clamp((int32_t)param_turn(&ROOT_D, root_g, accel(EN_K1 + knob, steps, ROOT_D.max - ROOT_D.min)), 0, 11);
     } else if (slot == 2u && steps && scale_g) {
         offscale_g = (uint8_t)(steps > 0 ? OS_PLAY : OS_SNAP);
     }
@@ -794,12 +805,77 @@ static int32_t dst_turn(const param_desc_t *d, int32_t was, int32_t v)
     return mod_dst_offered(TSEL, v) ? v : was;
 }
 
-static void edit_param(uint32_t slot, int32_t steps)
+static void param_knob(const page_t *pg, uint32_t slot, uint32_t knob, int32_t steps)
 {
     int16_t *vp;
-    const page_t *pg = cur_page();
     const param_desc_t *d;
     int32_t v;
+    d = page_desc(pg, slot, &vp);
+    if (!d || !vp || d->max == d->min || (d->label && d->label[0] == '-'))
+        return;
+    if (card_hidden_vp(vp))
+        return;
+    int32_t was = *vp;
+    uint32_t bm = 0, bwid = 0;
+    if (vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {
+        bwid = (uint32_t)(vp - TSEL->p);
+        bm = morph_b_mode(bwid);
+    }
+    if (bm == 1u) {
+        int32_t cur = morph_view(bwid);
+        v = param_turn(d, cur, accel(EN_K1 + knob, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
+        if (v != cur) {
+            morph_b_set(bwid, v);
+            if (rec_on(TSEL) && morph_b_say(3u, bwid))
+                ui_message("B: NOT RECORDED");
+        }
+        if (bwid < P_COUNT)
+            ml_knob(TSEL, bwid);
+        return;
+    }
+    v = param_turn(d, *vp, accel(EN_K1 + knob, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
+    if (d->names == N_MDST && pg->scope != SC_GLOBAL)
+        v = dst_turn(d, was, v);
+    if (vp == &TSEL->p[P_TWTYPE])
+        twin_type_set(TSEL, v);
+    else if (vp == &XV(TSEL, X_LINK))
+        twin_link_set(TSEL, v);
+    else
+        *vp = (int16_t)v;
+    if (bm == 2u && v != was && morph_b_say(2u, bwid))
+        ui_message("SAME ON A AND B");
+    if (vp == &song.g[G_DMODE])
+        ui_message(dly_mode_full());
+    if (vp >= TSEL->p && vp < TSEL->p + P_COUNT && mod_is_src((uint32_t)(vp - TSEL->p)) && !*vp) {
+        mod_compact(TSEL);
+        ui.force = 1;
+    }
+    if (vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {
+        motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
+        if (vp < TSEL->p + P_COUNT)
+            ml_knob(TSEL, (uint32_t)(vp - TSEL->p));
+    }
+}
+static void macro_par_knob(uint32_t k, int32_t s)
+{
+    uint32_t slot, ms;
+    const uint8_t keep = mod_ui_slot;
+    const page_t *pg = macro_knob_page(k, &slot, &ms);
+    if (ms < NMSLOT)
+        mod_ui_slot = (uint8_t)ms;
+    if (pg->scope == SC_SCALE)
+        scale_knob(slot, k, s);
+    else if (pg->graph == GR_TEMPO && slot == 0u) {
+        if (s)
+            clock_knob(s);
+    } else
+        param_knob(pg, slot, k, s);
+    mod_ui_slot = keep;
+}
+
+static void edit_param(uint32_t slot, int32_t steps)
+{
+    const page_t *pg = cur_page();
     if (pg->scope == SC_MORPH) {
         morph_knob(slot, steps);
         return;
@@ -811,7 +887,7 @@ static void edit_param(uint32_t slot, int32_t steps)
     }
 #endif
     if (pg->scope == SC_SCALE) {
-        scale_knob(slot, steps);
+        scale_knob(slot, slot, steps);
         return;
     }
     uint32_t knob = slot;
@@ -883,51 +959,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         mod_ui_slot = (uint8_t)clamp((int32_t)mod_ui_slot + (steps > 0 ? 1 : -1), 0, (int32_t)NMSLOT - 1);
         return;
     }
-    d = page_desc(pg, slot, &vp);
-    if (!d || !vp || d->max == d->min || (d->label && d->label[0] == '-'))
-        return;
-    if (card_hidden_vp(vp))
-        return;
-    int32_t was = *vp;
-    uint32_t bm = 0, bwid = 0;
-    if (vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {
-        bwid = (uint32_t)(vp - TSEL->p);
-        bm = morph_b_mode(bwid);
-    }
-    if (bm == 1u) {
-        int32_t cur = morph_view(bwid);
-        v = param_turn(d, cur, accel(EN_K1 + knob, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
-        if (v != cur) {
-            morph_b_set(bwid, v);
-            if (rec_on(TSEL) && morph_b_say(3u, bwid))
-                ui_message("B: NOT RECORDED");
-        }
-        if (bwid < P_COUNT)
-            ml_knob(TSEL, bwid);
-        return;
-    }
-    v = param_turn(d, *vp, accel(EN_K1 + knob, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
-    if (d->names == N_MDST && pg->scope != SC_GLOBAL)
-        v = dst_turn(d, was, v);
-    if (vp == &TSEL->p[P_TWTYPE])
-        twin_type_set(TSEL, v);
-    else if (vp == &XV(TSEL, X_LINK))
-        twin_link_set(TSEL, v);
-    else
-        *vp = (int16_t)v;
-    if (bm == 2u && v != was && morph_b_say(2u, bwid))
-        ui_message("SAME ON A AND B");
-    if (vp == &song.g[G_DMODE])
-        ui_message(dly_mode_full());
-    if (vp >= TSEL->p && vp < TSEL->p + P_COUNT && mod_is_src((uint32_t)(vp - TSEL->p)) && !*vp) {
-        mod_compact(TSEL);
-        ui.force = 1;
-    }
-    if (vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN) {
-        motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
-        if (vp < TSEL->p + P_COUNT)
-            ml_knob(TSEL, (uint32_t)(vp - TSEL->p));
-    }
+    param_knob(pg, slot, knob, steps);
 }
 
 #define KR_QUIET_MS 300u
@@ -979,16 +1011,22 @@ static int reset_desc(const param_desc_t *d, int16_t *vp, track_t *t, const char
         twin_link_set(t, d->def);
     else
         *vp = (int16_t)want;
-    if (t && vp >= t->p && vp < t->p + P_COUNT && morph_view_on()) {
+    if (t && vp >= t->p && vp < t->p + EXT_P_LEN && morph_view_on()) {
         uint32_t id = (uint32_t)(vp - t->p), tries;
         for (tries = 0; tries < 3u; tries++) {
             int32_t shown = morph_view(id);
             if (shown == want)
                 break;
-            *vp = (int16_t)clamp(*vp + (want - shown), d->min, d->max);
+            if (vp == &XV(t, X_LINK))
+                twin_link_set(t, clamp(*vp + (want - shown), d->min, d->max));
+            else
+                *vp = (int16_t)clamp(*vp + (want - shown), d->min, d->max);
         }
         if (morph_view(id) != want && morph_editable(&mph, id, 1)) {
-            *vp = (int16_t)want;
+            if (vp == &XV(t, X_LINK))
+                twin_link_set(t, want);
+            else
+                *vp = (int16_t)want;
             morph_b_set(id, want);
         }
     }
@@ -1005,19 +1043,60 @@ static int reset_say(const char *name)
     (void)name;
     return 1;
 }
+static int scale_reset(uint32_t slot)
+{
+    if (slot == 0u) {
+        scale_g = SCALE_D.def;
+        return reset_say("SCALE");
+    }
+    if (slot == 1u) {
+        root_g = ROOT_D.def;
+        return reset_say("ROOT");
+    }
+    return 0;
+}
+static int param_reset(const page_t *pg, uint32_t k)
+{
+    int16_t *vp;
+    const param_desc_t *d;
+    d = page_desc(pg, k, &vp);
+    if (d && vp && vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN && d->max != d->min && !(d->label && d->label[0] == '-') && !card_hidden_vp(vp) &&
+        morph_b_mode((uint32_t)(vp - TSEL->p)) == 1u) {
+        morph_b_set((uint32_t)(vp - TSEL->p), d->def);
+        return 1;
+    }
+    return reset_desc(d, vp, vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN ? TSEL : 0, 0);
+}
+static int macro_par_reset(uint32_t k)
+{
+    uint32_t slot, ms;
+    int r;
+    const uint8_t keep = mod_ui_slot;
+    const page_t *pg = macro_knob_page(k, &slot, &ms);
+    if (ms < NMSLOT)
+        mod_ui_slot = (uint8_t)ms;
+    r = pg->scope == SC_SCALE ? scale_reset(slot) : param_reset(pg, slot);
+    mod_ui_slot = keep;
+    return r;
+}
 static int knob_reset(uint32_t k)
 {
     const page_t *pg = cur_page();
-    int16_t *vp;
-    const param_desc_t *d;
     if (act_cols())
         return 0;
     switch (pg->scope) {
     case SC_MORPH:
         if (pg->graph == GR_MORPHSET)
             return 0;
+        if (pg->graph == GR_MACRO) {
+            const uint32_t m = macro_knob_get(k & 3u);
+            if (m >= MACRO_N)
+                return macro_par_reset(k & 3u);
+            lrry_macro[m] = 0;
+            return reset_say(MACRO_NAME[m]);
+        }
         if (k == 0u) {
-            lrry_mcut = 0;
+            lrry_sweep = 0;
             return reset_say("FILTER SWEEP");
         }
         if (k == 3u) {
@@ -1026,15 +1105,7 @@ static int knob_reset(uint32_t k)
         }
         return 0;
     case SC_SCALE:
-        if (k == 0u) {
-            scale_g = SCALE_D.def;
-            return reset_say("SCALE");
-        }
-        if (k == 1u) {
-            root_g = ROOT_D.def;
-            return reset_say("ROOT");
-        }
-        return 0;
+        return scale_reset(k);
     case SC_MIDI:
         return 0;
     case SC_STEP:
@@ -1061,13 +1132,7 @@ static int knob_reset(uint32_t k)
         (pg->graph == GR_MOD && k == 0u) ||
         (pg->graph == GR_TEMPO && k == TEMPO_TAP_SLOT) || (pg->scope == SC_MIDI && pg->id[k & 3u] == 0xFFu))
         return 0;
-    d = page_desc(pg, k, &vp);
-    if (d && vp && vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN && d->max != d->min && !(d->label && d->label[0] == '-') && !card_hidden_vp(vp) &&
-        morph_b_mode((uint32_t)(vp - TSEL->p)) == 1u) {
-        morph_b_set((uint32_t)(vp - TSEL->p), d->def);
-        return 1;
-    }
-    return reset_desc(d, vp, vp >= TSEL->p && vp < TSEL->p + EXT_P_LEN ? TSEL : 0, 0);
+    return param_reset(pg, k);
 }
 
 static uint8_t algo_kr;
@@ -1289,7 +1354,7 @@ static void presets_turn(int32_t s)
     uint32_t g = pg->graph;
     if (g == GR_BROWSE) {
         pl_step(EN_PRESET, s);
-    } else if (g == GR_ROLL || g == GR_PATS || g == GR_EVENTS) {
+    } else if (g == GR_PATS) {
     } else if (g != GR_TOOLS) {
         preset_step(s);
     }

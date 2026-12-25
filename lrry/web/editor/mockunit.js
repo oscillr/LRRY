@@ -3,6 +3,7 @@ import { BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc } from "../fm1backup.
 import { PS as PATS, buildPatObject, nslotOf } from "./patslot.js";
 import { checkObject, LRRY_IDS, CAPS_PATCH_RECORDS, PATCH_ID, PATCH_PAGE, PATCH_PAGES, PATCH_MAX } from "./lrrybackup.js";
 import { CMD, v14, rv14, cstr, rstr } from "./proto.js";
+import { PUSH } from "./link.js";
 import { L, ID, X, NX, descOf, xdescOf, xDefaults, clampTo, MSLOT_IDS } from "./layout.js";
 import { dstOfTarget, VIRT_DESC, SUB_SLOT } from "./locks.js";
 import { buildRecord, parseRecord, recordProblem, storeDefaults, FIX as REC_FIX, WORST as REC_WORST, NX as REC_NX } from "./patchrecord.js";
@@ -44,7 +45,9 @@ const MENU = [
   [42, "WIDTH", 1, "%", 0, 200, 100, 5],
   [64, "HISS", 0, ["OFF", "ON"], 0, 1, 1, 5],
 ];
-const TABS = ["DISPLAY", "CONTROL", "AUDIO", "SYSTEM", "MODULES", "MASTER"];
+const TABS = ["DISPLAY", "CONTROL", "AUDIO", "SYSTEM", "MODULES", "MASTER", "MORPH"];
+const MACRO_LIST = [["MACROS", "WIDTH"], ["MACROS", "RES DRIVE"], ["MACROS", "PAN"], ["MACROS", "FILTER SWEEP"], ["MACROS", "OSC MIX"], ["MACROS", "MOVEMENT"], ["MULTI FILTER 1/2", "MULTI CUTOFF"], ["MULTI FILTER 1/2", "MULTI RES"], ["REVERB 2/2", "REVERB MIX"], ["TEMPO", "TEMPO"]];
+for (let k = 0; k < 4; k++) MENU.push([66 + k, `MACRO KNOB ${k + 1}`, 3, MACRO_LIST, 0, MACRO_LIST.length - 1, k, 6]);
 const KEEP = new Set([0, 39, 40]);
 const keepsOnLoad = (id) => KEEP.has(id) || (id >= 17 && id <= 32);
 
@@ -55,7 +58,7 @@ export function defaultPart(old) {
   preselectMatrix(p);
   return { preset: 0, p, x: xDefaults() };
 }
-export const PRESELECT = [["AT", "SAT"], ["AENV", "REV"], ["LFO2", "SPACE"], ["CYCLE", "RAT1"], ["RAND", "PAN"], ["KEY", "AREL"], ["VEL", "AATK"], ["MODW", "VIB"]];
+export const PRESELECT = [["AT", "SAT"], ["AENV", "REV"], ["LFO2", "SPACE"], ["CYCLE", "L1RATE"], ["RAND", "PAN"], ["KEY", "AREL"], ["VEL", "AATK"], ["MODW", "VIB"]];
 export function preselectMatrix(p) {
   const sn = L.TP[ID.P_M1SRC].names, dn = L.TP[ID.P_M1SRC + 1].names, pairs = PRESELECT.map(([s, d]) => [sn.indexOf(s), dn.indexOf(d)]);
   const held = (s, d) => MSLOT_IDS.some(([a, b]) => p[a] === s && p[b] === d);
@@ -67,7 +70,7 @@ export function preselectMatrix(p) {
     p[a] = pairs[next][0]; p[b] = pairs[next][1]; p[c] = 0; next++;
   }
 }
-const storedDesc = (q, id) => (id === ID.P_CUT2 || id === ID.P_RES2 ? L.TP[id] : descOf(q, id));
+const storedDesc = (q, id) => (id === ID.P_TW_CUTOFF || id === ID.P_TW_RES ? L.TP[id] : descOf(q, id));
 
 export function unitBrowse() {
   const fb = L.SOUNDS.map(([name, cat], idx) => ({ idx, name, cat }));
@@ -80,7 +83,7 @@ const twRound = (x) => (x < 0 ? -Math.floor(-x + 0.5) : Math.floor(x + 0.5));
 export class MockUnit {
   constructor({ caps = 63, playing = false, version = "L/RRY 0.2.25 bet", seed = true, savedFlags = true, patchRaw = true, scope2 = true, pat32 = false, bypassCap = true, locksCap = true, morphView = false, morphFader = true } = {}) {
     this.nparts = 1;
-    this.morphFader = morphFader; this.fader = 0; this.faderOn = false;
+    this.morphFader = morphFader; this.fader = 0; this.faderOn = false; this.loudOn = false;
     this.morphView = morphView; this.shift = [new Map()];
     this.locksCap = locksCap; this.motion = []; this.bypassCap = bypassCap; this.pat32 = pat32; this.scope2 = scope2; this.savedFlags = savedFlags; this.patchRaw = patchRaw; this.prStage = null; this.version = version; this.caps = caps; this.playing = playing;
     this.objs = new Map(); this.log = []; this.fail = null; this.listed = false; this.staged = null; this.settingsSize = 584;
@@ -116,7 +119,7 @@ export class MockUnit {
   info() {
     const s = (t) => [...t].map((c) => c.charCodeAt(0)).concat(0);
     return [...s(this.version), 0, L.P_COUNT, L.G_COUNT, L.NSTEP, L.P_E0, this.nparts, 0, 0x55, 1, 9, 0x4d, 1, 64, 1, 0x42, 1, this.caps,
-      0x46, 1, 8, 0, 0x53, 1, 3, 0x50, 1, 3, 0x4e, 1, this.menu.length, 0x43, 1, 16, ...(this.caps & 16 ? [0x58, 1, this.capacity & 127, this.capacity >> 7] : []), ...(this.patchRaw ? [0x5a, 1, 1] : []), ...(this.scope2 ? [0x59, 1, NX] : []), ...(this.locksCap ? [0x4c, 1, 3, 0x41, 1, 0, 1] : []), ...(this.bypassCap ? [0x5b, 1, 1] : []), ...(this.morphView ? [0x4f, 1, 1] : []), ...(this.morphFader ? [0x5c, 1, 1] : [])];
+      0x46, 1, 8, 0, 0x53, 1, 3, 0x50, 1, 3, 0x4e, 1, this.menu.length, 0x43, 1, 16, ...(this.caps & 16 ? [0x58, 1, this.capacity & 127, this.capacity >> 7] : []), ...(this.patchRaw ? [0x5a, 1, 1] : []), ...(this.scope2 ? [0x59, 1, NX] : []), ...(this.locksCap ? [0x4c, 1, 3, 0x41, 1, 0, 1] : []), ...(this.bypassCap ? [0x5b, 1, 1] : []), ...(this.morphView ? [0x4f, 1, 1] : []), ...(this.morphFader ? [0x5c, 1, 3] : [])];
   }
   shown(t, id) { return this.parts[t].p[id] + (this.morphView ? this.shift[t].get(id) ?? 0 : 0); }
   deviceFader(t, offs) {
@@ -140,6 +143,7 @@ export class MockUnit {
   }
   demoTwinOn(q) { if (this.demoTwin && !q.p[ID.P_TWTYPE]) q.p[ID.P_TWTYPE] = 5; }
   deviceMorph(f) { this.fader = f; if (this.faderOn) this.push(CMD.MORPH_CHANGED, [f]); }
+  deviceLoud(v) { if (this.loudOn) this.push(CMD.LOUD_CHANGED, [v]); }
   deviceSelect(part) { this.selected = part; this.push(CMD.RELOAD, [0, this.parts[part].preset, part]); }
   deviceLoadSlot(slot) { this.edit(CMD.UP_LOAD, [slot]); this.push(CMD.RELOAD, [0, this.parts[this.selected].preset, this.selected]); }
   devicePalette(i) { this.menu.find((m) => m[0] === 0)[6] = i; }
@@ -282,12 +286,17 @@ export class MockUnit {
       case CMD.PATCH_RAW: return this.patchRaw ? this.rawCmd(a) : undefined;
       case CMD.MENU_DESC: {
         const m = this.menu[a[0]]; if (!m) return [a[0], 127];
-        return [a[0], m[0], m[2], ...v14(m[6]), ...v14(m[4]), ...v14(m[5]), ...cstr(m[1]), ...(m[2] === 0 ? m[3].flatMap(cstr) : cstr(m[3])), m[7], ...cstr(TABS[m[7]])];
+        if (a.length === 3) { if (m[2] !== 3) return undefined; const from = rv14(a, 1); return [...a, ...m[3].slice(from, from + 4).flatMap(([p, n], i, r) => [...cstr(i && r[i - 1][0] === p ? "" : p), ...cstr(n)])]; }
+        return [a[0], m[0], m[2], ...v14(m[6]), ...v14(m[4]), ...v14(m[5]), ...cstr(m[1]), ...(m[2] === 0 ? m[3].flatMap(cstr) : m[2] === 3 ? cstr(m[3][m[6]][1]) : cstr(m[3])), m[7], ...cstr(TABS[m[7]])];
       }
       case CMD.MENU_SET: {
         const m = this.menu.find((x) => x[0] === a[0]); if (!m) return [1, a[0], ...v14(rv14(a, 1))];
-        m[6] = Math.min(m[5], Math.max(m[4], rv14(a, 1))); return [0, m[0], ...v14(m[6])];
+        const was = m[6];
+        m[6] = Math.min(m[5], Math.max(m[4], rv14(a, 1)));
+        if (m[2] === 3) for (const o of this.menu) if (o !== m && o[2] === 3 && o[6] === m[6]) o[6] = was;
+        return [0, m[0], ...v14(m[6])];
       }
+      case CMD.LOUD: if (!this.morphFader || a.length !== 1 || a[0] > 1) return undefined; this.loudOn = !!a[0]; return [0];
       case CMD.MORPH: {
         if (!this.morphFader || a.length > 1 || (a.length === 1 && a[0] > 127)) return undefined;
         if (a.length === 1) this.fader = a[0];
@@ -395,16 +404,16 @@ export class MockUnit {
     if (k === X.X_LINK) this.twinLink(q, v, push); else q.x[k] = v;
   }
   twinLink(q, on, push) {
-    const knob = Math.min(Math.max(q.p[ID.P_FREEA], 0), 82), c = q.p[ID.P_CUT2];
+    const knob = Math.min(Math.max(q.p[ID.P_MF_CUTOFF], 0), 82), c = q.p[ID.P_TW_CUTOFF];
     on = on ? 1 : 0;
-    if (on !== (q.x[X.X_LINK] ? 1 : 0) && q.p[ID.P_TWTYPE] !== L.TW.COMB) q.p[ID.P_CUT2] = on ? Math.min(36, Math.max(-36, twRound((c - knob) * 5423 / 4096))) : Math.min(82, Math.max(0, knob + twRound(Math.min(36, Math.max(-36, c)) * 3093 / 4096)));
+    if (on !== (q.x[X.X_LINK] ? 1 : 0) && q.p[ID.P_TWTYPE] !== L.TW.COMB) q.p[ID.P_TW_CUTOFF] = on ? Math.min(36, Math.max(-36, twRound((c - knob) * 5423 / 4096))) : Math.min(82, Math.max(0, knob + twRound(Math.min(36, Math.max(-36, c)) * 3093 / 4096)));
     q.x[X.X_LINK] = on;
-    if (push && this.parts[this.selected] === q) this.push(CMD.CHANGED, [0, ID.P_CUT2, ...v14(q.p[ID.P_CUT2])]);
+    if (push && this.parts[this.selected] === q) this.push(CMD.CHANGED, [0, ID.P_TW_CUTOFF, ...v14(q.p[ID.P_TW_CUTOFF])]);
   }
   twinType(q, type, push) {
     if ((q.p[ID.P_TWTYPE] === L.TW.COMB) !== (type === L.TW.COMB)) {
-      q.p[ID.P_RES2] = 0; q.p[ID.P_CUT2] = type === L.TW.COMB || q.x[X.X_LINK] ? 0 : 82;
-      if (push && this.parts[this.selected] === q) { this.push(CMD.CHANGED, [0, ID.P_RES2, ...v14(0)]); this.push(CMD.CHANGED, [0, ID.P_CUT2, ...v14(q.p[ID.P_CUT2])]); }
+      q.p[ID.P_TW_RES] = 0; q.p[ID.P_TW_CUTOFF] = type === L.TW.COMB || q.x[X.X_LINK] ? 0 : 82;
+      if (push && this.parts[this.selected] === q) { this.push(CMD.CHANGED, [0, ID.P_TW_RES, ...v14(0)]); this.push(CMD.CHANGED, [0, ID.P_TW_CUTOFF, ...v14(q.p[ID.P_TW_CUTOFF])]); }
     }
     q.p[ID.P_TWTYPE] = type;
   }
@@ -464,7 +473,7 @@ export class MockUnit {
 const CATS = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];
 
 export class MockLink {
-  constructor(unit, delay = 0) { this.unit = unit; this.delay = delay; this.onpush = null; this.closed = false; unit.onpush = (c, a) => this.onpush?.(c, a); }
+  constructor(unit, delay = 0) { this.unit = unit; this.delay = delay; this.onpush = null; this.closed = false; unit.onpush = (c, a) => { if (PUSH.has(c)) this.onpush?.(c, a); }; }
   async request(r, opt) {
     if (this.closed) throw new Error("The connection is closed");
     if (this.delay) await new Promise((res) => setTimeout(res, this.delay));

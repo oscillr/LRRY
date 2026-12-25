@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { h, clear, ask } from "./ui_util.js";
-import { Cell } from "./controls.js";
+import { Cell, wheelTurns } from "./controls.js";
 import { xdescOf, X, XW_BASE, slotWhy, partWord, twinWhy, twinX, twinComb } from "./layout.js";
 import { L, ID, valueText, PART_TABS, GLOBAL_TABS, partTabs, SEQ_PARAMS, descOf, gdescOf, ginert, dmdAfterMode, inertReason, dstWhy, dstOffered, dlyMode, pageByTitle, matrixSlots, unusedLabel } from "./layout.js";
 import { Unit } from "./unit.js";
@@ -214,7 +214,7 @@ function unitCell(p, title, id, i, label) {
     return c;
   }
   const c = partCell(p, id, { knob, ...(label ? { label } : {}) });
-  if (id === ID.P_DRV2) return bitsCell(c, bitsOf(X.X_DATYPE));
+  if (id === ID.P_DA_DRIVE) return bitsCell(c, bitsOf(X.X_DATYPE));
   return c;
 }
 const bitsMemo = new WeakMap();
@@ -239,7 +239,7 @@ const PAGE_TIPS = {
   "VOICE 1/2": "How the sound plays its notes.", "VOICE 2/2": "How the sound glides, and its own loudness.",
   "MULTI FILTER 1/2": "The multimode filter.", "MULTI FILTER 2/2": "How far the played key, the FILTER ENV and LFO 1 move the cutoff, and where the filter sits in the stereo picture.",
   "TWIN FILTER": "The second filter, after MULTI FILTER. TYPE OFF leaves it out. LINK ON: its cutoff follows MULTI FILTER's and OFFSET is the distance between them. COMB is a row of peaks tuned to the note.",
-  "TWIN MOD": "How far the played key, the FILTER ENV and the LFOs move TWIN FILTER's cutoff.",
+  "TWIN CUTOFF MOD": "How far the played key, the FILTER ENV and the LFOs move TWIN FILTER's cutoff.",
   "TWIN CHAIN": "ROUTING: how the two filters and the two DIRT units are wired. How the filters are mixed, and where TWIN FILTER sits in the stereo picture.",
   "DIRT A": "The first overload unit. TYPE OFF leaves it out. On CRUSH DRIVE reads BITS.",
   "DIRT B 1/2": "The second overload unit. TYPE OFF leaves it out. Where it sits against DIRT A and the filters: ROUTING on the ROUTING page.",
@@ -740,6 +740,7 @@ function morphCell() {
   const endB = h("button", { type: "button", class: "mend", text: "B", title: "End B: the fader to 127. Edits at the B end are set in B by hand and kept there.", onclick: () => go(127) });
   const fill = h("div", { class: "fill" });
   const input = h("input", { type: "range", min: 0, max: 127, step: 1, "aria-label": "MORPH", oninput: (e) => go(+e.target.value) });
+  wheelTurns(input);
   const val = h("span", { class: "val" }), where = h("em");
   const el = h("div", { class: "cell morphcell", title: "MORPH: the unit's fader from End A (the patch) to End B. Below the B end you hear the blend and your edits change A; at the B end they are set in B." },
     h("span", { class: "lab", text: "MORPH", ondblclick: () => go(0) }), endA, h("div", { class: "slider" }, h("div", { class: "track" }, fill), input), endB,
@@ -758,6 +759,20 @@ function morphCell() {
   upd.col = "head"; app.refreshers.add(upd); upd();
   return el;
 }
+const LOUD_MAX = 120, LOUD_MARK = 84;
+function levelCell(p) {
+  const el = partCell(p, ID.P_PATCH_LEVEL).el, bar = h("div", { class: "loudbar" });
+  const line = h("div", { class: "loud", title: "White line: how loud the patch sounds while you play. Small mark: the level all L/RRY patches are matched to (-18 dB)." }, bar, h("div", { class: "loudmark", style: `left:${(LOUD_MARK / LOUD_MAX) * 100}%` }));
+  el.classList.add("lvl");
+  const upd = () => {
+    const v = app.unit?.loud;
+    if (v == null) { line.remove(); return; }
+    if (line.parentNode !== el) el.append(line);
+    bar.style.width = `${(Math.min(LOUD_MAX, v) / LOUD_MAX) * 100}%`;
+  };
+  app.loudUpd = upd; upd.col = "head"; app.refreshers.add(upd); upd();
+  return el;
+}
 function buildColumn(p) {
   const u = app.unit, part = u.parts[p], col = h("section", { class: "col part", "aria-label": `Part ${p + 1}`, dataset: { part: p } });
   const sel = h("span", { class: "seldot", title: "This is the part the unit has selected (ALGORITHM)" });
@@ -772,7 +787,7 @@ function buildColumn(p) {
       btnCell(
         h("button", { class: "ghost small", text: "Browse...", title: "Browse the unit's 128 patch slots and recall one (the PATCHES tab)", onclick: () => { app.target = p; setGlobalTab("patches", true); } }),
         h("button", { class: "ghost small", text: "Init...", title: "Init patch: the basic sound, every common setting at its default (on the unit: SAVE > TOOLS > INIT SOUND)", onclick: () => initPatch(p) })),
-      partCell(p, ID.P_TRIM).el, (() => { const e = partCell(p, ID.P_PAN).el; e.classList.add("pan"); return e; })(), morphCell()));
+      levelCell(p), (() => { const e = partCell(p, ID.P_PAN).el; e.classList.add("pan"); return e; })(), morphCell()));
   building = prev;
   const head = h("div", { class: "colhead" }, h("div", { class: "rowhead one" }, sel, patch, undoBtn));
   const updUndo = () => { undoBtn.disabled = !app.undo.canUndo(p); }; updUndo.col = "head"; app.refreshers.add(updUndo);
@@ -1075,7 +1090,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { 
 function wire(u) {
   u.isBusy = () => pointerHeld;
   u.on("menu", (items) => { const c = items?.find((m) => m.id === 0); if (c) setPalette(c.value); app.refresh(); })
-    .on("bypass", () => app.refresh()).on("morph", () => app.refresh()).on("param", () => app.refresh()).on("global", () => app.refresh()).on("reload", () => { app.refresh(); }).on("selected", () => app.refresh())
+    .on("bypass", () => app.refresh()).on("morph", () => app.refresh()).on("loud", () => app.loudUpd?.()).on("param", () => app.refresh()).on("global", () => app.refresh()).on("reload", () => { app.refresh(); }).on("selected", () => app.refresh())
     .on("error", (e) => app.fail(e)).on("patches", () => { app.refresh(); app.patchesChanged?.(); }).on("step", (d) => { app.stores[d.part]?.external(d.index); app.stepChanged?.(d); });
   u.on("reload", (d) => { for (const st of app.stores) if (st && (d.part < 0 || d.part === st.part)) st.invalidate(); });
 }

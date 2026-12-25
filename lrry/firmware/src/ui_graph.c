@@ -26,7 +26,7 @@ static void area_rect(int32_t *y, int32_t *h);
 
 static uint32_t env_of(const page_t *pg)
 {
-    return pg->id[0] == P_ED_PIT ? (uint32_t)P_ATK : pg->id[0] == P_E2FLT ? (uint32_t)P_E2ATK : pg->id[0];
+    return pg->id[0] == P_ED_PIT ? (uint32_t)P_ATK : pg->id[0] == P_FE_FLT ? (uint32_t)P_FE_ATK : pg->id[0];
 }
 #define GR_GUIDE (grid_on == 1 ? ux_mix(T_BASE, T_TEXT, UT_GR_GUIDE_PCT) : T_RAISE)
 static void env_seg(int32_t pass, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t bot, uint16_t c, uint16_t fill)
@@ -82,7 +82,7 @@ static void graph_adsr(const track_t *t, uint16_t c)
 static void graph_lfo(const track_t *t, uint16_t c)
 {
     const page_t *pg = cur_page();
-    int l2 = (pg->id[0] >= P_L2RATE && pg->id[0] <= P_L2FADE) || (pg->id[0] >= P_L2SYNC && pg->id[0] <= P_L2POL) || pg->id[0] == XW_BASE + X_LFO2;
+    int l2 = (pg->id[0] >= P_L2RATE && pg->id[0] <= P_L2FADE) || (pg->id[0] >= P_L2SYNC && pg->id[0] <= P_L2POL) || pg->id[0] == XW_BASE + X_TW_LFO2;
     uint32_t r = l2 ? P_L2RATE : P_LRATE, s = l2 ? P_L2SYNC : P_LSYNC;
     int32_t x, cy = graph_ht / 2 - (grid_on == 1), a = 38 * graph_ht / 100, py = cy, uni = t->p[s + 2u] != 0;
     uint32_t ph = (uint32_t)t->p[r + 2u] << 25;
@@ -405,8 +405,8 @@ static const char *msrc_shown(int32_t s)
 {
     s = clamp(s, 0, MS_N - 1);
     switch (s) {
-    case MS_ENV:  return "AMP\nENV";
-    case MS_ENV2: return "FILTER\nENV";
+    case MS_AMP_ENV:  return "AMP\nENV";
+    case MS_FILTER_ENV: return "FILTER\nENV";
     case MS_LFO:  return "LFO 1";
     case MS_LFO2: return "LFO 2";
     case MS_MODW: return "MOD\nWHEEL";
@@ -788,7 +788,7 @@ static void graph_filt(const track_t *t, uint16_t c)
     const page_t *pg = cur_page();
     int s24 = 0, flat = 0;
     {
-        uint32_t id0 = pg->id[0], kind = id0 == P_TWTYPE ? 1u : id0 == XW_BASE + X_KTRK2 ? 2u : id0 == XW_BASE + X_ROUTE ? 3u : (id0 == P_FREEA || id0 == P_KTRK) && twin_on(t) ? 4u : 0u;
+        uint32_t id0 = pg->id[0], kind = id0 == P_TWTYPE ? 1u : id0 == XW_BASE + X_TW_KTRK ? 2u : id0 == XW_BASE + X_ROUTE ? 3u : (id0 == P_MF_CUTOFF || id0 == P_KTRK) && twin_on(t) ? 4u : 0u;
         if (kind) {
             graph_twin(t, c, kind);
             return;
@@ -797,9 +797,9 @@ static void graph_filt(const track_t *t, uint16_t c)
     int32_t wl, wb, wh, k1, k2 = 0, kb, z = 30, px = 0, py = 0;
     uint32_t fc, i, f = GF_F0;
     {
-        int32_t md = clamp(t->p[P_FREEC], 0, UF_HP), res = clamp(t->p[P_FREEB], 0, 127), cut = clamp(t->p[P_FREEA], 0, UF_STEPS);
+        int32_t md = clamp(t->p[P_MF_MODE], 0, UF_HP), res = clamp(t->p[P_MF_RES], 0, 127), cut = clamp(t->p[P_MF_CUTOFF], 0, UF_STEPS);
         wb = md <= 64 ? md << 4 : ((UF_HP - md) * 65) >> 2, wl = md < 64 ? 1024 - wb : 0, wh = md > 64 ? 1024 - wb : 0;
-        s24 = t->p[P_FREED] == 2;
+        s24 = t->p[P_MF_SLOPE] == 2;
         k1 = s24 ? UF_K24A : UF_K(res);
         k2 = UF_K24B(res);
         kb = -1;
@@ -828,8 +828,8 @@ static void graph_twin(const track_t *t, uint16_t c, uint32_t kind)
 {
     const int on = twin_on(t), comb = t->p[P_TWTYPE] == TT_COMB, link = XV(t, X_LINK) != 0;
     const int bright = kind == 3u ? 2 : (kind == 1u || kind == 2u) && on ? 1 : 0;
-    int32_t cut1 = clamp(t->p[P_FREEA], 0, UF_STEPS), cut2 = link ? clamp(cut1 * 256 + TW_OFF_Q8(clamp(t->p[P_CUT2], -TW_OFF_MAX, TW_OFF_MAX)), 0, UF_STEPS * 256) : clamp(t->p[P_CUT2], 0, UF_STEPS) * 256;
-    int32_t flat1 = cut1 >= UF_STEPS && clamp(t->p[P_FREEC], 0, UF_HP) <= 0, x1 = PANEL_X0 + gf_x(gf_cut_hz(40 + 396 * cut1) << 8), x2 = PANEL_X0 + gf_x(gf_cut_hz(40 + ((396 * cut2) >> 8)) << 8);
+    int32_t cut1 = clamp(t->p[P_MF_CUTOFF], 0, UF_STEPS), cut2 = link ? clamp(cut1 * 256 + TW_OFF_Q8(clamp(t->p[P_TW_CUTOFF], -TW_OFF_MAX, TW_OFF_MAX)), 0, UF_STEPS * 256) : clamp(t->p[P_TW_CUTOFF], 0, UF_STEPS) * 256;
+    int32_t flat1 = cut1 >= UF_STEPS && clamp(t->p[P_MF_MODE], 0, UF_HP) <= 0, x1 = PANEL_X0 + gf_x(gf_cut_hz(40 + 396 * cut1) << 8), x2 = PANEL_X0 + gf_x(gf_cut_hz(40 + ((396 * cut2) >> 8)) << 8);
     char cap[40];
     uint32_t pass;
     const int32_t zc = kind == 3u ? 10 : 20, zs = kind == 3u ? 1 : 2;
@@ -891,7 +891,7 @@ static void graph_twin(const track_t *t, uint16_t c, uint32_t kind)
         const uint32_t ly = (uint32_t)clamp(XV(t, X_ROUTE), 0, 8), nl = LG[ly].n;
         const uint16_t ac = T_DIM, lcol = T_MID;
         const int32_t h = 5, pitch = 12, y0 = 4 + (60 - pitch * (int32_t)nl) / 2, x0 = grid_on ? UT_GR_NOTE_X : PANEL_X0 + 2;
-        const int32_t xs = x0 + text_w(&AF_S, nl > 2u ? "A+B" : "A") + 4;
+        const int32_t xs = x0 + text_w(&AF_S, nl > 2u || LG[ly].in[1] == 2u ? "A+B" : "A") + 4;
         int32_t xe[4], xm = 0, y, x;
         uint32_t l, j;
         uint16_t on4[5];
@@ -1213,8 +1213,8 @@ static uint32_t graph_signature(void)
     h = (h ^ (mods_get() + 1u + mods_keep_get() * 64u) * 0x85EBCA6Bu) * 16777619u;
     if (pg->scope == SC_MORPH) {
         h = (h ^ (morph_fader_of() | morph_amount_of() << 8 | (uint32_t)morph.target << 16 | (uint32_t)morph.cfg << 20)) * 16777619u;
-        h = (h ^ ((uint32_t)(uint8_t)lrry_mcut + 0x9E37u)) * 16777619u;
-        if (pg->graph == GR_MORPH)
+        h = (h ^ ((uint32_t)(uint8_t)lrry_sweep + 0x9E37u)) * 16777619u;
+        if (pg->graph == GR_MORPH || pg->graph == GR_MACRO)
             h = (h ^ (mv_tick() + 1u) * 2654435761u) * 16777619u;
     }
     if (pg->graph == GR_TOOLS)
@@ -1893,7 +1893,7 @@ static int32_t rg_peak(int32_t *pk)
 static int32_t rg_lfo(const track_t *t, int32_t *use)
 {
     int32_t l1 = 0, l2 = 0, a, s;
-    static const uint8_t D1[4] = {P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP}, D2[3] = {P_L2PIT, P_L2FLT, P_L2SHP};
+    static const uint8_t D1[4] = {P_LD_PIT, P_LD_FLT, P_LD_TIMBRE, P_LD_AMP}, D2[3] = {P_L2PIT, P_L2FLT, P_L2_TIMBRE};
     for (s = 0; s < 4; s++) {
         a = t->p[D1[s]] < 0 ? -t->p[D1[s]] : t->p[D1[s]];
         if (a > l1) l1 = a;
@@ -1906,7 +1906,7 @@ static int32_t rg_lfo(const track_t *t, int32_t *use)
         if (t->p[MSLOT_ID(s)] == MS_LFO2 && a > l2) l2 = a;
     }
     {
-        static const uint8_t X2[3] = {X_L2RES2, X_L2FAPAN, X_L2BLD};
+        static const uint8_t X2[3] = {X_L2_TW_RES, X_L2_MF_PAN, X_L2_BLEND};
         for (s = 0; s < 3; s++) {
             a = XV(t, X2[s]) < 0 ? -XV(t, X2[s]) : XV(t, X2[s]);
             if (a > l2) l2 = a;
@@ -1958,7 +1958,7 @@ static void rg_birth(const track_t *t, int32_t vel, int32_t strong)
 {
     rg_t *g = &rg_ring[0];
     int16_t a[RG_H], b[RG_H];
-    int32_t pk[2], pn = 400, p = t->p[P_PAN], cut = t->p[P_FREEA], res = t->p[P_FREEB], pm, lvl, cr, rmin, rt[2];
+    int32_t pk[2], pn = 400, p = t->p[P_PAN], cut = t->p[P_MF_CUTOFF], res = t->p[P_MF_RES], pm, lvl, cr, rmin, rt[2];
     int64_t sa = 0, sb = 0, sab = 0;
     uint32_t w = scope_w, k, i;
     for (i = 0; i < RG_N; i++) {
@@ -2041,7 +2041,7 @@ static void graph_rings(void)
     }
     if (ty[0] > 5u) ty[0] = 0u;
     if (ty[1] > 5u) ty[1] = 0u;
-    da = ty[0] == 5u ? 160 : clamp(t->p[P_DRV2], 0, 127) * 2;
+    da = ty[0] == 5u ? 160 : clamp(t->p[P_DA_DRIVE], 0, 127) * 2;
     db = ty[1] == 5u ? 160 : clamp(XV(t, X_DBDRV), 0, 127) * 2;
     if (!ty[0]) da = 0;
     if (!ty[1]) db = 0;
@@ -2221,7 +2221,7 @@ static void graph_morph(void)
             cv_text_in(0, RG_CY + 13 - AF_X.asc, 240, &AF_X, mv, vt(T_THEME, T_BG), T_BG);
         }
         {
-            cv_text_on(UT_GR_NOTE_X, UT_TY(S, UT_GR_NOTE_BASE - UT_GR_Y - 2), &AF_S, "Hold SAVE = save patch", T_DIM, T_BG);
+            cv_text_on(UT_GR_NOTE_X, UT_TY(S, UT_GR_NOTE_BASE - UT_GR_Y - 2), &AF_S, cur_page()->graph == GR_MACRO ? "MORPH" : "Hold SAVE = save patch", T_DIM, T_BG);
         }
         return;
     }
@@ -2515,7 +2515,7 @@ static void draw_graph(void)
     }
     ui.graph_sig = sig;
 #if FM1_BIG_SCREEN
-    fm1bs_still(pg->graph == GR_MORPH ? (const void *)pg : 0, ui.force);
+    fm1bs_still(pg->graph == GR_MORPH || pg->graph == GR_MACRO ? (const void *)pg : 0, ui.force);
 #endif
     if (grid_on == 2)
         return;
@@ -2624,6 +2624,7 @@ static void draw_graph(void)
         graph_events();
         break;
     case GR_MORPH:
+    case GR_MACRO:
         cv_oy = 0;
         graph_morph();
         break;

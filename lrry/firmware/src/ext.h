@@ -14,29 +14,29 @@
 enum {
     X_ROUTE,
     X_LINK,
-    X_KTRK2,
-    X_ENV2,
-    X_LFO1,
-    X_LFO2,
+    X_TW_KTRK,
+    X_TW_FE,
+    X_TW_LFO1,
+    X_TW_LFO2,
     X_SUBLVL,
     X_SUBOCT,
     X_SUBWAVE,
-    X_SUBBAL,
+    X_SUBBUS,
     X_CYMODE,
     X_CYRISE,
     X_CYFALL,
     X_CYCURVE,
     X_CYSYNC,
     X_EDBDRV,
-    X_E2BLD,
-    X_E2DADRV,
-    X_E2RES,
-    X_CYCUT2,
+    X_FE_BLEND,
+    X_FE_DADRV,
+    X_FE_MF_RES,
+    X_CY_TW_CUTOFF,
     X_CYPAN,
     X_CYPIT,
-    X_L2RES2,
-    X_L2FAPAN,
-    X_L2BLD,
+    X_L2_TW_RES,
+    X_L2_MF_PAN,
+    X_L2_BLEND,
     X_LFO1LVL,
     X_LFO2LVL,
     X_STRUM,
@@ -45,23 +45,22 @@ enum {
     X_O1FINE,
     X_O1LVL,
     X_O1PAN,
-    X_O1BAL,
+    X_O1BUS,
     X_O1P1, X_O1P2, X_O1P3,
-    X_O2MODEL, X_O2COARSE, X_O2FINE, X_O2LVL, X_O2PAN, X_O2BAL, X_O2P1, X_O2P2, X_O2P3,
-    X_NZLVL, X_NZPAN, X_NZBAL,
-    X_RGLVL, X_RGPAN, X_RGBAL,
-    X_FAPAN, X_FBPAN,
+    X_O2MODEL, X_O2COARSE, X_O2FINE, X_O2LVL, X_O2PAN, X_O2BUS, X_O2P1, X_O2P2, X_O2P3,
+    X_NZLVL, X_NZPAN, X_NZBUS,
+    X_RGLVL, X_RGPAN, X_RGBUS,
+    X_MF_PAN, X_TW_PAN,
     X_DATYPE, X_DAPAN, X_DALVL,
     X_DBTYPE, X_DBDRV, X_DBPAN, X_DBLVL,
-    X_E2PIT,
+    X_FE_PIT,
     X_SUBPAN,
-    X_RETIRED63
+    X_NZTYPE
 };
 #define LAY_FSER(v) ((v) == 1 || (v) == 5)
 #define LAY_DSER(v) ((v) == 4 || (v) == 5)
 
-#define X_NZTYPE X_RETIRED63
-_Static_assert(X_CYSYNC == 14 && X_LFO2LVL == 26 && X_STRUM == 27 && X_RETIRED63 == NX - 1 && X_SUBPAN == 62 && XWID(X_ROUTE) == 128 && XWID(X_STRUM) == 155 && XWID(X_RETIRED63) == 191, "ext slots: X0..X27 as L/RRY 1.1, X28..X63 the L/RRY voice, wide ids 128..191");
+_Static_assert(X_CYSYNC == 14 && X_LFO2LVL == 26 && X_STRUM == 27 && X_NZTYPE == NX - 1 && X_SUBPAN == 62 && XWID(X_ROUTE) == 128 && XWID(X_STRUM) == 155 && XWID(X_NZTYPE) == 191, "ext slots: X0..X27 as L/RRY 1.1, X28..X63 the L/RRY voice, wide ids 128..191");
 
 #define EXT_MD_CUT2   51
 #define EXT_MD_RES2   52
@@ -74,7 +73,7 @@ _Static_assert(X_CYSYNC == 14 && X_LFO2LVL == 26 && X_STRUM == 27 && X_RETIRED63
 #if defined(LRRY_EXT_TYPES_DONE) && !defined(LRRY_EXT_H_HOOKS)
 #define LRRY_EXT_H_HOOKS
 
-_Static_assert(P_TWTYPE == 43 && P_CUT2 == 106 && P_RES2 == 25 && P_DRV2 == 26 && P_BLEND == 101, "ext.h: the five TWIN ids");
+_Static_assert(P_TWTYPE == 43 && P_TW_CUTOFF == 106 && P_TW_RES == 25 && P_DA_DRIVE == 26 && P_BLEND == 101, "ext.h: the five TWIN ids");
 int32_t cycle_value(track_t *t, voice_t *v);
 int twin_on(const track_t *t);
 void twin_link_set(track_t *t, int on);

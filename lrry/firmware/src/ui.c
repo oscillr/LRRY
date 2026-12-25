@@ -435,7 +435,7 @@ static uint32_t layer_btn(void);
 
 static int page_twin_sub(uint32_t i)
 {
-    return PAGES[i].scope == SC_TRACK && PAGES[i].id[0] == XW_BASE + X_KTRK2;
+    return PAGES[i].scope == SC_TRACK && PAGES[i].id[0] == XW_BASE + X_TW_KTRK;
 }
 static int page_empty(const page_t *pg);
 static int page_visible(uint32_t i)
@@ -509,7 +509,7 @@ static int transport_busy(void)
 
 static uint32_t lock_id(uint32_t k)
 {
-    static const uint8_t HOME_KNOB[4] = {P_FREEA, P_FREEB, P_ATK, P_REL};
+    static const uint8_t HOME_KNOB[4] = {P_MF_CUTOFF, P_MF_RES, P_ATK, P_REL};
     uint32_t id = HOME_KNOB[k & 3u];
     return id < 256u && motion_param(id) && mod_lock_ok(TSEL, id) ? id : 0xFFu;
 }
@@ -767,7 +767,12 @@ static void load_end(track_t *t)
         ui.patch_hi_t0 = fm1_ms ? fm1_ms : 1u;
         t->p[P_PAN] = 0;
         morph_rebase(t);
-        lrry_mcut = 0, lrry_mcut_snap = 1;
+        {
+            uint32_t k;
+            for (k = 0; k < MACRO_N; k++)
+                lrry_macro[k] = 0;
+        }
+        lrry_sweep_snap = 1;
         if ((load_mo & 2u) && motion_count(t))
             motion_set_enabled(t, 1);
         load_mo = 0;
@@ -1040,7 +1045,7 @@ static void pslot_save_ui(uint32_t k, const char *name)
 }
 static int param_kept(uint32_t i)
 {
-    return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE && i != P_KTRK && i != P_RES2 && i != P_DRV2 && i != P_TRANS) ||    
+    return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE && i != P_KTRK && i != P_TW_RES && i != P_DA_DRIVE && i != P_TRANS) ||    
            i == P_CHRD || i == P_VOIC || i == P_SQNT || i == P_SDIR;
 }
 
@@ -1177,7 +1182,7 @@ static void init_sound(void)
 {
     init_sound_of(TSEL);
     TSEL->p[P_KTRK] = TP[P_KTRK].def;
-    TSEL->p[P_E2FLT] = 40;
+    TSEL->p[P_FE_FLT] = 40;
     TSEL->p[P_BGUARD] = 1;
 }
 
@@ -1374,6 +1379,7 @@ static uint32_t preset_visible(uint32_t cur, uint32_t total, uint32_t row)
 
 #include "ui_events.c"
 #include "midi_learn.c"
+#include "macro_knobs.c"
 
 static int go_id(uint32_t id) { return id == G_CLRSEQ || id == G_INITSND; }
 

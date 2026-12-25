@@ -147,6 +147,7 @@ def build(path):
         if cc not in lines:
             raise MapError(f"{path}: the locked standard number {cc} has no LOCKED line")
     rev = zlib.crc32(";".join(f"{cc}:{lines[cc][0]}:{lines[cc][1]}:{lines[cc][2]}" for cc in sorted(lines)).encode()) & 0xFF or 1
+    rev = {104: 30}.get(rev, rev)
     return lines, rev
 
 def emit(lines, rev, sym, src):

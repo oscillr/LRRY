@@ -26,3 +26,29 @@ static void ed_morph_sync(uint32_t now)
     ed_b(f);
     ed_send();
 }
+enum { ED_LOUD = 92, ED_LOUD_CHANGED = 93 };
+static struct { uint8_t sent; uint16_t t; } ed_ld;
+static void ed_loud_off(void) { loud_on &= 1u; }
+static int ed_loud_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
+{
+    if (cmd != ED_LOUD || n != 1u || a[0] > 1u)
+        return 0;
+    if (a[0])
+        loud_on |= 2u;
+    else
+        ed_loud_off();
+    ed_ld.sent = (uint8_t)loud_steps();
+    ed_b(ed_ld.sent);
+    return 1;
+}
+static void ed_loud_sync(uint32_t now)
+{
+    uint32_t v;
+    if (!(loud_on & 2u) || (uint16_t)(now - ed_ld.t) < 50u || (v = loud_steps()) == ed_ld.sent || !ed_room())
+        return;
+    ed_ld.sent = (uint8_t)v;
+    ed_ld.t = (uint16_t)now;
+    ed_begin(ED_LOUD_CHANGED);
+    ed_b(v);
+    ed_send();
+}

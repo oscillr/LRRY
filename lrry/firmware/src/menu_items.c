@@ -9,7 +9,8 @@ enum {
        MI_TUNE,
        MI_CLICK, MI_CLKLVL, MI_COUNTIN, MI_CHADD, MI_PREVIEW,
        MI_RSMART, MI_RARP, MI_RPITCH,
-       MI_ARP, MI_SEQ, MI_SENDS,
+       MI_MACRO1, MI_MACRO2, MI_MACRO3, MI_MACRO4,
+       MI_ARP, MI_SEQ, MI_EFFECTS,
        MI_P1CH, MI_MIDIIN,
        MI_MLEARN,
        MI_COLOR, MI_LEDS, MI_SCLLED, MI_ANIM, MI_SCROFF, MI_NOTESLEFT, MI_CPU,
@@ -23,6 +24,7 @@ enum {
 #endif
        MI_ABOUT, MI_ERASE,
        MI_COUNT };
+#define MI_IS_MACRO(row) ((row) >= MI_MACRO1 && (row) <= MI_MACRO4)
 static int menu_valued(uint32_t row);
 #if LRRY_TEST_MODE
 #define MI_READONLY(row) ((row) == MI_TEST || (row) == MI_ABOUT)
@@ -39,7 +41,7 @@ static const char *const MI_NAME[MI_COUNT] = {
 #endif
                                               "ALGORITHM", "TUNE",
                                               "CLICK", "CLICK LEVEL", "COUNT-IN", "STEP KEYS", "STEP PREVIEW",
-                                              "MORPH SMART", "MORPH ARP", "MORPH PITCH",
+                                              "MORPH SMART", "MORPH ARP", "MORPH PITCH", "MACRO KNOB 1", "MACRO KNOB 2", "MACRO KNOB 3", "MACRO KNOB 4",
                                               "ARP", "SEQ", "EFFECTS",
                                               "CHANNEL", "MIDI IN", "MIDI LEARN",
                                               "COLOR", "LEDS", "SCALE LEDS", "ANIMATION", "SCREEN OFF", "NOTES LEFT", "CPU METER",
@@ -76,7 +78,7 @@ static const uint8_t MI_TAB[MI_COUNT] = {
 #endif
     MTAB_PLAYING, MTAB_PLAYING,
     MTAB_RECORDING, MTAB_RECORDING, MTAB_RECORDING, MTAB_RECORDING, MTAB_RECORDING,
-    MTAB_MORPH, MTAB_MORPH, MTAB_MORPH,
+    MTAB_MORPH, MTAB_MORPH, MTAB_MORPH, MTAB_MORPH, MTAB_MORPH, MTAB_MORPH, MTAB_MORPH,
     MTAB_MODULES, MTAB_MODULES, MTAB_MODULES,
     MTAB_MIDI, MTAB_MIDI, MTAB_MIDI,
     MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, MTAB_SYSTEM, 0xFFu,
@@ -109,8 +111,11 @@ static uint32_t mtab_end(uint32_t t)
 }
 static int menu_shown(uint32_t row)
 {
-    return row < MI_COUNT && MI_TAB[row] < MTAB_COUNT && !(row == MI_SENDS && !LRRY_FX_SENDS);
+    return row < MI_COUNT && MI_TAB[row] < MTAB_COUNT && !(row == MI_EFFECTS && !LRRY_FX_SENDS);
 }
+#define MR_LX 16
+#define MR_VR 224
+#define MENU_VAL_GAP 8
 static uint32_t menu_units(uint32_t row)
 {
     const char *l = menu_label(row);
@@ -118,6 +123,8 @@ static uint32_t menu_units(uint32_t row)
         return 0;
     if (row == MI_ALGO)
         return 2u;
+    if (MI_IS_MACRO(row))
+        return text_w(&AF_M, l) + MENU_VAL_GAP + text_w(&AF_M, macro_knob_name(row - MI_MACRO1)) > MR_VR - MR_LX ? 2u : 1u;
     while (*l && *l != '\n')
         l++;
     return *l ? 2u : 1u;
@@ -260,8 +267,9 @@ static uint32_t menu_n(uint32_t row)
     return row == MI_COLOR ? NPALETTES : (row >= MI_CLICK && row <= MI_COUNTIN) ? 3u :
            row == MI_HOLD ? 4u : row == MI_LEDS ? LEDS_COUNT : row == MI_SCROFF ? NELEM(SCROFF_N) :
            row == MI_TUNE ? TUNE_N : row == MI_ANIM ? 3u :
+           MI_IS_MACRO(row) ? macro_knob_n() :
            row == MI_P1CH ? 16u :
-           row == MI_ARP || row == MI_SEQ || row == MI_SENDS ? 3u : 2u;
+           row == MI_ARP || row == MI_SEQ || row == MI_EFFECTS ? 3u : 2u;
 }
 static uint32_t menu_get(uint32_t row)
 {
@@ -278,10 +286,11 @@ static uint32_t menu_get(uint32_t row)
     case MI_RSMART: return !(morph.cfg & MC_WILD);
     case MI_RARP: return (morph.cfg & MC_ARP) != 0u;
     case MI_RPITCH: return (morph.cfg & MC_PIT) != 0u;
+    case MI_MACRO1: case MI_MACRO2: case MI_MACRO3: case MI_MACRO4: return macro_knob_index(row - MI_MACRO1);
     case MI_P1CH: return midi_ch_get();
     case MI_MIDIIN: return song.g[G_ROUTE] == 1;
     case MI_ARP: case MI_SEQ: return mods_run_get(row - MI_ARP);
-    case MI_SENDS: return fx_mode_get();
+    case MI_EFFECTS: return fx_mode_get();
     case MI_NOTESLEFT: return notes_show_on();
 #if LRRY_VELO
     case MI_KEYVEL: return keyvel_on() ? 1u + keyvel_type() : 0u;
@@ -299,6 +308,7 @@ static uint32_t menu_get(uint32_t row)
 static const char *menu_vname(uint32_t row, uint32_t v)
 {
     const menu_flag_t *f = menu_flag(row);
+    uint32_t pg, e;
     if (f)
         return f->name[v & 1u];
     switch (row) {
@@ -317,9 +327,10 @@ static const char *menu_vname(uint32_t row, uint32_t v)
 #endif
     case MI_NOTESLEFT: return v & 1u ? "ON" : "OFF";
     case MI_RSMART: case MI_RARP: case MI_RPITCH: return v & 1u ? "ON" : "OFF";
+    case MI_MACRO1: case MI_MACRO2: case MI_MACRO3: case MI_MACRO4: pg = mk_nth(v, &e); return pg == MK_NONE ? "" : mk_name(pg, e);
     case MI_MIDIIN: return v & 1u ? "ANY CHANNEL" : "OWN CHANNEL";
     case MI_ARP: case MI_SEQ: return v == 0u ? "OFF" : v == 1u ? "ON" : "KEEPS RUNNING";
-    case MI_SENDS: return v == 0u ? "OFF" : v == 1u ? "PATCH" : "GLOBAL";
+    case MI_EFFECTS: return v == 0u ? "OFF" : v == 1u ? "PATCH" : "GLOBAL";
     case MI_P1CH: {
         static char b[PV_LEN];
         fmt_int(b, (int32_t)v + 1);
@@ -338,6 +349,7 @@ static const char *menu_vname(uint32_t row, uint32_t v)
 static void menu_put(uint32_t row, uint32_t v)
 {
     const menu_flag_t *f = menu_flag(row);
+    uint32_t pg, e;
     if (f) {
         if (f->bit & PREF_X)
             ui_prefs2 = (uint8_t)(v ? ui_prefs2 | f->bit >> 16 : ui_prefs2 & ~(f->bit >> 16));
@@ -383,10 +395,11 @@ static void menu_put(uint32_t row, uint32_t v)
     case MI_RSMART: case MI_RARP: case MI_RPITCH:
         (void)morph_do(row == MI_RSMART ? MQ_SMART : row == MI_RARP ? MQ_ARP : MQ_PITCH, v & 1u);
         break;
+    case MI_MACRO1: case MI_MACRO2: case MI_MACRO3: case MI_MACRO4: pg = mk_nth(v, &e); if (pg != MK_NONE) mk_put(row - MI_MACRO1, pg, e); break;
     case MI_P1CH: midi_ch_put(v); break;
     case MI_MIDIIN: song.g[G_ROUTE] = (int16_t)(v & 1u); break;
     case MI_ARP: case MI_SEQ: mods_run_put(row - MI_ARP, v); break;
-    case MI_SENDS: fx_mode_put(v); break;
+    case MI_EFFECTS: fx_mode_put(v); break;
     }
 }
 static uint32_t menu_step(uint32_t row, int32_t s)

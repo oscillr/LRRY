@@ -82,12 +82,12 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     lev[LS_NOISE] = clamp(XV(t, X_NZLVL), 0, 127) * LRRY_K127;
     lev[LS_RING] = clamp(XV(t, X_RGLVL), 0, 127) * LRRY_K127;
     pan[LS_O1] = XV(t, X_O1PAN); pan[LS_O2] = XV(t, X_O2PAN); pan[LS_NOISE] = XV(t, X_NZPAN); pan[LS_RING] = XV(t, X_RGPAN);
-    bal[LS_O1] = XV(t, X_O1BAL); bal[LS_O2] = XV(t, X_O2BAL); bal[LS_NOISE] = XV(t, X_NZBAL); bal[LS_RING] = XV(t, X_RGBAL);
+    bal[LS_O1] = XV(t, X_O1BUS); bal[LS_O2] = XV(t, X_O2BUS); bal[LS_NOISE] = XV(t, X_NZBUS); bal[LS_RING] = XV(t, X_RGBUS);
     for (s = 0; s < LS_N; s++)
         pq[s] = lrry_pan_slew(P, s, LRRY_PAN_Q15(pan[s]));
     pq[LS_N] = lrry_pan_slew(P, LS_N, LRRY_PAN_Q15(XV(t, X_SUBPAN)));
-    pq[LS_N + 1] = lrry_pan_slew(P, LS_N + 1, LRRY_PAN_Q15(XV(t, X_FAPAN)));
-    pq[LS_N + 2] = lrry_pan_slew(P, LS_N + 2, LRRY_PAN_Q15(XV(t, X_FBPAN)));
+    pq[LS_N + 1] = lrry_pan_slew(P, LS_N + 1, LRRY_PAN_Q15(XV(t, X_MF_PAN)));
+    pq[LS_N + 2] = lrry_pan_slew(P, LS_N + 2, LRRY_PAN_Q15(XV(t, X_TW_PAN)));
     pq[LS_N + 3] = lrry_pan_slew(P, LS_N + 3, LRRY_PAN_Q15(XV(t, X_DAPAN)));
     pq[LS_N + 4] = lrry_pan_slew(P, LS_N + 4, LRRY_PAN_Q15(XV(t, X_DBPAN)));
     P->pan_live = 1;
@@ -158,7 +158,7 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
     if (pq[LS_N])
         lrry_pan_mono(pq[LS_N], &P->sub_tg[0], &P->sub_tg[1]);
     {
-        int32_t v = clamp(XV(t, X_SUBBAL), -64, 63);
+        int32_t v = clamp(XV(t, X_SUBBUS), -64, 63);
         P->sub_c = 0;
         if (v <= 0) {
             int32_t a = v <= -64 ? LRRY_ONE : (int32_t)(((int64_t)LRRY_ONE * -v) / 64);
@@ -171,21 +171,21 @@ static void lrry_decode(const track_t *t, lrry_pp_t *P)
             P->sub_c = c;
         }
     }
-    P->fa_mode = (uint8_t)clamp(p[P_FREEC], 0, UF_HP);
-    P->fa_p24 = p[P_FREED] == 2;
+    P->fa_mode = (uint8_t)clamp(p[P_MF_MODE], 0, UF_HP);
+    P->fa_p24 = p[P_MF_SLOPE] == 2;
     P->bguard = p[P_BGUARD] != 0;
-    P->fa_res = lrry_res_glide(t, P, 0, P_FREEB);
+    P->fa_res = lrry_res_glide(t, P, 0, P_MF_RES);
     P->fa_always = P->fa_mode != 0 || P->fa_res > 0;
     lrry_pan_set(&P->pa, pq[LS_N + 1]);
     ty = clamp(p[P_TWTYPE], 0, 6);
     P->fb_kind = ty == 0 ? LB_OFF : ty <= 4 ? LB_SVF : ty == 5 ? LB_LADDER : LB_COMB;
     P->fb_mode = (uint8_t)(ty >= 1 && ty <= 4 ? ty - 1 : 0);
-    P->fb_res = lrry_res_glide(t, P, 1, P_RES2);
-    P->fb_comb_fb = clamp(p[P_RES2], -63, 63) * LRRY_COMBFB;
+    P->fb_res = lrry_res_glide(t, P, 1, P_TW_RES);
+    P->fb_comb_fb = clamp(p[P_TW_RES], -63, 63) * LRRY_COMBFB;
     P->comb_damp = Q31C(0.3);
     lrry_pan_set(&P->pb, pq[LS_N + 2]);
     for (s = 0; s < 2u; s++) {
-        int32_t ds = s ? clamp(XV(t, X_DBDRV), 0, 127) : clamp(p[P_DRV2], 0, 127);
+        int32_t ds = s ? clamp(XV(t, X_DBDRV), 0, 127) : clamp(p[P_DA_DRIVE], 0, 127);
         int32_t dt = clamp(XV(t, s ? X_DBTYPE : X_DATYPE), 0, LD_CRUSH);
         P->d_type[s] = (uint8_t)dt;
         P->d_bits[s] = 24;
@@ -212,9 +212,9 @@ static int32_t lrry_dial[3];
 static void lrry_dial_tick(const int16_t *p, int snap)
 {
     int32_t tg[3], k, d;
-    tg[0] = clamp(p[P_FREEA], 0, UF_STEPS) << 8;
-    tg[1] = clamp(p[P_CUT2], 0, UF_STEPS) << 8;
-    tg[2] = clamp(p[P_CUT2], -24, 24) * 256;
+    tg[0] = clamp(p[P_MF_CUTOFF], 0, UF_STEPS) << 8;
+    tg[1] = clamp(p[P_TW_CUTOFF], 0, UF_STEPS) << 8;
+    tg[2] = clamp(p[P_TW_CUTOFF], -24, 24) * 256;
     for (k = 0; k < 3; k++) {
         d = tg[k] - lrry_dial[k];
         lrry_dial[k] = snap ? tg[k] : lrry_dial[k] + (d > 0 ? (d < 4 ? d : (d + 3) / 4) : (d > -4 ? d : (d - 3) / 4));
@@ -254,10 +254,10 @@ static void lrry_voice_ctl(const track_t *t, const voice_t *v, const vmod_t *m, 
     C->comb_f = 0;
     if (P->fb_kind != LB_OFF && !BYP(t, BY_TWIN)) {
         const mod_win_t *mod = &MODW(t);
-        int32_t ms = (E2Q(t, v) * DEP_AMT(XV(t, X_ENV2))) >> 7, c, link = XV(t, X_LINK) != 0;
-        ms += (lrry_lf1 * DEP_AMT(XV(t, X_LFO1))) >> 7;
-        if (XV(t, X_LFO2))
-            ms += (lrry_lf2 * DEP_AMT(XV(t, X_LFO2))) >> 7;
+        int32_t ms = (E2Q(t, v) * DEP_AMT(XV(t, X_TW_FE))) >> 7, c, link = XV(t, X_LINK) != 0;
+        ms += (lrry_lf1 * DEP_AMT(XV(t, X_TW_LFO1))) >> 7;
+        if (XV(t, X_TW_LFO2))
+            ms += (lrry_lf2 * DEP_AMT(XV(t, X_TW_LFO2))) >> 7;
         if (mod->on)
             ms += mod_f2_voice((track_t *)t, (voice_t *)v);
         if (P->fb_kind == LB_COMB) {
@@ -281,9 +281,9 @@ static void lrry_voice_ctl(const track_t *t, const voice_t *v, const vmod_t *m, 
             C->comb_f = (int32_t)(((uint32_t)C->comb_d << 8) - dq);
             C->pos_b = 0;
         } else {
-            c = link ? ucn + TW_OFF_Q8(clamp(p[P_CUT2], -TW_OFF_MAX, TW_OFF_MAX)) : lrry_dial[1];
-            if (XV(t, X_KTRK2))
-                c += UF_KT(XV(t, X_KTRK2), v->pitch_cur);
+            c = link ? ucn + TW_OFF_Q8(clamp(p[P_TW_CUTOFF], -TW_OFF_MAX, TW_OFF_MAX)) : lrry_dial[1];
+            if (XV(t, X_TW_KTRK))
+                c += UF_KT(XV(t, X_TW_KTRK), v->pitch_cur);
             c = clamp(c + ms, 0, UF_TOP);
             C->pos_b = 40 + ((c * 99) >> 6);
         }

@@ -18,7 +18,7 @@ The full guide is [RECOVERY.md](../docs/RECOVERY.md). In short, in this order:
 1. Do not keep pulling cables. Let the installer page show its message.
 2. Replug the USB cable (a data cable, straight into the computer, no hub), reload the installer page and press Install again.
 3. If the firmware fails twice in a row within its first 30 seconds, the unit goes into update mode by itself and waits with a dark screen. Open the installer page, connect, press Install: the write resumes. The unit stays in update mode until a write has finished.
-4. To go back to the official firmware, use the installer's RETURN TO OFFICIAL FIRMWARE card with your own copy of M-VAVE's V15 `FM-1.fwsc` from <https://www.m-vave.com/download>.
+4. To go back to the official firmware, use the installer's RETURN TO OFFICIAL FIRMWARE card with your own copy of M-VAVE's `FM-1.fwsc`: the card shows whether your FM-1 takes V16 (from <https://www.m-vave.com/download>) or V15 (the link is on the page).
 5. Still stuck: open an issue on GitHub with the step that stopped, the page's message and what the screen shows.
 
 The FM-1 keeps one copy of the firmware and has no rollback of its own. You install at your own risk.

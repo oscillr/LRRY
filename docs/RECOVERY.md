@@ -2,7 +2,7 @@
 
 **L/RRY**, Stereo-Field Morphing Synthesizer by OSCILL/R
 
-Plain version: **L/RRY has run on only one real FM-1 (the author's), the way back to the official firmware (V15 or V16) has worked on that unit and has not been tried on others, and nobody can promise that a failed flash is fixable.** You install at your own risk. This page says what we know, what we do not know, and what to try if you end up in this situation anyway.
+Plain version: **L/RRY is developed and tested on one FM-1 (the author's) and other people have installed it on theirs, the way back to the official firmware (V15 or V16) has worked for the author, and nobody can promise that a failed flash is fixable.** You install at your own risk. This page says what we know, what we do not know, and what to try if you end up in this situation anyway.
 
 ## What is known
 - **The update screen.** While the loader writes the new firmware the unit shows L/RRY, WRITING, a percent number, a bar of 20 segments and DO NOT SWITCH OFF. If the screen stays dark but the installer's bar moves, the write is running; the screen is only a guest of the loader and never stops it.
@@ -13,7 +13,7 @@ Plain version: **L/RRY has run on only one real FM-1 (the author's), the way bac
 - The installer can write the official firmware back, if you supply M-VAVE's own file: V15 or V16, whichever your FM-1 takes (the page shows which). It can also install DUELL.
 
 ## What is not known
-- Whether L/RRY behaves the same on other units. It has been flashed to and run on one FM-1 by the author, and works there; every other unit is untested.
+- Whether L/RRY behaves the same on every unit. It is tested on the author's FM-1; other people have installed it on theirs.
 - Whether the **return to the official firmware** works on every unit. It has worked on the author's unit with this installer's return button; the unit booted normally on V15, and on V16.
 - What happens if power or USB is lost in the middle of step 2 on your particular unit. An external recovery tool (FM-1-transporter) exists for a unit that no longer starts. L/RRY's author owns no such tool, and **we have not tested it**.
 - Whether every unit behaves alike.
@@ -31,7 +31,7 @@ Plain version: **L/RRY has run on only one real FM-1 (the author's), the way bac
 The installer page and the editor's Backup page (<https://oscillr.github.io/LRRY/editor/backup.html>) save a file with your patches, patterns and settings. Keep a backup before every flash.
 
 ## Your saved data
-A flash (also going back to the official firmware and installing L/RRY again) keeps your saved data, so the unit comes back as it was left. To start from scratch use MENU > SYSTEM > ERASE DATA on the unit, or the installer's optional "Erase my saved data after installing" box ([INSTALL.md](INSTALL.md), "Keep or erase your data"). Back up first; it cannot be undone.
+A flash (also going back to the official firmware and installing L/RRY again) keeps your saved data, so the unit comes back as it was left. To start from scratch use SETTINGS > SYSTEM > ERASE DATA on the unit, or the installer's optional "Erase my saved data after installing" box ([INSTALL.md](INSTALL.md), "Keep or erase your data"). Back up first; it cannot be undone.
 
 ## Before you flash
 Follow the checklist in [INSTALL.md](INSTALL.md): data cable, no hub, back up, never interrupt, replug afterwards. **You install at your own risk.**

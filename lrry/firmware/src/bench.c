@@ -546,9 +546,9 @@ static BENCH_FN void bench_part(uint32_t p, const bench_scn_t *s)
     t->p[P_AMODE] = 0;
     t->p[P_CHOR] = s->cho, t->p[P_DLY] = s->dly, t->p[P_REV] = s->rev;
     if (p == 0u && s->flt == 1u)
-        t->p[P_FREEA] = UF_STEPS, t->p[P_FREEC] = 0, t->p[P_KTRK] = 0;
+        t->p[P_MF_CUTOFF] = UF_STEPS, t->p[P_MF_MODE] = 0, t->p[P_KTRK] = 0;
     else if (p == 0u && (s->flt == 12u || s->flt == 24u))
-        t->p[P_FREEA] = 41, t->p[P_FREEB] = 40, t->p[P_FREEC] = 0, t->p[P_KTRK] = 0, t->p[P_FREED] = s->flt == 24u ? 2 : 1;
+        t->p[P_MF_CUTOFF] = 41, t->p[P_MF_RES] = 40, t->p[P_MF_MODE] = 0, t->p[P_KTRK] = 0, t->p[P_MF_SLOPE] = s->flt == 24u ? 2 : 1;
 }
 static BENCH_FN void bench_set(const bench_scn_t *s)
 {
@@ -1670,10 +1670,10 @@ static BENCH_FN void bench_con_sound(const char *p)
     t->p[P_LEVEL] = TP[P_LEVEL].def, t->p[P_PAN] = TP[P_PAN].def, t->p[P_MUTE] = 0;
     for (i = 0; i < NMSLOT; i++)
         t->p[MSLOT_ID(i)] = t->p[MSLOT_DST(i)] = t->p[MSLOT_AMT(i)] = 0;
-    t->p[P_TWTYPE] = TT_OFF, t->p[P_DRV2] = 0, t->p[P_RES2] = 0;
-    XV(t, X_SUBLVL) = 0, XV(t, X_SUBBAL) = 0;
-    t->p[P_KTRK] = 0, t->p[P_FREEA] = UF_STEPS, t->p[P_FREEB] = 40, t->p[P_FREEC] = 0, t->p[P_FREED] = 1;
-    t->p[P_LD_FLT] = t->p[P_E2FLT] = t->p[P_ED_FLT] = t->p[P_L2FLT] = 0;
+    t->p[P_TWTYPE] = TT_OFF, t->p[P_DA_DRIVE] = 0, t->p[P_TW_RES] = 0;
+    XV(t, X_SUBLVL) = 0, XV(t, X_SUBBUS) = 0;
+    t->p[P_KTRK] = 0, t->p[P_MF_CUTOFF] = UF_STEPS, t->p[P_MF_RES] = 40, t->p[P_MF_MODE] = 0, t->p[P_MF_SLOPE] = 1;
+    t->p[P_LD_FLT] = t->p[P_FE_FLT] = t->p[P_ED_FLT] = t->p[P_L2FLT] = 0;
     t->p[P_SUS] = 127, t->p[P_CHRD] = 0, t->p[P_VOICE] = V_POLY, t->p[P_AMODE] = 0;
     t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = 0;
     bench_morph_flat();
@@ -2137,7 +2137,7 @@ static BENCH_FN void bench_con(const char *p)
         char b[300], *d;
         uint32_t c, i;
         (void)c;
-#if defined(LRRY_TWOCORE) && LRRY_TWOCORE
+#if defined(LRRY_VAGE) && LRRY_VAGE && defined(LRRY_TWOCORE) && LRRY_TWOCORE
         for (c = 0; c < 2u; c++) {
             static const uint8_t AB[4] = {0, 1, 2, 7};
             uint32_t a, q;
@@ -2311,6 +2311,14 @@ static BENCH_FN void bench_con(const char *p)
             con_puts("\r\n");
         }
         con_kv("notes", (int32_t)part_notes());
+        return;
+    }
+    if (bench_ieq(w, "fit")) {
+        if (bench_arg(&p, &n) && bench_arg(&p, &m) && n >= 0 && n < 4 && m >= 0) {
+            bd_fit[n] = (uint32_t)m;
+            bench_say("OK fit", 0, 0);
+        } else
+            bench_err("usage: fit N VALUE");
         return;
     }
     if (bench_ieq(w, "budget")) {

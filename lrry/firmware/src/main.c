@@ -250,7 +250,7 @@ static void fm1_main(void)
                 usb_detach();
                 fm1_delay_ms(30);
                 bootguard.pending = 0;
-                fm1_enter_uboot();
+                fm1_enter_uboot_dark();
             }
         }
 #if LRRY_OTA
@@ -285,7 +285,7 @@ static void fm1_main(void)
             usb_detach();
             fm1_delay_ms(30);
             bootguard.pending = 0;
-            fm1_enter_uboot();
+            fm1_enter_uboot_dark();
         }
 #if LRRY_CDC
         cdc_task();

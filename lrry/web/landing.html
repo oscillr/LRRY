@@ -1,61 +1,134 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     L/RRY site landing page (GitHub Pages). Copyright (C) 2026 OSCILL/R (L/RRY). Part of L/RRY. -->
+     The L/RRY home page (GitHub Pages). Copyright (C) 2026 OSCILL/R (L/RRY). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>L/RRY - Stereo-Field Morphing Synthesizer by OSCILL/R</title>
-<style>
-  :root { --bg: #0c0b0b; --fg: #fff; --dim: #999; --line: #444; --warn: #ff6b81; }
-    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
-  main { max-width: 600px; margin: 0 auto; padding: 48px 16px 64px; }
-  h1 { font-size: 40px; font-weight: 700; margin: 0; letter-spacing: .02em; }
-  .tag { margin: 0 0 24px; color: var(--dim); }
-  .tag b { color: var(--fg); }
-  a { color: inherit; }
-  ul.links { list-style: none; padding: 0; margin: 24px 0; }
-  ul.links li { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 10px 14px; }
-  ul.links a { font-weight: 700; }
-  ul.links span { display: block; color: var(--dim); font-size: 14px; }
-  .box { border: 1px solid var(--warn); border-radius: 8px; padding: 4px 14px; }
-  a.btn { display: inline-block; background: var(--fg); color: var(--bg); text-decoration: none; font-weight: 700; font-size: 18px; padding: 12px 28px; border-radius: 8px; }
-  .small { color: var(--dim); font-size: 13px; }
-</style>
-<link rel="stylesheet" href="brand.css">
+<meta name="description" content="L/RRY is a stereo-field morphing synthesizer for the M-VAVE FM-1. Every sound moves around you. Play it in your browser.">
+<style>:root{--bg:#0c0b0b;--bar:rgba(12,11,11,.86);--panel:#161311;--fg:#fffbff;--soft:#c4b8ae;--line:#2c2420;--edge:#4c3a30;--btn:rgba(12,11,11,.7);--acc:#ff6a1a;--acc2:#ff9a1f;--two:#ff9a1f;--ink:#0c0b0b;--try:#de38ff;color-scheme:dark}
+.hero canvas.rings{width:112%;max-width:none;aspect-ratio:850/480;margin-left:-3%}
+.hero{background:radial-gradient(38% 50% at 74% 50%,rgba(120,48,12,.32),transparent)}
+@media(max-width:760px){.hero canvas.rings{width:100%;margin:0}}</style>
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="header.css">
 </head>
-<body>
-<nav class="sitenav"><a href="emu/">Web Emulator</a><a href="install/">Installer</a><a href="editor/">Editor</a><a href="cheatsheet/">Cheat Sheet</a><a class="try" href="https://oscillr.github.io/DUELL/" target="_blank" rel="noopener" title="DUELL, the other FM-1 firmware by OSCILL/R">Try <img src="https://oscillr.github.io/DUELL/editor/img/duell-logo-white.png" alt="DUELL"> by OSCILL/R</a></nav>
-<style>.sitenav{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 16px;background:#000;border-bottom:1px solid #35343a;font:600 15px/1.3 "Barlow Semi Condensed",-apple-system,"Helvetica Neue",Arial,sans-serif;position:relative;z-index:50}.sitenav a{color:#fffbff;text-decoration:none;letter-spacing:.02em}.sitenav a:hover{color:#FF6A1A}.sitenav a[aria-current]{color:#FF6A1A}.sitenav a{display:flex;align-items:center}.sitenav a.try{margin:-4px 0 -4px auto;align-items:baseline;gap:.35em;padding:3px 13px;border:1px solid #de38ff;border-radius:999px;color:#fffbff;font-weight:400;white-space:nowrap}.sitenav a.try img{display:block;height:.7em;width:auto}.sitenav a.try:hover{background:#de38ff;color:#fffbff}@media print{.sitenav{display:none}}</style>
-
-<header class="brandhead"><img class="logo" src="editor/img/lrry-logo-white.png" alt="L/RRY"><img class="desc" src="editor/img/stereo-field-morphing-white.png" alt="Stereo-Field Morphing Synthesizer by OSCILL/R"></header>
+<body data-lines="255,106,26;255,154,31">
+<div class="sitebar stick"><div class="sb">
+ <div class="who"><a href="./"><img class="lg" src="home/logo.webp" alt="L/RRY"></a><a href="#oscillr"><img class="byl" src="home/by-oscillr.svg" alt="by OSCILL/R"></a></div>
+ <nav aria-label="Pages"><a href="emu/">Emulator</a><a href="editor/">Editor</a><a href="manual/">Manual</a><a href="https://www.patreon.com/oscillr">Patreon</a><a class="try" href="https://oscillr.github.io/DUELL/">Try <img src="home/duell.webp" alt="DUELL"></a></nav>
+ <a class="in" href="install/">Install</a>
+ <details><summary>Menu</summary><div><a href="emu/">Emulator</a><a href="editor/">Editor</a><a href="manual/">Manual</a><a href="https://www.patreon.com/oscillr">Patreon</a><a href="https://oscillr.github.io/DUELL/">Try DUELL</a></div></details>
+</div></div>
 <main>
-  <p><b>Every sound moves around you.</b> L/RRY is free, open-source firmware for the M-VAVE FM-1. Each note gets five sources (two oscillators, a sub, noise and ring modulation), two filters and two stereo dirt stages in 9 filter routings, and every one of them has its own place left and right. A morph glides between two versions of every sound.</p>
+<div class="hero"><canvas class="lines" data-draw="waves" aria-hidden="true" style="opacity:.55"></canvas><div class="w">
+ <div>
+  <h1><img class="logo" src="home/logo.webp" alt="L/RRY"><img class="desc" src="home/descriptor.webp" alt="Stereo-Field Morphing Synthesizer"></h1>
+  <p class="by"><a href="#oscillr"><img src="home/by-oscillr.svg" alt="by OSCILL/R"></a></p>
+  <p class="lead"><b>Every sound moves around you.</b> Each note plays through a whole stereo chain, and every stage of it has its own place left and right. Best with headphones.</p>
+  <div class="btns"><a class="btn main" href="emu/">Play it in your browser</a><a class="btn" href="install/">Install L/RRY</a></div>
+  <p class="fine">L/RRY 1.0 for the <span class="n">M-VAVE FM-1</span></p>
+ </div>
+ <canvas class="rings" data-draw="rings" aria-hidden="true"></canvas>
+</div></div>
 
-  <p><b><a href="emu/">Try it in your browser</a></b>, no FM-1 needed. <b>Best with headphones:</b> L/RRY lives in stereo.</p>
+<section id="watch" class="watch" aria-label="Video"><div class="w"><div class="stage"><iframe src="https://www.youtube.com/embed/huDK2u39xgs?rel=0" title="L/RRY 1.0" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div></section>
 
-  <p><b>A personal note.</b> L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.</p>
-  <div class="box">
-    <p><b>0.3.3 beta: the firmware for the FM-1, the web editor and the web emulator are available now. This is a beta: tell us what you find.</b></p>
-    <p>The firmware has been run on one real FM-1 by its author. The way back to the official firmware has worked about three times, on the author's unit, and has not been tried on others. Installing is at your own risk: read the install guide and the recovery notes first.</p>
+<section class="band"><div class="w side">
+ <div>
+  <h2>Stereo from <b>start to end</b></h2>
+  <p class="lead">Pan every source, both filters and both dirt stages, and make the pans move while you play.</p>
+ </div>
+ <figure class="pans">
+  <div><span>OSC 1</span><i><em style="left:17.5%;width:32.5%"></em><u style="left:17.5%"></u></i><span>L 65</span></div>
+  <div><span>OSC 2</span><i><em style="left:50%;width:36.5%"></em><u style="left:86.5%"></u></i><span>R 73</span></div>
+  <div><span>SUB OSC</span><i><em style="left:40.0%;width:10.0%"></em><u style="left:40.0%"></u></i><span>L 20</span></div>
+  <div><span>NOISE</span><i><em style="left:50%;width:13.0%"></em><u style="left:63.0%"></u></i><span>R 26</span></div>
+  <div><span>RING</span><i><em style="left:50%;width:12.5%"></em><u style="left:62.5%"></u></i><span>R 25</span></div>
+  <div><span>MULTI FILTER</span><i><em style="left:24.5%;width:25.5%"></em><u style="left:24.5%"></u></i><span>L 51</span></div>
+  <div><span>TWIN FILTER</span><i><em style="left:50%;width:21.0%"></em><u style="left:71.0%"></u></i><span>R 42</span></div>
+  <div><span>DIRT A</span><i><em style="left:25.0%;width:25.0%"></em><u style="left:25.0%"></u></i><span>L 50</span></div>
+  <div><span>DIRT B</span><i><em style="left:50%;width:31.5%"></em><u style="left:81.5%"></u></i><span>R 63</span></div>
+  <figcaption>The pans of patch #1 WEATHER CULT.</figcaption></figure>
+</div></section>
+
+<section><div class="w morph">
+ <canvas id="morph" width="720" height="720" data-src="home/morph.webp" role="img" aria-label="L/RRY's MORPH page moving from A to B"></canvas>
+ <div>
+  <h2><b>MORPH</b> from A to B</h2>
+  <p class="lead">Each patch has two versions, A and B. One knob glides between them, and ROLL makes a new B.</p>
+  <label class="fader"><span>A</span><input id="fader" type="range" min="0" max="42" step="any" value="21" aria-label="MORPH"><span>B</span></label>
+  <p class="fine">Move the fader: this is L/RRY's real screen.</p>
+ </div>
+</div></section>
+
+<section class="band"><div class="w">
+ <h2>Start in <b>three steps</b></h2>
+ <ol class="three steps">
+  <li><h3>1. Try it</h3><p>Put your headphones on and play L/RRY in your browser, no <span class="n">FM-1</span> needed.</p><a class="btn" href="emu/">Open the emulator</a></li>
+  <li><h3>2. Install it</h3><p>Use Chrome or Edge on a computer and a USB data cable. Save a backup, press Install and wait for Done. The same page takes you back to the official firmware.</p><a class="btn" href="install/">Open the installer</a></li>
+  <li><h3>3. Play it</h3><p>Turn PRESETS to hear the patches. Press HOME for MORPH, roll a new B and turn ALGORITHM to glide.</p><a class="btn" href="manual/">Read the manual</a></li>
+ </ol>
+ <p class="fine">Install at your own risk. If something goes wrong, <a href="manual/#recovery">here is how to recover</a>.</p>
+</div></section>
+
+<section id="features"><div class="w">
+ <h2>What is <b>in it</b></h2>
+ <ul class="grid">
+  <li><img class="scr" src="home/screen-osc.png" alt="The OSC 1 page"><h3>Five sound sources</h3><p>Two oscillators, a sub, noise and ring modulation.</p></li>
+  <li><img class="scr" src="home/screen-filter.png" alt="The TWIN FILTER page"><h3>Two stereo filters</h3><p>MULTI FILTER and TWIN FILTER, with LADDER and COMB, each with its own PAN.</p></li>
+  <li><img class="scr" src="home/screen-dirt.png" alt="The DIRT A page"><h3>Two stereo dirt stages</h3><p>DIRT A and DIRT B: SOFT, HARD, FOLD, FUZZ or CRUSH.</p></li>
+  <li><img class="scr" src="home/screen-routing.png" alt="The ROUTING page"><h3>9 filter routings</h3><p>Two filters and two dirt stages, wired the way you choose.</p></li>
+  <li><img class="scr" src="home/screen-matrix.png" alt="The MATRIX page"><h3>12 matrix slots</h3><p>Modulate the pans, the filters, the dirt and more.</p></li>
+  <li><img class="scr" src="home/screen-cycle.png" alt="The CYCLE ENV page"><h3>Envelopes and LFOs</h3><p>Two envelopes, two LFOs and a CYCLE envelope that can loop.</p></li>
+  <li><img class="scr" src="home/screen-delay.png" alt="The DELAY page"><h3>True stereo effects</h3><p>CHORUS, DELAY and REVERB keep and build on the stereo soundscape.</p></li>
+  <li><img class="scr" src="home/screen-sequencer.png" alt="The SEQUENCER page"><h3>Sequencer and arp</h3><p>64 steps with parameter locks, an arpeggiator, and chords with STRUM.</p></li>
+ </ul>
+ <div class="also">
+  <div><h3>FILTER SWEEP</h3><p>A third performance filter on the whole sound.</p></div>
+  <div><h3>MACRO page</h3><p>Four knobs, and you choose what each one does.</p></div>
+  <div><h3>BASS GUARD and SUB BUS</h3><p>Keep your basses protected.</p></div>
+ </div>
+</div></section>
+
+<section class="band"><div class="w">
+ <h2>Edit it <b>on your computer</b></h2>
+ <p class="lead">The whole sound on one page in your browser, and a library for your patches.</p>
+ <a href="editor/"><img class="shot wide" src="home/editor.webp" alt="The L/RRY web editor"></a>
+ <div class="btns"><a class="btn" href="editor/">Open the editor</a></div>
+</div></section>
+
+<section id="oscillr"><div class="w">
+ <div class="maker">
+  <img class="record" src="home/oscillr-record.webp" alt="The OSCILL/R record">
+  <div>
+   <h2><img class="wm" src="home/oscillr.svg" alt="OSCILL/R"></h2>
+   <p class="hi">Hi, I'm OSCILL/R, and I make synths out of synths.</p>
+   <p><b>My own design.</b> L/RRY started as my own synth on a Teensy, before the <span class="n">FM-1</span> got popular. I built it around one idea: every part of the sound has its own place, left or right, and can move. Next stop: Akai MPC and Force, coming soon.</p>
+   <p>DUELL is the other one: two synths in one small box. Roll the dice on a patch, and if you like what comes out better than what you had, keep it.</p>
+   <p>I read what you write to me, and some of it turns straight into fixes or features. So try them, break them, and tell me what you think, good or bad.</p>
+   <div class="btns"><a class="btn" href="https://oscillr.github.io/DUELL/">Meet DUELL</a><a class="btn" href="https://www.youtube.com/@oscillr">YouTube</a></div>
   </div>
-
-  <ul class="links">
-    <li><a href="emu/">Web emulator</a><span>L/RRY in your browser, no FM-1 needed.</span></li>
-    <li><a href="install/">Installer</a><span>Flash L/RRY to an FM-1, or go back to the official firmware. At your own risk.</span></li>
-    <li><a href="editor/">Editor</a><span>Edit every page live, browse and save patches, and (Backup page) save everything to a file and restore it. Chrome or Edge.</span></li>
-    <li><a href="cheatsheet/">Cheat sheet</a><span>One printable page: the buttons, the pages and the shortcuts at a glance.</span></li>
-    <li><a href="https://github.com/oscillr/LRRY#readme">Read me</a><span>What is in it, how to install, and the way back. Every page and control is in SPEC.md.</span></li>
-    <li><a href="https://github.com/oscillr/LRRY/issues/new/choose">Report a bug</a><span>Found something? Please open an issue with the bug report form.</span></li>
-    <li><a href="https://github.com/oscillr/LRRY/releases">Releases</a><span>The firmware package and the release notes.</span></li>
-    <li><a href="https://github.com/oscillr/LRRY">Source code on GitHub</a><span>The full design (SPEC.md) is there too.</span></li>
+ </div>
+ <div class="patreon">
+  <div class="ask"><p>If you want to help me spend more time on sounds and synths, you can support me.</p><a class="btn main" href="https://www.patreon.com/oscillr">Support me on Patreon</a></div>
+  <ul class="gives">
+   <li><h3>Hands-on help</h3><p>Lost in DUELL or L/RRY? Write to me and we'll work it out together.</p></li>
+   <li><h3>A new patch bank every month</h3><p>Made from what you ask for.</p></li>
+   <li><h3>Sneak peeks</h3><p>See and hear what's coming before everybody else.</p></li>
+   <li><h3>Special thanks</h3><p>Your name goes on the list of people who keep this going.</p></li>
   </ul>
-
-  <p class="small"><a href="https://www.patreon.com/oscillr" target="_blank" rel="noopener">Support OSCILL/R on Patreon</a></p>
-  <p class="small">L/RRY is free software under the GPL-3.0, with <b>no warranty</b>. Its sound engine is OSCILL/R's own design; the device code around it started from
-    <a href="https://github.com/hugelton/Felucca">Felucca</a> by Leo Kuroshita, Hügelton Instruments.
-    See <a href="https://github.com/oscillr/LRRY/blob/main/NOTICE.md">NOTICE</a>.
-    L/RRY is independent and not affiliated with M-VAVE. M-VAVE and FM-1 are trademarks of their respective owners.</p>
+ </div>
+</div></section>
 </main>
+<footer><div class="w">
+ <div class="top">
+  <ul><li><b>Learn</b></li><li><a href="manual/">Manual</a></li><li><a href="cheatsheet/">Cheat Sheet</a></li></ul>
+  <ul><li><b>Get it</b></li><li><a href="install/">Installer</a></li><li><a href="https://github.com/oscillr/LRRY/releases">Releases</a></li><li><a href="https://github.com/oscillr/LRRY">Source code</a></li><li><a href="https://github.com/oscillr/LRRY/issues">Report a bug</a></li></ul>
+  <ul><li><b>More by OSCILL/R</b></li><li><a href="https://oscillr.github.io/DUELL/">DUELL</a></li><li><a href="https://www.youtube.com/@oscillr">YouTube</a></li></ul>
+ </div>
+ <p class="legal">L/RRY's sound engine is OSCILL/R's own design. The device code around it started from <a href="https://github.com/hugelton/Felucca">Felucca</a> by Leo Kuroshita, Hügelton Instruments. GPL-3.0, no warranty. <a href="https://github.com/oscillr/LRRY/blob/main/CREDITS.md">All credits</a>. Not affiliated with M-VAVE.</p>
+</div></footer>
+<script src="site.js"></script>
 </body>
 </html>

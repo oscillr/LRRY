@@ -42,10 +42,10 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
-The version comes from the `VERSION` file at the L/RRY root (`0.MINOR.BUILD`, shown as "L/RRY 0.3.3 beta").
-Every build writes `build/lrry-<VERSION>-beta.fwsc` (identity `FM-1_9177`), `build/lrry-latest.fwsc` and
-`build/lrry-version.json`. `./build.sh --release` also makes `build/release-<VERSION>-beta/`, which holds what a
-release ships: the package, the app (`lrry-<VERSION>-beta-app.bin`), `SHA256SUMS`, `LICENSE`, `LICENSING.md` and
+The version comes from the `VERSION` file at the L/RRY root (shown as "L/RRY 1.0").
+Every build writes `build/lrry-<VERSION>.fwsc` (identity `FM-1_9177`), `build/lrry-latest.fwsc` and
+`build/lrry-version.json`. `./build.sh --release` also makes `build/release-<VERSION>/`, which holds what a
+release ships: the package, the app (`lrry-<VERSION>-app.bin`), `SHA256SUMS`, `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
 
 Build options (environment, `0` or `1`; defaults in `firmware/src/lrry.c`, `core.h` and `icons.c`):

@@ -54,6 +54,13 @@ static inline uint32_t lt_g(int32_t pos_q8)
     b = LT_TAN[j + 1u];
     return a + (uint32_t)(((uint64_t)(b - a) * f) >> 6);
 }
+static inline void lt_lad_fix(int32_t pos_q8, int32_t res, int32_t *fg, int32_t *fk)
+{
+    int32_t p = pos_q8 < (32 << 8) ? 0 : pos_q8 > (127 << 8) ? 95 << 8 : pos_q8 - (32 << 8), a = p & 1023, b = res & 7, w00 = (1024 - a) * (8 - b), w01 = (1024 - a) * b, w10 = a * (8 - b), w11 = a * b;
+    uint32_t i = (uint32_t)(p >> 10) * 17u + (uint32_t)(res >> 3);
+    *fg = (w00 * LT_LADG[i] + w01 * LT_LADG[i + 1u] + w10 * LT_LADG[i + 17u] + w11 * LT_LADG[i + 18u]) >> 13;
+    *fk = (w00 * LT_LADK[i] + w01 * LT_LADK[i + 1u] + w10 * LT_LADK[i + 17u] + w11 * LT_LADK[i + 18u]) >> 13;
+}
 static inline int32_t lt_k(int32_t res) { return (int32_t)LT_KRES[res < 0 ? 0 : res > 127 ? 127 : res]; }
 
 static inline void lt_pan_lr(int32_t pan_q15, int32_t *gl, int32_t *gr)

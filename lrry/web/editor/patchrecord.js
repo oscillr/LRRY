@@ -6,19 +6,19 @@ export const FIX = 20, WORST = 583;
 export const NFXP = 18;
 export const NX = 64, XB_VER = 1, XW_BASE = 128, XB_BM = 24, XB_BV_MAX = 156, XB_BLOCK_MAX = 2 + (2 + NX) + (2 + 1 + XB_BM + XB_BV_MAX);
 export const XB_DEFS = [64, 65, 64, 64, 64, 64, 64, 65, 64, 64, 64, 74, 134, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 191, 191, 64, 64, 64, 64, 128, 64, 64, 128, 128, 128, 64, 64, 64, 64, 64, 64, 128, 128, 128, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 191, 64, 64, 64, 191, 64, 128, 128];
-export const XB_NAMES = ["TWIN ROUTE", "TWIN LINK", "TWIN KEY TRACK", "TWIN FILTER ENV DEPTH", "TWIN LFO 1 DEPTH", "TWIN LFO 2 DEPTH", "SUB LEVEL", "SUB OCTAVE", "SUB WAVE", "SUB HARMONICS",
+export const XB_NAMES = ["ROUTING", "TWIN LINK", "TWIN KEY TRACK", "TWIN FILTER ENV DEPTH", "TWIN LFO 1 DEPTH", "TWIN LFO 2 DEPTH", "SUB OSC LEVEL", "SUB OSC OCTAVE", "SUB OSC WAVE", "SUB OSC BUS",
   "CYCLE MODE", "CYCLE RISE", "CYCLE FALL", "CYCLE CURVE", "CYCLE SYNC",
-  "AMP ENV SATURATION", "FILTER ENV FILTER BLEND", "FILTER ENV FILTER DRIVE", "FILTER ENV MULTI RES", "CYCLE TWIN CUTOFF", "CYCLE OSC 1 PAN", "CYCLE PITCH", "LFO 2 TWIN RES", "LFO 2 MULTI MODE", "LFO 2 FILTER BLEND", "LFO 1 LEVEL", "LFO 2 LEVEL", "STRUM",
-  "OSC 1 MODEL", "OSC 1 COARSE", "OSC 1 FINE", "OSC 1 LEVEL", "OSC 1 PAN", "OSC 1 BALANCE", "OSC 1 P1", "OSC 1 P2", "OSC 1 P3",
-  "OSC 2 MODEL", "OSC 2 COARSE", "OSC 2 FINE", "OSC 2 LEVEL", "OSC 2 PAN", "OSC 2 BALANCE", "OSC 2 P1", "OSC 2 P2", "OSC 2 P3",
-  "NOISE LEVEL", "NOISE PAN", "NOISE BALANCE", "RING LEVEL", "RING PAN", "RING BALANCE", "FILTER A PAN", "FILTER B PAN",
-  "DIRT A TYPE", "DIRT A PAN", "DIRT A LEVEL", "DIRT B TYPE", "DIRT B DRIVE", "DIRT B PAN", "DIRT B LEVEL", "FILTER ENV PITCH", "SUB PAN", "NOISE TYPE"];
+  "AMP ENV DIRT B DRIVE", "FILTER ENV ROUTING BLEND", "FILTER ENV DIRT A DRIVE", "FILTER ENV MULTI RES", "CYCLE TWIN CUTOFF", "CYCLE OSC 1 PAN", "CYCLE PITCH", "LFO 2 TWIN RES", "LFO 2 MULTI FILTER PAN", "LFO 2 ROUTING BLEND", "LFO 1 LEVEL", "LFO 2 LEVEL", "STRUM",
+  "OSC 1 MODEL", "OSC 1 COARSE", "OSC 1 FINE", "OSC 1 LEVEL", "OSC 1 PAN", "OSC 1 BUS", "OSC 1 P1", "OSC 1 P2", "OSC 1 P3",
+  "OSC 2 MODEL", "OSC 2 COARSE", "OSC 2 FINE", "OSC 2 LEVEL", "OSC 2 PAN", "OSC 2 BUS", "OSC 2 P1", "OSC 2 P2", "OSC 2 P3",
+  "NOISE LEVEL", "NOISE PAN", "NOISE BUS", "RING LEVEL", "RING PAN", "RING BUS", "MULTI FILTER PAN", "TWIN FILTER PAN",
+  "DIRT A TYPE", "DIRT A PAN", "DIRT A LEVEL", "DIRT B TYPE", "DIRT B DRIVE", "DIRT B PAN", "DIRT B LEVEL", "FILTER ENV PITCH", "SUB OSC PAN", "NOISE TYPE"];
 export const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];
 const STORE_ZERO = new Set([27, 45, 48, 84, 92, 105, 111]);
 const AK_IDS = [17, 18, 19, 20, 21, 22, 23, 24, 26, 81, 82, 29, 30, 31, 32, 94];
 const AK_GROUP = (o) => (o < 8 ? 1 : o < 11 ? 2 : 4);
 
-const P_TRIM = L.ID?.P_TRIM ?? 109, P_LEVEL_STORE_DEF = 104;
+const P_PATCH_LEVEL = L.ID?.P_PATCH_LEVEL ?? 109, P_LEVEL_STORE_DEF = 104;
 export function storeDefault(id) {
   if (id === 0) return P_LEVEL_STORE_DEF;
   if (STORE_ZERO.has(id)) return 0;
@@ -103,7 +103,7 @@ export function parseRecord(bytes) {
     const id = b[at.pr + 2 * i], v = b[at.pr + 2 * i + 1] - 64;
     if (id < L.P_COUNT) { values[id] = v; pairs.set(id, v); }
   }
-  if (!(flags & PTF.TR)) { values[P_TRIM] = values[0]; pairs.set(P_TRIM, values[0]); values[0] = P_LEVEL_STORE_DEF; pairs.delete(0); }
+  if (!(flags & PTF.TR)) { values[P_PATCH_LEVEL] = values[0]; pairs.set(P_PATCH_LEVEL, values[0]); values[0] = P_LEVEL_STORE_DEF; pairs.delete(0); }
   for (const v of pairs.values()) if (v > 127) return bad("The record stores a value out of range.");
   const out = { ok: true, len: b.length, slot: b[2], rev: b[3], flags, cat: b[6], name: nameOf(b, 7), values, pairs, xv, endb,
     pat: flags & PTF.PAT ? { note: b.slice(at.pat, at.pat + 16), flags: b.slice(at.pat + 16, at.pat + 32) } : null, ak: null,
@@ -199,9 +199,9 @@ function paramNames() {
     if (seen.has(n)) n += ` #${id}`;
     seen.add(n); NAMES.push(n);
   }
-  const nm = { P_FREEA: "MULTI CUTOFF", P_FREEB: "MULTI RES", P_FREEC: "MULTI MODE", P_FREED: "MULTI SLOPE", P_KTRK: "KEY TRACK", P_E2FLT: "FILTER ENV DEPTH",
-    P_LD_FLT: "LFO 1 DEPTH", P_L2FLT: "LFO 2 DEPTH", P_CUT2: "TWIN CUTOFF", P_RES2: "TWIN RES" };
-  const fix = { P_FREEA: 45, P_FREEB: 46, P_FREEC: 47, P_FREED: 48 };
+  const nm = { P_MF_CUTOFF: "MULTI CUTOFF", P_MF_RES: "MULTI RES", P_MF_MODE: "MULTI MODE", P_MF_SLOPE: "MULTI SLOPE", P_KTRK: "KEY TRACK", P_FE_FLT: "FILTER ENV DEPTH",
+    P_LD_FLT: "LFO 1 DEPTH", P_L2FLT: "LFO 2 DEPTH", P_TW_CUTOFF: "TWIN CUTOFF", P_TW_RES: "TWIN RES" };
+  const fix = { P_MF_CUTOFF: 45, P_MF_RES: 46, P_MF_MODE: 47, P_MF_SLOPE: 48 };
   for (const [k, v] of Object.entries(nm)) { const i = L.ID[k] ?? fix[k]; if (i != null && i < L.P_COUNT) NAMES[i] = v; }
   return NAMES;
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-export const PUSH = new Set([23, 24, 26, 32, 91]);
+export const PUSH = new Set([23, 24, 26, 32, 91, 93]);
 
 export class Link {
   constructor(input, output) {

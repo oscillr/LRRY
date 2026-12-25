@@ -565,7 +565,11 @@ static uint32_t fm1__an_take(uint32_t t0)
 #endif
             sense_update(fm1_an.note, v, fm1_an.pin != 0u, fm1_an.us);
         } else if (fm1_an.kind == FM1_AN_PROBE) {
-            sense_probe(fm1_an.note, v, (fm1_in.raw[fm1_an.col] >> 2) & 1u);
+            sense_probe(fm1_an.note, v, ((fm1_in.raw[fm1_an.col]
+#ifdef FM1BS_HELD
+                & ~fm1bs_held_raw[fm1_an.col]
+#endif
+                ) >> 2) & 1u);
         } else if (fm1_an.kind == FM1_AN_POT) {
             fm1_an.pot = (int16_t)v;
             fm1_an.pot_n++;
@@ -657,6 +661,14 @@ static void fm1__an_start(uint32_t n)
 }
 #endif
 
+static __attribute__((unused)) void fm1_lights_out(void)
+{
+    fm1__led_lines(0);
+    fm1__sr_word(0xFFFFu);
+}
+#if LRRY_VELO
+static uint32_t fm1__again;
+#endif
 __attribute__((noinline))
 static void fm1_input_tick(void)
 {
@@ -681,7 +693,22 @@ static void fm1_input_tick(void)
     if (g > fm1_in_stat.on_max[p])
         fm1_in_stat.on_max[p] = g;
 #if LRRY_VELO
-    fm1_in.raw[p] = (uint8_t)((fm1__rows() & ~drv) | (fm1_in.raw[p] & drv));
+    if (fm1__again) {
+        drv = fm1__again;
+        fm1__again = 0;
+    } else if (drv & 0x18u) {
+        fm1__again = drv;
+        fm1__led_lines(FM1__LIT(p));
+        g = fm1_ticks() - t0;
+        fm1_in_stat.cost_sum += g;
+        fm1_in_stat.ticks++;
+        return;
+    }
+    fm1_in.raw[p] = (uint8_t)((fm1__rows() & ~drv) | (fm1_in.raw[p] & drv)
+#ifdef FM1BS_HELD
+        | fm1bs_held_raw[p]
+#endif
+        );
 #else
     fm1_in.raw[p] = (uint8_t)(fm1__rows()
 #ifdef FM1BS_HELD

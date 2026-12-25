@@ -6,7 +6,7 @@ static int32_t tg_mix(int32_t a, int32_t b, int32_t w) { return tg_db((int32_t)(
 
 static int32_t tg_f1(const track_t *t, uint32_t hz)
 {
-    int32_t md = clamp(t->p[P_FREEC], 0, UF_HP), res = clamp(t->p[P_FREEB], 0, 127), cut = clamp(t->p[P_FREEA], 0, UF_STEPS), s24 = t->p[P_FREED] == 2, db;
+    int32_t md = clamp(t->p[P_MF_MODE], 0, UF_HP), res = clamp(t->p[P_MF_RES], 0, 127), cut = clamp(t->p[P_MF_CUTOFF], 0, UF_STEPS), s24 = t->p[P_MF_SLOPE] == 2, db;
     int32_t wb = md <= 64 ? md << 4 : ((UF_HP - md) * 65) >> 2, wl = md < 64 ? 1024 - wb : 0, wh = md > 64 ? 1024 - wb : 0, k1 = s24 ? UF_K24A : UF_K(res);
     uint32_t fc = gf_cut_hz(40 + 396 * cut);
     if (cut >= UF_STEPS && md <= 0)
@@ -24,11 +24,11 @@ static uint32_t tg_ty(const track_t *t)
 static int32_t tg_f2(const track_t *t, uint32_t hz)
 {
     uint32_t ty = tg_ty(t), fc;
-    int32_t res = t->p[P_RES2], cq = XV(t, X_LINK) ? clamp(clamp(t->p[P_FREEA], 0, UF_STEPS) * 256 + TW_OFF_Q8(clamp(t->p[P_CUT2], -TW_OFF_MAX, TW_OFF_MAX)), 0, UF_STEPS * 256) : clamp(t->p[P_CUT2], 0, UF_STEPS) * 256;
+    int32_t res = t->p[P_TW_RES], cq = XV(t, X_LINK) ? clamp(clamp(t->p[P_MF_CUTOFF], 0, UF_STEPS) * 256 + TW_OFF_Q8(clamp(t->p[P_TW_CUTOFF], -TW_OFF_MAX, TW_OFF_MAX)), 0, UF_STEPS * 256) : clamp(t->p[P_TW_CUTOFF], 0, UF_STEPS) * 256;
     if (!ty)
         return 0;
     if (ty == TT_COMB) {
-        int32_t fb = clamp(res, -64, 63) * 61, tune = clamp(t->p[P_CUT2], -24, 24), a, c, den, num, nm = 4096 - (((fb < 0 ? -fb : fb) * 7) / 10);
+        int32_t fb = clamp(res, -64, 63) * 61, tune = clamp(t->p[P_TW_CUTOFF], -24, 24), a, c, den, num, nm = 4096 - (((fb < 0 ? -fb : fb) * 7) / 10);
         uint64_t f0 = ((uint64_t)33488u * pitch_inc((uint32_t)(960 + 16 * tune))) / pitch_inc(960u);
         uint32_t ph = (uint32_t)(((uint64_t)hz << 40) / (f0 ? f0 : 1u)), w = (uint32_t)(((uint64_t)hz << 32) / FS);
         int32_t cw = sine_i(w + 0x40000000u), cth = sine_i(ph + 0x40000000u), p2 = (int32_t)((int64_t)18432 * 32768 / (34816 - (cw >> 1)));

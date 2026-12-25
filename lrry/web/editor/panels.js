@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { h, clear, ask, askText } from "./ui_util.js";
 import { L, ID, descOf, CATEGORIES, partWord, isMatrixId } from "./layout.js";
+import { wheelTurns } from "./controls.js";
 import { dropZone, hasFiles, filesOf, readBytes, saveText } from "./dropzone.js";
 import * as S from "./stored.js";
 import { MENU_LONG, longDesc } from "./labels.js";
@@ -110,16 +111,18 @@ export function buildSettings(app, wrap) {
   }
   function menuControl(m) {
     const val = h("span", { class: "val" }), unit = h("span", { class: "unit" });
-    const show = () => { val.textContent = m.kind === 0 ? m.names[m.value - m.min] ?? m.value : m.kind === 2 ? (m.value / 10).toFixed(1) : String(m.value); unit.textContent = m.kind !== 0 ? m.unit : ""; };
+    const show = () => { val.textContent = m.kind === 0 ? m.names[m.value - m.min] ?? m.value : m.kind === 3 ? m.list?.[m.value]?.name ?? m.valueName : m.kind === 2 ? (m.value / 10).toFixed(1) : String(m.value); unit.textContent = m.unit ?? ""; };
     const apply = async (v) => {
       if (m.id === 11 && !(await ask("USB SERIAL", ["Changing USB SERIAL makes the unit disconnect from USB and come back (USB-MIDI and USB audio go away for about a second). This page loses the connection: press Connect again afterwards."], "Change", true))) { input.value = m.value; return; }
-      try { m.value = await u.setMenu(m.id, v); show(); if (m.id === 11) app.say("The unit re-enumerates: press Connect again in a moment.", "warn"); } catch (e) { app.fail(e); input.value = m.value; }
+      try { m.value = await u.setMenu(m.id, v); show(); if (m.id >= 66 && m.id <= 69) { await load(); return; }     if (m.id === 11) app.say("The unit re-enumerates: press Connect again in a moment.", "warn"); } catch (e) { app.fail(e); input.value = m.value; }
     };
-    const input = m.kind === 0
+    const input = m.kind === 3
+      ? h("select", { "aria-label": m.name, onchange: (e) => apply(+e.target.value) }, Object.entries(Object.groupBy((m.list ?? []).map((x, i) => ({ ...x, i })), (x) => x.page)).map(([page, xs]) => h("optgroup", { label: page }, xs.map((x) => h("option", { value: x.i, text: x.name })))))
+      : m.kind === 0
       ? h("select", { "aria-label": m.name, onchange: (e) => apply(+e.target.value) }, m.names.map((n, i) => h("option", { value: m.min + i, text: n })))
-      : h("input", { type: "range", min: m.min, max: m.max, step: 1, "aria-label": m.name, oninput: (e) => { m.value = +e.target.value; show(); }, onchange: (e) => apply(+e.target.value) });
+      : wheelTurns(h("input", { type: "range", min: m.min, max: m.max, step: 1, "aria-label": m.name, oninput: (e) => { m.value = +e.target.value; show(); }, onchange: (e) => apply(+e.target.value) }));
     input.value = m.value; show();
-    return h("div", { class: "cell", title: m.name !== (MENU_LONG[m.name] ?? m.name) ? `On the unit: ${m.name}` : "" }, h("div", { class: "top" }, h("span", { class: "lab", text: MENU_LONG[m.name] ?? m.name }), h("span", { class: "right", hidden: m.kind === 0 }, val, unit)), input);
+    return h("div", { class: "cell", title: m.name !== (MENU_LONG[m.name] ?? m.name) ? `On the unit: ${m.name}` : "" }, h("div", { class: "top" }, h("span", { class: "lab", text: MENU_LONG[m.name] ?? m.name }), h("span", { class: "right", hidden: m.kind === 0 || m.kind === 3 }, val, unit)), input);
   }
   load();
 }
@@ -134,7 +137,7 @@ const BOX_OF = { "AMP ENV": [1, 2, 3, 4, 6, 7, 102], "FILTER ENV": [73, 74, 75, 
   "MULTI FILTER": [45, 46, 47, 48, 27], "TWIN FILTER": [43, 25, 26, 101, 106], "EFFECTS": [34, 35, 36], MIXER: [0, 39] };
 const DEST_LABEL = { 6: "PITCH", 7: "TIMBRE", 102: "ENV SYNC", 114: "MULTI CUTOFF", 13: "PITCH", 14: "MULTI CUTOFF", 15: "TIMBRE", 16: "AMP" };
 const TITLE_BOX = { "VOICE 1/2": "VOICE", "VOICE 2/2": "VOICE",
-  "ARP 1/3": "ARPEGGIATOR", "ARP 2/3": "ARPEGGIATOR", "ARP 3/3": "ARPEGGIATOR", CHORD: "CHORD", "MULTI FILTER 1/2": "MULTI FILTER", "MULTI FILTER 2/2": "MULTI FILTER", "AMP DEST": "AMP ENV", "ENV 2": "FILTER ENV", "ENV 2 DEST": "FILTER ENV" };
+  "ARP 1/3": "ARPEGGIATOR", "ARP 2/3": "ARPEGGIATOR", "ARP 3/3": "ARPEGGIATOR", CHORD: "CHORD", "MULTI FILTER 1/2": "MULTI FILTER", "MULTI FILTER 2/2": "MULTI FILTER", "AMP ENV DEST": "AMP ENV", "FILTER ENV": "FILTER ENV", "FILTER ENV DEST": "FILTER ENV" };
 export function buildMidiMap(app, wrap, card) {
   const u = app.unit;
   const boxOf = new Map(); for (const [b, ids] of Object.entries(BOX_OF)) ids.forEach((id) => boxOf.set(id, b));

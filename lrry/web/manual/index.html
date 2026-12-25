@@ -1,0 +1,176 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     The L/RRY web manual (GitHub Pages). Copyright (C) 2026 OSCILL/R. The screens are the unit's own, 240 x 240. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L/RRY manual</title>
+<meta name="description" content="The L/RRY manual: every part of the synth with its real screens, for the M-VAVE FM-1.">
+<style>:root{--bg:#0c0b0b;--bar:rgba(12,11,11,.86);--panel:#161311;--fg:#fffbff;--soft:#c4b8ae;--line:#2c2420;--edge:#4c3a30;--btn:rgba(12,11,11,.7);--acc:#ff6a1a;--acc2:#ff9a1f;--two:#ff9a1f;--ink:#0c0b0b;--try:#de38ff;color-scheme:dark}</style>
+<link rel="stylesheet" href="../site.css"><link rel="stylesheet" href="../header.css"><link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<div class="sitebar stick"><div class="sb">
+ <div class="who"><a href="../"><img class="lg" src="../home/logo.webp" alt="L/RRY"></a><a href="../#oscillr"><img class="byl" src="../home/by-oscillr.svg" alt="by OSCILL/R"></a></div>
+ <nav aria-label="Pages"><a href="../emu/">Emulator</a><a href="../editor/">Editor</a><a href="../manual/" aria-current="page">Manual</a><a href="https://www.patreon.com/oscillr">Patreon</a><a class="try" href="https://oscillr.github.io/DUELL/">Try <img src="../home/duell.webp" alt="DUELL"></a></nav>
+ <a class="in" href="../install/">Install</a>
+ <details><summary>Menu</summary><div><a href="../emu/">Emulator</a><a href="../editor/">Editor</a><a href="../manual/" aria-current="page">Manual</a><a href="https://www.patreon.com/oscillr">Patreon</a><a href="https://oscillr.github.io/DUELL/">Try DUELL</a></div></details>
+</div></div>
+<div class="w man">
+<nav class="toc" aria-label="Chapters"><details open><summary>Chapters</summary><ol><li><a href="#getting-around">Getting around</a></li><li><a href="#sound-path">The sound path</a></li><li><a href="#morph">MORPH</a></li><li><a href="#macro">MACRO</a></li><li><a href="#sources">Five sound sources</a></li><li><a href="#filters-dirt">Filters and dirt</a></li><li><a href="#routing">9 filter routings</a></li><li><a href="#mixer">Mixer and pans</a></li><li><a href="#modulation">Movement</a></li><li><a href="#effects">Effects</a></li><li><a href="#scale-chords-arp">Scale, chords and arp</a></li><li><a href="#sequencer">Sequencer</a></li><li><a href="#saving">Patches and patterns</a></li><li><a href="#settings">SETTINGS and MIDI</a></li><li><a href="#editor">Editor, backup and apps</a></li><li><a href="#install">Install and update</a></li><li><a href="#recovery">If something goes wrong</a></li></ol></details></nav>
+<main>
+<h1>Manual</h1>
+<p class="lead">L/RRY 1.0 for the <span class="n">FM-1</span>. In a hurry? Print the <a href="../cheatsheet/">cheat sheet</a>.</p>
+<section id="getting-around">
+<h2>Getting around</h2>
+<p><b>Put your headphones on.</b> L/RRY lives in stereo.</p>
+<dl class="kv"><div><dt>Knobs 1 to 4</dt><dd>Adjust the four columns on the screen.</dd></div><div><dt>Turn <kbd>SELECT</kbd></dt><dd>Switches between the pages of a module. In lists and SETTINGS it moves the row.</dd></div><div><dt>Tap <kbd>EDIT</kbd> <kbd>ENV</kbd> <kbd>LFO</kbd> <kbd>FX</kbd> <kbd>SEL</kbd> <kbd>ARP</kbd> <kbd>SEQ</kbd> <kbd>GLO</kbd></dt><dd>Opens a module: sources, filters and dirt; envelopes; LFOs; effects; scale and chords; arp; sequencer; routing, mixer and voice.</dd></div><div><dt>Turn <kbd>ALGORITHM</kbd></dt><dd>Moves MORPH, from any page.</dd></div><div><dt>Turn <kbd>PRESETS</kbd></dt><dd>Loads the patches.</dd></div><div><dt>Tap <kbd>HOME</kbd></dt><dd>The MORPH page. Again for the MACRO page.</dd></div><div><dt>Hold <kbd>HOME</kbd></dt><dd><a href="#settings">SETTINGS</a>. <kbd>HOME</kbd> closes it.</dd></div><div><dt><kbd>OCT-</kbd> <kbd>OCT+</kbd></dt><dd>Octave down and up. Both together go back to octave 0. In a question <kbd>OCT+</kbd> is yes and <kbd>OCT-</kbd> is no.</dd></div><div><dt>Hold <kbd>OCT-</kbd> and turn a knob</dt><dd>Puts that knob back on its default.</dd></div><div><dt>Tap <kbd>PLAY</kbd></dt><dd>Starts and stops. Hold it, or press it twice, for STOP ALL: everything goes silent, the delay, chorus and reverb tails too.</dd></div><div><dt>Tap <kbd>REC</kbd></dt><dd>HOLD: the notes keep sounding, so your hands are free. Tap again to let go. On the sequencer pages <kbd>REC</kbd> records.</dd></div></dl>
+<h3>The capsule at the top</h3>
+<p>The letter is the morph end you edit, A or B. The number is how many notes you can still play in POLY. It is always what really plays, and it follows the sound with MORPH where it stands. M stands for MONO and L for LEGATO. When you hold more keys than it shows, a voice fades out.</p>
+<h3>Quick edits</h3>
+<p>Hold a button for a moment and its most important knobs open over the page you are on. Let go and you are back.</p>
+<div class="shots"><figure><img class="scr" src="screen-quick-edit.png" width="240" height="240" alt="The QUICK EDIT screen"><figcaption>Hold EDIT</figcaption></figure><figure><img class="scr" src="screen-quick-env.png" width="240" height="240" alt="The QUICK ENV screen"><figcaption>Hold ENV</figcaption></figure><figure><img class="scr" src="screen-quick-lfo.png" width="240" height="240" alt="The QUICK LFO screen"><figcaption>Hold LFO</figcaption></figure><figure><img class="scr" src="screen-quick-fx.png" width="240" height="240" alt="The QUICK FX screen"><figcaption>Hold FX</figcaption></figure><figure><img class="scr" src="screen-quick-glo.png" width="240" height="240" alt="The QUICK GLO screen"><figcaption>Hold GLO</figcaption></figure></div>
+</section>
+<section id="sound-path">
+<h2>The sound path</h2>
+<p>Every note plays through the whole chain in stereo, and every source and every stage has its own place left and right.</p>
+<div class="path"><span>OSC 1, OSC 2, SUB OSC, NOISE, RING</span>&gt;<span>MULTI FILTER, TWIN FILTER, DIRT A and DIRT B, in one of 9 routings</span>&gt;<span>AMP</span>&gt;<span>CHORUS</span>&gt;<span>DELAY</span>&gt;<span>REVERB</span>&gt;<span>WIDTH, BASS MONO</span>&gt;<span>FILTER SWEEP</span></div>
+<p>A sound keeps its place left or right through CHORUS, DELAY and REVERB.</p>
+</section>
+<section id="morph">
+<h2>MORPH</h2>
+<p>Each patch has two versions, A and B. One knob glides between them, and ROLL makes a new B.</p>
+<div class="shots"><figure><img class="scr" src="screen-morph.png" width="240" height="240" alt="The MORPH screen"><figcaption>Tap HOME</figcaption></figure><figure><img class="scr" src="screen-settings-morph.png" width="240" height="240" alt="The SETTINGS MORPH screen"><figcaption>What a roll may change</figcaption></figure></div>
+<dl class="kv"><div><dt><kbd>ALGORITHM</kbd></dt><dd>Glides from A to B, from any page. The mod wheel does the same.</dd></div><div><dt>Knob 1 FILTER SWEEP</dt><dd>A third performance filter on the whole sound: darker to the left, thinner to the right. It moves both filter cutoffs too. It is not saved with the patch and goes back to the middle with every new one.</dd></div><div><dt>Knob 2 ROLL</dt><dd>Left rolls a new A, right a new B.</dd></div><div><dt>Knob 3 UNDO</dt><dd>Takes back a roll.</dd></div><div><dt>Knob 4 AMOUNT</dt><dd>How far a roll may go.</dd></div></dl>
+<p>SETTINGS &gt; MORPH holds SMART, ARP and PITCH, which decide what a roll may change. B is saved with the patch exactly as it sounds. If you'd rather have something else on <kbd>ALGORITHM</kbd>, pick it in SETTINGS &gt; PLAYING &gt; ALGORITHM KNOB.</p>
+</section>
+<section id="macro">
+<h2>MACRO</h2>
+<p>Tap <kbd>HOME</kbd>, then <kbd>HOME</kbd> again. Four knobs, and you choose what each one does, in SETTINGS &gt; MORPH &gt; MACRO KNOB 1 to 4. Knob 1 there picks the page, knob 2 what is on it.</p>
+<div class="shots"><figure><img class="scr" src="screen-macro.png" width="240" height="240" alt="The MACRO screen"><figcaption>Tap HOME twice</figcaption></figure><figure><img class="scr" src="screen-settings-macro-knobs.png" width="240" height="240" alt="The SETTINGS MACRO KNOBS screen"><figcaption>Choose what each knob does</figcaption></figure></div>
+<div class="pgs"><div class="pg"><h4>MACRO, on a new unit</h4><ol><li value="1"><i>1</i>WIDTH</li><li value="2"><i>2</i>RES DRIVE</li><li value="3"><i>3</i>PAN</li><li value="4"><i>4</i>FILTER SWEEP</li></ol></div></div>
+<p>A knob holds a macro (WIDTH, RES DRIVE, PAN, FILTER SWEEP, OSC MIX or MOVEMENT) or any parameter. A macro moves many values of the patch at once. Its middle is the patch as saved, and it goes back there with every new patch. A parameter works as on its own page and is saved with the patch.</p>
+</section>
+<section id="sources">
+<h2>Five sound sources</h2>
+<p>Tap <kbd>EDIT</kbd>. The first pages are the sources. Their level, pan and bus are in the <a href="#mixer">mixer</a>.</p>
+<div class="shots"><figure><img class="scr" src="screen-osc-1.png" width="240" height="240" alt="The OSC 1 screen"></figure><figure><img class="scr" src="screen-tuning.png" width="240" height="240" alt="The TUNING screen"></figure><figure><img class="scr" src="screen-sub-noise.png" width="240" height="240" alt="The SUB + NOISE screen"></figure></div>
+<div class="tw"><table><thead><tr><th>MODEL</th><th>Its controls</th></tr></thead><tbody><tr><td>SAW, TRI, SINE</td><td>None. TUNING is all they need.</td></tr><tr><td>PULSE</td><td>Width, 5 to 95 %.</td></tr><tr><td>SYNC</td><td>Ratio of the synced oscillator, 1 to 8.</td></tr><tr><td>SUPER</td><td>Detune, 1 to 7 saws, and how far the outer saws spread.</td></tr><tr><td>FM</td><td>Ratio and index.</td></tr><tr><td>WAVEFOLD</td><td>How much it folds.</td></tr></tbody></table></div>
+<dl class="kv"><div><dt>OSC 1 and OSC 2</dt><dd>Each has all eight models.</dd></div><div><dt>SUB OSC</dt><dd>SINE, TRI, SQUARE or PULSE, up to two octaves down.</dd></div><div><dt>NOISE</dt><dd>WHITE, PINK or BROWN.</dd></div><div><dt>RING</dt><dd>OSC 1 x OSC 2, ring modulation.</dd></div></dl>
+</section>
+<section id="filters-dirt">
+<h2>Filters and dirt</h2>
+<p>Two stereo filters and two stereo dirt stages, each with its own pan. They are the next pages of <kbd>EDIT</kbd>.</p>
+<div class="shots"><figure><img class="scr" src="screen-multi-filter.png" width="240" height="240" alt="The MULTI FILTER screen"><figcaption>MULTI FILTER 1/2</figcaption></figure><figure><img class="scr" src="screen-twin-filter.png" width="240" height="240" alt="The TWIN FILTER screen"></figure><figure><img class="scr" src="screen-twin-cutoff-mod.png" width="240" height="240" alt="The TWIN CUTOFF MOD screen"><figcaption>What moves its cutoff</figcaption></figure><figure><img class="scr" src="screen-dirt-a.png" width="240" height="240" alt="The DIRT A screen"></figure><figure><img class="scr" src="screen-dirt-b.png" width="240" height="240" alt="The DIRT B screen"></figure></div>
+<dl class="kv"><div><dt>MULTI FILTER</dt><dd>LP, BP, HP or NOTCH, 12 or 24 dB.</dd></div><div><dt>TWIN FILTER</dt><dd>LP, BP, HP, NOTCH, LADDER or COMB. With LINK on, its CUTOFF is an offset from the MULTI FILTER. On COMB it tunes the comb.</dd></div><div><dt>DIRT A and B</dt><dd>SOFT, HARD, FOLD, FUZZ or CRUSH. DRIVE sets how hard; on CRUSH it is the bit depth.</dd></div><div><dt>BASS GUARD</dt><dd>GLO, VOICE 2/2. Keeps the low end under a resonant LADDER, a COMB and DIRT FOLD.</dd></div></dl>
+</section>
+<section id="routing">
+<h2>9 filter routings</h2>
+<p>Tap <kbd>GLO</kbd>. The ROUTING page wires the two filters and the two dirt stages: in series, side by side, or in two lanes, A and B. The screen draws the way. BLEND mixes the two filters.</p>
+<div class="shots"><figure><img class="scr" src="screen-routing-drive-in.png" width="240" height="240" alt="The ROUTING DRIVE IN screen"></figure><figure><img class="scr" src="screen-routing-sandwich.png" width="240" height="240" alt="The ROUTING SANDWICH screen"></figure><figure><img class="scr" src="screen-routing-cross.png" width="240" height="240" alt="The ROUTING CROSS screen"></figure><figure><img class="scr" src="screen-routing-lanes.png" width="240" height="240" alt="The ROUTING LANES screen"></figure><figure><img class="scr" src="screen-routing-flt-dirt.png" width="240" height="240" alt="The ROUTING FLT&gt;DIRT screen"></figure><figure><img class="scr" src="screen-routing-chain.png" width="240" height="240" alt="The ROUTING CHAIN screen"></figure><figure><img class="scr" src="screen-routing-3-1.png" width="240" height="240" alt="The ROUTING 3+1 screen"></figure><figure><img class="scr" src="screen-routing-3-flt.png" width="240" height="240" alt="The ROUTING 3&gt;FLT screen"></figure><figure><img class="scr" src="screen-routing-four.png" width="240" height="240" alt="The ROUTING FOUR screen"></figure></div>
+<p>ANALOG DRIFT and ANALOG WARMTH are on the same page: an analog feel for the digital sounds.</p>
+</section>
+<section id="mixer">
+<h2>Mixer and pans</h2>
+<p>The next pages of <kbd>GLO</kbd>. This is where every part of the sound gets its place. The values belong to the patch, so MORPH moves them.</p>
+<div class="shots"><figure><img class="scr" src="screen-mixer-osc-1.png" width="240" height="240" alt="The MIXER OSC 1 screen"></figure><figure><img class="scr" src="screen-mixer-sub-osc.png" width="240" height="240" alt="The MIXER SUB OSC screen"></figure><figure><img class="scr" src="screen-mixer-dirt-a.png" width="240" height="240" alt="The MIXER DIRT A screen"></figure><figure><img class="scr" src="screen-mixer-filter-stereo.png" width="240" height="240" alt="The MIXER FILTER + STEREO screen"></figure></div>
+<dl class="kv"><div><dt>LEVEL and PAN</dt><dd>For every source and both dirt stages.</dd></div><div><dt>BUS</dt><dd>Which side of the routing a source feeds: A, B, or both.</dd></div><div><dt>SUB BUS</dt><dd>Goes from A through B to C. C is the clean bus, around both filters and both dirt stages, so the sub bass stays clean.</dd></div><div><dt>DRY</dt><dd>For the dirt stages: 0 is only the dirt, 100 % only the clean sound.</dd></div><div><dt>WIDTH and BASS MONO</dt><dd>Shape the whole stereo picture. BASS MONO keeps everything below its frequency in the middle.</dd></div></dl>
+<h3>Voice</h3>
+<div class="shots"><figure><img class="scr" src="screen-voice-1.png" width="240" height="240" alt="The VOICE 1 screen"></figure><figure><img class="scr" src="screen-voice-2.png" width="240" height="240" alt="The VOICE 2 screen"></figure></div>
+<p>POLY, MONO or LEGATO, with GLIDE, DETUNE and TRANSPOSE. PATCH LEVEL is the loudness of the patch and is saved with it.</p>
+</section>
+<section id="modulation">
+<h2>Movement</h2>
+<p>Two envelopes, two LFOs, a CYCLE envelope and 12 matrix slots. Modulate the pans, and the sound moves around you.</p>
+<div class="shots"><figure><img class="scr" src="screen-amp-env.png" width="240" height="240" alt="The AMP ENV screen"></figure><figure><img class="scr" src="screen-filter-env.png" width="240" height="240" alt="The FILTER ENV screen"></figure><figure><img class="scr" src="screen-cycle-env.png" width="240" height="240" alt="The CYCLE ENV screen"><figcaption>CYCLE ENV: loops, or runs once</figcaption></figure><figure><img class="scr" src="screen-lfo-1.png" width="240" height="240" alt="The LFO 1 screen"></figure><figure><img class="scr" src="screen-lfo-1-trig.png" width="240" height="240" alt="The LFO 1 TRIG screen"><figcaption>How it starts</figcaption></figure><figure><img class="scr" src="screen-matrix.png" width="240" height="240" alt="The MATRIX screen"><figcaption>The matrix</figcaption></figure></div>
+<h3>DEST pages</h3>
+<p>The quick way: each envelope and LFO has its most useful destinations on a page of its own.</p>
+<div class="pgs"><div class="pg"><h4>AMP ENV DEST</h4><ol><li value="1"><i>1</i>PITCH</li><li value="2"><i>2</i>OSC 1+2 TIMBRE</li><li value="3"><i>3</i>DIRT B DRIVE</li><li value="4"><i>4</i>SYNC</li></ol></div><div class="pg"><h4>FILTER ENV DEST</h4><ol><li value="1"><i>1</i>MULTI CUTOFF</li><li value="2"><i>2</i>TWIN CUTOFF</li><li value="3"><i>3</i>PITCH</li><li value="4"><i>4</i>OSC 1+2 TIMBRE</li></ol></div><div class="pg"><h4>CYCLE ENV 2/2</h4><ol><li value="1"><i>1</i>CURVE</li><li value="2"><i>2</i>TWIN CUTOFF</li><li value="3"><i>3</i>OSC 1 PAN</li><li value="4"><i>4</i>PITCH</li></ol></div><div class="pg"><h4>LFO 1 DEST</h4><ol><li value="1"><i>1</i>PITCH</li><li value="2"><i>2</i>MULTI CUTOFF</li><li value="3"><i>3</i>OSC 1+2 TIMBRE</li><li value="4"><i>4</i>AMP</li></ol></div><div class="pg"><h4>LFO 2 DEST</h4><ol><li value="1"><i>1</i>TWIN CUTOFF</li><li value="2"><i>2</i>TWIN RES</li><li value="3"><i>3</i>MULTI FILTER PAN</li><li value="4"><i>4</i>ROUTING BLEND</li></ol></div></div>
+<h3>The matrix</h3>
+<dl class="kv"><div><dt>Sources</dt><dd>LFO 1, LFO 2, AMP ENV, FILTER ENV, CYCLE, VELOCITY, KEY TRACK, RANDOM, S&amp;H, SMOOTH RANDOM, MORPH, MOD WHEEL, AFTERTOUCH, EXPRESSION, BREATH, FOOT, PITCH BEND and SUSTAIN PEDAL.</dd></div><div><dt>Destinations</dt><dd>Pitch, both cutoffs and resonances, the level, pan and bus of every source, the dirt stages, the mixes of the effects, DELAY FEEDBACK, the LFOs, the envelopes, ANALOG DRIFT and ANALOG WARMTH.</dd></div></dl>
+</section>
+<section id="effects">
+<h2>Effects</h2>
+<p>Tap <kbd>FX</kbd>. CHORUS, then DELAY, then REVERB, all true stereo, each with its own MIX.</p>
+<div class="shots"><figure><img class="scr" src="screen-chorus.png" width="240" height="240" alt="The CHORUS screen"></figure><figure><img class="scr" src="screen-delay-1.png" width="240" height="240" alt="The DELAY 1 screen"></figure><figure><img class="scr" src="screen-delay-2.png" width="240" height="240" alt="The DELAY 2 screen"></figure><figure><img class="scr" src="screen-reverb.png" width="240" height="240" alt="The REVERB screen"></figure></div>
+<dl class="kv"><div><dt>CHORUS</dt><dd>An analog bucket-brigade chorus. You can switch its HISS off.</dd></div><div><dt>DELAY</dt><dd>DIGITAL or PING-PONG. In PING-PONG the first echo starts on the side of the sound, and SPREAD sets how far left and right the echoes go.</dd></div><div><dt>REVERB</dt><dd>ROOM, HALL or PLATE.</dd></div></dl>
+<p class="note">Effects cost voices. One at MIX 0 gives its voices back once its tail has died away. SETTINGS &gt; MODULES &gt; EFFECTS OFF switches them all off.</p>
+</section>
+<section id="scale-chords-arp">
+<h2>Scale, chords and arp</h2>
+<p><kbd>SEL</kbd> opens the scale and the chords, <kbd>ARP</kbd> the arp.</p>
+<div class="shots"><figure><img class="scr" src="screen-global-scale.png" width="240" height="240" alt="The GLOBAL SCALE screen"></figure><figure><img class="scr" src="screen-chord.png" width="240" height="240" alt="The CHORD screen"></figure><figure><img class="scr" src="screen-arp-1.png" width="240" height="240" alt="The ARP 1 screen"></figure><figure><img class="scr" src="screen-arp-3.png" width="240" height="240" alt="The ARP 3 screen"></figure></div>
+<dl class="kv"><div><dt>SCALE and ROOT</dt><dd>The keys of the scale light up.</dd></div><div><dt>CHORD</dt><dd>One key plays a whole chord. DIA3 and DIA7 build it from the notes of the scale. VOICING changes how it is laid out.</dd></div><div><dt>STRUM</dt><dd>Spreads the notes of the chord.</dd></div><div><dt>ARP TARGET</dt><dd>Which source the arp moves: all of them, or only OSC 1, OSC 2, NOISE, SUB or RING.</dd></div><div><dt>ARP DIRECTION</dt><dd>FORWARD, REVERSE, PING PONG or RANDOM.</dd></div></dl>
+</section>
+<section id="sequencer">
+<h2>Sequencer</h2>
+<p>Tap <kbd>SEQ</kbd>. Up to 64 steps, with parameter locks. A pattern follows the TRANSPOSE of the patch.</p>
+<div class="shots"><figure><img class="scr" src="screen-sequencer.png" width="240" height="240" alt="The SEQUENCER screen"><figcaption>Writing steps with REC on</figcaption></figure><figure><img class="scr" src="screen-sequencer-help.png" width="240" height="240" alt="The SEQUENCER HELP screen"><figcaption>What the marks mean</figcaption></figure><figure><img class="scr" src="screen-parameter-locks.png" width="240" height="240" alt="The PARAMETER LOCKS screen"></figure><figure><img class="scr" src="screen-quick-seq.png" width="240" height="240" alt="The QUICK SEQ screen"><figcaption>Hold SEQ for the tools</figcaption></figure><figure><img class="scr" src="screen-tempo.png" width="240" height="240" alt="The TEMPO screen"></figure></div>
+<h3>Write a pattern</h3>
+<ol class="num"><li>On the SEQUENCER page tap <kbd>REC</kbd>. The screen says KEYS WRITE STEPS.</li><li>Play a key or a chord. It goes into the step, and the frame moves on to the next one.</li><li>For a rest, tap <kbd>EDIT</kbd>: it leaves the step empty.</li><li>Knob 1 goes back to a step. Knob 2 changes its note, knob 3 its length and knob 4 adds ACCENT or SLIDE.</li><li>Tap <kbd>PLAY</kbd> to hear it. With <kbd>REC</kbd> still on, what you play goes into the running pattern.</li></ol>
+<h3>Parameter locks</h3>
+<p>A step can have its own value for any knob. Let the pattern play with <kbd>REC</kbd> on, go to any page and turn a knob: the steps that play keep its movement. (From the sequencer, tap <kbd>HOME</kbd> first and then <kbd>EDIT</kbd>.) The PARAMETER LOCKS page lists every lock, chance and ratchet, so you can change or delete them.</p>
+<p>Hold <kbd>SEQ</kbd> for QUICK SEQ: the knobs set LENGTH, DIVISION and GATE, and the white keys from F3 are tools. COOK changes a few of the notes.</p>
+</section>
+<section id="saving">
+<h2>Patches and patterns</h2>
+<p>Tap <kbd>SAVE</kbd>. <kbd>SELECT</kbd> moves between PATCHES, PATTERNS and TOOLS.</p>
+<div class="shots"><figure><img class="scr" src="screen-patches.png" width="240" height="240" alt="The PATCHES screen"></figure><figure><img class="scr" src="screen-patterns.png" width="240" height="240" alt="The PATTERNS screen"></figure><figure><img class="scr" src="screen-tools.png" width="240" height="240" alt="The TOOLS screen"></figure></div>
+<dl class="kv"><div><dt>PATCHES</dt><dd>128 places. TYPE shows one category, FAV marks your favourites.</dd></div><div><dt>PATTERNS</dt><dd>32 patterns for the sequencer.</dd></div><div><dt>TOOLS</dt><dd>Clear the sequence, start from an empty sound, or bring every patch back.</dd></div></dl>
+<h3>Save a patch</h3>
+<ol class="num"><li>Stop the sequencer.</li><li>Hold <kbd>SAVE</kbd>. L/RRY asks if you want to overwrite the place your patch came from.</li><li><kbd>OCT+</kbd> says yes, <kbd>OCT-</kbd> no.</li></ol>
+</section>
+<section id="settings">
+<h2>SETTINGS and MIDI</h2>
+<p>Hold <kbd>HOME</kbd>. <kbd>SELECT</kbd> moves, <kbd>OCT+</kbd> opens, <kbd>OCT-</kbd> goes back and the knobs change values.</p>
+<dl class="kv"><div><dt>PLAYING</dt><dd>KEY VELOCITY, AFTERTOUCH, ALGORITHM KNOB and TUNE.</dd></div><div><dt>RECORDING</dt><dd>CLICK, CLICK LEVEL, COUNT-IN, STEP KEYS and STEP PREVIEW.</dd></div><div><dt>MORPH</dt><dd>SMART, ARP and PITCH: what a roll may change. MACRO KNOB 1 to 4: what the MACRO page holds.</dd></div><div><dt>MODULES</dt><dd>ARP, SEQ and EFFECTS, on or off.</dd></div><div><dt>MIDI</dt><dd>The channel, MIDI IN and MIDI LEARN.</dd></div><div><dt>SYSTEM</dt><dd>The colours and lights, the feel of the knobs and buttons, ABOUT and ERASE DATA.</dd></div></dl>
+<h3>MIDI</h3>
+<dl class="kv"><div><dt>MIDI LEARN</dt><dd>Teaches a CC to any knob.</dd></div><div><dt>Mod wheel</dt><dd>CC 1 moves MORPH.</dd></div><div><dt>Program change</dt><dd>Program n loads patch n + 1.</dd></div><div><dt>Clock</dt><dd>On the TEMPO page of <kbd>SEQ</kbd>: INT, USB, TRS or AUTO.</dd></div><div><dt>Inputs</dt><dd>CC 1, 2, 4, 11 and 64 are mod wheel, breath, foot, expression and sustain pedal. Use them as sources in the matrix.</dd></div></dl>
+<p class="note">ERASE DATA starts from scratch. It cannot be undone, so save a backup first.</p>
+</section>
+<section id="editor">
+<h2>Editor, backup and apps</h2>
+<p>The <a href="../editor/">web editor</a> shows the whole sound on one page and keeps a library of your patches. It runs in Chrome or Edge with L/RRY connected by USB.</p>
+<p>The <a href="../editor/backup.html">Backup page</a> saves your patches, patterns and settings to a file and puts them back. <b>Back up before you update.</b></p>
+<p><a href="https://apps.apple.com/app/fm-1-live/id6836087409">FM-1 Live</a> and <a href="https://github.com/pfkellogg/fm1-big-screen-builds">FM-1 Big Screen</a> show L/RRY's screen, its lights and its panel over USB.</p>
+</section>
+<section id="install">
+<h2>Install and update</h2>
+<p class="note">Install at your own risk. Back up first. L/RRY is not affiliated with M-VAVE.</p>
+<p>You need an <span class="n">FM-1</span>, a computer with <b>Chrome or Edge</b>, and a USB <b>data</b> cable. Some cables only charge.</p>
+<ol class="num"><li>Plug the cable <b>straight into the computer</b>, not into a hub. Close other programs that use MIDI.</li><li>Open the <a href="../install/">installer page</a> and save a backup.</li><li>Press Install and wait for Done. Do not unplug, close the page or let the computer sleep. If the screen stays dark, the write may still be running: wait for the page.</li><li>Switch the unit off and on once.</li></ol>
+<p>An update keeps your patches and settings. If you want to start from scratch, tick "Erase my saved data after installing".</p>
+<h3 id="official">Back to the official firmware</h3>
+<ol class="num"><li>On the installer page, in "Go back to the official firmware", press Check which version. The page shows the one your <span class="n">FM-1</span> takes, V15 or V16.</li><li>Download it: V16 from <a href="https://www.m-vave.com/download">m-vave.com/download</a>, V15 from the link on the page.</li><li>Choose the file. The page checks it.</li><li>Press the button and keep the cable connected until the page says Done. Then switch the unit off and on.</li></ol>
+<p>From the same page you can also install DUELL.</p>
+</section>
+<section id="recovery">
+<h2>If something goes wrong</h2>
+<h3 id="stopped">An install stopped halfway</h3>
+<p>The unit stays in update mode until a write has finished, so you can try again. In this order:</p>
+<ol class="num"><li>Unplug the cable, plug it back in, reload the installer page and press Install again.</li><li>Try another USB port, another data cable, and close every other MIDI program. Switch the unit off and on.</li><li>Write the <a href="#official">official firmware</a> back. If you already saved a backup, tick "Resume an interrupted return".</li><li>Ask for help on <a href="https://github.com/oscillr/LRRY/issues">GitHub</a>: say which step stopped, what the page said and what the screen shows.</li></ol>
+<p>If L/RRY cannot start twice in a row, the unit goes into update mode by itself and the screen stays dark. Open the installer page and press Install.</p>
+<p>The <span class="n">FM-1</span> holds one copy of its firmware and has no spare. Nobody can promise that a failed install can always be repaired. If none of this helps, you may need a hardware recovery tool or M-VAVE's support. All we know is in the <a href="https://github.com/oscillr/LRRY/blob/main/docs/RECOVERY.md">recovery notes</a>.</p>
+<h3 id="help">Questions and answers</h3>
+<dl class="kv"><div><dt>The installer says the browser cannot do it</dt><dd>Use Chrome or Edge on a computer. Safari and Firefox do not work.</dd></div><div><dt>MIDI access was not allowed</dt><dd>Allow MIDI in the site settings in the address bar, then try again.</dd></div><div><dt>The <span class="n">FM-1</span> is not found</dt><dd>Use a data cable, straight into the computer. Close music programs and other tabs that use MIDI. Switch the unit off and on.</dd></div><div><dt>The Install button stays grey</dt><dd>Tick all the boxes of the checklist.</dd></div><div><dt>The backup does not work</dt><dd>The unit still runs the official firmware. The backup works from L/RRY on.</dd></div><div><dt>STOP TO SAVE</dt><dd>Stop the sequencer first: press <kbd>PLAY</kbd>.</dd></div><div><dt>The sound disappears when I pan</dt><dd>Panning every stage hard to opposite sides can cancel the sound when they run in a chain. Try another routing.</dd></div><div><dt>A very hard key press is quiet</dt><dd>Switch KEY VELOCITY off in SETTINGS &gt; PLAYING.</dd></div><div><dt>The emulator is silent</dt><dd>Click the page once and turn MASTER up.</dd></div></dl>
+<p>More detail: <a href="https://github.com/oscillr/LRRY/blob/main/docs/KNOWN_LIMITS.md">known limits</a> and <a href="https://github.com/oscillr/LRRY/blob/main/docs/KNOWN_ISSUES.md">known issues</a>. Every page with every knob is in the <a href="https://github.com/oscillr/LRRY/blob/main/SPEC.md">full description</a>.</p>
+</section>
+</main>
+</div>
+<footer><div class="w">
+ <div class="top">
+  <ul><li><b>Learn</b></li><li><a href="./">Manual</a></li><li><a href="../cheatsheet/">Cheat Sheet</a></li></ul>
+  <ul><li><b>Get it</b></li><li><a href="../install/">Installer</a></li><li><a href="https://github.com/oscillr/LRRY/releases">Releases</a></li><li><a href="https://github.com/oscillr/LRRY">Source code</a></li><li><a href="https://github.com/oscillr/LRRY/issues">Report a bug</a></li></ul>
+  <ul><li><b>More by OSCILL/R</b></li><li><a href="https://oscillr.github.io/DUELL/">DUELL</a></li><li><a href="https://www.youtube.com/@oscillr">YouTube</a></li></ul>
+ </div>
+ <p class="legal">L/RRY's sound engine is OSCILL/R's own design. The device code around it started from <a href="https://github.com/hugelton/Felucca">Felucca</a> by Leo Kuroshita, Hügelton Instruments. GPL-3.0, no warranty. <a href="https://github.com/oscillr/LRRY/blob/main/CREDITS.md">All credits</a>. Not affiliated with M-VAVE.</p>
+</div></footer>
+<script>
+(()=>{const d=document.querySelector('.toc details'),m=matchMedia('(max-width:960px)'),f=()=>d.open=!m.matches;f();m.addEventListener('change',f);
+d.addEventListener('click',e=>{if(m.matches&&e.target.closest('a'))d.open=false});
+const a=new Map([...document.querySelectorAll('.toc a')].map(x=>[x.hash.slice(1),x])),s=[...document.querySelectorAll('.man section')];
+const g=()=>{let c=s[0];for(const x of s)if(x.getBoundingClientRect().top<160)c=x;a.forEach((x,k)=>k==c.id?x.setAttribute('aria-current','true'):x.removeAttribute('aria-current'))};g();addEventListener('scroll',g,{passive:true})})();
+</script>
+</body>
+</html>

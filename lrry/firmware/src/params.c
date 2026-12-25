@@ -18,7 +18,7 @@ static const char *const N_DMODE[] = {"DIGI", "PING"};
 static const char *const N_DMODE_FULL[] = {"DIGITAL", "PING-PONG"};
 static const char *const N_SLOPE[] = {"-", "12dB", "24dB"};
 static const char *const N_TWTYPE[] = {"OFF", "LP", "BP", "HP", "NOTCH", "LADDER", "COMB"};
-static const char *const N_LAYOUT[] = {"DRIVE IN", "SANDWICH", "CROSS", "LANES", "FLT>DIRT", "CHAIN", "3+1", "3>FLT", "FOUR"};
+static const char *const N_ROUTING[] = {"DRIVE IN", "SANDWICH", "CROSS", "LANES", "FLT>DIRT", "CHAIN", "3+1", "3>FLT", "FOUR"};
 static const char *const N_SUBOCT[] = {"-2", "-1", "0"};
 static const char *const N_SUBWAVE[] = {"SINE", "TRI", "SQUARE", "PULSE"};
 static const char *const N_CYMODE[] = {"LOOP", "ONCE"};
@@ -35,9 +35,9 @@ static const param_desc_t ESYNC_DESC[6] = {
     {"ATK", F_INT, 0, 127, 10, ESYNC_NAMES, 0},
     {"DEC", F_INT, 0, 127, 70, ESYNC_NAMES, 0},
     {"REL", F_INT, 0, 127, 60, ESYNC_NAMES, 0},
-    {"ATK2", F_INT, 0, 127, 10, ESYNC_NAMES, 0},
-    {"DEC2", F_INT, 0, 127, 70, ESYNC_NAMES, 0},
-    {"REL2", F_INT, 0, 127, 60, ESYNC_NAMES, 0},
+    {"FEATK", F_INT, 0, 127, 10, ESYNC_NAMES, 0},
+    {"FEDEC", F_INT, 0, 127, 70, ESYNC_NAMES, 0},
+    {"FEREL", F_INT, 0, 127, 60, ESYNC_NAMES, 0},
 };
 static uint32_t esync_idx(int32_t v) { return (uint32_t)(v & 127) * ESYNC_N >> 7; }
 static const char *const N_CHRD[] = {"OFF", "DIA3", "DIA7", "MAJ", "MIN", "DOM7", "MAJ7", "MIN7", "SUS4", "POW"};
@@ -59,21 +59,21 @@ static uint32_t rtype_run(int32_t v)
 }
 static const char *const N_GO[] = {"--", "GO"};
 static const char *const N_MSRC[] = {"OFF", "LFO1", "AENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR", "S&H", "SLEW",
-                                     "ENV2", "LFO2",
+                                     "FENV", "LFO2",
                                      "MORPH",
                                      "CYCLE",
                                      "BREATH", "FOOT",
                                      "BEND", "SUS"};    
-static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "NZPAN", "RGPAN", "DAPAN", "DBPAN", "RAT1",
-                                     "VIB", "O1P1", "O1P2", "O1P3", "O2P1", "O2P2", "O2P3", "O1LVL", "O2LVL", "DEP1",
-                                     "RAT2", "DEP2",
-                                     "TRIM", "NZLVL", "RGLVL", "O1CRS", "O1FIN", "O2CRS", "O2FIN", "DALVL", "DBLVL",
-                                     "ATK2", "DEC2", "SUS2", "REL2", "E2FLT", "O1BAL", "FRES",
-                                     "O2BAL", "NZBAL", "RGBAL", "REV", "CHO", "DLY", "DFB",
-                                     "FMODE",
+static const char *const N_MDST[] = {"OFF", "PITCH", "MFCUT", "TIMBRE", "AMP", "PAN", "NZPAN", "RGPAN", "DAPAN", "DBPAN", "L1RATE",
+                                     "VIB", "O1P1", "O1P2", "O1P3", "O2P1", "O2P2", "O2P3", "O1LVL", "O2LVL", "L1LVL",
+                                     "L2RATE", "L2LVL",
+                                     "PATCHLVL", "NZLVL", "RGLVL", "O1CRS", "O1FIN", "O2CRS", "O2FIN", "DALVL", "DBLVL",
+                                     "FEATK", "FEDEC", "FESUS", "FEREL", "FEMFCUT", "O1BUS", "MFRES",
+                                     "O2BUS", "NZBUS", "RGBUS", "REV", "CHO", "DLY", "DFB",
+                                     "MFMODE",
                                      "AATK", "ADEC", "ASUS", "AREL",
-                                     "CUT2", "FRES2", "FDRV", "FBLND", "SUBLV", "DADRY",
-                                     "O1PAN", "O2PAN", "APAN", "BPAN", "SUB PAN", "DBDRY", "BDRV",
+                                     "TWCUT", "TWRES", "DADRV", "FBLND", "SUBLV", "DADRY",
+                                     "O1PAN", "O2PAN", "MFPAN", "TWPAN", "SUB PAN", "DBDRY", "DBDRV",
                                      "DRIFT", "WARMTH",
                                      "SUB OSC BUS"};
 
@@ -92,7 +92,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_REL] = PD("REL", F_TIME, 0, 127, 60),
     [P_ED_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
     [P_ED_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
-    [P_ED_SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
+    [P_ED_TIMBRE] = PD("TIMBRE", F_BIPCT, -64, 63, 0),
     [P_FREE_8] = PFREE,
     [P_LRATE] = PD("RATE", F_LFOHZ, 0, 127, 60),
     [P_LWAVE] = PE("WAVE", N_LWAVE, 0),
@@ -100,7 +100,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_LFADE] = PD("FADE", F_TIME, 0, 127, 0),
     [P_LD_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [P_LD_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
-    [P_LD_SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
+    [P_LD_TIMBRE] = PD("TIMBRE", F_BIPCT, -64, 63, 0),
     [P_LD_AMP] = PD("AMP", F_PCT, 0, 127, 0),
     [P_AMODE] = PE("MODE", N_AMODE, 0),
     [P_ARATE] = PE("RATE", N_DIV, 2),
@@ -110,8 +110,8 @@ static const param_desc_t TP[P_COUNT] = {
     [P_APROB] = PD("PROB", F_PCT, 0, 127, 127),
     [P_AHOLD] = PE("HOLD", N_HOLD, 0),
     [P_AORDER] = PE("ORD", N_ORDER, 0),
-    [P_RES2] = PD("RES", F_PCT, -64, 127, 0),
-    [P_DRV2] = PD("DRIVE", F_PCT, 0, 127, 0),
+    [P_TW_RES] = PD("RES", F_PCT, -64, 127, 0),
+    [P_DA_DRIVE] = PD("DRIVE", F_PCT, 0, 127, 0),
     [P_KTRK] = PD("KTRK", F_KTRK, -63, 63, 32),
     [P_TRANS] = PD("TRN", F_SEMI, -24, 24, 0),
     [P_SLEN] = PD("LEN", F_STEPS, 1, NSTEP, 16),
@@ -130,19 +130,19 @@ static const param_desc_t TP[P_COUNT] = {
     [P_DETUNE] = PD("DTUNE", F_INT, 0, 127, 40),
     [P_PAN] = PD("PAN", F_PAN, -64, 63, 0),
     [P_MUTE] = PE("MUTE", N_ONOFF, 0),
-    [P_FREEA] = PD("CUT", F_FILT, 0, UF_STEPS, UF_STEPS),
-    [P_FREEB] = PD("RES", F_PCT, 0, 127, 0),
-    [P_FREEC] = PD("MODE", F_FMODE, 0, UF_HP, 0),
-    [P_FREED] = {"SLOPE", F_ENUM, 1, 2, 1, N_SLOPE, 0},
+    [P_MF_CUTOFF] = PD("CUT", F_FILT, 0, UF_STEPS, UF_STEPS),
+    [P_MF_RES] = PD("RES", F_PCT, 0, 127, 0),
+    [P_MF_MODE] = PD("MODE", F_FMODE, 0, UF_HP, 0),
+    [P_MF_SLOPE] = {"SLOPE", F_ENUM, 1, 2, 1, N_SLOPE, 0},
 #define MSLOT(k) [P_M##k##SRC] = PE("SRC" #k, N_MSRC, 0), [P_M##k##DST] = PE("DST" #k, N_MDST, 0), \
                  [P_M##k##AMT] = PD("AMT" #k, F_BIPCT, -64, 63, 0)
     MSLOT(1), MSLOT(2), MSLOT(3), MSLOT(4), MSLOT(5), MSLOT(6), MSLOT(7), MSLOT(8),
     MSLOT(9), MSLOT(10), MSLOT(11), MSLOT(12),
 #undef MSLOT
-    [P_E2ATK] = PD("ATK2", F_TIME, 0, 127, 10),
-    [P_E2DEC] = PD("DEC2", F_TIME, 0, 127, 70),
-    [P_E2SUS] = PD("SUS2", F_PCT, 0, 127, 90),
-    [P_E2REL] = PD("REL2", F_TIME, 0, 127, 60),
+    [P_FE_ATK] = PD("FEATK", F_TIME, 0, 127, 10),
+    [P_FE_DEC] = PD("FEDEC", F_TIME, 0, 127, 70),
+    [P_FE_SUS] = PD("FESUS", F_PCT, 0, 127, 90),
+    [P_FE_REL] = PD("FEREL", F_TIME, 0, 127, 60),
     [P_L2RATE] = PD("RATE2", F_LFOHZ, 0, 127, 51),
     [P_L2WAVE] = PE("WAVE2", N_LWAVE, 0),
     [P_L2PHASE] = PD("PHS2", F_INT, 0, 127, 0),
@@ -166,58 +166,58 @@ static const param_desc_t TP[P_COUNT] = {
     [P_BGUARD] = PE("BASS GUARD", N_ONOFF, 0),
     [P_BLEND] = PD("BLEND", F_BIPCT, -64, 63, 0),
     [P_ESYNC] = PE("ESYNC", N_ONOFF, 0),
-    [P_CUT2] = {"CUTOFF", F_INT, -63, 82, 0, 0, 0},
-    [P_TRIM] = PD("TRIM", F_DB, 0, 127, 104),
-    [P_E2FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
-    [P_E2SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
+    [P_TW_CUTOFF] = {"CUTOFF", F_INT, -63, 82, 0, 0, 0},
+    [P_PATCH_LEVEL] = PD("PATCHLVL", F_DB, 0, 127, 104),
+    [P_FE_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
+    [P_FE_TIMBRE] = PD("TIMBRE", F_BIPCT, -64, 63, 0),
     [P_L2PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [P_L2FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
-    [P_L2SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
+    [P_L2_TIMBRE] = PD("TIMBRE", F_BIPCT, -64, 63, 0),
 };
 
 static const param_desc_t XTP[NX] = {
-    [X_ROUTE] = PE("ROUTING", N_LAYOUT, 0),
+    [X_ROUTE] = PE("ROUTING", N_ROUTING, 0),
     [X_LINK] = PE("LINK", N_ONOFF, 1),
-    [X_KTRK2] = PD("KTRK2", F_KTRK, -63, 63, 0),
-    [X_ENV2] = PD("ENV2", F_BIPCT, -64, 63, 0),
-    [X_LFO1] = PD("LFO1", F_BIPCT, -64, 63, 0),
-    [X_LFO2] = PD("LFO2", F_BIPCT, -64, 63, 0),
+    [X_TW_KTRK] = PD("TWKTRK", F_KTRK, -63, 63, 0),
+    [X_TW_FE] = PD("FENV", F_BIPCT, -64, 63, 0),
+    [X_TW_LFO1] = PD("LFO1", F_BIPCT, -64, 63, 0),
+    [X_TW_LFO2] = PD("LFO2", F_BIPCT, -64, 63, 0),
     [X_SUBLVL] = PD("LEVEL", F_PCT, 0, 127, 0),
     [X_SUBOCT] = PE("OCTAVE", N_SUBOCT, 1),
     [X_SUBWAVE] = PE("WAVE", N_SUBWAVE, 0),
-    [X_SUBBAL] = PD("BAL", F_SBUS, -64, 63, 0),
+    [X_SUBBUS] = PD("BUS", F_SBUS, -64, 63, 0),
     [X_CYMODE] = PE("MODE", N_CYMODE, 0),
     [X_CYRISE] = PD("RISE", F_TIME, 0, 127, 10),
     [X_CYFALL] = PD("FALL", F_TIME, 0, 127, 70),
     [X_CYCURVE] = PD("CURVE", F_BIPCT, -64, 63, 0),
     [X_CYSYNC] = PE("SYNC", N_ONOFF, 0),
     [X_EDBDRV] = PD("DBDRV", F_BIPCT, -64, 63, 0),
-    [X_E2BLD] = PD("FBLND", F_BIPCT, -64, 63, 0),
-    [X_E2DADRV] = PD("DADRV", F_BIPCT, -64, 63, 0),
-    [X_E2RES] = PD("MRES", F_BIPCT, -64, 63, 0),
-    [X_CYCUT2] = PD("TCUT", F_BIPCT, -64, 63, 0),
+    [X_FE_BLEND] = PD("FBLND", F_BIPCT, -64, 63, 0),
+    [X_FE_DADRV] = PD("DADRV", F_BIPCT, -64, 63, 0),
+    [X_FE_MF_RES] = PD("MRES", F_BIPCT, -64, 63, 0),
+    [X_CY_TW_CUTOFF] = PD("TCUT", F_BIPCT, -64, 63, 0),
     [X_CYPAN] = PD("PAN", F_BIPCT, -64, 63, 0),
     [X_CYPIT] = PD("PIT", F_BIPCT, -64, 63, 0),
-    [X_L2RES2] = PD("TRES", F_BIPCT, -64, 63, 0),
-    [X_L2FAPAN] = PD("MFPAN", F_BIPCT, -64, 63, 0),
-    [X_L2BLD] = PD("FBLND", F_BIPCT, -64, 63, 0),
+    [X_L2_TW_RES] = PD("TRES", F_BIPCT, -64, 63, 0),
+    [X_L2_MF_PAN] = PD("MFPAN", F_BIPCT, -64, 63, 0),
+    [X_L2_BLEND] = PD("FBLND", F_BIPCT, -64, 63, 0),
     [X_LFO1LVL] = PD("LVL", F_PCT, 0, 127, 127),
     [X_LFO2LVL] = PD("LVL", F_PCT, 0, 127, 127),
     [X_STRUM] = {"STRUM", F_INT, 0, 100, 0, 0, "ms"},
     [X_O1MODEL] = PE("MODEL", N_LMODEL, 0), [X_O1COARSE] = PD("COARSE", F_SEMI, -24, 24, 0), [X_O1FINE] = {"FINE", F_INT, -50, 50, 0, 0, "ct"},
-    [X_O1LVL] = PD("LEVEL", F_PCT, 0, 127, 64), [X_O1PAN] = PD("PAN", F_PAN, -64, 63, 0), [X_O1BAL] = PD("BAL", F_BUS, -64, 63, 0),
+    [X_O1LVL] = PD("LEVEL", F_PCT, 0, 127, 64), [X_O1PAN] = PD("PAN", F_PAN, -64, 63, 0), [X_O1BUS] = PD("BUS", F_BUS, -64, 63, 0),
     [X_O1P1] = PD("P1", F_PCT, 0, 127, 64), [X_O1P2] = PD("P2", F_PCT, 0, 127, 64), [X_O1P3] = PD("P3", F_PCT, 0, 127, 64),
     [X_O2MODEL] = PE("MODEL", N_LMODEL, 0), [X_O2COARSE] = PD("COARSE", F_SEMI, -24, 24, 0), [X_O2FINE] = {"FINE", F_INT, -50, 50, 0, 0, "ct"},
-    [X_O2LVL] = PD("LEVEL", F_PCT, 0, 127, 0), [X_O2PAN] = PD("PAN", F_PAN, -64, 63, 0), [X_O2BAL] = PD("BAL", F_BUS, -64, 63, 0),
+    [X_O2LVL] = PD("LEVEL", F_PCT, 0, 127, 0), [X_O2PAN] = PD("PAN", F_PAN, -64, 63, 0), [X_O2BUS] = PD("BUS", F_BUS, -64, 63, 0),
     [X_O2P1] = PD("P1", F_PCT, 0, 127, 64), [X_O2P2] = PD("P2", F_PCT, 0, 127, 64), [X_O2P3] = PD("P3", F_PCT, 0, 127, 64),
-    [X_NZLVL] = PD("LEVEL", F_PCT, 0, 127, 0), [X_NZPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_NZBAL] = PD("BAL", F_BUS, -64, 63, 0),
-    [X_RGLVL] = PD("LEVEL", F_PCT, 0, 127, 0), [X_RGPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_RGBAL] = PD("BAL", F_BUS, -64, 63, 0),
-    [X_FAPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_FBPAN] = PD("PAN", F_PAN, -64, 63, 0),
+    [X_NZLVL] = PD("LEVEL", F_PCT, 0, 127, 0), [X_NZPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_NZBUS] = PD("BUS", F_BUS, -64, 63, 0),
+    [X_RGLVL] = PD("LEVEL", F_PCT, 0, 127, 0), [X_RGPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_RGBUS] = PD("BUS", F_BUS, -64, 63, 0),
+    [X_MF_PAN] = PD("PAN", F_PAN, -64, 63, 0), [X_TW_PAN] = PD("PAN", F_PAN, -64, 63, 0),
     [X_DATYPE] = PE("TYPE", N_DTYPE, 0), [X_DAPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_DALVL] = PD("LEVEL", F_PCT, 0, 127, 127),
     [X_DBTYPE] = PE("TYPE", N_DTYPE, 0), [X_DBDRV] = PD("DRIVE", F_PCT, 0, 127, 0), [X_DBPAN] = PD("PAN", F_PAN, -64, 63, 0), [X_DBLVL] = PD("LEVEL", F_PCT, 0, 127, 127),
-    [X_E2PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
+    [X_FE_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [X_SUBPAN] = PD("PAN", F_PAN, -64, 63, 0),
-    [X_RETIRED63] = PE("TYPE", N_NZTYPE, 0),
+    [X_NZTYPE] = PE("TYPE", N_NZTYPE, 0),
 };
 static const param_desc_t XTP_SYNC[2] = {
     {"RISE", F_INT, 0, 127, 10, ESYNC_NAMES, 0},
@@ -227,10 +227,10 @@ enum { TT_OFF, TT_LP, TT_BP, TT_HP, TT_NOTCH, TT_LADDER, TT_COMB };
 int twin_on(const track_t *t) { return (uint32_t)t->p[P_TWTYPE] - 1u < (uint32_t)TT_COMB; }
 void twin_link_set(track_t *t, int on)
 {
-    int32_t knob = clamp(t->p[P_FREEA], 0, UF_STEPS), c = t->p[P_CUT2];
+    int32_t knob = clamp(t->p[P_MF_CUTOFF], 0, UF_STEPS), c = t->p[P_TW_CUTOFF];
     on = on != 0;
     if (on != (XV(t, X_LINK) != 0) && t->p[P_TWTYPE] != TT_COMB)
-        t->p[P_CUT2] = (int16_t)(on ? clamp(TW_STEPS_OFF(c - knob), -TW_OFF_MAX, TW_OFF_MAX) : clamp(knob + TW_OFF_STEPS(clamp(c, -TW_OFF_MAX, TW_OFF_MAX)), 0, UF_STEPS));
+        t->p[P_TW_CUTOFF] = (int16_t)(on ? clamp(TW_STEPS_OFF(c - knob), -TW_OFF_MAX, TW_OFF_MAX) : clamp(knob + TW_OFF_STEPS(clamp(c, -TW_OFF_MAX, TW_OFF_MAX)), 0, UF_STEPS));
     XV(t, X_LINK) = (int16_t)on;
 }
 void twin_type_set(track_t *t, int type)
@@ -238,8 +238,8 @@ void twin_type_set(track_t *t, int type)
     if (type < TT_OFF || type > TT_COMB)
         return;
     if ((t->p[P_TWTYPE] == TT_COMB) != (type == TT_COMB)) {
-        t->p[P_RES2] = 0;
-        t->p[P_CUT2] = (int16_t)(type == TT_COMB || XV(t, X_LINK) ? 0 : UF_STEPS);
+        t->p[P_TW_RES] = 0;
+        t->p[P_TW_CUTOFF] = (int16_t)(type == TT_COMB || XV(t, X_LINK) ? 0 : UF_STEPS);
     }
     t->p[P_TWTYPE] = (int16_t)type;
 }
@@ -275,7 +275,7 @@ static const param_desc_t *xdesc(const track_t *t, uint32_t k)
 static const param_desc_t *tw_desc(const track_t *t, uint32_t id)
 {
     int comb = t->p[P_TWTYPE] == TT_COMB;
-    if (id == P_CUT2)
+    if (id == P_TW_CUTOFF)
         return comb ? &TWD_TUNE : XV(t, X_LINK) ? &TWD_OFFSET : &TWD_CUTOFF;
     return comb ? &TWD_FDBK : &TWD_RES;
 }
@@ -353,14 +353,14 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
 {
     if (id >= P_COUNT)
         return id >= XW_BASE ? xdesc(t, id - XW_BASE) : &XFREE_D;
-    if (id == P_CUT2 || id == P_RES2)
+    if (id == P_TW_CUTOFF || id == P_TW_RES)
         return tw_desc(t, id);
     if (id >= P_E0 && id <= P_E7)
         return &RSV_D;
     if (t->p[P_ESYNC] && (id == P_ATK || id == P_DEC || id == P_REL))
         return &ESYNC_DESC[id == P_ATK ? 0 : id == P_DEC ? 1 : 2];
-    if (t->p[P_ESYNC] && (id == P_E2ATK || id == P_E2DEC || id == P_E2REL))
-        return &ESYNC_DESC[id == P_E2ATK ? 3 : id == P_E2DEC ? 4 : 5];
+    if (t->p[P_ESYNC] && (id == P_FE_ATK || id == P_FE_DEC || id == P_FE_REL))
+        return &ESYNC_DESC[id == P_FE_ATK ? 3 : id == P_FE_DEC ? 4 : 5];
     return &TP[id];
 }
 
@@ -723,7 +723,8 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_CYCLE,
        GR_SEQHELP,                    
        GR_OSC,
-       GR_SMIX };
+       GR_SMIX,
+       GR_MACRO };
 
 typedef struct {
     const char *title;
@@ -736,17 +737,17 @@ typedef struct {
 #define MASTER_PAGE_TITLE "MIXER: FILTER + STEREO"
 static const page_t PAGES[] = {
     {"AMP ENV", FAM_ENV, SC_TRACK, GR_ADSR, {P_ATK, P_DEC, P_SUS, P_REL}},
-    {"AMP DEST", FAM_ENV, SC_TRACK, GR_ADSR, {P_ED_PIT, P_ED_SHP, XW_BASE + X_EDBDRV, P_ESYNC}},    
-    {"ENV 2", FAM_ENV, SC_TRACK, GR_ADSR, {P_E2ATK, P_E2DEC, P_E2SUS, P_E2REL}},
-    {"ENV 2 DEST", FAM_ENV, SC_TRACK, GR_ADSR, {P_E2FLT, XW_BASE + X_ENV2, XW_BASE + X_E2PIT, P_E2SHP}},       
+    {"AMP ENV DEST", FAM_ENV, SC_TRACK, GR_ADSR, {P_ED_PIT, P_ED_TIMBRE, XW_BASE + X_EDBDRV, P_ESYNC}},    
+    {"FILTER ENV", FAM_ENV, SC_TRACK, GR_ADSR, {P_FE_ATK, P_FE_DEC, P_FE_SUS, P_FE_REL}},
+    {"FILTER ENV DEST", FAM_ENV, SC_TRACK, GR_ADSR, {P_FE_FLT, XW_BASE + X_TW_FE, XW_BASE + X_FE_PIT, P_FE_TIMBRE}},       
     {"LFO 1", FAM_LFO, SC_TRACK, GR_LFO, {P_LWAVE, P_LRATE, P_LSYNC, P_LFADE}},
     {"LFO 1 TRIG", FAM_LFO, SC_TRACK, GR_LFO, {P_LTRIG, P_LPHASE, P_LPOL, XW_BASE + X_LFO1LVL}},
-    {"LFO 1 DEST", FAM_LFO, SC_TRACK, GR_LFO, {P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP}},
+    {"LFO 1 DEST", FAM_LFO, SC_TRACK, GR_LFO, {P_LD_PIT, P_LD_FLT, P_LD_TIMBRE, P_LD_AMP}},
     {"LFO 2", FAM_LFO, SC_TRACK, GR_LFO, {P_L2WAVE, P_L2RATE, P_L2SYNC, P_L2FADE}},
     {"LFO 2 TRIG", FAM_LFO, SC_TRACK, GR_LFO, {P_L2TRIG, P_L2PHASE, P_L2POL, XW_BASE + X_LFO2LVL}},
-    {"LFO 2 DEST", FAM_LFO, SC_TRACK, GR_LFO, {XW_BASE + X_LFO2, XW_BASE + X_L2RES2, XW_BASE + X_L2FAPAN, XW_BASE + X_L2BLD}},    
+    {"LFO 2 DEST", FAM_LFO, SC_TRACK, GR_LFO, {XW_BASE + X_TW_LFO2, XW_BASE + X_L2_TW_RES, XW_BASE + X_L2_MF_PAN, XW_BASE + X_L2_BLEND}},    
     {"MATRIX", FAM_LFO, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},
-    {"SEND FX", FAM_FX, SC_FXSUM, GR_FXSUM, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"SENDS", FAM_FX, SC_FXSUM, GR_FXSUM, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_CHOR, P_DLY, P_REV, 0xFF}},
     {"SCALE", FAM_SCL, SC_SCALE, GR_SCALE, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"CHORD", FAM_SCL, SC_TRACK, GR_CHORD, {P_CHRD, P_VOIC, XW_BASE + X_STRUM, 0xFF}},
@@ -754,23 +755,23 @@ static const page_t PAGES[] = {
     {"OSC 2", FAM_EDIT, SC_TRACK, GR_OSC, {XW_BASE + X_O2MODEL, XW_BASE + X_O2P1, XW_BASE + X_O2P2, XW_BASE + X_O2P3}},
     {"TUNING", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_O1COARSE, XW_BASE + X_O1FINE, XW_BASE + X_O2COARSE, XW_BASE + X_O2FINE}},
     {"SUB + NOISE", FAM_EDIT, SC_TRACK, GR_SUB, {XW_BASE + X_SUBWAVE, XW_BASE + X_SUBOCT, XW_BASE + X_NZTYPE, 0xFF}},
-    {"MULTI FILTER 1/2", FAM_EDIT, SC_TRACK, GR_FILT, {P_FREEA, P_FREEB, P_FREEC, P_FREED}},
-    {"MULTI FILTER 2/2", FAM_EDIT, SC_TRACK, GR_FILT, {P_KTRK, P_E2FLT, P_LD_FLT, XW_BASE + X_FAPAN}},       
-    {"TWIN FILTER", FAM_EDIT, SC_TRACK, GR_FILT, {P_TWTYPE, XW_BASE + X_LINK, P_CUT2, P_RES2}},
-    {"TWIN MOD", FAM_EDIT, SC_TRACK, GR_FILT, {XW_BASE + X_KTRK2, XW_BASE + X_ENV2, XW_BASE + X_LFO1, XW_BASE + X_LFO2}},
-    {"DIRT A", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_DATYPE, P_DRV2, XW_BASE + X_DALVL, XW_BASE + X_DAPAN}},       
+    {"MULTI FILTER 1/2", FAM_EDIT, SC_TRACK, GR_FILT, {P_MF_CUTOFF, P_MF_RES, P_MF_MODE, P_MF_SLOPE}},
+    {"MULTI FILTER 2/2", FAM_EDIT, SC_TRACK, GR_FILT, {P_KTRK, P_FE_FLT, P_LD_FLT, XW_BASE + X_MF_PAN}},       
+    {"TWIN FILTER", FAM_EDIT, SC_TRACK, GR_FILT, {P_TWTYPE, XW_BASE + X_LINK, P_TW_CUTOFF, P_TW_RES}},
+    {"TWIN CUTOFF MOD", FAM_EDIT, SC_TRACK, GR_FILT, {XW_BASE + X_TW_KTRK, XW_BASE + X_TW_FE, XW_BASE + X_TW_LFO1, XW_BASE + X_TW_LFO2}},
+    {"DIRT A", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_DATYPE, P_DA_DRIVE, XW_BASE + X_DALVL, XW_BASE + X_DAPAN}},       
     {"DIRT B", FAM_EDIT, SC_TRACK, GR_NONE, {XW_BASE + X_DBTYPE, XW_BASE + X_DBDRV, XW_BASE + X_DBLVL, XW_BASE + X_DBPAN}},
     {"ROUTING", FAM_GLO, SC_TRACK, GR_FILT, {XW_BASE + X_ROUTE, P_BLEND, P_DRIFT, P_WARMTH}},
-    {"MIXER: OSC 1", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_O1LVL, XW_BASE + X_O1PAN, XW_BASE + X_O1BAL, 0xFF}},
-    {"MIXER: OSC 2", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_O2LVL, XW_BASE + X_O2PAN, XW_BASE + X_O2BAL, 0xFF}},
-    {"MIXER: SUB OSC", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_SUBLVL, XW_BASE + X_SUBPAN, XW_BASE + X_SUBBAL, 0xFF}},
-    {"MIXER: NOISE", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_NZLVL, XW_BASE + X_NZPAN, XW_BASE + X_NZBAL, 0xFF}},
-    {"MIXER: RING", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_RGLVL, XW_BASE + X_RGPAN, XW_BASE + X_RGBAL, 0xFF}},
+    {"MIXER: OSC 1", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_O1LVL, XW_BASE + X_O1PAN, XW_BASE + X_O1BUS, 0xFF}},
+    {"MIXER: OSC 2", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_O2LVL, XW_BASE + X_O2PAN, XW_BASE + X_O2BUS, 0xFF}},
+    {"MIXER: SUB OSC", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_SUBLVL, XW_BASE + X_SUBPAN, XW_BASE + X_SUBBUS, 0xFF}},
+    {"MIXER: NOISE", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_NZLVL, XW_BASE + X_NZPAN, XW_BASE + X_NZBUS, 0xFF}},
+    {"MIXER: RING", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_RGLVL, XW_BASE + X_RGPAN, XW_BASE + X_RGBUS, 0xFF}},
     {"MIXER: DIRT A", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_DALVL, XW_BASE + X_DAPAN, P_DADRY, 0xFF}},
     {"MIXER: DIRT B", FAM_GLO, SC_TRACK, GR_SMIX, {XW_BASE + X_DBLVL, XW_BASE + X_DBPAN, P_DBDRY, 0xFF}},    
     {MASTER_PAGE_TITLE, FAM_GLO, SC_GLOBAL, GR_NONE, {GP_TPAN + 0u, GP_TPAN + 1u, G_WD, G_BM}},
     {"VOICE 1/2", FAM_GLO, SC_TRACK, GR_NONE, {P_VOICE, P_PRIO, P_DETUNE, P_TRANS}},
-    {"VOICE 2/2", FAM_GLO, SC_TRACK, GR_NONE, {P_GLMODE, P_GLIDE, P_TRIM, P_BGUARD}},    
+    {"VOICE 2/2", FAM_GLO, SC_TRACK, GR_NONE, {P_GLMODE, P_GLIDE, P_PATCH_LEVEL, P_BGUARD}},    
     {"CHORUS", FAM_FX, SC_GLOBAL, GR_NONE, {G_CRATE, G_CDEPTH, G_CHS, GP_MIX + 0u}},
     {"DELAY 1/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_DMODE, G_DTIME, G_DFDBK, G_DCOLOR}},
     {"DELAY 2/2", FAM_FX, SC_GLOBAL, GR_NONE, {G_PINGSPREAD, G_DMRATE, G_DMDEP, GP_MIX + 1u}},
@@ -785,15 +786,16 @@ static const page_t PAGES[] = {
     {"ARP 1/3", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_AHOLD, P_AORDER, P_AOCT}},
     {"ARP 2/3", FAM_ARP, SC_TRACK, GR_ARP, {P_ARATE, P_AGATE, P_APROB, 0xFF}},       
     {"ARP 3/3", FAM_ARP, SC_TRACK, GR_NONE, {P_ATGT, P_SDIR, 0xFF, 0xFF}},
-    {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
+    {"SEQUENCER", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"TEMPO", FAM_SEQ, SC_GLOBAL, GR_TEMPO, {G_CLOCK, G_BPM, 0xFF, G_SWING}},
     {"SEQUENCER HELP", FAM_SEQ, SC_TRACK, GR_SEQHELP, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"PARAMETER LOCKS", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"MORPH", FAM_TRK, SC_MORPH, GR_MORPH, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"MORPH SET", FAM_TRK, SC_MORPH, GR_MORPHSET, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"CYCLE ENV 1/2", FAM_ENV, SC_TRACK, GR_CYCLE, {XW_BASE + X_CYMODE, XW_BASE + X_CYSYNC, XW_BASE + X_CYRISE, XW_BASE + X_CYFALL}},
-    {"CYCLE ENV 2/2", FAM_ENV, SC_TRACK, GR_CYCLE, {XW_BASE + X_CYCURVE, XW_BASE + X_CYCUT2, XW_BASE + X_CYPAN, XW_BASE + X_CYPIT}},
+    {"CYCLE ENV 2/2", FAM_ENV, SC_TRACK, GR_CYCLE, {XW_BASE + X_CYCURVE, XW_BASE + X_CY_TW_CUTOFF, XW_BASE + X_CYPAN, XW_BASE + X_CYPIT}},
     {"MATRIX", FAM_ENV, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},
+    {"MACRO", FAM_TRK, SC_MORPH, GR_MACRO, {0xFF, 0xFF, 0xFF, 0xFF}},
 };
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
 #if LRRY_TEST_MODE
@@ -843,7 +845,7 @@ static uint32_t pg_id(const page_t *pg, uint32_t slot)
 }
 static const param_desc_t DST_TCUT = {"TCUT", F_BIPCT, -64, 63, 0, 0, 0};
 static const param_desc_t DST_O1PAN = {"O1PAN", F_BIPCT, -64, 63, 0, 0, 0};
-static const param_desc_t KT_FLT[3] = {{"ENV 2", F_BIPCT, -64, 63, 0, 0, 0}, {"LFO 1", F_BIPCT, -64, 63, 0, 0, 0}, {"LFO 2", F_BIPCT, -64, 63, 0, 0, 0}};
+static const param_desc_t KT_FLT[3] = {{"FILTER ENV", F_BIPCT, -64, 63, 0, 0, 0}, {"LFO 1", F_BIPCT, -64, 63, 0, 0, 0}, {"LFO 2", F_BIPCT, -64, 63, 0, 0, 0}};
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
     uint32_t id = pg_id(pg, slot);
@@ -861,8 +863,8 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         return track_desc(TSEL, P_CHOR + id - GP_MIX);
     }
     if (pg->scope == SC_GLOBAL && id >= GP_TPAN && id < GP_TPAN + 2u) {
-        *valp = &XV(TSEL, id == GP_TPAN ? X_FAPAN : X_FBPAN);
-        return track_desc(TSEL, XW_BASE + (id == GP_TPAN ? X_FAPAN : X_FBPAN));
+        *valp = &XV(TSEL, id == GP_TPAN ? X_MF_PAN : X_TW_PAN);
+        return track_desc(TSEL, XW_BASE + (id == GP_TPAN ? X_MF_PAN : X_TW_PAN));
     }
     if (pg->scope == SC_GLOBAL) {
         *valp = id == G_CHS ? &song.chs : id == G_BM ? &song.bm : id >= G_WD ? &song.ms[0] : &song.g[id];
@@ -871,11 +873,11 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->graph == GR_MOD)
         id = MSLOT_TAB[mod_ui_slot % NMSLOT][(id - P_M1SRC) % 3u];
     *valp = &TSEL->p[id];
-    if (pg->scope == SC_TRACK && pg->id[0] == P_KTRK && (id == P_E2FLT || id == P_LD_FLT || id == P_L2FLT))
+    if (pg->scope == SC_TRACK && pg->id[0] == P_KTRK && (id == P_FE_FLT || id == P_LD_FLT || id == P_L2FLT))
         return &KT_FLT[id == P_L2FLT ? 2u : id == P_LD_FLT ? 1u : 0u];
-    if (id == XW_BASE + X_LFO2 && pg->id[0] == XW_BASE + X_LFO2)
+    if (id == XW_BASE + X_TW_LFO2 && pg->id[0] == XW_BASE + X_TW_LFO2)
         return &DST_TCUT;
-    if (id == XW_BASE + X_ENV2 && pg->id[0] == P_E2FLT)
+    if (id == XW_BASE + X_TW_FE && pg->id[0] == P_FE_FLT)
         return &DST_TCUT;
     if (id == XW_BASE + X_CYPAN)
         return &DST_O1PAN;
@@ -884,8 +886,8 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
 
 static const char *const LBL_SHOWN[][2] = {
     {"ATK", "ATTACK"}, {"DEC", "DECAY"}, {"SUS", "SUSTAIN"}, {"REL", "RELEASE"},
-    {"ATK2", "ATTACK"}, {"DEC2", "DECAY"}, {"SUS2", "SUSTAIN"}, {"REL2", "RELEASE"},
-    {"PIT", "PITCH"}, {"FLT", "MULTI\nCUTOFF"}, {"SHP", "TIMBRE"}, {"ESYNC", "SYNC"},
+    {"FEATK", "ATTACK"}, {"FEDEC", "DECAY"}, {"FESUS", "SUSTAIN"}, {"FEREL", "RELEASE"},
+    {"PIT", "PITCH"}, {"FLT", "MULTI\nCUTOFF"}, {"ESYNC", "SYNC"},
     {"DBDRV", "DIRT B\nDRIVE"}, {"FBLND", "ROUTING\nBLEND"}, {"DADRV", "DIRT A\nDRIVE"}, {"MRES", "MULTI\nRES"}, {"TCUT", "TWIN\nCUTOFF"}, {"O1PAN", "OSC 1\nPAN"}, {"TRES", "TWIN\nRES"}, {"MFPAN", "MULTI FILTER\nPAN"},
     {"PHS", "PHASE"}, {"PHS2", "PHASE"}, {"RATE2", "RATE"}, {"WAVE2", "WAVE"}, {"FADE2", "FADE"}, {"SYNC2", "SYNC"},
     {"TRIG", "TRIGGER"}, {"TRIG2", "TRIGGER"}, {"POL", "POLARITY"}, {"POL2", "POLARITY"},
@@ -893,14 +895,13 @@ static const char *const LBL_SHOWN[][2] = {
     {"SRC", "SOURCE"},
     {"VOIC", "VOICING"}, {"TRN", "TRANSPOSE"}, {"TRGT", "TARGET"}, {"DIR", "DIRECTION"}, {"ORD", "ORDER"},
     {"KTRK", "KEY TRACK"},
-    {"KTRK2", "KEY TRACK"}, {"ENV2", "FILTER ENV\nDEPTH"}, {"LFO1", "LFO 1\nDEPTH"}, {"LFO2", "LFO 2\nDEPTH"},
+    {"TWKTRK", "KEY TRACK"}, {"FENV", "FILTER ENV\nDEPTH"}, {"LFO1", "LFO 1\nDEPTH"}, {"LFO2", "LFO 2\nDEPTH"},
     {"CUT", "CUTOFF"}, {"VCE", "MODE"}, {"PRIO", "PRIORITY"}, {"GLMOD", "GLIDE MODE"}, {"GLD", "GLIDE"}, {"SPRD", "SPREAD"},
     {"DTUNE", "DETUNE"},
     {"SWG", "SWING"}, {"CLK", "CLOCK"}, {"COLR", "COLOR"}, {"CRT", "RATE"}, {"CDP", "DEPTH"},
     {"MRATE", "MOD RATE"}, {"MDEPTH", "MOD DEPTH"}, {"LOCUT", "LOW CUT"}, {"CLRSQ", "CLEAR"},
     {"LVL", "LEVEL"}, {"LEN", "LENGTH"}, {"DIV", "DIVISION"},
     {"NOIS", "NOISE"},
-    {"BAL", "BUS"},
     {"ENV", "SHAPING\nENV"},
     {"VIB", "VIBRATO"},
     {"RAND", "RANDOM\nVOWEL"},
@@ -958,7 +959,7 @@ static const char *mod_timbre_name(const track_t *t);
 static const char *desc_shown(const param_desc_t *d)
 {
     static const struct { uint8_t id; const char *name; } TS[] = {
-        {P_TRIM, "PATCH\nLEVEL"}, {P_APROB, "CHANCE"}, {P_CHRD, "TYPE"},
+        {P_PATCH_LEVEL, "PATCH\nLEVEL"}, {P_APROB, "CHANCE"}, {P_CHRD, "TYPE"},
     };
     uint32_t i;
     for (i = 0; i < NELEM(TS); i++)
@@ -968,7 +969,7 @@ static const char *desc_shown(const param_desc_t *d)
         return "DRIFT";
     if (d == &GP[G_BM])
         return "BASS\nMONO";
-    if (d->label && str_eq(d->label, "SHP"))
+    if (d->label && str_eq(d->label, "TIMBRE"))
         return mod_timbre_name(TSEL);
     if (d == &KT_FLT[0])
         return "FILTER ENV\nDEPTH";
@@ -989,7 +990,6 @@ static void desc_said(const param_desc_t *d, char *b, uint32_t n)
 static const char *title_shown(const char *t)
 {
     static const char *const TT[][2] = {
-        {"STEP", "SEQUENCER"}, {"ENV 2", "FILTER ENV"}, {"ENV 2 DEST", "FILTER ENV DEST"}, {"AMP DEST", "AMP ENV DEST"}, {"TWIN MOD", "TWIN CUTOFF MOD"}, {"SEND FX", "SENDS"},
         {"FLT", "FILTER"}, {"OP TUNE", "OPERATOR TUNE"}, {"OP ENV", "OPERATOR ENV"}, {"OP MODE", "OPERATOR MODE"},
         {"PHS", "OSC"}, {"MOTN", "MOTION"}, {"VOWL", "SPEECH"}, {"BARS", "DRAWBARS"}, {"EXCT", "EXCITER"}, {"SRC", "SOURCE"}, {"MOVE", "MOTION"},
     };

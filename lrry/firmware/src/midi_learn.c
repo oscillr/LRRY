@@ -59,21 +59,21 @@ static void map_unmap(uint32_t cc, uint32_t restore)
 static const char *const MAP_ACT_NAME[MAP_T_RES_SMART - MAP_T_MORPH + 1u] = {
     "MORPH", "ROLL A", "ROLL B", "UNDO", "ROLL", "MORPH AMOUNT", "-", "MORPH SMART", "MORPH ARP", "MORPH PITCH", "-", "-", "-",
     "-", "CUTOFF", "RESONANCE"};
-static const char *const MAP_X_NAME[NX] = {"ROUTE", "LINK", "TWIN KEY TRK", "ENV TO TWIN CUTOFF", "LFO 1 TO TWIN CUTOFF", "LFO 2 TO TWIN CUTOFF", "SUB LEVEL",
-                                           "SUB OCTAVE", "SUB WAVE", "SUB HARMONICS", "CYCLE MODE", "CYCLE RISE", "CYCLE FALL", "CYCLE CURVE",
-                                           "CYCLE SYNC", "AMP ENV TO SATURATION", "FILTER ENV TO FILTER BLEND", "FILTER ENV TO FILTER DRIVE", "FILTER ENV TO MULTI RES", "CYCLE TO TWIN CUTOFF", "CYCLE TO PAN", "CYCLE TO PITCH",
-                                           "LFO 2 TO TWIN RES", "LFO 2 TO MULTI MODE", "LFO 2 TO FILTER BLEND", "LFO 1 LEVEL", "LFO 2 LEVEL", "STRUM",
-                                           "OSC 1 MODEL", "OSC 1 COARSE", "OSC 1 FINE", "OSC 1 LEVEL", "OSC 1 PAN", "OSC 1 BAL", "OSC 1 P1", "OSC 1 P2", "OSC 1 P3",
-                                           "OSC 2 MODEL", "OSC 2 COARSE", "OSC 2 FINE", "OSC 2 LEVEL", "OSC 2 PAN", "OSC 2 BAL", "OSC 2 P1", "OSC 2 P2", "OSC 2 P3",
-                                           "NOISE LEVEL", "NOISE PAN", "NOISE BAL", "RING LEVEL", "RING PAN", "RING BAL", "FILTER A PAN", "FILTER B PAN",
-                                           "DIRT A TYPE", "DIRT A PAN", "DIRT A LEVEL", "DIRT B TYPE", "DIRT B DRIVE", "DIRT B PAN", "DIRT B LEVEL", "DIRT ROUTE", "MID", "SIDE"};
+static const char *const MAP_X_NAME[NX] = {"ROUTING", "LINK", "TWIN KEY TRK", "ENV TO TWIN CUTOFF", "LFO 1 TO TWIN CUTOFF", "LFO 2 TO TWIN CUTOFF", "SUB LEVEL",
+                                           "SUB OCTAVE", "SUB WAVE", "SUB BUS", "CYCLE MODE", "CYCLE RISE", "CYCLE FALL", "CYCLE CURVE",
+                                           "CYCLE SYNC", "AMP ENV TO DIRT B DRIVE", "FILTER ENV TO BLEND", "FILTER ENV TO DIRT A DRIVE", "FILTER ENV TO MULTI RES", "CYCLE TO TWIN CUTOFF", "CYCLE TO OSC 1 PAN", "CYCLE TO PITCH",
+                                           "LFO 2 TO TWIN RES", "LFO 2 TO MULTI FILTER PAN", "LFO 2 TO BLEND", "LFO 1 LEVEL", "LFO 2 LEVEL", "STRUM",
+                                           "OSC 1 MODEL", "OSC 1 COARSE", "OSC 1 FINE", "OSC 1 LEVEL", "OSC 1 PAN", "OSC 1 BUS", "OSC 1 P1", "OSC 1 P2", "OSC 1 P3",
+                                           "OSC 2 MODEL", "OSC 2 COARSE", "OSC 2 FINE", "OSC 2 LEVEL", "OSC 2 PAN", "OSC 2 BUS", "OSC 2 P1", "OSC 2 P2", "OSC 2 P3",
+                                           "NOISE LEVEL", "NOISE PAN", "NOISE BUS", "RING LEVEL", "RING PAN", "RING BUS", "MULTI FILTER PAN", "TWIN FILTER PAN",
+                                           "DIRT A TYPE", "DIRT A PAN", "DIRT A LEVEL", "DIRT B TYPE", "DIRT B DRIVE", "DIRT B PAN", "DIRT B LEVEL", "FILTER ENV TO PITCH", "SUB PAN", "NOISE TYPE"};
 static void map_name(uint32_t l, char *b)
 {
     uint32_t code = MAP_TARGET(l);
     const char *s = 0;
     b[0] = 0;
     if (code < P_COUNT) {
-        s = code == P_TWTYPE ? "TWIN TYPE" : code == P_CUT2 ? "TWIN CUTOFF" : code == P_RES2 ? "TWIN RES" : code == P_DRV2 ? "DRIVE" : code == P_BLEND ? "BLEND" : 0;
+        s = code == P_TWTYPE ? "TWIN TYPE" : code == P_TW_CUTOFF ? "TWIN CUTOFF" : code == P_TW_RES ? "TWIN RES" : code == P_DA_DRIVE ? "DRIVE" : code == P_BLEND ? "BLEND" : 0;
         if (s)
             str_cpy(b + str_len(b), s, 40u - str_len(b));
         else
@@ -115,14 +115,14 @@ static void map_target_info(uint32_t code, const track_t *t, map_info_t *r)
         r->automation = (uint8_t)motion_param(code);
         r->inert = d->max <= d->min || !d->label || d->label[0] == '-' ||
                    card_hidden_vp(&t->p[code]);
-        if (code == P_TWTYPE || code == P_CUT2 || code == P_RES2 || code == P_DRV2 || code == P_BLEND) {
+        if (code == P_TWTYPE || code == P_TW_CUTOFF || code == P_TW_RES || code == P_DA_DRIVE || code == P_BLEND) {
             r->kind = code == P_TWTYPE ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
             r->inert = (code != P_TWTYPE && !t->p[P_TWTYPE]);
         }
     } else if (code >= XW_BASE && code < XW_BASE + NX) {
         uint32_t k = code - XW_BASE;
         r->kind = k == X_LINK || k == X_CYMODE || k == X_CYSYNC ? MAP_K_SWITCH : k == X_ROUTE || k == X_SUBOCT || k == X_SUBWAVE ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
-        r->inert = k >= NX || (k <= X_LFO2 && !t->p[P_TWTYPE]) || (k == X_E2BLD || k == X_CYCUT2 || k == X_L2RES2 || k == X_L2BLD ? !t->p[P_TWTYPE] : 0) || (k >= X_SUBOCT && k <= X_SUBBAL && !XV(t, X_SUBLVL)) || card_hidden_vp(&XV(t, k));
+        r->inert = k >= NX || (k <= X_TW_LFO2 && !t->p[P_TWTYPE]) || (k == X_FE_BLEND || k == X_CY_TW_CUTOFF || k == X_L2_TW_RES || k == X_L2_BLEND ? !t->p[P_TWTYPE] : 0) || (k >= X_SUBOCT && k <= X_SUBBUS && !XV(t, X_SUBLVL)) || card_hidden_vp(&XV(t, k));
     } else if (code >= MAP_T_G0 && code < MAP_T_G0 + G_COUNT) {
         const param_desc_t *d = &GP[code - MAP_T_G0];
         r->kind = d->fmt == F_ENUM ? MAP_K_STEPPED : MAP_K_CONTINUOUS;
@@ -192,7 +192,7 @@ static void map_sanitize(void)
     for (cc = 0; cc < MAP_N; cc++) {
         l = midi_map[cc];
         if (!MAP_IS_EMPTY(l) && MAP_TARGET(l) == P_LEVEL)
-            l = MAP_LINE(P_TRIM, MAP_RULE(l), MAP_WHO(l)) | (l & MAP_CLEARED);
+            l = MAP_LINE(P_PATCH_LEVEL, MAP_RULE(l), MAP_WHO(l)) | (l & MAP_CLEARED);
         if (MAP_LOCKED_CC(cc)) {
             l = MAP_LINE(MAP_T_LOCKED, 0, MAP_W_LOCKED);
         } else if (MAP_WHO(l) == MAP_W_LOCKED || !(map_code_ok(MAP_TARGET(l)) &&

@@ -13,7 +13,7 @@ if CORE0_RAM:
     NAMES = NAMES + ["part_voice", "events_block", "mod_begin", "morph_begin", "lfo_tick", "mix_gather", "mix_sends", "mix_master", "blk_snap", "master_dac", "click_render"]
     if os.environ.get("LRRY_BENCH") == "1":
         NAMES = NAMES + ["bench_cal_alu_r", "bench_cal_mem_r"]
-    NAMES = NAMES + ["track_render", "warm_stage", "drift_voice", "track_desc", "cho_write",
+    NAMES = NAMES + ["track_render", "warm_stage", "warm_nums", "warm_lines", "warm_move", "warm_drive", "drift_voice", "track_desc", "cho_write",
                      "esync_one", "esync_coefs", "esync_coef", "esync2_coef", "mod_depth", "mod_blk_add", "mod_lock_virt", "mod_gain", "mod_pd", "mod_tsrc", "mr_get", "mx_slew",
                      "xdesc", "ch_take", "ch_scale", "cho_zrun", "rev_stage", "atgt_bits",
                      "lfo_sync_inc", "lfo_wave_of"]

@@ -1,4 +1,4 @@
-# L/RRY 0.3.3 beta: pages and controls
+# L/RRY 1.0: pages and controls
 
 Every page of the unit, by the button that opens it. Each page has four cards, one per knob (K1 to K4). Pages marked *(hidden)* appear only when they can do something.
 
@@ -24,7 +24,7 @@ The SUB OSC has a third bus, **C**: the clean bus, after both filters and both d
 | **MULTI FILTER 1/2** | CUTOFF | RES | MODE (LP, BP, HP, NOTCH) | SLOPE (12 or 24 dB) |
 | **MULTI FILTER 2/2** | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | PAN |
 | **TWIN FILTER** | TYPE (OFF, LP, BP, HP, NOTCH, LADDER, COMB) | LINK | CUTOFF (with LINK: offset from the MULTI FILTER; on COMB: tune) | RES |
-| **TWIN MOD** *(hidden with TWIN OFF)* | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | LFO 2 DEPTH |
+| **TWIN CUTOFF MOD** *(hidden with TWIN OFF)* | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | LFO 2 DEPTH |
 | **DIRT A** | TYPE (OFF, SOFT, HARD, FOLD, FUZZ, CRUSH) | DRIVE (on CRUSH: bit depth) | LEVEL | PAN |
 | **DIRT B** | TYPE | DRIVE | LEVEL | PAN |
 
@@ -58,9 +58,9 @@ CHORUS, then DELAY, then REVERB, in that order, each with its own MIX. All three
 | Page | K1 | K2 | K3 | K4 |
 |---|---|---|---|---|
 | **AMP ENV** | ATTACK | DECAY | SUSTAIN | RELEASE |
-| **AMP DEST** | PITCH | OSC 1+2 TIMBRE | DIRT B DRIVE | SYNC |
-| **ENV 2** (FILTER ENV) | ATTACK | DECAY | SUSTAIN | RELEASE |
-| **ENV 2 DEST** | MULTI CUTOFF | TWIN CUTOFF | PITCH | OSC 1+2 TIMBRE |
+| **AMP ENV DEST** | PITCH | OSC 1+2 TIMBRE | DIRT B DRIVE | SYNC |
+| **FILTER ENV** | ATTACK | DECAY | SUSTAIN | RELEASE |
+| **FILTER ENV DEST** | MULTI CUTOFF | TWIN CUTOFF | PITCH | OSC 1+2 TIMBRE |
 | **CYCLE ENV 1/2** | MODE (LOOP, ONCE) | SYNC | RISE | FALL |
 | **CYCLE ENV 2/2** | CURVE | TWIN CUTOFF | OSC 1 PAN | PITCH |
 | **MATRIX** | slot (scrolls through all 12) | SOURCE | DESTINATION | AMOUNT |
@@ -77,7 +77,7 @@ CHORUS, then DELAY, then REVERB, in that order, each with its own MIX. All three
 | **MATRIX** | the same matrix as under ENV | | | |
 
 ### The matrix
-12 slots. **Sources:** LFO 1, LFO 2, AMP ENV, ENV 2, CYCLE, VELOCITY, KEY, RANDOM, S&H, SLEW, MORPH, MOD WHEEL, AFTERTOUCH, EXPRESSION, BREATH, FOOT, BEND, SUS (the PITCH BEND and the SUSTAIN pedal). **Destinations** include pitch, both cutoffs and resonances, the level, pan and bus of every source, the dirt stages, the effects' mixes, the envelopes, ANALOG DRIFT and ANALOG WARMTH.
+12 slots. **Sources:** LFO 1, LFO 2, AMP ENV, FILTER ENV, CYCLE, VELOCITY, KEY TRACK, RANDOM, S&H, SMOOTH RANDOM, MORPH, MOD WHEEL, AFTERTOUCH, EXPRESSION, BREATH, FOOT, PITCH BEND, SUSTAIN PEDAL. **Destinations** include pitch, both cutoffs and resonances, the level, pan and bus of every source, the dirt stages, the effects' mixes, DELAY FEEDBACK, the LFOs, the envelopes, ANALOG DRIFT and ANALOG WARMTH.
 
 ## SCL: scales and chords
 
@@ -98,28 +98,33 @@ CHORUS, then DELAY, then REVERB, in that order, each with its own MIX. All three
 
 | Page | K1 | K2 | K3 | K4 |
 |---|---|---|---|---|
-| **STEP** | STEP | NOTE | TIME | FLAG |
+| **SEQUENCER** | STEP | NOTE | TIME | FLAG |
 | **TEMPO** | CLOCK (INT, USB, TRS, AUTO) | TEMPO | TAP | SWING |
 
 A pattern follows the patch's TRANSPOSE, as the keys and MIDI do.
 
 **SEQUENCER HELP** (the symbols in words), **PARAMETER LOCKS** (every lock, chance and ratchet as one list).
 
-## HOME: MORPH
+## HOME: MORPH and MACRO
 
 | Page | K1 | K2 | K3 | K4 |
 |---|---|---|---|---|
 | **MORPH** | FILTER SWEEP | ROLL | UNDO | AMOUNT |
+| **MACRO** (press HOME again) | WIDTH | RES DRIVE | PAN | FILTER SWEEP |
 
 FILTER SWEEP is a performance filter, not saved with the patch. It moves the MULTI FILTER and TWIN FILTER cutoffs (the TWIN cutoff stays put with LINK on or on COMB) and adds a third filter on the whole sound: darker to the left, thinner to the right. It goes back to the middle with every new patch.
 
-**MORPH SET**: what the morph moves and how the roll works. The ALGORITHM knob moves the morph on every page. SETTINGS > PLAYING > ALGORITHM KNOB can give it MORPH AMOUNT or any matrix destination instead.
+**MACRO**: you choose what each knob does, in SETTINGS > MORPH > MACRO KNOB 1 to 4. The table shows what a new unit has. A knob holds a macro (WIDTH, RES DRIVE, PAN, FILTER SWEEP, OSC MIX, MOVEMENT) or any parameter. A macro moves many values of the patch at once, from -100 to +100 %; it goes back to the middle with every new patch and is not saved with it. A parameter works as on its own page, and is saved with the patch. The unit keeps your choice of knobs.
+
+OCT- held and a knob turned puts that card back on its default, on every page.
+
+The ALGORITHM knob moves the morph on every page. SETTINGS > PLAYING > ALGORITHM KNOB can give it MORPH AMOUNT or any matrix destination instead.
 
 ## GLO: routing, mixer and voice
 
 | Page | K1 | K2 | K3 | K4 |
 |---|---|---|---|---|
-| **ROUTING** | ROUTING (the 9 filter routings) | BLEND | ANALOG DRIFT | ANALOG WARMTH |
+| **ROUTING** | ROUTING (DRIVE IN, SANDWICH, CROSS, LANES, FLT>DIRT, CHAIN, 3+1, 3>FLT, FOUR) | BLEND | ANALOG DRIFT | ANALOG WARMTH |
 | **MIXER: OSC 1**, **OSC 2**, **NOISE**, **RING** | LEVEL | PAN | BUS (A, both, B) | |
 | **MIXER: SUB OSC** | LEVEL | PAN | BUS (A, B, C, with blends between) | |
 | **MIXER: DIRT A**, **DIRT B** | LEVEL | PAN | DRY (0 only the dirt, 100 % only the clean sound) | |
@@ -131,15 +136,15 @@ The mixer pages hold the patch's own values, so the morph moves them. BASS GUARD
 
 ## SETTINGS (hold HOME)
 
-**PLAYING**: KEY VELOCITY, AFTERTOUCH, ALGORITHM KNOB, TUNE. **RECORDING**: the click, the count-in and the step keys. **MORPH**: SMART, ARP, PITCH. **MODULES**: ARP, SEQ and EFFECTS on or off. **MIDI**: the channel, MIDI IN, MIDI LEARN. **SYSTEM**: the look, the feel of the knobs and buttons, ABOUT, ERASE DATA.
+**PLAYING**: KEY VELOCITY, AFTERTOUCH, ALGORITHM KNOB, TUNE. **RECORDING**: CLICK, CLICK LEVEL, COUNT-IN, STEP KEYS, STEP PREVIEW. **MORPH**: SMART, ARP and PITCH set how ROLL makes a new end, MACRO KNOB 1 to 4 what the MACRO page holds (KNOB 1 picks the page, KNOB 2 what is on it). **MODULES**: ARP, SEQ and EFFECTS on or off. **MIDI**: the channel, MIDI IN, MIDI LEARN. **SYSTEM**: the look, the feel of the knobs and buttons, ABOUT, ERASE DATA.
 
 ## SAVE
 
-**PATCHES**: one list of the 128 patches, SAVE opens the save window. **PATTERNS**: load and save sequencer patterns. **TOOLS**: clear the sequence, start from an init sound.
+**PATCHES**: one list of the 128 patches, SAVE opens the save window. **PATTERNS**: load and save the 32 sequencer patterns. **TOOLS**: clear the sequence, start from an init sound, put every slot back to the unit's own patch.
 
 ## Voices
 
-Both cores play voices; every new note goes to the freer core. The number on the HOME screen is always what really plays. When more keys are held than it shows, a voice fades out instead of crackling. Effects cost voices; SETTINGS > MODULES > EFFECTS OFF gives them back. An effect at MIX 0 or bypassed gives its voices back by itself once its tail has died away.
+Both cores play voices; every new note goes to the freer core. The number on the HOME screen is always what really plays. It follows the sound as it plays, with MORPH where it stands. When more keys are held than it shows, a voice fades out instead of crackling. Effects cost voices; SETTINGS > MODULES > EFFECTS OFF gives them back. An effect at MIX 0 or bypassed gives its voices back by itself once its tail has died away.
 
 ## Effects and their cost
 

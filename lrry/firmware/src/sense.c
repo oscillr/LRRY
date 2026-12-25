@@ -547,6 +547,7 @@ void sense_update(uint32_t note, uint32_t adc, uint32_t driven, uint32_t t)
 /* * github.com/charlesvestal/fm1-velocity, notes/01-lab.md section 02, sense.c sense_probe / sense_probe_velocity, GPL-3.0-only). Row PA6 has no */
 static struct { uint16_t base, base16, peak; uint8_t down, n; } sktop[SC_NTOP];
 static uint32_t sktop_ask[SC_NTOP];
+static struct { uint16_t lo6, hi6; uint8_t cnt; } sktop_cal[SC_NTOP];
 static uint8_t sktop_asked, sktop_vo[SC_NTOP] = {SC_TOP_VEL, SC_TOP_VEL, SC_TOP_VEL, SC_TOP_VEL, SC_TOP_VEL, SC_TOP_VEL, SC_TOP_VEL};
 void sense_probe(uint32_t note, uint32_t v, uint32_t closed)
 {
@@ -572,14 +573,39 @@ void sense_probe(uint32_t note, uint32_t v, uint32_t closed)
 }
 static uint32_t sktop_vel(uint32_t i)
 {
-    uint32_t pk = sktop[i].peak;
+    uint32_t pk = sktop[i].peak * 64u, lo = SC_TOP_LO * 64u, hi = SC_TOP_HI * 64u;
     if (!sktop[i].down || !sktop[i].n)
         return SC_TOP_VEL;
-    if (pk <= SC_TOP_LO)
+    if (sktop_cal[i].cnt) {
+        lo = sktop_cal[i].lo6;
+        hi = sktop_cal[i].hi6;
+    }
+    if (pk <= lo)
         return 1u;
-    if (pk >= SC_TOP_HI)
+    if (pk >= hi)
         return 127u;
-    return 1u + (126u * (pk - SC_TOP_LO) + (SC_TOP_HI - SC_TOP_LO) / 2u) / (SC_TOP_HI - SC_TOP_LO);
+    return 1u + (126u * (pk - lo) + (hi - lo) / 2u) / (hi - lo);
+}
+static void sktop_learn(uint32_t i)
+{
+    uint32_t x = sktop[i].peak * 64u, lo = SC_TOP_LO * 64u, hi = SC_TOP_HI * 64u, eta;
+    if (!sktop[i].down || !sktop[i].n)
+        return;
+    if (sktop_cal[i].cnt) {
+        lo = sktop_cal[i].lo6;
+        hi = sktop_cal[i].hi6;
+    }
+    eta = sktop_cal[i].cnt < SC_FAST_N ? SC_TOP_ETA_FAST_Q6 : SC_TOP_ETA_Q6;
+    lo = x < lo ? lo - eta * (1000u - SC_Q_LO) / 1000u : lo + eta * SC_Q_LO / 1000u;
+    hi = x > hi ? hi + eta * (1000u - SC_Q_HI) / 1000u : hi - eta * SC_Q_HI / 1000u;
+    lo = lo < SC_TOP_LO_MIN * 64u ? SC_TOP_LO_MIN * 64u : lo > SC_TOP_LO_MAX * 64u ? SC_TOP_LO_MAX * 64u : lo;
+    hi = hi < SC_TOP_HI_MIN * 64u ? SC_TOP_HI_MIN * 64u : hi > SC_TOP_HI_MAX * 64u ? SC_TOP_HI_MAX * 64u : hi;
+    if (hi < lo + SC_TOP_SPAN * 64u)
+        hi = lo + SC_TOP_SPAN * 64u;
+    sktop_cal[i].lo6 = (uint16_t)lo;
+    sktop_cal[i].hi6 = (uint16_t)hi;
+    if (sktop_cal[i].cnt < 255u)
+        sktop_cal[i].cnt++;
 }
 
 static uint32_t sk_taken(const sk_t *k, uint32_t note, uint32_t *vel)
@@ -637,6 +663,7 @@ uint32_t sense_gate(uint32_t cur, uint32_t prev)
             }
             if (sktop[n].n >= SC_TOP_N || (uint32_t)(sn.now - sktop_ask[n]) > SC_GATE_MAX_US) {
                 sktop_vo[n] = (uint8_t)sc_curve(sktop_vel(n));
+                sktop_learn(n);
                 sktop_asked &= (uint8_t)~a;
             } else {
                 cur &= ~b;
@@ -721,6 +748,8 @@ void sense_reset(void)
         sktop[n].base = sktop[n].base16 = sktop[n].peak = 0;
         sktop[n].down = sktop[n].n = 0;
         sktop_vo[n] = SC_TOP_VEL;
+        sktop_cal[n].lo6 = sktop_cal[n].hi6 = 0;
+        sktop_cal[n].cnt = 0;
     }
     sktop_asked = 0;
     sn.walking = sn.walk_done = 0;

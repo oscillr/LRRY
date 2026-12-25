@@ -360,7 +360,7 @@ static void __attribute__((noinline)) midi_map_cc(uint32_t ch, track_t *ct, uint
     } else if (code >= XW_BASE && code < XW_BASE + NX) {
         midi_xv_set(t, code - XW_BASE, value);
     } else if (code == MAP_T_CUTOFF_SMART || code == MAP_T_RES_SMART) {
-        midi_cc_set(t, code == MAP_T_CUTOFF_SMART ? P_FREEA : P_FREEB, value);
+        midi_cc_set(t, code == MAP_T_CUTOFF_SMART ? P_MF_CUTOFF : P_MF_RES, value);
     } else if (code >= MAP_T_MORPH && code <= MAP_T_PITCH) {
         midi_morph(ch, code, value);
     } else {

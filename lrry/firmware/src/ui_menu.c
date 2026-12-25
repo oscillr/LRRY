@@ -125,11 +125,10 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"SIL Open Font License 1.1", MC_TEXT},
     {"https://github.com/rsms/inter-tight", MC_URL},
     {"", MC_TEXT},
-    {"VOICE", MC_TITLE},
-    {"Dennis H. Klatt (1980)", MC_TEXT},
-    {"https://doi.org/10.1121/1.383940", MC_URL},
-    {"Hillenbrand, Getty, Clark and Wheeler (1995)", MC_TEXT},
-    {"https://doi.org/10.1121/1.411872", MC_URL},
+    {"BARLOW SEMI CONDENSED", MC_TITLE},
+    {"The Barlow Project Authors", MC_TEXT},
+    {"SIL Open Font License 1.1", MC_TEXT},
+    {"https://github.com/jpt/barlow", MC_URL},
     {"", MC_TEXT},
     {"FM-1 SCREEN READER", MC_TITLE},
     {"Charles Vestal / MPL-2.0", MC_TEXT},
@@ -312,7 +311,7 @@ static int32_t menu_document(int32_t y, int draw)
     y = menu_text("Fonts and icons: their licences travel with the source and the release files.", y, T_TEXT, draw);
     y = menu_text("NO WARRANTY", y, T_TEXT, draw);
     y = menu_text("Full notices in source:", y + 8, T_TEXT, draw);
-    y = menu_text("github.com/hugelton/Felucca", y, T_MID, draw);
+    y = menu_text("github.com/oscillr/LRRY", y, T_MID, draw);
     return y + 4;
 }
 static int32_t menu_scroll_max(void)
@@ -382,9 +381,6 @@ static void menu_head(void)
 #define MP_PAD 3
 #define MR_X 8
 #define MR_W 224
-#define MR_LX 16
-#define MR_VR 224
-#define MENU_VAL_GAP 8
 #define MK_Y 224
 #define MU_H 21
 #define MU_P 22
@@ -457,8 +453,9 @@ static void menu_row(uint32_t row)
         menu_switch(MR_VR, y, h, str_eq(v, "ON"), sel);
         return;
     }
-    if (row == MI_ALGO && text_w(&AF_M, l1) + MENU_VAL_GAP + text_w(&AF_M, v) > MR_VR - MR_LX) {
-        const char *t = algo_name(algo_at(menu_get(row)), 0);
+    if ((row == MI_ALGO || MI_IS_MACRO(row)) && text_w(&AF_M, l1) + MENU_VAL_GAP + text_w(&AF_M, v) > MR_VR - MR_LX) {
+        char nm[40];
+        const char *t = row == MI_ALGO ? algo_name(algo_at(menu_get(row)), 0) : mk_break(v, nm);
         char v1[24];
         uint32_t k = 0;
         int32_t top = y + HALF_UP(h - (AF_M_CAP_H + 6 + AF_M_CAP_H));
@@ -709,14 +706,21 @@ static void draw_menu(void)
     for (k = first; !list && k < last; k++)
         if (menu_shown(k) && menu_place(k, &u) == pg && u + menu_units(k) > end)
             end = u + menu_units(k);
-    split = list ? (uint32_t)mu_y(MTAB_LIST) - 1u : menu_split(first, last, pg, end);
+    if (list) {
+        for (u = MTAB_LIST; mu_y(u) - 1 > H_HEAD + 124; u--)
+            ;
+        split = (uint32_t)mu_y(u) - 1u;
+    } else
+        split = menu_split(first, last, pg, end);
     for (pass = 0; pass < 2u; pass++) {
         int32_t top_y = pass ? (int32_t)split : H_HEAD;
         cv_begin(240, pass ? 240u - split : split - H_HEAD, T_BG);
         cv_oy = -top_y;
         if (list) {
-            for (k = 0; !pass && k < MTAB_LIST; k++)
-                menu_sec_row(k);
+            for (k = 0; k < MTAB_LIST; k++) {
+                if ((mu_y(k) > (int32_t)split) == (pass != 0u))
+                    menu_sec_row(k);
+            }
         } else
             for (k = first; k < last; k++)
                 if (menu_shown(k) && menu_place(k, &u) == pg && mu_y(u) + (int32_t)menu_units(k) * MU_P - 1 > top_y && mu_y(u) - 1 < top_y + (int32_t)cv_h)
@@ -724,6 +728,8 @@ static void draw_menu(void)
         if (pass) {
             if (list || !menu_valued(ui.menu_sel))
                 cv_key_row(8, 232, MK_Y, (const khint_t[3]){KEYS[3], KEYS[0], KEYS[2]}, 3u, 7u, T_BG);
+            else if (MI_IS_MACRO(ui.menu_sel))
+                cv_key_row(8, 232, MK_Y, (const khint_t[3]){KEYS[3], {KC_K1, "PAGE"}, {KC_K2, "VALUE"}}, 3u, 7u, T_BG);
             else
                 cv_key_row(8, 232, MK_Y, (const khint_t[3]){KEYS[3], KEYS[0], KEYS[1]}, 3u, 7u, T_BG);
         }
@@ -839,6 +845,18 @@ static void menu_input(uint32_t oct)
     }
     if ((s = panel_enc(EN_SELECT)) != 0)
         menu_move(s);
+    if (MI_IS_MACRO(ui.menu_sel)) {
+        uint32_t was = menu_get(ui.menu_sel);
+        for (k = 0; k < 2u; k++)
+            if ((s = panel_enc(EN_K1 + k)) != 0)
+                macro_knob_step(ui.menu_sel - MI_MACRO1, k, s);
+        if (menu_get(ui.menu_sel) != was) {
+            ui.mset_dirty = 1;
+            ui.mset_t = fm1_ms;
+        }
+        enc_drop();
+        return;
+    }
     for (s = 0, k = 0; k < 4u; k++) {
         int32_t e = panel_enc(EN_K1 + k);
         s += ui.menu_sel == MI_TUNE ? accel(EN_K1 + k, e, (int32_t)TUNE_N) :

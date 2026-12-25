@@ -151,6 +151,7 @@ static void ed_sync(void)
     if (!usb.config || usb.resets != ed_w.resets || now - ed_w.last_ms > 3000u) {
         ed_w.on = 0;
         ed_mf.on = 0;
+        ed_loud_off();
         return;
     }
     if (sync_reload || TSEL->preset != ed_w.preset) {
@@ -165,6 +166,7 @@ static void ed_sync(void)
         return;
     }
     ed_morph_sync(now);
+    ed_loud_sync(now);
     for (i = 0; i < NSTEP && n < ED_PUSH_MAX; i++) {
         uint32_t h = ed_step_sig(&seq_steps(TSEL)[i]);
         if (h == ed_w.st[i])
@@ -349,8 +351,10 @@ static int ed_args_ok(uint32_t cmd, const uint8_t *a, uint32_t n)
     case ED_SET:
         return n == 4u;
     case ED_STEP_GET: case ED_NAMES:
-    case ED_UP_GET: case ED_UP_LOAD: case ED_UP_ERASE: case ED_WATCH: case ED_MENU_DESC:
+    case ED_UP_GET: case ED_UP_LOAD: case ED_UP_ERASE: case ED_WATCH:
         return n == 1u;
+    case ED_MENU_DESC:
+        return n == 1u || n == 3u;
     case ED_TRACK_DUMP:
         return n == 1u || (n == 2u && a[1] == 1u);
     case ED_MENU_SET:
@@ -402,6 +406,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)
     if (ed_erase_handle(cmd, a, na)) { ed_send(); return; }
     if (cmd == ED_MORPH) {
         if (ed_morph_handle(cmd, a, na)) ed_send();
+        return;
+    }
+    if (cmd == ED_LOUD) {
+        if (ed_loud_handle(cmd, a, na)) ed_send();
         return;
     }
     if (cmd == ED_CORES) {
@@ -477,7 +485,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)
         ed_b(0x5B); ed_b(1); ed_b(1);
         ed_b(0x4B); ed_b(1); ed_b(1);
         ed_b(0x4F); ed_b(1); ed_b(1);
-        ed_b(0x5C); ed_b(1); ed_b(1);
+        ed_b(0x5C); ed_b(1); ed_b(3);
 #ifdef OTA_HEAD_V15
         ed_b(0x5D); ed_b(1); ed_b(ota_head_kind());
 #endif
@@ -716,8 +724,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)
         ed_w.resets = usb.resets;
         if (ed_w.on && !keep)
             ed_shadow();
-        if (!keep)
+        if (!keep) {
             ed_mf.on = 0;
+            ed_loud_off();
+        }
         ed_b(ed_w.on);
         break;
     }

@@ -3,3 +3,5 @@
 #pragma once
 
 #define FM1_INLINE static inline __attribute__((always_inline))
+
+#define FM1_HIDE(x) __asm__("" : "+r"(x))

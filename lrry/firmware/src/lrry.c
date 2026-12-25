@@ -74,6 +74,8 @@ static int32_t fm1bs_master = -1, fm1bs_master_pot = -1;
 
 #include <stdint.h>
 #include "fm1_time.h"
+static void fm1_lights_out(void);
+#define FM1_RESET_DARK() fm1_lights_out()
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"

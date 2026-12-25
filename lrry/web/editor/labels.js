@@ -104,15 +104,15 @@ export const XPART = {
   13: ["CURVE", "Shape of the rise and fall: negative bends one way, positive the other, 0 is straight."],
   14: ["SYNC", "ON: RISE and FALL are note values of the tempo."],
   15: ["DIRT B DRIVE", "How far the AMP ENV moves DIRT B's DRIVE."],
-  16: ["FILTER BLEND", "How far the FILTER ENV moves FILTER BLEND (the mix of the two filters)."],
-  17: ["FILTER DRIVE", "How far the FILTER ENV moves FILTER DRIVE."],
+  16: ["ROUTING BLEND", "How far the FILTER ENV moves ROUTING BLEND (the mix of the two filters)."],
+  17: ["DIRT A DRIVE", "How far the FILTER ENV moves DIRT A's DRIVE."],
   18: ["MULTI RES", "How far the FILTER ENV moves MULTI FILTER's resonance."],
   19: ["TWIN CUTOFF", "How far the CYCLE ENV moves TWIN FILTER's cutoff."],
   20: ["OSC 1 PAN", "How far the CYCLE ENV moves OSC 1's pan."],
   21: ["PITCH", "How far the CYCLE ENV moves the pitch."],
   22: ["TWIN RES", "How far LFO 2 moves TWIN FILTER's resonance."],
-  23: ["MULTI MODE", "How far LFO 2 moves MULTI FILTER's MODE."],
-  24: ["FILTER BLEND", "How far LFO 2 moves FILTER BLEND (the mix of the two filters)."],
+  23: ["MULTI FILTER PAN", "How far LFO 2 moves MULTI FILTER's PAN."],
+  24: ["ROUTING BLEND", "How far LFO 2 moves ROUTING BLEND (the mix of the two filters)."],
   25: ["LEVEL", "The master depth of LFO 1: it scales every amount LFO 1 sends. 100 % is LFO 1 as it always was."],
   26: ["LEVEL", "The master depth of LFO 2: it scales every amount LFO 2 sends. 100 % is LFO 2 as it always was."],
   27: ["STRUM", "The time between the notes of a chord one key plays: they start one after the other, lowest first. OFF: all at once. Saved with the patch."],
@@ -121,7 +121,7 @@ export const XPART = {
   30: ["FINE", "OSC 1's pitch in cents."],
   31: ["LEVEL", "Volume of OSC 1 in the mix."],
   32: ["PAN", "Where OSC 1 sits between left and right."],
-  33: ["BALANCE", "How OSC 1 is shared between MULTI FILTER and TWIN FILTER."],
+  33: ["BUS", "How OSC 1 is shared between MULTI FILTER and TWIN FILTER."],
   34: ["P1", "The first control of OSC 1's MODEL."],
   35: ["P2", "The second control of OSC 1's MODEL."],
   36: ["P3", "The third control of OSC 1's MODEL."],
@@ -130,16 +130,16 @@ export const XPART = {
   39: ["FINE", "OSC 2's pitch in cents."],
   40: ["LEVEL", "Volume of OSC 2 in the mix."],
   41: ["PAN", "Where OSC 2 sits between left and right."],
-  42: ["BALANCE", "How OSC 2 is shared between MULTI FILTER and TWIN FILTER."],
+  42: ["BUS", "How OSC 2 is shared between MULTI FILTER and TWIN FILTER."],
   43: ["P1", "The first control of OSC 2's MODEL."],
   44: ["P2", "The second control of OSC 2's MODEL."],
   45: ["P3", "The third control of OSC 2's MODEL."],
   46: ["LEVEL", "Volume of the noise in the mix."],
   47: ["PAN", "Where the noise sits between left and right."],
-  48: ["BALANCE", "How the noise is shared between MULTI FILTER and TWIN FILTER."],
+  48: ["BUS", "How the noise is shared between MULTI FILTER and TWIN FILTER."],
   49: ["LEVEL", "Volume of the ring modulator (OSC 1 x OSC 2) in the mix."],
   50: ["PAN", "Where the ring modulator sits between left and right."],
-  51: ["BALANCE", "How the ring modulator is shared between MULTI FILTER and TWIN FILTER."],
+  51: ["BUS", "How the ring modulator is shared between MULTI FILTER and TWIN FILTER."],
   52: ["PAN", "Where MULTI FILTER's output sits between left and right."],
   53: ["PAN", "Where TWIN FILTER's output sits between left and right."],
   54: ["TYPE", "DIRT A's kind of overload: SOFT, HARD, FOLD, FUZZ or CRUSH. OFF leaves it out."],
@@ -155,7 +155,7 @@ export const XPART = {
 };
 export const XVALUE = { 0: { "FLT>DIRT": "FILTERS, THEN DIRT", "3+1": "THREE + ONE", "3>FLT": "THREE INTO FILTER", FOUR: "FOUR WIDE" }, 8: { TRI: "TRIANGLE" }, 28: { TRI: "TRIANGLE", SUPER: "SUPERSAW" }, 37: { TRI: "TRIANGLE", SUPER: "SUPERSAW" } };
 export const TWIN_LONG = { OFFSET: "OFFSET", CUTOFF: "CUTOFF", TUNE: "TUNE", RES: "RESONANCE", FDBK: "FEEDBACK" };
-export const ESYNC_LONG = { ATK: "ATTACK", DEC: "DECAY", REL: "RELEASE", ATK2: "ATTACK", DEC2: "DECAY", REL2: "RELEASE" };
+export const ESYNC_LONG = { ATK: "ATTACK", DEC: "DECAY", REL: "RELEASE", ATK2: "ATTACK", DEC2: "DECAY", REL2: "RELEASE", FEATK: "ATTACK", FEDEC: "DECAY", FEREL: "RELEASE" };
 
 export const GLOBAL = {
   0: ["TEMPO", "Tempo of the instrument (beats per minute). Hidden while an external clock leads."],
@@ -200,7 +200,7 @@ export const VALUE_NAMES = {
   82: { INV1: "FIRST INVERSION", INV2: "SECOND INVERSION", "+OCT": "BASS NOTE" },
   105: { LIN: "LINEAR", EXP: "EXPONENTIAL" },
   111: { PART: "OTHER PART", MIDI: "MIDI NOTE", PUMP: "TEMPO PUMP" },
-  src: { LFO1: "LFO 1", AENV: "AMP ENV", VEL: "VELOCITY", KEY: "KEY TRACK", RAND: "RANDOM", MODW: "MOD WHEEL", AT: "AFTERTOUCH", EXPR: "EXPRESSION", "S&H": "SAMPLE AND HOLD", SLEW: "SMOOTH RANDOM", ENV2: "FILTER ENV", LFO2: "LFO 2", MORPH: "MORPH", CYCLE: "CYCLE", BREATH: "BREATH", FOOT: "FOOT", BEND: "PITCH BEND", SUS: "SUSTAIN PEDAL" },
+  src: { LFO1: "LFO 1", AENV: "AMP ENV", VEL: "VELOCITY", KEY: "KEY TRACK", RAND: "RANDOM", MODW: "MOD WHEEL", AT: "AFTERTOUCH", EXPR: "EXPRESSION", "S&H": "SAMPLE AND HOLD", SLEW: "SMOOTH RANDOM", ENV2: "FILTER ENV", FENV: "FILTER ENV", LFO2: "LFO 2", MORPH: "MORPH", CYCLE: "CYCLE", BREATH: "BREATH", FOOT: "FOOT", BEND: "PITCH BEND", SUS: "SUSTAIN PEDAL" },
   dst: { PITCH: "PITCH", VIB: "LFO 1 PITCH DEPTH", O1CRS: "OSC 1 COARSE", O1FIN: "OSC 1 FINE", O2CRS: "OSC 2 COARSE", O2FIN: "OSC 2 FINE",
     CUT: "MULTI CUTOFF", FRES: "MULTI RES", FMODE: "MULTI MODE", CUT2: "TWIN CUTOFF", FRES2: "TWIN RES", FDRV: "DIRT A DRIVE", DALVL: "DIRT A LEVEL", DADRY: "DIRT A DRY", BDRV: "DIRT B DRIVE", DBLVL: "DIRT B LEVEL", DBDRY: "DIRT B DRY",
     FBLND: "ROUTING BLEND", O1BAL: "OSC 1 BUS", O2BAL: "OSC 2 BUS", NZBAL: "NOISE BUS", RGBAL: "RING BUS", "SUB OSC BUS": "SUB OSC BUS",
@@ -209,7 +209,8 @@ export const VALUE_NAMES = {
     SHP: "OSC 1+2 TIMBRE", O1LVL: "OSC 1 LEVEL", O2LVL: "OSC 2 LEVEL", SUBLV: "SUB OSC LEVEL", NZLVL: "NOISE LEVEL", RGLVL: "RING LEVEL",
     O1P1: "OSC 1 NO CONTROL", O1P2: "OSC 1 NO CONTROL", O1P3: "OSC 1 NO CONTROL", O2P1: "OSC 2 NO CONTROL", O2P2: "OSC 2 NO CONTROL", O2P3: "OSC 2 NO CONTROL",
     AATK: "AMP ENV ATTACK", ADEC: "AMP ENV DECAY", ASUS: "AMP ENV SUSTAIN", AREL: "AMP ENV RELEASE", ATK2: "FILTER ENV ATTACK", DEC2: "FILTER ENV DECAY", SUS2: "FILTER ENV SUSTAIN", REL2: "FILTER ENV RELEASE",
-    E2FLT: "FILTER ENV MULTI CUTOFF", RAT1: "LFO 1 RATE", DEP1: "LFO 1 LEVEL", RAT2: "LFO 2 RATE", DEP2: "LFO 2 LEVEL", CHO: "CHORUS MIX", DLY: "DELAY MIX", DFB: "DELAY FEEDBACK", REV: "REVERB MIX", "-": "SPARE" },
+    E2FLT: "FILTER ENV MULTI CUTOFF", RAT1: "LFO 1 RATE", DEP1: "LFO 1 LEVEL", RAT2: "LFO 2 RATE", DEP2: "LFO 2 LEVEL", CHO: "CHORUS MIX", DLY: "DELAY MIX", DFB: "DELAY FEEDBACK", REV: "REVERB MIX", "-": "SPARE" ,
+    MFCUT: "MULTI CUTOFF", TIMBRE: "OSC 1+2 TIMBRE", PATCHLVL: "PATCH LEVEL", FEATK: "FILTER ENV ATTACK", FEDEC: "FILTER ENV DECAY", FESUS: "FILTER ENV SUSTAIN", FEREL: "FILTER ENV RELEASE", FEMFCUT: "FILTER ENV MULTI CUTOFF", O1BUS: "OSC 1 BUS", O2BUS: "OSC 2 BUS", NZBUS: "NOISE BUS", RGBUS: "RING BUS", MFRES: "MULTI RES", MFMODE: "MULTI MODE", TWCUT: "TWIN CUTOFF", TWRES: "TWIN RES", DADRV: "DIRT A DRIVE", MFPAN: "MULTI FILTER PAN", TWPAN: "TWIN FILTER PAN", DBDRV: "DIRT B DRIVE", L1RATE: "LFO 1 RATE", L1LVL: "LFO 1 LEVEL", L2RATE: "LFO 2 RATE", L2LVL: "LFO 2 LEVEL" },
   g2: { INT: "INTERNAL", TRS: "TRS MIDI" },
   g14: { "OWN CH": "OWN CHANNEL", SELECTED: "ANY CHANNEL" },
   g15: { DIGI: "DIGITAL", PING: "PING-PONG" },
@@ -279,8 +280,8 @@ export const CATEGORY_NAMES = ["NONE", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "
 
 export function matrixDstFull(part, v, g) {
   const short = L.TP[ID.P_M1SRC + 1].names[v] ?? String(v), M = L.MD;
-  if (part && M.CUT2 != null && twinComb(part) && v === M.CUT2) return "TWIN TUNE";
-  if (part && M.CUT2 != null && twinComb(part) && v === M.RES2) return "TWIN FEEDBACK";
+  if (part && M.TW_CUTOFF != null && twinComb(part) && v === M.TW_CUTOFF) return "TWIN TUNE";
+  if (part && M.TW_CUTOFF != null && twinComb(part) && v === M.TW_RES) return "TWIN FEEDBACK";
   const m = /^O([12])P([123])$/.exec(short);
   if (m && part) return `OSC ${m[1]} ${oscControlName(part, m[1] === "2", +m[2] - 1) ?? "NO CONTROL"}`;
   return VALUE_NAMES.dst[short] ?? short;

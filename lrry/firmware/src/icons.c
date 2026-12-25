@@ -109,7 +109,7 @@ typedef struct {
 
 static const icon_map_t ICON_MAP[] = {
     {"LVL", ICON_LEVEL}, {"ATK", ICON_ATTACK}, {"DEC", ICON_DECAY}, {"SUS", ICON_SUSTAIN},
-    {"REL", ICON_RELEASE}, {"FLT", ICON_CUTOFF}, {"PIT", ICON_PITCH}, {"SHP", ICON_SHAPE},
+    {"REL", ICON_RELEASE}, {"FLT", ICON_CUTOFF}, {"PIT", ICON_PITCH}, {"TIMBRE", ICON_SHAPE},
     {"FX", ICON_MOD}, {"RATE", ICON_RATE}, {"WAVE", ICON_WAVE}, {"PHS", ICON_PHASE},
     {"FADE", ICON_FADE}, {"AMP", ICON_LEVEL},
     {"MODE", ICON_ARP}, {"OCT", ICON_OCTAVE}, {"GATE", ICON_GATE}, {"SWG", ICON_SWING},
@@ -136,7 +136,7 @@ static const icon_map_t ICON_MAP[] = {
     {"RAND", ICON_PROB},
     {"SLOT", ICON_LOAD},
     {"NOTE", ICON_PITCH}, {"STEP", ICON_STEPS}, {"FLAG", ICON_ACCENT},
-    {"KTRK", ICON_KEYTRACK}, {"ENV 2", ICON_ENV}, {"LFO 1", ICON_LFO_WAVE},
+    {"KTRK", ICON_KEYTRACK}, {"FILTER ENV", ICON_ENV}, {"LFO 1", ICON_LFO_WAVE},
 };
 
 static uint32_t icon_for_label(const char *l)
@@ -173,7 +173,7 @@ static uint32_t param_icon(const param_desc_t *d, int32_t v)
         return ICON_LFO_WAVE;
     if (d == &TP[P_ARATE])
         return ICON_DIVISION;
-    if (d == &TP[P_TWTYPE] || d == &TP[P_FREEC] || d == &TP[P_FREED])
+    if (d == &TP[P_TWTYPE] || d == &TP[P_MF_MODE] || d == &TP[P_MF_SLOPE])
         return ICON_CUTOFF;
     if (d == &TP[P_ESYNC])
         return ICON_TEMPO;
@@ -183,7 +183,7 @@ static uint32_t param_icon(const param_desc_t *d, int32_t v)
 static uint32_t mod_src_icon(int32_t s)
 {
     static const uint8_t I[MS_N] = {ICON_MOD, ICON_LFO_WAVE, ICON_ENV, ICON_ACCENT, ICON_KEYTRACK, ICON_PROB,
-                                    ICON_MOD, ICON_MIDI, ICON_LEVEL, ICON_W_SH, ICON_GLIDE, [MS_ENV2] = ICON_ENV, [MS_LFO2] = ICON_LFO_WAVE,
+                                    ICON_MOD, ICON_MIDI, ICON_LEVEL, ICON_W_SH, ICON_GLIDE, [MS_FILTER_ENV] = ICON_ENV, [MS_LFO2] = ICON_LFO_WAVE,
                                     [MS_MORPH] = ICON_MIX, [MS_CYCLE] = ICON_ENV, [MS_BREATH] = ICON_MIDI, [MS_FOOT] = ICON_MIDI, [MS_BEND] = ICON_PITCH, [MS_SUS] = ICON_MIDI};
     return I[clamp(s, 0, MS_N - 1)];
 }
@@ -202,7 +202,7 @@ static uint32_t mod_dst_icon(const track_t *t, int32_t d)
         return ICON_PAN;
     if (MD_OSCP(d))
         return ICON_SHAPE;
-    if ((d >= MD_CUT2 && d <= MD_BLEND) || d == MD_BDRV || d == MD_O1BAL || (d >= MD_O2BAL && d <= MD_RGBAL))
+    if ((d >= MD_TW_CUTOFF && d <= MD_BLEND) || d == MD_BDRV || d == MD_O1BUS || (d >= MD_O2BUS && d <= MD_RGBUS))
         return ICON_CUTOFF;
     if (d == MD_SUBLVL || d == MD_O1LVL || d == MD_O2LVL || d == MD_NZLVL || d == MD_RGLVL || d == MD_DALVL || d == MD_DBLVL)
         return ICON_LEVEL;

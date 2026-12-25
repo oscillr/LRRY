@@ -180,16 +180,18 @@ static __attribute__((unused)) void audio_duck_slow(void)
 #endif
 static void audio_unduck(void) { duck_on = 0; }
 
+#define SHED_LONG_N 3u
+#define SHED_OVER_PCT 92u
 #define SHED_HELD 1u
 #define SHED_FAST 2u
 #define SHED_FAST_N 2u
 static volatile uint8_t shed_req;
-static uint8_t shed_over;
-#ifndef SHED_PCT
-#define SHED_PCT 92u
-#endif
-#define SHED_TICKS ((HALF_FRAMES * 1000000u / FS) * SHED_PCT / 100u * FM1_TICKS_PER_US)
+static uint32_t shed_lag;
+static uint32_t shed_seen;
 #define SHED_FULL_TICKS ((HALF_FRAMES * 1000000u / FS) * FM1_TICKS_PER_US)
+#define SHED_LAG_TICKS (SHED_FULL_TICKS / 4u)
+#define SHED_HELD_LAG_TICKS (SHED_FULL_TICKS / 2u)
+static uint8_t shed_long;
 static uint32_t shed_count;
 #if LRRY_NOLIMIT
 static uint32_t shed_would;
@@ -202,23 +204,56 @@ static uint32_t shp_h0, shp_n, shp_ev[8][5], shp_us[2];
 #else
 #define SHP_NOTE(held) ((void)0)
 #endif
+static uint32_t shed_over(void)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < NVOICE; i++)
+        n += trk.v[i].active && trk.v[i].stage != 4u;
+    if (!bnotes || n < 2u)
+        return 0;
+    return n > trk_nvoice(&trk) || n > budget_notes_fresh();
+}
+#define MORPH_ROOM_PCT 95u
+#ifdef FM1_IRQ_TARGET
+static void morph_room(const int16_t *q)
+{
+    uint32_t t0 = fm1_ticks(), h, i, n;
+    if (LRRY_NOLIMIT || !bnotes)
+        return;
+    for (;;) {
+        for (i = 0, n = 0; i < NVOICE; i++)
+            n += trk.v[i].active && trk.v[i].stage != 4u;
+        if (n < 2u || budget_peak_at(q, n) < MORPH_ROOM_PCT * 100u)
+            return;
+        h = audio_halves;
+        shed_req |= SHED_FAST | SHED_HELD;
+        while (audio_halves - h < 2u)
+            if (fm1_ticks() - t0 > 12000u * FM1_TICKS_PER_US)
+                return;
+    }
+}
+#endif
 static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
 {
+    uint32_t lag, held;
 #if LRRY_BENCH
     shp_us[1] = shp_us[0];
     shp_us[0] = all / FM1_TICKS_PER_US;
 #endif
-    shed_over = (uint8_t)(shed_over << 1 | (all > SHED_TICKS));
+    lag = shed_lag + all > SHED_FULL_TICKS ? shed_lag + all - SHED_FULL_TICKS : 0u;
+    held = lag > SHED_HELD_LAG_TICKS && lag > shed_lag && (shed_seen == shed_count + vage || lag > SHED_FULL_TICKS * 5u / 8u);
+    shed_long = all > SHED_FULL_TICKS ? (uint8_t)(shed_long + (shed_long < SHED_LONG_N)) : 0u;
+    if (shed_seen == shed_count + vage)
+        held |= shed_long >= SHED_LONG_N || (all > SHED_FULL_TICKS / 100u * SHED_OVER_PCT && shed_over());
+    shed_seen = shed_count + vage;
+    shed_lag = lag;
 #if LRRY_NOLIMIT
-    if ((shed_over & 3u) == 3u || all > SHED_FULL_TICKS)
-        shed_would++;
+    shed_would += held;
 #else
-    if ((shed_over & 3u) == 3u)
-        shed_req |= SHED_HELD;
-    if (all > SHED_FULL_TICKS)
-        shed_req |= SHED_FAST;
+    if (lag > SHED_LAG_TICKS || held)
+        shed_req |= held ? SHED_FAST | SHED_HELD : SHED_FAST;
 #endif
-    ovl_step((shed_over & 3u) == 3u, song.cpu_q8);
+    ovl_step(lag > SHED_LAG_TICKS, song.cpu_q8);
     return (all - t5_nested_ticks) / FM1_TICKS_PER_US;
 }
 
@@ -290,6 +325,7 @@ void fm1_alnk0_irq(void)
     if (p & FM1_AUDIO_HALF) {
         uint32_t half = fm1_audio_free_half(), b, us, late;
         int32_t *o = &abuf[half * HALF_WORDS];
+        fm1_audio_ack_half();
 #if LRRY_BENCH
         if (abuf_was_zero[half]) {
             uint32_t i, n = 0, first = 0xFFFFFFFFu;
@@ -310,8 +346,11 @@ void fm1_alnk0_irq(void)
         if (shed_req) {
             uint32_t r = shed_req;
             shed_req = 0;
-            if (!((r & SHED_FAST) && shed_released(SHED_FAST_N)) && (r & SHED_HELD))
-                shed_voice();
+            if (r & SHED_FAST) {
+                const uint32_t deep = shed_lag > SHED_HELD_LAG_TICKS, want = deep ? 2u * SHED_FAST_N : SHED_FAST_N;
+                if (shed_released(want) < (deep ? want : 1u) && (r & SHED_HELD))
+                    shed_voice();
+            }
         }
 #if LRRY_UAC
         uac_render_start();
@@ -350,7 +389,6 @@ void fm1_alnk0_irq(void)
             }
         }
 #endif
-        fm1_audio_ack_half();
         audio_halves++;
         us = shed_check(fm1_ticks() - t0);
 #ifdef LRRY_METER_EST

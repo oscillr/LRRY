@@ -221,6 +221,7 @@ void isr_timer5(void) {}
 static uint32_t web_reboot_req;
 static void fm1_reboot(void) { web_reboot_req = 1; }
 static void fm1_enter_uboot(void) {}
+static void fm1_enter_uboot_dark(void) {}
 static void fm1_guard_lock_top(void) {}
 static void fm1_irq_enable_all(void) {}
 static void fm1_irq_init(void) {}

@@ -44,6 +44,21 @@ static uint8_t byp_blk;
 static int32_t byp_cg = 32768;
 static int32_t byp_dg = 32768;
 #define SV_DFB (clamp(song.g[G_DFDBK] + mod_dfb, 0, 120) * 230)
+static int32_t dfb_x;
+static __attribute__((noinline)) int32_t dfb_glide(int32_t *st)
+{
+    int32_t tg = mulq15(SV_DFB, byp_dg), x = dfb_x, d = tg - x, s;
+    if (d >= -(int32_t)CTL && d <= (int32_t)CTL) {
+        *st = 0;
+        return dfb_x = tg;
+    }
+    s = d >> (3 + CTL_LOG2);
+    if (d < 0 ? s > -1 : s < 1)
+        s = d < 0 ? -1 : 1;
+    *st = s;
+    dfb_x = x + s * (int32_t)CTL;
+    return x;
+}
 #define SV_CDEP (clamp(song.g[G_CDEPTH], 0, 127) * 6)
 
 #define HL_NL 8u
@@ -223,6 +238,7 @@ static struct { int32_t r[CTL], l[CTL]; } mixlr HOTG_BSS;
 #define mix_l (mixlr.l)
 
 static int32_t ch_dd = 32768, ch_wd;
+static int32_t ch_ddl = 32768, ch_mx;
 static int32_t ch_dm;
 #define CH_G(a, g) ((int32_t)(((int64_t)(a) * (g)) >> 15))
 static inline int32_t ch_w(int32_t v) { v = clamp(v, 0, 127) * 516; return v > 32768 ? 32768 : v; }
@@ -574,7 +590,7 @@ static inline int32_t lvl_of(int32_t trim, int32_t level)
     int32_t g = ((int32_t)LEVEL_Q12[trim & 127] * (int32_t)LEVEL_Q12[level & 127]) >> 12;
     return g > (int32_t)LEVEL_Q12[127] ? (int32_t)LEVEL_Q12[127] : g;
 }
-static __attribute__((noinline)) int32_t part_lvl(const track_t *t) { return lvl_of(t->p[P_TRIM], 112); }
+static __attribute__((noinline)) int32_t part_lvl(const track_t *t) { return lvl_of(t->p[P_PATCH_LEVEL], 112); }
 static int32_t pan_x;
 static int32_t pan_g[2];
 static uint8_t pan_gv;
@@ -744,6 +760,66 @@ static __attribute__((noinline)) void scope_take_mix(uint32_t n)
     }
 }
 
+#define LOUD_BLK 43u
+static volatile uint8_t loud_on;
+static volatile uint32_t loud_ms;
+static struct {
+    int32_t hx[2], hy[2], ly[2];
+    uint32_t acc, sum, ring[16];
+    uint8_t blk, pos, run;
+} loud;
+static __attribute__((noinline)) void loud_take(uint32_t n)
+{
+    uint32_t i, c, m;
+    uint64_t e = 0;
+    if (!loud_on) {
+        if (loud.run) {
+            memset(&loud, 0, sizeof loud);
+            loud_ms = 0;
+        }
+        return;
+    }
+    loud.run = 1;
+    for (c = 0; c < 2u; c++) {
+        const int32_t *b = c ? mix_r : mix_l;
+        int32_t hx = loud.hx[c], hy = loud.hy[c], ly = loud.ly[c];
+        for (i = 0; i < n; i++) {
+            int32_t x = clamp(b[i] + wet[i], -131071, 131071) * 16, s;
+            hy = mulq16(hy + x - hx, 64615u);
+            hx = x;
+            ly += mulq16(hy - ly, 37660u);
+            s = ly >> 4;
+            e += (uint64_t)((int64_t)s * s);
+        }
+        loud.hx[c] = hx;
+        loud.hy[c] = hy;
+        loud.ly[c] = ly;
+    }
+    e >>= CTL_LOG2 + 1u + 4u;
+    loud.acc += e > 1u << 26 ? 1u << 26 : (uint32_t)e;
+    if (++loud.blk < LOUD_BLK)
+        return;
+    m = loud.acc / LOUD_BLK;
+    loud.sum += m - loud.ring[loud.pos];
+    loud.ring[loud.pos] = m;
+    loud.pos = (loud.pos + 1u) & 15u;
+    loud.acc = 0;
+    loud.blk = 0;
+    loud_ms = loud.sum;
+}
+#define LOUD_STEPS 120u
+#define LOUD_MARK 84u
+static uint32_t loud_steps(void)
+{
+    uint32_t v = loud_ms, lg = 0;
+    if (v < 256u)
+        return 0;
+    while (v >> lg > 1u)
+        lg++;
+    v = lg * 256u + ((v >> (lg - 8u)) & 255u);
+    return (uint32_t)clamp((int32_t)LOUD_STEPS + (((int32_t)v - 30 * 256) * 1541 + 32768) / 65536, 0, (int32_t)LOUD_STEPS);
+}
+
 static __attribute__((noinline)) void mix_events(uint32_t n)
 {
     events_block(n);
@@ -840,7 +916,7 @@ static __attribute__((noinline)) void mix_sends(uint32_t n)
         {
             int32_t wt = ch_w(vd), e;
             if (ch_fresh)
-                ch_dd = dd, ch_wd = wt;
+                ch_dd = ch_ddl = dd, ch_wd = wt, ch_mx = mulq15(wt, byp_dg);
             e = dd - ch_dd;
             ch_dd += e > 0 ? (e < 4 ? e : (e + 3) / 4) : (e > -4 ? e : (e - 3) / 4);
             e = wt - ch_wd;
@@ -880,40 +956,122 @@ static __attribute__((noinline)) void mix_sends(uint32_t n)
 }
 
 static uint8_t aw_sel = AW_DEF;
-static struct { int32_t a, lp[2], top[2], dx[2], dy[2]; } aw = {AW_DEF << 8};
-static __attribute__((noinline)) void warm_stage(uint32_t n)
+typedef struct { int32_t g, ginv, bias, s0, sh, c, k; } warm_nv_t;
+static struct { int32_t a, lp[2], top[2], dx[2], dy[2], pk; warm_nv_t v; } aw = {AW_DEF << 8};    
+static inline __attribute__((always_inline)) int32_t warm_sat(int32_t v)
 {
-    int32_t tgt = (aw_sel <= 100u ? (int32_t)aw_sel : 0) << 8, a, g, ginv, bias, s0, sh, c, k;
+    int32_t a = v < 0 ? -v : v, i = a >> 12, y;
+    y = i >= 256 ? TANH_Q15[256] * 16 : TANH_Q15[i] * 16 + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (a & 4095)) >> 8);
+    return v < 0 ? -y : y;
+}
+#define WM_C0 8192
+#define WM_C1 8192
+static __attribute__((noinline)) void warm_nums(int32_t a, warm_nv_t *o)
+{
+    o->bias = ((a * 79 >> 8) * (4096 + a * 5734 / 25600)) >> 8;
+    o->s0 = warm_sat(o->bias);
+    o->sh = a * 17039 / 25600;
+    o->c = 32768 - a * 7864 / 25600;
+    o->k = a >= 2560 ? 32768 : a * 32768 / 2560;
+}
+static inline __attribute__((always_inline)) void warm_gain(int32_t a, warm_nv_t *o)
+{
+    int32_t cap = (WM_C0 + (a * (WM_C1 / 100) >> 8)) * 4096 / (aw.pk + 1);
+    o->g = 4096 + a * 5734 / 25600;
+    if (o->g > cap)
+        o->g = cap;
+    o->ginv = 16777216 / o->g;
+}
+#define WM_MUL(x, g, sh) ((((x) >> 4) * (g) + ((((x) & 15) * (g)) >> 4)) >> ((sh) - 4))
+#define WM_DRV(u, g8) (((u) * ((g8) >> 8) + (((u) * ((g8) & 255)) >> 8)) >> 8)
+static struct { int32_t g[CTL], v[CTL], b[CTL], s[CTL], h[CTL], c[CTL], k[CTL]; } warm_w;
+static inline __attribute__((always_inline)) void warm_run(uint32_t n, const warm_nv_t *p, const warm_nv_t *q, uint32_t mv)
+{
     uint32_t i, ch;
-    aw.a += clamp(tgt - aw.a, -64, 64);
-    a = aw.a;
-    if (!a) {
-        memset(&aw, 0, sizeof aw);
-        return;
-    }
-    g = 4096 + a * 5734 / 25600;
-    ginv = 16777216 / g;
-    bias = a * 7864 / 25600;
-    s0 = softclip((bias * g) >> 12);
-    sh = a * 17039 / 25600;
-    c = 32768 - a * 7864 / 25600;
-    k = a >= 2560 ? 32768 : a * 32768 / 2560;
+    int32_t g = q->g, ginv = q->ginv, bias = q->bias, s0 = q->s0, sh = q->sh, c = q->c, k = q->k;
+    const int32_t dg = mv ? 0 : (q->g - p->g) * 256 / (int32_t)n, dv = mv ? 0 : (q->ginv - p->ginv) * 256 / (int32_t)n;
     for (ch = 0; ch < 2u; ch++) {
-        int32_t *b = ch ? mix_r : mix_l, lp = aw.lp[ch], top = aw.top[ch], dx = aw.dx[ch], dy = aw.dy[ch];
+        int32_t *b = ch ? mix_r : mix_l, lp = aw.lp[ch], top = aw.top[ch], dx = aw.dx[ch], dy = aw.dy[ch], g8 = p->g << 8, v8 = p->ginv << 8;
         for (i = 0; i < n; i++) {
             int32_t x = b[i], u, y, d;
+            if (!mv)
+                g8 += dg, v8 += dv, ginv = v8 >> 8;
+            else
+                g = warm_w.g[i], ginv = warm_w.v[i], bias = warm_w.b[i], s0 = warm_w.s[i], sh = warm_w.h[i], c = warm_w.c[i], k = warm_w.k[i];
             d = (x << 8) - lp;
             lp += (d >> 6) - (d >> 9);
             u = clamp(x + (((clamp(lp >> 8, -200000, 200000) >> 1) * sh) >> 14), -200000, 200000);
-            y = (((softclip(((u + bias) * g) >> 12) - s0) * ginv) >> 12);
-            top += (((y - top) >> 1) * c) >> 14;
-            y = top - dx + dy - (dy >> 10);
+            y = WM_MUL(warm_sat((mv ? (u * g) >> 8 : WM_DRV(u, g8)) + bias) - s0, ginv, 16);
+            top += WM_MUL(y - top, c, 15);
+            dy += ((top - dx) << 10) - (dy >> 10);
+            y = dy >> 10;
             dx = top;
-            dy = y;
-            b[i] = k == 32768 ? y : x + ((((y - x) >> 4) * (k >> 4)) >> 7);
+            b[i] = k == 32768 ? y : x + (int32_t)(((int64_t)(y - x) * k + 16384) >> 15);
         }
         aw.lp[ch] = lp, aw.top[ch] = top, aw.dx[ch] = dx, aw.dy[ch] = dy;
     }
+}
+static __attribute__((noinline)) void warm_lines(uint32_t n, const warm_nv_t *p, const warm_nv_t *q)
+{
+    const int32_t m = (int32_t)n;
+    int32_t g8 = p->g << 8, dg = (q->g - p->g) * 256 / m, g = 0, v = 0;
+    int32_t b8 = p->bias << 8, h8 = p->sh << 8, c8 = p->c << 8, k8 = p->k << 8, s0 = q->s0;
+    const int32_t db = (q->bias - p->bias) * 256 / m, dh = (q->sh - p->sh) * 256 / m, dc = (q->c - p->c) * 256 / m, dk = (q->k - p->k) * 256 / m;
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        g8 += dg;
+        if (g != g8 >> 8)
+            g = g8 >> 8, v = 16777216 / g;
+        warm_w.g[i] = g, warm_w.v[i] = v;
+    }
+    for (i = 0; i < n; i++) {
+        b8 += db, h8 += dh, c8 += dc, k8 += dk;
+        if (db)
+            s0 = warm_sat(b8 >> 8);
+        warm_w.b[i] = b8 >> 8, warm_w.s[i] = s0, warm_w.h[i] = h8 >> 8, warm_w.c[i] = c8 >> 8, warm_w.k[i] = k8 >> 8;
+    }
+}
+static __attribute__((noinline)) void warm_move(uint32_t n, const warm_nv_t *p, const warm_nv_t *q)
+{
+    warm_lines(n, p, q);
+    warm_run(n, p, q, 1u);
+}
+static __attribute__((noinline)) void warm_drive(uint32_t n, const warm_nv_t *p, const warm_nv_t *q)
+{
+    warm_run(n, p, q, 0);
+}
+static __attribute__((noinline)) void warm_stage(uint32_t n)
+{
+    int32_t tgt = (aw_sel <= 100u ? (int32_t)aw_sel : 0) << 8, a0 = aw.a, pk = 0, x;
+    uint32_t i;
+    warm_nv_t p, q;
+    aw.a += clamp(tgt - a0, -64, 64);
+    if (!(a0 | aw.a)) {
+        memset(&aw, 0, sizeof aw);
+        return;
+    }
+    if (!aw.v.g)
+        warm_nums(a0, &aw.v), warm_gain(a0, &aw.v);
+    p = q = aw.v;
+    for (i = 0; i < n; i++) {
+        x = mix_l[i], pk = x > pk ? x : -x > pk ? -x : pk;
+        x = mix_r[i], pk = x > pk ? x : -x > pk ? -x : pk;
+    }
+    pk = pk < 130000 ? pk + ((pk * (p.sh >> 3)) >> 12) : 200000;
+    aw.pk -= aw.pk >> 8;
+    if (pk > aw.pk)
+        aw.pk = pk < 200000 ? pk : 200000;
+    if (a0 != aw.a)
+        warm_nums(aw.a, &q);
+    warm_gain(aw.a, &q);
+    aw.v = q;
+    x = q.g - p.g;
+    if (a0 != aw.a || (x < 0 ? -x : x) > p.g >> 5)
+        warm_move(n, &p, &q);
+    else
+        warm_drive(n, &p, &q);
+    if (!aw.a)
+        memset(&aw, 0, sizeof aw);
 }
 
 static const uint16_t DJ_LP[101] = {
@@ -930,10 +1088,9 @@ static const uint16_t DJ_HP[101] = {
     3304, 3491, 3690, 3899, 4120, 4353, 4598, 4857, 5129, 5417, 5719, 6038, 6373, 6726, 7097, 7488, 7898,
     8329, 8782, 9258, 9757, 10280, 10829, 11404, 12006, 12635, 13294, 13982, 14701, 15450, 16232, 17045, 17892, 18772,
     19686, 20634, 21616, 22633, 23682, 24766, 25882, 27030, 28209, 29418, 30655, 31918, 33205, 34514, 35842, 37185};
-extern volatile int8_t lrry_mcut;
-static int8_t lrry_mcg;
+static int8_t lrry_sweep_now;
 #ifndef LRRY_DJ_AMT
-#define LRRY_DJ_AMT() ((int32_t)lrry_mcg)
+#define LRRY_DJ_AMT() ((int32_t)lrry_sweep_now)
 #endif
 static int32_t dj_st[2][2];
 static int8_t dj_was;
@@ -982,12 +1139,22 @@ static void dj_stage(int32_t *l, int32_t *r, uint32_t n)
         dj_was = 0;
 }
 
+#ifndef LRRY_MACRO_WIDTH
+#ifdef LRRY_MACRO_ON
+#define LRRY_MACRO_WIDTH(wd) (wd)
+#else
+static uint32_t macro_width(uint32_t wd);
+#define LRRY_MACRO_WIDTH(wd) macro_width(wd)
+#endif
+#endif
 static __attribute__((noinline)) void mix_master(int32_t *out, uint32_t n, int32_t mg)
 {
     uint32_t i;
     uint32_t wds = wd_sel, bms = bm_sel, aws;
+    const int32_t og = OUT4(mg);
     aw_sel = (uint8_t)clamp(mod_aw >= 0 ? mod_aw : trk.p[P_WARMTH], 0, 100);
     aws = aw_sel;
+    wd_sel = (uint8_t)LRRY_MACRO_WIDTH(wds);
     if (byp_sh & BYS_MST) {
         wd_sel = 100;
         bm_sel = 0;
@@ -1001,6 +1168,7 @@ static __attribute__((noinline)) void mix_master(int32_t *out, uint32_t n, int32
     wd_sel = (uint8_t)wds;
     bm_sel = (uint8_t)bms;
     aw_sel = (uint8_t)aws;
+    loud_take(n);
     if (LRRY_DJ_AMT() || dj_was) {
         for (i = 0; i < n; i++) {
             mix_l[i] += wet[i];
@@ -1010,8 +1178,8 @@ static __attribute__((noinline)) void mix_master(int32_t *out, uint32_t n, int32
         dj_stage(mix_l, mix_r, n);
     }
     for (i = 0; i < n; i++) {
-        int32_t l = ((mix_l[i] + wet[i]) * LV4(mg)) >> 10;
-        int32_t r = ((mix_r[i] + wet[i]) * LV4(mg)) >> 10;
+        int32_t l = ((mix_l[i] + wet[i]) * og) >> 10;
+        int32_t r = ((mix_r[i] + wet[i]) * og) >> 10;
         master_out(&l, &r);
         out[2u * i] = l;
         out[2u * i + 1u] = r;
@@ -1024,24 +1192,26 @@ static __attribute__((noinline)) void blk_snap(blockstate_t *bs)
     bs->mods_off = mods_off;
 }
 
-volatile int8_t lrry_mcut;
-volatile uint8_t lrry_mcut_snap;
+enum { MACRO_WIDTH, MACRO_RES_DRIVE, MACRO_PAN, MACRO_FILTER_SWEEP, MACRO_OSC_MIX, MACRO_MOVEMENT, MACRO_N };
+static volatile int8_t lrry_macro[MACRO_N];
+#define lrry_sweep lrry_macro[MACRO_FILTER_SWEEP]
+volatile uint8_t lrry_sweep_snap;
 static int32_t lrry_mca;
 #ifndef LRRY_MC_GLIDE
 #define LRRY_MC_GLIDE 384
 #endif
 static int16_t lrry_mcs[2];
 static uint8_t lrry_mcon;
-static void lrry_cut_on(track_t *t)
+static void lrry_sweep_on(track_t *t)
 {
-    static const uint8_t id[2] = {P_FREEA, P_CUT2};
-    int32_t a, k, v, to = (int32_t)lrry_mcut * 256;
-    if (lrry_mcut_snap) {
-        lrry_mcut_snap = 0;
+    static const uint8_t id[2] = {P_MF_CUTOFF, P_TW_CUTOFF};
+    int32_t a, k, v, to = (int32_t)lrry_sweep * 256;
+    if (lrry_sweep_snap) {
+        lrry_sweep_snap = 0;
         lrry_mca = to;
     }
     lrry_mca = lrry_mca < to ? (lrry_mca + LRRY_MC_GLIDE > to ? to : lrry_mca + LRRY_MC_GLIDE) : (lrry_mca - LRRY_MC_GLIDE < to ? to : lrry_mca - LRRY_MC_GLIDE);
-    lrry_mcg = (int8_t)(lrry_mca / 256);
+    lrry_sweep_now = (int8_t)(lrry_mca / 256);
     a = lrry_mca;
     lrry_mcon = a != 0;
     if (!lrry_mcon)
@@ -1056,17 +1226,124 @@ static void lrry_cut_on(track_t *t)
         t->p[id[k]] = (int16_t)clamp(v, d->min, d->max);
     }
 }
-static void lrry_cut_off(track_t *t)
+static void lrry_sweep_off(track_t *t)
 {
     if (!lrry_mcon)
         return;
-    t->p[P_FREEA] = lrry_mcs[0];
-    t->p[P_CUT2] = lrry_mcs[1];
+    t->p[P_MF_CUTOFF] = lrry_mcs[0];
+    t->p[P_TW_CUTOFF] = lrry_mcs[1];
     lrry_mcon = 0;
 }
 #ifndef LRRY_MACRO_ON
-#define LRRY_MACRO_ON(t) lrry_cut_on(t)
-#define LRRY_MACRO_OFF(t) lrry_cut_off(t)
+enum { MT_PAN, MT_END, MT_LEVEL, MT_ADD, MT_DEPTH };
+static const struct { uint8_t id, macro, how; int8_t amt; } MACRO_T[] = {
+    {XW_BASE + X_O1PAN, MACRO_PAN, MT_PAN, -1}, {XW_BASE + X_O2PAN, MACRO_PAN, MT_PAN, 1}, {XW_BASE + X_SUBPAN, MACRO_PAN, MT_PAN, 0},
+    {XW_BASE + X_NZPAN, MACRO_PAN, MT_PAN, 0}, {XW_BASE + X_RGPAN, MACRO_PAN, MT_PAN, 0}, {XW_BASE + X_MF_PAN, MACRO_PAN, MT_PAN, -1},
+    {XW_BASE + X_TW_PAN, MACRO_PAN, MT_PAN, 1}, {XW_BASE + X_DAPAN, MACRO_PAN, MT_PAN, -1}, {XW_BASE + X_DBPAN, MACRO_PAN, MT_PAN, 1},
+    {P_MF_RES, MACRO_RES_DRIVE, MT_END, 1}, {P_TW_RES, MACRO_RES_DRIVE, MT_END, 1}, {P_DA_DRIVE, MACRO_RES_DRIVE, MT_END, 1}, {XW_BASE + X_DBDRV, MACRO_RES_DRIVE, MT_END, 1},
+    {P_DADRY, MACRO_RES_DRIVE, MT_END, -1}, {P_DBDRY, MACRO_RES_DRIVE, MT_END, -1},
+    {XW_BASE + X_DALVL, MACRO_RES_DRIVE, MT_ADD, 30}, {XW_BASE + X_DBLVL, MACRO_RES_DRIVE, MT_ADD, 30},
+    {XW_BASE + X_O1LVL, MACRO_OSC_MIX, MT_LEVEL, 0}, {XW_BASE + X_O2LVL, MACRO_OSC_MIX, MT_LEVEL, 0},
+    {P_LRATE, MACRO_MOVEMENT, MT_ADD, 60}, {P_L2RATE, MACRO_MOVEMENT, MT_ADD, 60}, {XW_BASE + X_LFO1LVL, MACRO_MOVEMENT, MT_ADD, 100}, {XW_BASE + X_LFO2LVL, MACRO_MOVEMENT, MT_ADD, 100},
+    {P_LD_FLT, MACRO_MOVEMENT, MT_DEPTH, 0}, {P_L2FLT, MACRO_MOVEMENT, MT_DEPTH, 0}, {XW_BASE + X_TW_LFO1, MACRO_MOVEMENT, MT_DEPTH, 0}, {XW_BASE + X_TW_LFO2, MACRO_MOVEMENT, MT_DEPTH, 0},
+    {P_LD_TIMBRE, MACRO_MOVEMENT, MT_DEPTH, 0}, {P_LD_AMP, MACRO_MOVEMENT, MT_DEPTH, 0}, {XW_BASE + X_L2_TW_RES, MACRO_MOVEMENT, MT_DEPTH, 0},
+    {XW_BASE + X_L2_MF_PAN, MACRO_MOVEMENT, MT_DEPTH, 0}, {XW_BASE + X_L2_BLEND, MACRO_MOVEMENT, MT_DEPTH, 0},
+};
+static int32_t macro_now[MACRO_N];
+static int16_t macro_was[NELEM(MACRO_T)];
+static uint8_t macro_is_on;
+static int32_t macro_to(int32_t v, int32_t end, int32_t a) { return v + (end - v) * (a < 0 ? -a : a) / 25600; }
+static void macro_move(const track_t *t, int16_t *p, const int32_t *a)
+{
+    const int32_t w = a[MACRO_WIDTH];
+    uint32_t k;
+    for (k = 0; k < NELEM(MACRO_T); k++) {
+        const uint32_t id = MACRO_T[k].id, how = MACRO_T[k].how;
+        const int32_t m = a[MACRO_T[k].macro], amt = MACRO_T[k].amt;
+        const param_desc_t *d;
+        int32_t v, lo, hi;
+        if (how == MT_LEVEL || (!m && !(how == MT_PAN && w)))
+            continue;
+        if ((id == P_DA_DRIVE && p[XW_BASE + X_DATYPE] == 5) || (id == XW_BASE + X_DBDRV && p[XW_BASE + X_DBTYPE] == 5))
+            continue;
+        d = track_desc(t, id);
+        lo = d->min, hi = d->max;
+        v = clamp(p[id], lo, hi);
+        if (how == MT_PAN) {
+            if (w < 0)
+                v = v * (25600 + w) / 25600;
+            else if (w && v)
+                v = macro_to(v, v < 0 ? lo : hi, w);
+            if (m && amt)
+                v = macro_to(v, (amt < 0) == (m > 0) ? lo : hi, m);
+        } else if (how == MT_END)
+            v = macro_to(v, (amt > 0) == (m > 0) ? hi : lo, m);
+        else if (how == MT_ADD)
+            v += (hi - lo) * amt / 10 * (m / 16) / 16000;
+        else
+            v = v * (25600 + m) / 25600;
+        p[id] = (int16_t)clamp(v, lo, hi);
+    }
+    if (a[MACRO_OSC_MIX]) {
+        const int32_t m = a[MACRO_OSC_MIX];
+        int16_t *from = &p[XW_BASE + (m > 0 ? X_O1LVL : X_O2LVL)], *to = &p[XW_BASE + (m > 0 ? X_O2LVL : X_O1LVL)];
+        const int32_t mv = *from * (m < 0 ? -m : m) / 25600;
+        *from = (int16_t)(*from - mv);
+        *to = (int16_t)clamp(*to + mv, 0, 127);
+    }
+}
+static uint32_t macro_width(uint32_t wd)
+{
+    const int32_t a = macro_now[MACRO_WIDTH];
+    return a ? (uint32_t)clamp(a > 0 ? macro_to((int32_t)wd, 200, a) : macro_to((int32_t)wd, 0, a), 0, 200) : wd;
+}
+static void macro_on(track_t *t)
+{
+    const int snap = lrry_sweep_snap;
+    int32_t any = 0;
+    uint32_t k;
+    lrry_sweep_on(t);
+    for (k = 0; k < MACRO_N; k++)
+        if (k != MACRO_FILTER_SWEEP) {
+            const int32_t to = (int32_t)lrry_macro[k] * 256;
+            macro_now[k] = snap ? to : macro_now[k] + clamp(to - macro_now[k], -LRRY_MC_GLIDE, LRRY_MC_GLIDE);
+            any |= macro_now[k];
+        }
+    macro_is_on = any != 0;
+    if (!macro_is_on)
+        return;
+    for (k = 0; k < NELEM(MACRO_T); k++)
+        macro_was[k] = t->p[MACRO_T[k].id];
+    macro_move(t, t->p, macro_now);
+}
+static void macro_off(track_t *t)
+{
+    uint32_t k;
+    if (macro_is_on)
+        for (k = 0; k < NELEM(MACRO_T); k++)
+            t->p[MACRO_T[k].id] = macro_was[k];
+    macro_is_on = 0;
+    lrry_sweep_off(t);
+}
+static const int16_t *macro_costs(const track_t *t, const int16_t *p, int16_t *q)
+{
+    int32_t a[MACRO_N] = {0}, any = 0;
+    uint32_t k;
+    for (k = 0; k < MACRO_N; k++)
+        if (k != MACRO_FILTER_SWEEP)
+            any |= a[k] = lrry_macro[k] ? (int32_t)lrry_macro[k] * 256 : macro_now[k];
+    if (!any)
+        return p;
+    memcpy(q, p, EXT_P_LEN * sizeof *q);
+    macro_move(t, q, a);
+    return q;
+}
+#define LRRY_MACRO_ON(t) macro_on(t)
+#define LRRY_MACRO_OFF(t) macro_off(t)
+#define LRRY_MACRO_COSTS(t, p, q) macro_costs(t, p, q)
+#endif
+#ifndef LRRY_MACRO_COSTS
+#define LRRY_MACRO_COSTS(t, p, q) (p)
 #endif
 
 static void mix_block(int32_t *out, uint32_t n)

@@ -13,7 +13,7 @@ enum { ED_MENU_DESC = 72, ED_MENU_SET };
 #else
 #define ED_ROW_SERIAL(row) 0
 #endif
-enum { EDM_ENUM, EDM_INT, EDM_TENTHS };
+enum { EDM_ENUM, EDM_INT, EDM_TENTHS, EDM_LIST };
 static const uint8_t ED_MENU[][2] = {
 #if LRRY_VELO
     {MI_KEYVEL, 44}, {MI_AFTERT, 45},
@@ -21,6 +21,7 @@ static const uint8_t ED_MENU[][2] = {
     {MI_TUNE, 22},
     {MI_CLICK, 12}, {MI_CLKLVL, 13}, {MI_COUNTIN, 14}, {MI_CHADD, 20}, {MI_PREVIEW, 19},
     {MI_RSMART, 59}, {MI_RARP, 60}, {MI_RPITCH, 61},
+    {MI_MACRO1, 66}, {MI_MACRO2, 67}, {MI_MACRO3, 68}, {MI_MACRO4, 69},
     {ED_MODS + 0u, 28}, {ED_MODS + 1u, 29},
     {ED_MODS + 2u, 30},
     {MI_P1CH, 55}, {MI_MIDIIN, 57},
@@ -74,6 +75,22 @@ static uint32_t ed_menu_defer(void)
 #endif
 }
 
+static int ed_menu_list(uint32_t row, const uint8_t *a)
+{
+    int32_t i = ed_rv(a + 1);
+    uint32_t pg, e, was = MK_NONE;
+    if (!MI_IS_MACRO(row) || i < 0)
+        return 0;
+    ed_b(a[1]);
+    ed_b(a[2]);
+    for (; i < (int32_t)macro_knob_n() && ed_n < 680u; i++) {
+        pg = mk_nth((uint32_t)i, &e);
+        ed_str(pg == was ? "" : pg == MK_MACROS ? "MACROS" : PAGES[pg].title, 40u);
+        ed_str(mk_name(pg, e), 40u);
+        was = pg;
+    }
+    return 1;
+}
 static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     uint32_t i, row, k;
@@ -85,6 +102,8 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             return 1;
         }
         row = ED_MENU[a[0]][0];
+        if (n == 3u)
+            return ed_menu_list(row, a);
         if (row == ED_BM) {
             ed_b(ED_MENU[a[0]][1]);
             ed_b(EDM_ENUM);
@@ -146,13 +165,15 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         k = menu_n(row);
         lo = row == MI_TUNE ? TUNE_MIN : 0;
         ed_b(ED_MENU[a[0]][1]);
-        ed_b(row == MI_TUNE ? EDM_TENTHS : EDM_ENUM);
+        ed_b(row == MI_TUNE ? EDM_TENTHS : MI_IS_MACRO(row) ? EDM_LIST : EDM_ENUM);
         ed_v((int32_t)menu_get(row) + lo);
         ed_v(lo);
         ed_v((int32_t)k - 1 + lo);
         ed_str(MI_NAME[row], PV_LEN);
         if (row == MI_TUNE)
             ed_str("Hz", PV_LEN);
+        else if (MI_IS_MACRO(row))
+            ed_str(menu_vname(row, menu_get(row)), 40u);
         else
             for (i = 0; i < k; i++)
                 ed_str(menu_vname(row, i), PV_LEN);

@@ -48,7 +48,7 @@ static lrry_vs_t lrry_vs[NVOICE] __attribute__((section(".pool")));
 #define LRRY_VMEAS(core, v_, a_, t_) do { uint32_t q_ = (t_) > 65535u ? 65535u : (t_); (v_)->m_last = (uint16_t)q_; (v_)->m_core = (uint8_t)(core); \
         if ((a_) >= LRRY_M_SETTLE) (v_)->m_ema = (v_)->m_ema ? (uint32_t)((int32_t)(v_)->m_ema + (((int32_t)(q_ * 16u) - (int32_t)(v_)->m_ema) >> 3)) : q_ * 16u; \
         if ((a_) < 65535u) (v_)->m_age = (uint16_t)((a_) + 1u); } while (0)
-#if defined(LRRY_BENCH) && LRRY_BENCH
+#if defined(LRRY_VAGE) && LRRY_VAGE
 #define VP_NB 8u
 static volatile uint32_t vp_n[2][VP_NB], vp_t[2][VP_NB], vp_mx[2][VP_NB], vp_fm[2][VP_NB], vp_im[2][VP_NB], vp_ps[2][VP_NB][5];
 #define VP_BKT(a) ((a) < 4u ? (a) : (a) < 8u ? 4u : (a) < 16u ? 5u : (a) < 64u ? 6u : 7u)
@@ -62,6 +62,8 @@ static volatile uint32_t vp_n[2][VP_NB], vp_t[2][VP_NB], vp_mx[2][VP_NB], vp_fm[
 #define LRRY_EMA(e, x, sh) ((e) = (e) ? (uint32_t)((int32_t)(e) + (((int32_t)((x) * 16u) - (int32_t)(e)) >> (sh))) : (x) * 16u)
 static uint32_t lrry_m_first[2], lrry_m_second[2], lrry_m_set;
 static uint32_t lrry_m_fix, lrry_m_fixk;
+static uint32_t lrry_m_set_key;
+#define LRRY_M_KEY() ((trk.preset | (uint32_t)trk.user << 8) ^ lrry_m_set_key << 9)
 static uint32_t lrry_m_snd = 0xFFFFFFFFu;
 static uint32_t lrry_m_col, lrry_m_own, lrry_m_t0;
 #define LRRY_M_HYS 288u
@@ -73,7 +75,7 @@ static uint32_t lrry_m_hold(uint32_t h, uint32_t m16)
 }
 static void lrry_meas_block(void)
 {
-    uint32_t i, s = 0, n = 0, key = trk.preset | (uint32_t)trk.user << 8;
+    uint32_t i, s = 0, n = 0, key = LRRY_M_KEY();
     if (!LRRY_MCOST)
         return;
     if (key != lrry_m_snd) {
@@ -978,13 +980,13 @@ static __attribute__((noinline)) void esync_coef(const track_t *t)
 }
 static __attribute__((noinline)) void esync2_coef(const track_t *t)
 {
-    esync_coefs(t, P_E2ATK, P_E2DEC, P_E2REL, ((track_t *)t)->esk2);
+    esync_coefs(t, P_FE_ATK, P_FE_DEC, P_FE_REL, ((track_t *)t)->esk2);
 }
 
 #include "cycle.c"
 static void env2_tick(const track_t *t, voice_t *v)
 {
-    int32_t sus = (int32_t)t->p[P_E2SUS] << 17;
+    int32_t sus = (int32_t)t->p[P_FE_SUS] << 17;
     if (!v->gate && v->stage2 && v->stage2 < 3u)
         v->stage2 = 3;
     switch (v->stage2) {
@@ -1269,8 +1271,8 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     uint32_t lrry_dec = 0;
     const int32_t damt = clamp(p[P_DRIFT], 0, 127);
     int32_t lfo = mulq15(t->lfo_val, t->lfo_fade);
-    uint32_t e2on = (mod->on && mod->e2) || p[P_E2FLT] || XV(t, X_E2PIT) || (p[P_TWTYPE] && XV(t, X_ENV2));    
-    uint32_t l2on = (mod->on && mod->l2) || (p[P_TWTYPE] && XV(t, X_LFO2)) || p[P_L2FLT];    
+    uint32_t e2on = (mod->on && mod->e2) || p[P_FE_FLT] || XV(t, X_FE_PIT) || (p[P_TWTYPE] && XV(t, X_TW_FE));    
+    uint32_t l2on = (mod->on && mod->l2) || (p[P_TWTYPE] && XV(t, X_TW_LFO2)) || p[P_L2FLT];    
     int32_t tune, tune_fine;
     int32_t bend, bend16, bend_fine;
     tune_get(&tune, &tune_fine);
@@ -1346,20 +1348,20 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         if (!env && !m.amp0 && v->stage == 2)
             continue;
         pitch = v->pitch_cur + tune + bend16 + ((lfo * DEP_AMT(p[P_LD_PIT]) * 3) >> 15) + ((m.envq15 * DEP_AMT(p[P_ED_PIT]) * 3) >> 15) +
-                (XV(t, X_E2PIT) ? (E2Q(t, v) * DEP_AMT(XV(t, X_E2PIT)) * 3) >> 15 : 0);
+                (XV(t, X_FE_PIT) ? (E2Q(t, v) * DEP_AMT(XV(t, X_FE_PIT)) * 3) >> 15 : 0);
         m.pitch16 = clamp(pitch, 0, 2047);
         m.inc = pitch_inc(m.pitch16);
         m.fine = v->fine + tune_fine + bend_fine + dfine;
         if (m.fine)
             m.inc += (uint32_t)((int32_t)(m.inc >> 12) * m.fine);
         m.cutoff = ((lfo * DEP_AMT(p[P_LD_FLT])) >> 7) + (p[P_L2FLT] ? (lrry_lf2 * DEP_AMT(p[P_L2FLT])) >> 7 : 0) +
-                   (((E2Q(t, v)) * DEP_AMT(p[P_E2FLT])) >> 7);
+                   (((E2Q(t, v)) * DEP_AMT(p[P_FE_FLT])) >> 7);
         m.acc1 = 0;
         m.vg = accent_gain(v->vel);
         m.vg0 = v->vg_out;
         v->vg_out = m.vg;
         m.cutoff += dcut;
-        m.shape = (64 << 8) + ((lfo * DEP_AMT(p[P_LD_SHP])) >> 7) + ((m.envq15 * DEP_AMT(p[P_ED_SHP])) >> 7);
+        m.shape = (64 << 8) + ((lfo * DEP_AMT(p[P_LD_TIMBRE])) >> 7) + ((m.envq15 * DEP_AMT(p[P_ED_TIMBRE])) >> 7);
         m.amask = abits;
         if (abits)
             atg_voice(t, v, &m);

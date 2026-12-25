@@ -1120,3 +1120,7 @@ svg.vz { overflow: visible; }
 .fcols .fseg > .cell.abc > .slider::after, .fbands[data-arr="2"] .fseg > .cell.abc > .slider::after, .gpage .cell.abc > .slider::after { content: "C"; }
 .fcols .fseg > .cell.abc > .top > .right, .fbands[data-arr="2"] .fseg > .cell.abc > .top > .right { display: revert; }
 .gpage .cell.abc > .top > .right { display: flex; }
+.cell.lvl { overflow: visible !important; }
+.cell.lvl > .loud { position: absolute; left: 6px; right: 6px; bottom: -2px; height: 3px; border-radius: 1px; background: color-mix(in srgb, var(--fg) 22%, transparent); pointer-events: auto; }
+.cell.lvl > .loud .loudbar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 1px; background: var(--fg); }
+.cell.lvl > .loud .loudmark { position: absolute; top: -3px; width: 2px; height: 9px; margin-left: -1px; background: #FF6A1A; }

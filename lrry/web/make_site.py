@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 # Copyright (C) 2026 OSCILL/R (L/RRY)
 """{"version": "VER"} (VER is read from the file name; + LICENSE, LICENSING.md, LICENSES/: the
-                              package holds JieLi SDK files under Apache-2.0, see LICENSING.md)"""
+package holds JieLi SDK files under Apache-2.0, see LICENSING.md)"""
 import argparse
 import json
 import re
@@ -60,9 +60,11 @@ def main():
     inst.mkdir(parents=True)
     (out / ".nojekyll").write_text("", encoding="utf-8")
     shutil.copy(HERE / "landing.html", out / "index.html")
-    for js in ("fm1pkg.js", "fm1ota.js", "fm1backup.js", "installer_state.js", "brand.css"):
+    for js in ("fm1pkg.js", "fm1ota.js", "fm1backup.js", "installer_state.js", "brand.css", "header.css", "site.css", "site.js"):
         shutil.copy(HERE / js, out / js)
 
+    for d in ("home", "manual"):
+        shutil.copytree(HERE / d, out / d, ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copytree(HERE / "editor", out / "editor", ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copytree(HERE / "cheatsheet", out / "cheatsheet", ignore=shutil.ignore_patterns(".DS_Store"))
 

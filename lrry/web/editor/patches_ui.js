@@ -139,7 +139,7 @@ export async function handleFile(app, file, opts = {}) {
   if (!u) { app.say("Connect the FM-1 first.", "warn"); return; }
   let bytes; try { bytes = await readBytes(file); } catch { app.say(`Could not read ${file.name}.`, "warn"); return; }
   const kind = sniff(bytes, file.name);
-  if (!LIB.hasRaw(u)) { app.say("This unit's firmware cannot take whole patches (it needs 0.2.19). Update it with the installer, then drop the file again.", "warn"); return; }
+  if (!LIB.hasRaw(u)) { app.say("This unit's firmware cannot take whole patches yet. Update it with the installer, then drop the file again.", "warn"); return; }
   let items = [], notes = [], problems = [], title, source, numbers = false;
   if (kind === "patches") {
     const r = parseFile(new TextDecoder().decode(bytes));
@@ -194,7 +194,7 @@ export function buildPatches(app, wrap) {
     h("button", { class: "ghost small", text: "Load from unit", title: "Reads the list of slots from the unit again", onclick: load }),
     h("button", { class: "ghost small danger", id: "restoreall", text: "Revert all...", title: "Every slot goes back to the patch it held before", onclick: doRestoreAll }));
   const zone = h("div", { class: "patches" },
-    h("div", { class: "pleft" }, bar1, bar2, lib ? null : h("p", { class: "warn small", text: "Downloading and importing whole patches need firmware 0.2.19 (this unit has an older one; update it with the installer)." }), list),
+    h("div", { class: "pleft" }, bar1, bar2, lib ? null : h("p", { class: "warn small", text: "Downloading and importing whole patches need a newer firmware than this unit has; update it with the installer." }), list),
     h("div", { class: "pright" }, detail));
   wrap.append(zone);
   list.title = "Drop a patch file anywhere here. Drag a patch onto another slot to copy it (Shift: swap). Drop it on a part to hear it there (nothing is saved).";

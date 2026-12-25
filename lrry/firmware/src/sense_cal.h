@@ -29,6 +29,13 @@
 #define SC_CH_PA10 2u
 #define SC_TOP_LO 20u
 #define SC_TOP_HI 48u
+#define SC_TOP_ETA_FAST_Q6 384u
+#define SC_TOP_ETA_Q6 128u
+#define SC_TOP_LO_MIN 8u
+#define SC_TOP_LO_MAX 34u
+#define SC_TOP_HI_MIN 40u
+#define SC_TOP_HI_MAX 400u
+#define SC_TOP_SPAN 16u
 #define SC_TOP_N 3u
 
 #define SC_D_MIN 250u

@@ -223,7 +223,7 @@ int main(int argc, char **argv)
             fm1_in.notes = (f > FS / 10 && f < FS * 3 / 2) ? n : 0;
         }
         if (getenv("LEVEL"))
-            inst.p[P_TRIM] = (int16_t)atoi(getenv("LEVEL"));
+            inst.p[P_PATCH_LEVEL] = (int16_t)atoi(getenv("LEVEL"));
         if (getenv("NOTE"))
             fm1_in.notes = (f > FS / 20 && f + FS / 2 < frames) ? 1u << atoi(getenv("NOTE")) : 0;
         if (getenv("PSWEEP")) {

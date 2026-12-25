@@ -10,11 +10,11 @@ export const partWord = () => "THE SOUND";
 
 export const NX = L.NX ?? 0;
 export const XW_BASE = L.XW_BASE ?? 128;
-export const X = { ...(L.XID ?? {}), X_AMPSAT: 15, X_E2BLND: 16, X_E2DRV: 17, X_E2RES: 18, X_CYTW: 19, X_CYPAN: 20, X_CYPIT: 21, X_L2TWR: 22, X_L2MOD: 23, X_L2BLND: 24, X_L1LVL: 25, X_L2LVL: 26, X_STRUM: 27,
-  X_O1MODEL: 28, X_O1COARSE: 29, X_O1FINE: 30, X_O1LVL: 31, X_O1PAN: 32, X_O1BAL: 33, X_O1P1: 34, X_O1P2: 35, X_O1P3: 36,
-  X_O2MODEL: 37, X_O2COARSE: 38, X_O2FINE: 39, X_O2LVL: 40, X_O2PAN: 41, X_O2BAL: 42, X_O2P1: 43, X_O2P2: 44, X_O2P3: 45,
-  X_NZLVL: 46, X_NZPAN: 47, X_NZBAL: 48, X_RGLVL: 49, X_RGPAN: 50, X_RGBAL: 51, X_FAPAN: 52, X_FBPAN: 53,
-  X_DATYPE: 54, X_DAPAN: 55, X_DALVL: 56, X_DBTYPE: 57, X_DBDRV: 58, X_DBPAN: 59, X_DBLVL: 60, X_E2PIT: 61, X_SUBPAN: 62, X_NZTYPE: 63 };
+export const X = { ...(L.XID ?? {}), X_AMPSAT: 15, X_FE_BLND: 16, X_FE_DRV: 17, X_FE_MF_RES: 18, X_CYTW: 19, X_CYPAN: 20, X_CYPIT: 21, X_L2TWR: 22, X_L2MOD: 23, X_L2BLND: 24, X_L1LVL: 25, X_L2LVL: 26, X_STRUM: 27,
+  X_O1MODEL: 28, X_O1COARSE: 29, X_O1FINE: 30, X_O1LVL: 31, X_O1PAN: 32, X_O1BUS: 33, X_O1P1: 34, X_O1P2: 35, X_O1P3: 36,
+  X_O2MODEL: 37, X_O2COARSE: 38, X_O2FINE: 39, X_O2LVL: 40, X_O2PAN: 41, X_O2BUS: 42, X_O2P1: 43, X_O2P2: 44, X_O2P3: 45,
+  X_NZLVL: 46, X_NZPAN: 47, X_NZBUS: 48, X_RGLVL: 49, X_RGPAN: 50, X_RGBUS: 51, X_MF_PAN: 52, X_TW_PAN: 53,
+  X_DATYPE: 54, X_DAPAN: 55, X_DALVL: 56, X_DBTYPE: 57, X_DBDRV: 58, X_DBPAN: 59, X_DBLVL: 60, X_FE_PIT: 61, X_SUBPAN: 62, X_NZTYPE: 63 };
 export const xDefaults = () => (L.XTP ?? []).map((d) => d.def);
 const LPD = [[], [], [], ["WIDTH"], ["RATIO"], ["DETUNE", "SAWS", "SPREAD"], ["RATIO", "INDEX"], ["AMOUNT"]];
 const LPD_FMT = { 4: (v) => ((10 + Math.trunc((v * 70 + 63) / 127)) / 10).toFixed(1), 6: (v) => { const x = 5 + Math.trunc((v * 75 + 63) / 127); return (x / 10).toFixed(1); } };
@@ -43,20 +43,20 @@ export const twinLinked = (part) => (part.x?.[X.X_LINK] ?? L.XTP?.[X.X_LINK]?.de
 export function twDesc(part, id) {
   const T = L.TW, comb = twinComb(part);
   if (!T) return L.TP[id];
-  if (id === ID.P_CUT2) return comb ? T.TUNE : twinLinked(part) ? T.OFFSET : T.CUTOFF;
+  if (id === ID.P_TW_CUTOFF) return comb ? T.TUNE : twinLinked(part) ? T.OFFSET : T.CUTOFF;
   return comb ? T.FDBK : T.RES;
 }
 
 export function descOf(part, id) {
   const p = part.p;
-  if ((id === ID.P_CUT2 || id === ID.P_RES2) && L.TW) return twDesc(part, id);
+  if ((id === ID.P_TW_CUTOFF || id === ID.P_TW_RES) && L.TW) return twDesc(part, id);
   if (p[ID.P_ESYNC]) {
     if (id === ID.P_ATK) return L.ESYNC[0];
     if (id === ID.P_DEC) return L.ESYNC[1];
     if (id === ID.P_REL) return L.ESYNC[2];
-    if (id === ID.P_E2ATK) return L.ESYNC[3];
-    if (id === ID.P_E2DEC) return L.ESYNC[4];
-    if (id === ID.P_E2REL) return L.ESYNC[5];
+    if (id === ID.P_FE_ATK) return L.ESYNC[3];
+    if (id === ID.P_FE_DEC) return L.ESYNC[4];
+    if (id === ID.P_FE_REL) return L.ESYNC[5];
   }
   return L.TP[id];
 }
@@ -96,10 +96,10 @@ export const unusedLabel = (d) => !d.label || d.label[0] === "-";
 
 export function inertReason(part, id) {
   const p = part.p;
-  if (id === ID.P_DRV2) return slotWhy(part, X.X_DATYPE + 1000);
+  if (id === ID.P_DA_DRIVE) return slotWhy(part, X.X_DATYPE + 1000);
   if (id === 96) return slotWhy(part, X.X_DATYPE + 1000);
   if (id === 97) return slotWhy(part, X.X_DBLVL);
-  if (id === ID.P_CUT2 || id === ID.P_RES2 || id === ID.P_BLEND) return twinWhy(part, id);
+  if (id === ID.P_TW_CUTOFF || id === ID.P_TW_RES || id === ID.P_BLEND) return twinWhy(part, id);
   if (id >= P_E0) return unusedLabel(descOf(part, id)) ? "UNUSED" : null;
   if (id === ID.P_LRATE && p[ID.P_LSYNC]) return "SYNC ON";
   if (id === ID.P_L2RATE && p[ID.P_L2SYNC]) return "SYNC ON";
@@ -118,10 +118,10 @@ export function voiceWhy(part, id) {
 export const twinX = (k) => `x${k}`;
 export function slotWhy(part, k) {
   const x = (n) => part.x?.[n] ?? L.XTP?.[n]?.def ?? 0;
-  if (k > X.X_ROUTE && k <= X.X_LFO2) return twinWhy(part, twinX(k));
+  if (k > X.X_ROUTE && k <= X.X_TW_LFO2) return twinWhy(part, twinX(k));
   if (k === X.X_DATYPE + 1000 || k === X.X_DAPAN || k === X.X_DALVL) return x(X.X_DATYPE) ? null : "DIRT A OFF";
   if (k === X.X_DBDRV || k === X.X_DBLVL || k === X.X_DBPAN) return x(X.X_DBTYPE) ? null : "DIRT B OFF";
-  if (k === X.X_FBPAN) return part.p[ID.P_TWTYPE] ? null : "TWIN OFF";
+  if (k === X.X_TW_PAN) return part.p[ID.P_TWTYPE] ? null : "TWIN OFF";
   if (k >= X.X_O1P1 && k <= X.X_O1P3) return k - X.X_O1P1 < oscControls(x(X.X_O1MODEL)) ? null : "MODEL";
   if (k >= X.X_O2P1 && k <= X.X_O2P3) return k - X.X_O2P1 < oscControls(x(X.X_O2MODEL)) ? null : "MODEL";
   return null;
@@ -129,7 +129,7 @@ export function slotWhy(part, k) {
 export function twinWhy(part, ref) {
   if (ref === ID.P_TWTYPE) return null;
   if (!part.p[ID.P_TWTYPE]) return "TWIN OFF";
-  return twinComb(part) && (ref === twinX(X.X_LINK) || ref === twinX(X.X_KTRK2)) ? "TWIN COMB" : null;
+  return twinComb(part) && (ref === twinX(X.X_LINK) || ref === twinX(X.X_TW_KTRK)) ? "TWIN COMB" : null;
 }
 const LAYOUT_FLOW = [
   "A: DIRT A > MULTI | B: DIRT B > TWIN", "A: DIRT A > MULTI, + B > TWIN > DIRT B", "A: DIRT A > MULTI | B: TWIN > DIRT B",
@@ -166,10 +166,10 @@ export const isBipolar = (d) => !d.names && d.min < 0 && d.max > 0;
 export const bipolarZero = (d) => 0;
 export function dstWhy(part, dst, g = null) {
   const M = L.MD;
-  if (M.CUT2 != null && dst >= M.CUT2 && dst <= M.BLEND && !part.p[ID.P_TWTYPE]) return "TWIN OFF";
+  if (M.TW_CUTOFF != null && dst >= M.TW_CUTOFF && dst <= M.BLEND && !part.p[ID.P_TWTYPE]) return "TWIN OFF";
   return null;
 }
-const LOCK_VIRTUAL = (dst) => dst === 1 || dst === L.MD.SHP || dst === 4 || (dst >= L.MD.BUS && dst < L.MD.BUS + 7);
+const LOCK_VIRTUAL = (dst) => dst === 1 || dst === L.MD.TIMBRE || dst === 4 || (dst >= L.MD.BUS && dst < L.MD.BUS + 7);
 export const lockKind = (dst) => (dst <= 0 ? null : LOCK_VIRTUAL(dst) ? "virtual" : dst === L.MD.SUBLVL ? "extension" : "parameter");
 export const lockTarget = (dst) => (LOCK_VIRTUAL(dst) ? 192 + dst : dst === L.MD.SUBLVL ? 128 + 6 : 0);
 export function dstOffered(part, dst, g = null) {
@@ -187,11 +187,11 @@ export const pageByTitle = (title, fam) => L.PAGES.find((pg) => pg.title === tit
 
 export const PART_TABS = [
   { key: "sources", label: "SOURCES", pages: ["OSC 1", "OSC 2", "TUNING", "SUB + NOISE", "MIXER: OSC 1", "MIXER: OSC 2", "MIXER: SUB OSC", "MIXER: NOISE", "MIXER: RING"] },
-  { key: "filters", label: "FILTERS", pages: ["MULTI FILTER 1/2", "MULTI FILTER 2/2", "TWIN FILTER", "TWIN MOD", "ROUTING"] },
+  { key: "filters", label: "FILTERS", pages: ["MULTI FILTER 1/2", "MULTI FILTER 2/2", "TWIN FILTER", "TWIN CUTOFF MOD", "ROUTING"] },
   { key: "dirt", label: "DIRT", pages: ["DIRT A", "DIRT B", "MIXER: DIRT A", "MIXER: DIRT B"] },
   { key: "fx", label: "FX", pages: ["FX", "CHORUS", "DELAY 1/2", "DELAY 2/2", "REVERB 1/2", "REVERB 2/2"] },
-  { key: "mod", label: "MOD", pages: ["AMP ENV", "AMP DEST", "ENV 2", "ENV 2 DEST", "LFO 1", "LFO 1 TRIG", "LFO 1 DEST", "LFO 2", "LFO 2 TRIG", "LFO 2 DEST", "MATRIX"] },
-  { key: "common", label: "COMMON", pages: ["VOICE 1/2", "VOICE 2/2", "CHORD", "MIXER: FILTER + STEREO", "ARP 1/3", "ARP 2/3", "ARP 3/3", "STEP", "TEMPO"] },
+  { key: "mod", label: "MOD", pages: ["AMP ENV", "AMP ENV DEST", "FILTER ENV", "FILTER ENV DEST", "LFO 1", "LFO 1 TRIG", "LFO 1 DEST", "LFO 2", "LFO 2 TRIG", "LFO 2 DEST", "MATRIX"] },
+  { key: "common", label: "COMMON", pages: ["VOICE 1/2", "VOICE 2/2", "CHORD", "MIXER: FILTER + STEREO", "ARP 1/3", "ARP 2/3", "ARP 3/3", "SEQUENCER", "TEMPO"] },
 ];
 export const MASTER_TITLE = "MIXER: FILTER + STEREO";
 export const GLOBAL_TABS = [
@@ -206,13 +206,14 @@ export const DUPLICATE = {
   "CYCLE ENV 2/2": "MOD > CYCLE ENV",
 };
 export const NOT_EDITABLE = [
-  ["SEND FX", "not a page of the L/RRY unit (hidden in its firmware)"],
+  ["SENDS", "not a page of the L/RRY unit (hidden in its firmware)"],
   ["SCALE", "SCALE, ROOT and OFF-SCALE are the instrument's, not parameters: the editor protocol has no command for them"],
   ["MIDI", "the MIDI CHANNEL is not reachable by the protocol; MIDI IN is on the MIDI tab"],
   ["TOOLS", "CLEAR SEQ is the SEQ tab's Clear; INITIALIZE SOUND is the Init patch... button of each part; REVERT ALL is on the PATCHES tab"],
   ["SEQUENCER HELP", "the legend of the STEP page's symbols on the unit (page 2 of the STEP family, item 118): no controls, nothing to edit"],
   ["PARAMETER LOCKS", "recorded motion and locks: not in this version (the protocol has MOTION; 1.1.0-test2: a lock can name every matrix destination, see lockTarget)"],
   ["MORPH", "the MORPH fader, ROLL and UNDO have no protocol command (End B travels inside a patch record: extension tag 4)"],
+  ["MACRO", "the macros are the unit's own knobs, back to 0 with every patch: no protocol command; a parameter on a knob is the patch's, shown on its own page here; what each knob has is in SETTINGS (MACRO KNOB 1..4)"],
   ["MORPH SET", "SMART, ARP and PITCH of the morph have no protocol command"],
 ];
 export function uncoveredPages() {

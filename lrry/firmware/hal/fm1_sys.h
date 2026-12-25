@@ -206,9 +206,13 @@ static void fm1_reset_reason(void)
     fm1_boot.wdt_con = fm1_p33_read(FM1_P3_WDT_CON);
 }
 
+#ifndef FM1_RESET_DARK
+#define FM1_RESET_DARK() ((void)0)
+#endif
 static void fm1_reboot(void)
 {
     __asm__ volatile("cli");
+    FM1_RESET_DARK();
 #if LRRY_TWOCORE
     FM1_RESET_PREP();
 #endif
@@ -235,6 +239,13 @@ static void fm1_enter_uboot(void)
         ;
 }
 
+static void fm1_enter_uboot_dark(void)
+{
+    __asm__ volatile("cli");
+    FM1_RESET_DARK();
+    fm1_enter_uboot();
+}
+
 FM1_INLINE void fm1_core_reset(void)
 {
 #if LRRY_TWOCORE
@@ -249,6 +260,7 @@ FM1_INLINE void fm1_enter_update(const uint8_t *parm)
 {
     uint32_t i;
     __asm__ volatile("cli");
+    FM1_RESET_DARK();
     if (!(*(volatile uint32_t *)0x1EEE240u & 1u))
         *(volatile uint32_t *)0x1EEE240u = 0xE7u;
     *(volatile uint32_t *)0x1EEE348u = 0;

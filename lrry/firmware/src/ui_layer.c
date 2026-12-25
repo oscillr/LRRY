@@ -22,9 +22,9 @@ static const layer_t LAYERS[LAYER_N] = {
 static const uint8_t LY_KC[LAYER_N] = {0, 0, KC_GLO, KC_EDIT, KC_SEQ, KC_REC, KC_LFO, KC_ENV, KC_ARP, KC_FX};
 static const page_t LY_SEQ = {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SGATE, 0xFF}};
 static const page_t LY_Q[5] = {
-    {"EDIT", FAM_EDIT, SC_TRACK, GR_NONE, {P_FREEA, P_CUT2, P_DRV2, XW_BASE + X_DBDRV}},
-    {"LFO", FAM_LFO, SC_TRACK, GR_NONE, {P_LRATE, P_LD_FLT, P_L2RATE, XW_BASE + X_LFO2}},
-    {"ENV", FAM_ENV, SC_TRACK, GR_NONE, {P_ATK, P_REL, P_E2FLT, P_E2DEC}},
+    {"EDIT", FAM_EDIT, SC_TRACK, GR_NONE, {P_MF_CUTOFF, P_TW_CUTOFF, P_DA_DRIVE, XW_BASE + X_DBDRV}},
+    {"LFO", FAM_LFO, SC_TRACK, GR_NONE, {P_LRATE, P_LD_FLT, P_L2RATE, XW_BASE + X_TW_LFO2}},
+    {"ENV", FAM_ENV, SC_TRACK, GR_NONE, {P_ATK, P_REL, P_FE_FLT, P_FE_DEC}},
     {"ARP", FAM_ARP, SC_TRACK, GR_NONE, {P_AMODE, P_ARATE, P_AGATE, P_AOCT}},
     {"FX", FAM_FX, SC_TRACK, GR_NONE, {P_CHOR, P_DLY, P_REV, 0xFF}},
 };
@@ -82,11 +82,11 @@ static const char *quick_label(const page_t *pg, uint32_t s)
         return page_card_name(pg, s);
     if (ly_qp.id[0] == XW_BASE + X_O1LVL)
         return OL[s & 3u];
-    if (ly_qp.id[0] == P_FREEA)
+    if (ly_qp.id[0] == P_MF_CUTOFF)
         return s == 2u && XV(TSEL, X_DATYPE) == LRRY_DIRT_CRUSH ? "DIRT A BITS" : s == 3u && XV(TSEL, X_DBTYPE) == LRRY_DIRT_CRUSH ? "DIRT B BITS" : FL[s & 3u];
     if (ly_qp.id[0] == P_CHOR)
         return s == 0u ? "CHORUS MIX" : s == 1u ? "DELAY MIX" : s == 2u ? "REVERB MIX" : 0;
-    if (ly_qp.id[1] == P_LD_FLT && ly_qp.id[3] == XW_BASE + X_LFO2 && (s == 1u || s == 3u))
+    if (ly_qp.id[1] == P_LD_FLT && ly_qp.id[3] == XW_BASE + X_TW_LFO2 && (s == 1u || s == 3u))
         return s == 1u ? "MULTI\nCUTOFF" : "TWIN\nCUTOFF";
     return 0;
 }
@@ -790,7 +790,7 @@ static void layer_seq(void)
 static void smix_cards_of(const page_t *pg);
 static void glo_cards(void) { smix_cards_of(ly_page(LAYER_GLO)); }
 static int smix_is_pan(uint32_t id) { return id == XW_BASE + X_O1PAN || id == XW_BASE + X_O2PAN || id == XW_BASE + X_NZPAN || id == XW_BASE + X_RGPAN || id == XW_BASE + X_SUBPAN || id == XW_BASE + X_DAPAN || id == XW_BASE + X_DBPAN; }
-static int smix_is_bus(uint32_t id) { return id == XW_BASE + X_O1BAL || id == XW_BASE + X_O2BAL || id == XW_BASE + X_NZBAL || id == XW_BASE + X_RGBAL || id == XW_BASE + X_SUBBAL; }
+static int smix_is_bus(uint32_t id) { return id == XW_BASE + X_O1BUS || id == XW_BASE + X_O2BUS || id == XW_BASE + X_NZBUS || id == XW_BASE + X_RGBUS || id == XW_BASE + X_SUBBUS; }
 static const char *smix_name(const page_t *pg, uint32_t id, uint32_t s)
 {
     static const char *const LV[7] = {"LEVEL OSC 1", "LEVEL OSC 2", "LEVEL SUB", "LEVEL NOISE", "LEVEL RING", "LEVEL DIRT A", "LEVEL DIRT B"},

@@ -98,17 +98,17 @@ typedef struct {
 enum {
     P_LEVEL,
     P_ATK, P_DEC, P_SUS, P_REL,
-    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_FREE_8,
+    P_ED_FLT, P_ED_PIT, P_ED_TIMBRE, P_FREE_8,
     P_LRATE, P_LWAVE, P_LPHASE, P_LFADE,
-    P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP,
+    P_LD_PIT, P_LD_FLT, P_LD_TIMBRE, P_LD_AMP,
     P_AMODE, P_ARATE, P_AOCT, P_AGATE,
     P_ASWING, P_APROB, P_AHOLD, P_AORDER,
-    P_RES2, P_DRV2, P_KTRK, P_TRANS,
+    P_TW_RES, P_DA_DRIVE, P_KTRK, P_TRANS,
     P_SLEN, P_SDIV, P_SSWING, P_SGATE,
     P_FREE_33, P_CHOR, P_DLY, P_REV,
     P_VOICE, P_GLIDE, P_PAN, P_MUTE,
     P_GLMODE, P_PRIO, P_TWTYPE, P_DETUNE,
-    P_FREEA, P_FREEB, P_FREEC, P_FREED,
+    P_MF_CUTOFF, P_MF_RES, P_MF_MODE, P_MF_SLOPE,
     P_M1SRC, P_M1DST, P_M1AMT,
     P_M2SRC, P_M2DST, P_M2AMT,
     P_M3SRC, P_M3DST, P_M3AMT,
@@ -117,7 +117,7 @@ enum {
     P_M6SRC, P_M6DST, P_M6AMT,
     P_M7SRC, P_M7DST, P_M7AMT,
     P_M8SRC, P_M8DST, P_M8AMT,
-    P_E2ATK, P_E2DEC, P_E2SUS, P_E2REL,
+    P_FE_ATK, P_FE_DEC, P_FE_SUS, P_FE_REL,
     P_L2RATE, P_L2WAVE, P_L2PHASE, P_L2FADE,
     P_CHRD, P_VOIC,
     P_L2SYNC, P_L2TRIG, P_L2POL,
@@ -132,12 +132,12 @@ enum {
     P_BLEND,
     P_ESYNC,
     P_M10SRC, P_M10DST,
-    P_M10AMT, P_CUT2, P_M12SRC, P_M12DST,
-    P_TRIM,
+    P_M10AMT, P_TW_CUTOFF, P_M12SRC, P_M12DST,
+    P_PATCH_LEVEL,
     P_M12AMT,
     P_M11SRC, P_M11DST, P_M11AMT,
-    P_E2FLT, P_E2SHP,
-    P_L2PIT, P_L2FLT, P_L2SHP,
+    P_FE_FLT, P_FE_TIMBRE,
+    P_L2PIT, P_L2FLT, P_L2_TIMBRE,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
@@ -413,8 +413,8 @@ typedef struct track {
     uint8_t arp_rs;
     uint8_t rsv_sz[1];
 } track_t;
-_Static_assert(P_FREE_8 == PL_ED_FX && P_M5SRC == PL_FM1_ATK && P_E2ATK == P_M8AMT + 1 && P_L2FADE == PL_FM4_LEVEL &&
-               P_L2SYNC == PL_LN0 && P_M9AMT == PL_LN7 && P_SDIR == 87 && P_M9AMT + 1 == P_LSYNC && P_ESYNC + 3 == P_M10AMT && P_M12AMT + 1 == P_M11SRC && P_M11AMT + 1 == P_E2FLT && P_M9SRC == 88 && P_M10SRC == 103 && P_M12SRC == 107 && P_M12AMT == 110 && P_M11SRC == 111 && P_L2SHP + 1 == P_E0 && P_E0 == 119 && P_COUNT == 127,
+_Static_assert(P_FREE_8 == PL_ED_FX && P_M5SRC == PL_FM1_ATK && P_FE_ATK == P_M8AMT + 1 && P_L2FADE == PL_FM4_LEVEL &&
+               P_L2SYNC == PL_LN0 && P_M9AMT == PL_LN7 && P_SDIR == 87 && P_M9AMT + 1 == P_LSYNC && P_ESYNC + 3 == P_M10AMT && P_M12AMT + 1 == P_M11SRC && P_M11AMT + 1 == P_FE_FLT && P_M9SRC == 88 && P_M10SRC == 103 && P_M12SRC == 107 && P_M12AMT == 110 && P_M11SRC == 111 && P_L2_TIMBRE + 1 == P_E0 && P_E0 == 119 && P_COUNT == 127,
                "L/RRY: the retired ids (PL_*) and the layout");
 _Static_assert(P_LWAVE == P_LRATE + 1 && P_LFADE == P_LRATE + 3 && P_LPOL == P_LSYNC + 2 && P_L2WAVE == P_L2RATE + 1 &&
                P_L2FADE == P_L2RATE + 3 && P_L2POL == P_L2SYNC + 2, "LFO ids in a row");

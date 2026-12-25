@@ -10,18 +10,18 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "firmware" / "src"
 
 ALIAS = {
-    "ENV2 ATK": "E2ATK", "ENV2 DEC": "E2DEC", "ENV2 SUS": "E2SUS", "ENV2 REL": "E2REL",
-    "ENV2 FLT": "E2FLT", "ENV2 SHP": "E2SHP",
-    "AMP FLT": "ED_FLT", "AMP PIT": "ED_PIT", "AMP SHP": "ED_SHP",
+    "ENV2 ATK": "FE_ATK", "ENV2 DEC": "FE_DEC", "ENV2 SUS": "FE_SUS", "ENV2 REL": "FE_REL",
+    "ENV2 FLT": "FE_FLT", "ENV2 SHP": "FE_TIMBRE",
+    "AMP FLT": "ED_FLT", "AMP PIT": "ED_PIT", "AMP SHP": "ED_TIMBRE",
     "LFO RATE": "LRATE", "LFO WAVE": "LWAVE", "LFO PHS": "LPHASE", "LFO FADE": "LFADE",
-    "LFO TRIG": "LTRIG", "LFO POL": "LPOL", "LFO PIT": "LD_PIT", "LFO FLT": "LD_FLT", "LFO SHP": "LD_SHP", "LFO AMP": "LD_AMP",
+    "LFO TRIG": "LTRIG", "LFO POL": "LPOL", "LFO PIT": "LD_PIT", "LFO FLT": "LD_FLT", "LFO SHP": "LD_TIMBRE", "LFO AMP": "LD_AMP",
     "LFO2 RATE": "L2RATE", "LFO2 WAVE": "L2WAVE", "LFO2 PHS": "L2PHASE", "LFO2 FADE": "L2FADE",
     "LFO2 SYNC": "L2SYNC", "LFO2 TRIG": "L2TRIG", "LFO2 POL": "L2POL",
-    "LFO2 PIT": "L2PIT", "LFO2 FLT": "L2FLT", "LFO2 SHP": "L2SHP",
+    "LFO2 PIT": "L2PIT", "LFO2 FLT": "L2FLT", "LFO2 SHP": "L2_TIMBRE",
     "ARP MODE": "AMODE", "ARP RATE": "ARATE", "ARP OCT": "AOCT", "ARP GATE": "AGATE", "ARP SWING": "ASWING",
     "ARP PROB": "APROB", "ARP HOLD": "AHOLD", "ARP ORDER": "AORDER",
     "SAT": "DIST", "DST": "DIST", "CHO": "CHOR", "INSERT": "ITYPE", "INS A": "IA", "INS B": "IB", "INS C": "IC", "INS MIX": "IMIX",
-    "UF CUT": "FREEA", "UF RES": "FREEB", "UF MODE": "FREEC", "UF SLOPE": "FREED",
+    "UF CUT": "MF_CUTOFF", "UF RES": "MF_RES", "UF MODE": "MF_MODE", "UF SLOPE": "MF_SLOPE",
     "STEREO SPRD": "SPRD", "REVERB": "REV",
 }
 TRACK_ONLY = {"LEVEL", "PAN", "MUTE", "QUANT", "SLEN", "SDIV", "SSWING", "SGATE", "SQNT"}
@@ -64,17 +64,17 @@ def parse_ids():
     return {n: i for i, n in enumerate(ids)}
 
 XW_BASE = 128
-XGROUP = {"ROUTE": "TWIN", "LINK": "TWIN", "KTRK2": "TWIN", "ENV2": "TWIN", "LFO1": "TWIN", "LFO2": "TWIN",
-          "SUBLVL": "SUB", "SUBOCT": "SUB", "SUBWAVE": "SUB", "SUBBAL": "SUB",
+XGROUP = {"ROUTE": "TWIN", "LINK": "TWIN", "TW_KTRK": "TWIN", "TW_FE": "TWIN", "TW_LFO1": "TWIN", "TW_LFO2": "TWIN",
+          "SUBLVL": "SUB", "SUBOCT": "SUB", "SUBWAVE": "SUB", "SUBBUS": "SUB",
           "CYMODE": "CYCLE", "CYRISE": "CYCLE", "CYFALL": "CYCLE", "CYCURVE": "CYCLE", "CYSYNC": "CYCLE",
-          "EDBDRV": "AMPENV", "E2BLD": "FILTERENV", "E2DADRV": "FILTERENV", "E2RES": "FILTERENV",
-          "CYCUT2": "CYCLE", "CYPAN": "CYCLE", "CYPIT": "CYCLE", "L2RES2": "LFO2", "L2FAPAN": "LFO2", "L2BLD": "LFO2",
+          "EDBDRV": "AMPENV", "FE_BLEND": "FILTERENV", "FE_DADRV": "FILTERENV", "FE_MF_RES": "FILTERENV",
+          "CY_TW_CUTOFF": "CYCLE", "CYPAN": "CYCLE", "CYPIT": "CYCLE", "L2_TW_RES": "LFO2", "L2_MF_PAN": "LFO2", "L2_BLEND": "LFO2",
           "LFO1LVL": "LFO1", "LFO2LVL": "LFO2",
           "STRUM": "CHORD"}
-XGROUP.update({f"O{o}{n}": f"OSC{o}" for o in (1, 2) for n in ("MODEL", "COARSE", "FINE", "LVL", "PAN", "BAL", "P1", "P2", "P3")})
-XGROUP.update({"NZLVL": "NOISE", "NZPAN": "NOISE", "NZBAL": "NOISE", "RGLVL": "RING", "RGPAN": "RING", "RGBAL": "RING",
-               "FAPAN": "FILTERA", "FBPAN": "FILTERB", "DATYPE": "DIRTA", "DAPAN": "DIRTA", "DALVL": "DIRTA",
-               "DBTYPE": "DIRTB", "DBDRV": "DIRTB", "DBPAN": "DIRTB", "DBLVL": "DIRTB", "E2PIT": "FILTERENV", "SUBPAN": "SUB", "RETIRED63": "RETIRED"})
+XGROUP.update({f"O{o}{n}": f"OSC{o}" for o in (1, 2) for n in ("MODEL", "COARSE", "FINE", "LVL", "PAN", "BUS", "P1", "P2", "P3")})
+XGROUP.update({"NZLVL": "NOISE", "NZPAN": "NOISE", "NZBUS": "NOISE", "RGLVL": "RING", "RGPAN": "RING", "RGBUS": "RING",
+               "MF_PAN": "FILTERA", "TW_PAN": "FILTERB", "DATYPE": "DIRTA", "DAPAN": "DIRTA", "DALVL": "DIRTA",
+               "DBTYPE": "DIRTB", "DBDRV": "DIRTB", "DBPAN": "DIRTB", "DBLVL": "DIRTB", "FE_PIT": "FILTERENV", "SUBPAN": "SUB", "NZTYPE": "NOISE"})
 
 def parse_xtp(names):
     ext = strip_comments((SRC / "ext.h").read_text())
@@ -209,8 +209,8 @@ def build(data):
         for key in ("idx", "name", "cat", "p"):
             if key not in s:
                 die(f"{where}: no '{key}'")
-        if not any(k in s["p"] for k in ("X_SUBBAL", "SUBBAL", "SUB BAL")):
-            s = dict(s, p=dict(s["p"], X_SUBBAL=-64))
+        if not any(k in s["p"] for k in ("X_SUBBUS", "SUBBUS", "SUB BUS")):
+            s = dict(s, p=dict(s["p"], X_SUBBUS=-64))
         unknown = set(s) - {"idx", "name", "cat", "p", "mono", "recipe", "bamt", "bseed", "fx", "bend"}
         if unknown:
             die(f"{where}: unknown keys {sorted(unknown)}")
@@ -247,8 +247,8 @@ def build(data):
                 continue
             if label in xnames and f"P_{ALIAS.get(label, label)}" not in ids:
                 wid, xl, lo, hi, df, nl = xtp[xnames[label]]
-                if xnames[label] in ("X_E2BLD", "X_E2DADRV", "X_E2RES") and v:
-                    die(f"{where}: {label!r} has no card since 2026-11-23: write a MODn ('ENV2', 'FBLND' / 'FDRV' / 'FRES', amount)")
+                if xnames[label] in ("X_FE_BLEND", "X_FE_DADRV", "X_FE_MF_RES") and v:
+                    die(f"{where}: {label!r} has no card since 2026-11-23: write a MODn ('FENV', 'FBLND' / 'DADRV' / 'MFRES', amount)")
                 rv = resolve_value(where, label, v, lo, hi, nl)
                 if rv != df:
                     put(wid, rv, label)

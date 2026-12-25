@@ -6,7 +6,18 @@
 #define LRRY_FS 8388608
 #define LRRY_COEF_Q 28
 
+#if defined(__PI32V2__)
+#include "../hal/fm1_cc.h"
+static inline __attribute__((always_inline)) int32_t lrry_mulh(int32_t a, int32_t b)
+{
+    int32_t h = (int32_t)(((int64_t)a * (int64_t)b) >> 32);
+    FM1_HIDE(h);
+    return h;
+}
+#define LRRY_MULH(a, b) lrry_mulh((int32_t)(a), (int32_t)(b))
+#else
 #define LRRY_MULH(a, b) ((int32_t)(((int64_t)(int32_t)(a) * (int64_t)(int32_t)(b)) >> 32))
+#endif
 #define LRRY_RING_PRE 64
 #define MUL_Q28(a, c) (LRRY_MULH((a), (c) * 4) * 4)
 #define MAC2_Q28(a, c, b, d) ((LRRY_MULH((a), (c) * 4) + LRRY_MULH((b), (d) * 4)) * 4)

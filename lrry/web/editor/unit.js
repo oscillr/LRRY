@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { CMD, v14, rv14, cstr, parseInfo, parseTrackQuery, parseTrackDump, parseDump, parseNames, parseUpList, parseMenu, parseLearn, parseStep, stepBytes, xReadArgs, xWriteArgs, parseXReply, parseMotion, motionSetArgs, motionDeleteArgs, MOTION_ERR } from "./proto.js";
+import { CMD, v14, rv14, cstr, parseInfo, parseTrackQuery, parseTrackDump, parseDump, parseNames, parseUpList, parseMenu, parseMenuList, parseLearn, parseStep, stepBytes, xReadArgs, xWriteArgs, parseXReply, parseMotion, motionSetArgs, motionDeleteArgs, MOTION_ERR } from "./proto.js";
 import { lo7, hi7, join7 } from "./modbypass.js";
 import { L, ID, NX, X, descOf, xdescOf, xDefaults, clampTo } from "./layout.js";
 
@@ -32,6 +32,7 @@ export class Unit {
     await this.req(CMD.WATCH, [7]);
     this.link.keepAlive?.(1000);
     await this.readAll();
+    await this.startLoud();
     this.startPoll();
     this.emit("connected", this);
   }
@@ -94,6 +95,7 @@ export class Unit {
     if (!this.hasMorph) { this.fader = null; return; }
     this.fader = (await this.req(CMD.MORPH))[0] ?? 0; this.emit("morph", {});
   }
+  async startLoud() { this.loud = this.info?.loudness ? (await this.req(CMD.LOUD, [1]))[0] ?? 0 : null; this.emit("loud", {}); }
   async writeMorph(f) {
     this.guard();
     if (!this.hasMorph) throw new UnitError("This unit's firmware cannot move the MORPH fader from the editor yet.");
@@ -118,6 +120,8 @@ export class Unit {
       if (a[0] < this.nparts) { if (a[4] === 2) this.setX(a[0], a[1], rv14(a, 2), false); else this.set(a[0], a[1], rv14(a, 2), false); }
     } else if (cmd === CMD.MORPH_CHANGED) {
       if (!this.faderBusy) { this.fader = a[0]; this.emit("morph", {}); }
+    } else if (cmd === CMD.LOUD_CHANGED) {
+      this.loud = a[0]; this.emit("loud", {});
     } else if (cmd === CMD.STEP_CHANGED) {
       this.emit("step", { index: a[0], part: a[1] ?? this.selected });
     } else if (cmd === CMD.RELOAD) {
@@ -216,7 +220,7 @@ export class Unit {
     });
   }
   async readTwin(part) {
-    for (const id of [ID.P_CUT2, ID.P_RES2]) { const a = await this.req(CMD.TRACK_PARAM, [part, id]); this.set(part, id, rv14(a, 2), true); }
+    for (const id of [ID.P_TW_CUTOFF, ID.P_TW_RES]) { const a = await this.req(CMD.TRACK_PARAM, [part, id]); this.set(part, id, rv14(a, 2), true); }
   }
   writeGlobal(id, v) {
     this.guard();
@@ -321,6 +325,13 @@ export class Unit {
   async readMenu() {
     const items = [];
     for (let i = 0; i < (this.info.menuCount ?? 0); i++) { const m = parseMenu(await this.req(CMD.MENU_DESC, [i])); if (m) items.push(m); }
+    const long = items.find((m) => m.kind === 3);
+    if (long && !this.menuList) {
+      const list = [];
+      while (list.length <= long.max) { const part = parseMenuList(await this.req(CMD.MENU_DESC, [long.index, ...v14(list.length)])); if (!part.length) break; list.push(...part); }
+      this.menuList = list;
+    }
+    for (const m of items) if (m.kind === 3) m.list = this.menuList;
     this.menu = items; this.emit("menu", items); return items;
   }
   async setMenu(id, v) {

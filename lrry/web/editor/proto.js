@@ -2,7 +2,7 @@
 export const CMD = {
   INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, STEP_GET: 6, STEP_SET: 7, PRESET: 8, NAMES: 10,
   UP_LIST: 16, UP_GET: 17, UP_PUT: 18, UP_STORE: 19, UP_LOAD: 20, UP_ERASE: 21, WATCH: 22, CHANGED: 23, RELOAD: 24, PING: 25, STEP_CHANGED: 26,
-  PATCH_RAW: 84, BYPASS: 89, MORPH: 90, MORPH_CHANGED: 91, MOTION: 64,
+  PATCH_RAW: 84, BYPASS: 89, MORPH: 90, MORPH_CHANGED: 91, LOUD: 92, LOUD_CHANGED: 93, MOTION: 64,
   TRACK: 27, TRACK_MIX: 28, TRACK_DUMP: 29, TRACK_STEP: 30, TRACK_PARAM: 31, TRACK_CHANGED: 32, MENU_DESC: 72, MENU_SET: 73, LEARN_GET: 78, LEARN_SET: 79,
 };
 export const v14 = (v) => { const x = v + 8192; return [x & 127, x >> 7 & 127]; };
@@ -27,6 +27,7 @@ export function parseInfo(a) {
            bypass: !!((tags[0x5b]?.[0] ?? 0) & 1),
            morphView: !!((tags[0x4f]?.[0] ?? 0) & 1),
            morphFader: !!((tags[0x5c]?.[0] ?? 0) & 1),
+           loudness: !!((tags[0x5c]?.[0] ?? 0) & 2),
            locks: tags[0x4c] ? tags[0x4c][0] & 127 : null, lockWide: !!((tags[0x4c]?.[0] ?? 0) & 2), motionMax: tags[0x41] ? tags[0x41][0] | tags[0x41][1] << 7 : 64 };
 }
 
@@ -74,8 +75,14 @@ export function parseMenu(a) {
   let pos = 9; [o.name, pos] = rstr(a, pos);
   if (o.kind === 0) { o.names = []; for (let i = 0; i <= o.max - o.min; i++) { const [s, n] = rstr(a, pos); o.names.push(s); pos = n; } }
   else if (o.kind === 1 || o.kind === 2) { [o.unit, pos] = rstr(a, pos); }
+  else if (o.kind === 3) { [o.valueName, pos] = rstr(a, pos); }
   if (pos < a.length) { o.tab = a[pos]; [o.tabName] = rstr(a, pos + 1); } else { o.tab = 0; o.tabName = ""; }
   return o;
+}
+export function parseMenuList(a) {
+  const out = []; let pos = 3, page = "", s;
+  while (pos < a.length) { [s, pos] = rstr(a, pos); page = s || page; [s, pos] = rstr(a, pos); out.push({ page, name: s }); }
+  return out;
 }
 export function parseLearn(a) {
   const o = a.length > 65 ? 1 : 0, n = a[o], out = [];

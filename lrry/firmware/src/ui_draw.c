@@ -1594,12 +1594,12 @@ static void draw_column_hide(uint32_t c)
 }
 static int twin_card_hidden(const track_t *t, const int16_t *vp)
 {
-    if (vp == &t->p[P_CUT2] || vp == &t->p[P_RES2])    
+    if (vp == &t->p[P_TW_CUTOFF] || vp == &t->p[P_TW_RES])    
         return !twin_on(t);
-    if (vp == &XV(t, X_CYCUT2) || vp == &XV(t, X_L2RES2) || vp == &XV(t, X_L2BLD))
+    if (vp == &XV(t, X_CY_TW_CUTOFF) || vp == &XV(t, X_L2_TW_RES) || vp == &XV(t, X_L2_BLEND))
         return !twin_on(t);
-    if (vp > &XV(t, X_ROUTE) && vp <= &XV(t, X_LFO2))
-        return !twin_on(t) || (t->p[P_TWTYPE] == TT_COMB && (vp == &XV(t, X_LINK) || vp == &XV(t, X_KTRK2)));
+    if (vp > &XV(t, X_ROUTE) && vp <= &XV(t, X_TW_LFO2))
+        return !twin_on(t) || (t->p[P_TWTYPE] == TT_COMB && (vp == &XV(t, X_LINK) || vp == &XV(t, X_TW_KTRK)));
     return 0;
 }
 #define LRRY_DIRT_CRUSH 5
@@ -1612,14 +1612,14 @@ static int lrry_card_hidden(const track_t *t, const int16_t *vp)
             return !XV(t, X_DATYPE);
         if (vp == &t->p[P_DBDRY])
             return !XV(t, X_DBTYPE);
-        return vp == &t->p[P_DRV2] && !XV(t, X_DATYPE);
+        return vp == &t->p[P_DA_DRIVE] && !XV(t, X_DATYPE);
     }
     k = (uint32_t)(vp - &XV(t, 0));
     if (k >= X_O1P1 && k <= X_O1P3)
         return k - X_O1P1 >= NP[clamp(XV(t, X_O1MODEL), 0, 7)];
     if (k >= X_O2P1 && k <= X_O2P3)
         return k - X_O2P1 >= NP[clamp(XV(t, X_O2MODEL), 0, 7)];
-    if (k == X_FBPAN)
+    if (k == X_TW_PAN)
         return !twin_on(t);
     if (k == X_DALVL || k == X_DAPAN)
         return !XV(t, X_DATYPE);
@@ -1638,12 +1638,12 @@ static int32_t twin_card(const track_t *t, const int16_t *vp, const param_desc_t
             return -1;
         return d->max < 2 ? -1 : RATIO(d, enum_rank(d, v));
     }
-    if ((vp == &t->p[P_DRV2] && XV(t, X_DATYPE) == LRRY_DIRT_CRUSH) || (vp == &XV(t, X_DBDRV) && XV(t, X_DBTYPE) == LRRY_DIRT_CRUSH)) {
+    if ((vp == &t->p[P_DA_DRIVE] && XV(t, X_DATYPE) == LRRY_DIRT_CRUSH) || (vp == &XV(t, X_DBDRV) && XV(t, X_DBTYPE) == LRRY_DIRT_CRUSH)) {
         fmt_int(val, 24 - (clamp(v, 0, 127) * 23 + 63) / 127);
         *unit = "";
         return clamp(v, 0, 127) * 1000 / 127;
     }
-    if (vp == &t->p[P_DRV2]) {
+    if (vp == &t->p[P_DA_DRIVE]) {
         if (v <= 0)
             str_cpy(val, "OFF", 12);
         else
@@ -1669,11 +1669,11 @@ static int32_t twin_card(const track_t *t, const int16_t *vp, const param_desc_t
         card_ctr_next = 1;
         return 500 + v * 500 / (v < 0 ? 64 : 63);
     }
-    if (vp == &t->p[P_CUT2] && (comb || XV(t, X_LINK))) {
+    if (vp == &t->p[P_TW_CUTOFF] && (comb || XV(t, X_LINK))) {
         card_ctr_next = 1;
         return 500 + clamp(v, d->min, d->max) * 500 / (comb ? 24 : TW_OFF_MAX);
     }
-    if (vp == &t->p[P_RES2] && comb) {
+    if (vp == &t->p[P_TW_RES] && comb) {
         card_ctr_next = 1;
         return 500 + clamp(v, -64, 63) * 500 / (v < 0 ? 64 : 63);
     }
@@ -1702,7 +1702,7 @@ static int card_hidden_vp(const int16_t *vp)
         return 1;
     if (vp == &t->p[P_SPRD] && (t->p[P_VOICE] == V_MONO || t->p[P_VOICE] == V_LEGATO))
         return 1;
-    if ((vp == &t->p[P_ED_SHP] || vp == &t->p[P_LD_SHP] || vp == &t->p[P_E2SHP] || vp == &t->p[P_L2SHP]) && mod_shp_inert(t))
+    if ((vp == &t->p[P_ED_TIMBRE] || vp == &t->p[P_LD_TIMBRE] || vp == &t->p[P_FE_TIMBRE] || vp == &t->p[P_L2_TIMBRE]) && mod_shp_inert(t))
         return 1;
     return (vp == &t->p[P_LRATE] && t->p[P_LSYNC]) || (vp == &t->p[P_L2RATE] && t->p[P_L2SYNC]);
 }
@@ -1710,19 +1710,19 @@ static int card_hidden_vp(const int16_t *vp)
 static int byp_card(const page_t *pg, const int16_t *vp)
 {
     static const struct { const char *title; uint16_t part; uint8_t sh; } B[] = {
-        {"MULTI FILTER 1/2", BY_MULTI, 0}, {"MULTI FILTER 2/2", BY_MULTI, 0}, {"TWIN FILTER", BY_TWIN, 0}, {"TWIN MOD", BY_TWIN, 0},
+        {"MULTI FILTER 1/2", BY_MULTI, 0}, {"MULTI FILTER 2/2", BY_MULTI, 0}, {"TWIN FILTER", BY_TWIN, 0}, {"TWIN CUTOFF MOD", BY_TWIN, 0},
         {"LFO 1", BY_LFO1, 0}, {"LFO 1 TRIG", BY_LFO1, 0}, {"LFO 1 DEST", BY_LFO1, 0},
         {"LFO 2", BY_LFO2, 0}, {"LFO 2 TRIG", BY_LFO2, 0}, {"LFO 2 DEST", BY_LFO2, 0},
-        {"ENV 2", BY_ENV2, 0}, {"ENV 2 DEST", BY_ENV2, 0}, {"CYCLE ENV 1/2", BY_CYC, 0}, {"CYCLE ENV 2/2", BY_CYC, 0},
+        {"FILTER ENV", BY_ENV2, 0}, {"FILTER ENV DEST", BY_ENV2, 0}, {"CYCLE ENV 1/2", BY_CYC, 0}, {"CYCLE ENV 2/2", BY_CYC, 0},
         {"DIRT A", BY_DIRTA, 0}, {"DIRT B", BY_DIRTB, 0},
-        {"SEND FX", BY_SEND, 0},
+        {"SENDS", BY_SEND, 0},
         {"CHORUS", 0, BYS_CHO}, {"DELAY 1/2", 0, BYS_DLY}, {"DELAY 2/2", 0, BYS_DLY}, {"REVERB 1/2", 0, BYS_REV}, {"REVERB 2/2", 0, BYS_REV},
         };
     uint32_t i;
     if (!(byp_m | byp_sh))
         return 0;
     if (pg->scope == SC_GLOBAL && pg->id[0] == GP_TPAN)
-        return vp == &XV(TSEL, X_FAPAN) ? (byp_m & BY_MULTI) != 0u : vp == &XV(TSEL, X_FBPAN) ? (byp_m & BY_TWIN) != 0u : (byp_sh & BYS_MST) != 0u;
+        return vp == &XV(TSEL, X_MF_PAN) ? (byp_m & BY_MULTI) != 0u : vp == &XV(TSEL, X_TW_PAN) ? (byp_m & BY_TWIN) != 0u : (byp_sh & BYS_MST) != 0u;
     if (str_eq(pg->title, "FX"))
         return (byp_m & BY_SEND) != 0u;
     for (i = 0; i < sizeof B / sizeof B[0]; i++)
@@ -1878,21 +1878,22 @@ static void draw_foot(void)
     if (!ui.force && sig == ui.foot_sig)
         return;
     ui.foot_sig = sig;
-    foot_short = (grid_on == 1 || grid_on == 3 || grid_on == 4 || grid_on == 5 || grid_on == 7 || grid_on == 9 || grid_on == 10 || grid_on == 11 || grid_on == 12 || grid_on == 13 || grid_on == 14 || grid_on == 15 || grid_on == 16 || grid_on == 17) && !ui.ml.on && !pfl[0] && !save_hint && !foot_steps();
+    foot_short = (grid_on == 1 || grid_on == 3 || grid_on == 4 || grid_on == 5 || grid_on == 7 || grid_on == 9 || grid_on == 10 || grid_on == 11 || grid_on == 12 || grid_on == 13 || grid_on == 14 || grid_on == 15 || grid_on == 16 || grid_on == 17) && !pfl[0] && !save_hint && !foot_steps();
     cv_begin(240, foot_short ? H_FOOT - 15 : pfl[0] ? H_FOOT + 15 : H_FOOT, T_BG);
     cv_oy = foot_short ? -15 : pfl[0] ? 15 : 0;
     if (ui.ml.on) {
+        const int32_t ly = foot_short ? UT_FOOT_BASE - Y_FOOT - AF_S_CAP_Y - AF_S_CAP_H + 1 : 2 - 3;
         khint_t kh = {KC_OCTUP, "DONE"};
         int32_t kw = kh_w(KC_OCTUP, "DONE"), mt;
         int mok;
         mt = lbl_t_l(8, &AF_S, ln, &mok, 8 + 232 - kw - 8 - 8);
         if (mt) {
             text_trk = mt;
-            cv_text_flags(8, 2 - 3, &AF_S, ln, T_ACCENT, T_BG, 8u);
+            cv_text_flags(8, ly, &AF_S, ln, T_ACCENT, T_BG, 8u);
             text_trk = 0;
         } else
-            cv_free_text(8, 2 - 3, &AF_S, ln, T_ACCENT, T_BG, 232 - kw - 8 - 8);
-        cv_key_row(232 - kw, 232, 2, &kh, 1, 1u, T_BG);
+            cv_free_text(8, ly, &AF_S, ln, T_ACCENT, T_BG, 232 - kw - 8 - 8);
+        cv_key_row(232 - kw, 232, ly + 3, &kh, 1, 1u, T_BG);
     } else if (save_hint) {
         GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "footer save hint centred");
         cv_text_in(0, 2, 240, &AF_S, save_hint, T_DIM, T_BG);
@@ -1916,7 +1917,7 @@ static void draw_foot(void)
                 cv_rect(sx, 14, 9, 2, T_TEXT);
         }
     }
-    {
+    if (!(ui.ml.on && foot_short)) {
         int32_t fy = UT_FOOT_BASE - Y_FOOT - AF_S_CAP_Y - AF_S_CAP_H + 1, pen = UT_FOOT_X * 16, nr = rdot ? rdot : (ctp >> 4), nx, nw;
         nr -= UT_FOOT_WORD_GAP;
         nx = pen >> 4;
@@ -2098,6 +2099,88 @@ static uint32_t midi_cards(uint8_t vis[4])
     vis[3] = 0xFFu;
     return 3;
 }
+static void param_card(uint32_t c, const page_t *pg, const param_desc_t *d, int16_t *vp, const char *label)
+{
+    char val[PV_LEN];
+    const char *unit;
+    int32_t twin_rt, vv;
+    if (vp && byp_card(pg, vp)) {
+        draw_column(c, label, "BYPASS", "", T_DIM, -1, param_icon(d, *vp));
+        return;
+    }
+    vv = card_vv(vp);
+    param_format(d, (int16_t)vv, val, &unit);
+    if (vp && vp == &XV(TSEL, X_STRUM) && vv <= 0) {
+        str_cpy(val, "OFF", PV_LEN);
+        unit = "";
+    }
+    card_mot_of(vp);
+    if (pg->scope == SC_TRACK && pg->graph != GR_MOD && (twin_rt = twin_card(TSEL, vp, d, vv, val, &unit)) != -2) {
+        draw_column(c, label, val, unit, VAL(c), twin_rt, param_icon(d, (int16_t)vv));
+        return;
+    }
+    if (CARD_SEG_ON && d->fmt == F_ENUM && d->names && d->max > d->min) {
+        cell_seg_n = (uint8_t)enum_shown_n(d);
+        cell_seg_i = (uint8_t)enum_shown_i(d, (int32_t)vv);
+    }
+    draw_column(c, label, val, unit, VAL(c), d->fmt == F_ENUM && d->max < 2 ? -1 : RATIO(d, enum_rank(d, (int16_t)vv)),
+                param_icon(d, (int16_t)vv));
+    cell_seg_n = cell_seg_i = 0;
+}
+static void macro_card(uint32_t k)
+{
+    const uint32_t m = macro_knob_get(k);
+    const track_t *t = TSEL;
+    const char *name, *unit = "", *v = 0;
+    char val[PV_LEN], nm[40];
+    uint32_t s, ms, live = 1;
+    int32_t rt = -1, n;
+    int16_t *vp = 0;
+    const param_desc_t *d;
+    const page_t *pg;
+    if (m < MACRO_N) {
+        n = lrry_macro[m];
+        val[0] = n > 0 ? '+' : 0;
+        val[1] = 0;
+        fmt_int(val + str_len(val), n);
+        card_ctr_next = 1;
+        draw_column(k, MACRO_NAME[m], val, "%", VAL(k), 500 + n * 5, ICON_NONE);
+        return;
+    }
+    name = mk_break(macro_knob_name(k), nm);
+    pg = macro_knob_page(k, &s, &ms);
+    if (ms < NMSLOT) {
+        const uint32_t id = MSLOT_TAB[ms][s - 1u];
+        n = morph_view(id);
+        card_mk_next = (uint8_t)(n != t->p[id]);
+        live = n && !(s == 2u && mod_dst_why(t, n));
+        if (s == 3u) {
+            param_format(&TP[id], (int16_t)n, val, &unit);
+            rt = RATIO(&TP[id], n);
+            v = val;
+        } else
+            v = s == 1u ? msrc_shown(n) : mod_dst_name(t, n);
+    } else if (pg->scope == SC_SCALE) {
+        d = s == 0u ? &SCALE_D : &ROOT_D;
+        n = clamp(s == 0u ? scale_g : root_g, 0, d->max);
+        if (s == 2u)
+            v = clamp(scale_g, 0, SCALE_D.max) ? N_OFFSCALE[offscale_g % OS_N] : 0;
+        else {
+            param_format(d, (int16_t)n, val, &unit);
+            rt = RATIO(d, enum_rank(d, n));
+            v = val;
+        }
+    } else {
+        d = page_desc(pg, s, &vp);
+        if (d && vp && !slot_hidden(pg, s) && d->max != d->min && d->label && d->label[0] != '-') {
+            if (vp == &song.g[G_CLOCK])
+                card_why_next = clock_why(1);
+            param_card(k, pg, d, vp, name);
+            return;
+        }
+    }
+    draw_column(k, name, v ? v : "--", v ? unit : "", v && live ? VAL(k) : T_DIM, v ? rt : -1, ICON_NONE);
+}
 static void draw_columns(void)
 {
     uint32_t c, nvis;
@@ -2225,8 +2308,14 @@ static void draw_columns(void)
             return;
         }
         (void)f;
+        if (cur_page()->graph == GR_MACRO) {
+            uint32_t k;
+            for (k = 0; k < 4u; k++)
+                macro_card(k);
+            return;
+        }
         {
-            int32_t c = lrry_mcut;
+            int32_t c = lrry_sweep;
             val[0] = c > 0 ? '+' : 0;
             val[1] = 0;
             fmt_int(val + str_len(val), c);
@@ -2480,28 +2569,7 @@ static void draw_columns(void)
             draw_act_column(c, d->label, T_THEME, ICON_AUTO);
             continue;
         }
-        if (vp && byp_card(cur_page(), vp)) {
-            draw_column(c, quick_label(cur_page(), s) ? quick_label(cur_page(), s) : desc_shown(d), "BYPASS", "", T_DIM, -1, param_icon(d, *vp));
-            continue;
-        }
-        vv = card_vv(vp);
-        param_format(d, (int16_t)vv, val, &unit);
-        if (vp && vp == &XV(TSEL, X_STRUM) && vv <= 0) {
-            str_cpy(val, "OFF", PV_LEN);
-            unit = "";
-        }
-        card_mot_of(vp);
-        if (cur_page()->scope == SC_TRACK && cur_page()->graph != GR_MOD && (twin_rt = twin_card(TSEL, vp, d, vv, val, &unit)) != -2) {
-            draw_column(c, quick_label(cur_page(), s) ? quick_label(cur_page(), s) : desc_shown(d), val, unit, VAL(c), twin_rt, param_icon(d, (int16_t)vv));
-            continue;
-        }
-        if (CARD_SEG_ON && d->fmt == F_ENUM && d->names && d->max > d->min) {
-            cell_seg_n = (uint8_t)enum_shown_n(d);
-            cell_seg_i = (uint8_t)enum_shown_i(d, (int32_t)vv);
-        }
-        draw_column(c, quick_label(cur_page(), s) ? quick_label(cur_page(), s) : desc_shown(d), val, unit, VAL(c), d->fmt == F_ENUM && d->max < 2 ? -1 : RATIO(d, enum_rank(d, (int16_t)vv)),
-                    param_icon(d, (int16_t)vv));
-        cell_seg_n = cell_seg_i = 0;
+        param_card(c, cur_page(), d, vp, quick_label(cur_page(), s) ? quick_label(cur_page(), s) : desc_shown(d));
     }
 }
 
@@ -2890,6 +2958,7 @@ static void draw_oct_page(void)
     draw_foot();
     ui.force = 0;
 }
+static uint8_t loud_seen;
 static void ui_draw(void)
 {
     static uint8_t counting;
@@ -2916,15 +2985,46 @@ static void ui_draw(void)
         counting = (uint8_t)seq_counting();
         ui.force = 1;
     }
-    if (!scr_frame())
+    if (!scr_frame()) {
+        loud_on &= 2u;
         return;
+    }
     if (splash_on) {
         splash_draw();
         if (splash_on)
             return;
     }
+    loud_seen = 0;
     ui_draw_page(counting);
+    loud_on = (uint8_t)((loud_on & 2u) | loud_seen);
     scr_shown();
+}
+#define LL_W 104
+#define LL_DX 6
+#define LL_DY 63
+static void draw_loudness(void)
+{
+    static uint32_t sig;
+    int32_t x, y, w, h, px = (int32_t)loud_steps() * LL_W / (int32_t)LOUD_STEPS, mk = (int32_t)LOUD_MARK * LL_W / (int32_t)LOUD_STEPS;
+    uint32_t s;
+    uint16_t tr;
+    if (cur_page()->id[2] != P_PATCH_LEVEL || cur_page()->scope != SC_TRACK || page_over || !CELLS_ON)
+        return;
+    grid_geo(2u, &x, &y, &w, &h);
+    if (w < LL_W + 4)
+        return;
+    loud_seen = 1;
+    s = str_hash((uint32_t)px * 31u + ux.gen * 4099u + (uint32_t)(y * 240 + x) * 7u + 1u, ui.col[2]);
+    if (!ui.force && s == sig)
+        return;
+    sig = s;
+    tr = ux_mix(T_BASE, T_TEXT, 14);
+    cv_begin(LL_W, 10, T_BG);
+    cv_rrect(0, 3, LL_W, 4, 1, tr, T_BG);
+    if (px > 0)
+        cv_rrect(0, 3, px, 4, px > 2 ? 1 : 0, T_TEXT, tr);
+    cv_rect(mk - 1, 0, 2, 10, T_TEXT);
+    cv_blit((uint32_t)(x + LL_DX), (uint32_t)(y + LL_DY));
 }
 static void ui_draw_page(uint32_t counting)
 {
@@ -3032,7 +3132,7 @@ static void ui_draw_page(uint32_t counting)
             if (gp->scope == SC_GLOBAL && (gp->fam == FAM_GLO || gp->fam == FAM_FX) && gk != GR_GLO)
                 g = 1;
         }
-        if (!page_over && gp->scope == SC_MORPH && gp->graph == GR_MORPH)
+        if (!page_over && gp->scope == SC_MORPH && (gp->graph == GR_MORPH || gp->graph == GR_MACRO))
             g = 1;
         if (!page_over && gp->scope == SC_MORPH && gp->graph == GR_MORPHSET)
             g = 1;
@@ -3071,6 +3171,7 @@ static void ui_draw_page(uint32_t counting)
     draw_head();
     lrry_dbg.stage = 4;
     draw_columns();
+    draw_loudness();
     lrry_dbg.stage = 5;
     draw_graph();
 #if FM1_BIG_SCREEN

@@ -429,8 +429,12 @@ static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dl, const int32_t
     int16_t *la = BUS_DLY, *lb = BUS_DLY + DLY_HALF;
     uint32_t i, pl = BUS_FX.dm_pl, pr = BUS_FX.dm_pr + 0x80000000u;
     uint32_t inc = LFO_INC[clamp(song.g[G_DMRATE], 0, 127)], w = BUS_FX.dly_w, ppos, qpos, pstep, qstep;
-    const int32_t dd = ch_dd;
-    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240, dmix = mulq15(ch_wd, byp_dg);
+    int32_t dda = ch_ddl << CTL_LOG2, dds = ch_dd - ch_ddl, dd;
+    ch_ddl = ch_dd;
+    int32_t dma = ch_mx << CTL_LOG2, dms, dmix = mulq15(ch_wd, byp_dg);
+    dms = dmix - ch_mx;
+    ch_mx = dmix;
+    int32_t fbs, fb = dfb_glide(&fbs), col = 2000 + song.g[G_DCOLOR] * 240;
     int32_t sk = pp ? clamp(song.g[G_PINGSPREAD], 0, 100) * 32768 / 100 : 32768;
     if (pp)
         col = DLY_PP_K(col);
@@ -462,12 +466,14 @@ static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dl, const int32_t
         yl = BUS_FN(cho_tap)(cph, cdq, cw, &BUS_FX.cho_lpl, BUS_CHO);
         yr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw, &BUS_FX.cho_lpr, BUS_CHO + CHO_HALF);
         cw++;
-        mix_l[i] += CH_G(yl, dd);
+        dda += dds; dd = dda >> CTL_LOG2;
+            mix_l[i] += CH_G(yl, dd);
         mix_r[i] += CH_G(yr, dd);
         a = dly_tap(la, m, ppos);
         b = dly_tap(lb, m, qpos);
         fa += mulq15(a - fa, col);
         fbb += mulq15(b - fbb, col);
+        fb += fbs;
         if (pp) {
             la[w & m] = (int16_t)clamp(((dyl[i] + (yl & ch_dm)) >> 1) + mulq15r(fbb, fb), -32768, 32767);
             lb[w & m] = (int16_t)clamp(((dyr[i] + (yr & ch_dm)) >> 1) + mulq15r(fa, fb), -32768, 32767);
@@ -478,6 +484,7 @@ static __attribute__((noinline)) void BUS_FN(dly_mod)(uint32_t dl, const int32_t
         w++;
         ppos += pstep;
         qpos += qstep;
+        dma += dms; dmix = dma >> CTL_LOG2;
         ol = mulq15(a << 1, dmix);
         orr = mulq15(b << 1, dmix);
         if (sk < 32768)
@@ -499,8 +506,12 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dl, const int32_t *chl, const int
     const uint32_t m = DLY_HALF - 1u;
     int16_t *la = BUS_DLY, *lb = BUS_DLY + DLY_HALF;
     uint32_t i, w = BUS_FX.dly_w;
-    int32_t fb = mulq15(SV_DFB, byp_dg), col = 2000 + song.g[G_DCOLOR] * 240;
-    int32_t dmix = mulq15(ch_wd, byp_dg), dd = ch_dd;
+    int32_t fbs, fb = dfb_glide(&fbs), col = 2000 + song.g[G_DCOLOR] * 240;
+    int32_t dda = ch_ddl << CTL_LOG2, dds = ch_dd - ch_ddl, dd;
+    ch_ddl = ch_dd;
+    int32_t dma = ch_mx << CTL_LOG2, dms, dmix = mulq15(ch_wd, byp_dg);
+    dms = dmix - ch_mx;
+    ch_mx = dmix;
     int32_t sk = pp ? clamp(song.g[G_PINGSPREAD], 0, 100) * 32768 / 100 : 32768;
     int32_t cdepth = SV_CDEP, cdq, cst, fa = BUS_FX.dly_lp, fbb = BUS_FX.dly_lpr;
     if (pp)
@@ -518,6 +529,7 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dl, const int32_t *chl, const int
             yl = BUS_FN(cho_tap)(cph, cdq, cw, &BUS_FX.cho_lpl, BUS_CHO);
             yr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw, &BUS_FX.cho_lpr, BUS_CHO + CHO_HALF);
             cw++;
+            dda += dds; dd = dda >> CTL_LOG2;
             mix_l[i] += CH_G(yl, dd);
             mix_r[i] += CH_G(yr, dd);
         }
@@ -525,6 +537,7 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dl, const int32_t *chl, const int
         b = lb[(w - dl) & m];
         fa += mulq15(a - fa, col);
         fbb += mulq15(b - fbb, col);
+        fb += fbs;
         if (pp) {
             la[w & m] = (int16_t)clamp(((dyl[i] + (yl & ch_dm)) >> 1) + mulq15r(fbb, fb), -32768, 32767);
             lb[w & m] = (int16_t)clamp(((dyr[i] + (yr & ch_dm)) >> 1) + mulq15r(fa, fb), -32768, 32767);
@@ -533,6 +546,7 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dl, const int32_t *chl, const int
             lb[w & m] = (int16_t)clamp(((dyr[i] + (yr & ch_dm)) >> 1) + mulq15r(fbb, fb), -32768, 32767);
         }
         w++;
+        dma += dms; dmix = dma >> CTL_LOG2;
         ol = mulq15(a << 1, dmix);
         orr = mulq15(b << 1, dmix);
         if (sk < 32768)
@@ -558,7 +572,9 @@ static inline void BUS_FN(fx_buses_m)(uint32_t dl, const int32_t *chl, const int
 static __attribute__((noinline)) void BUS_FN(cho_only)(const int32_t *chl, const int32_t *chr, uint32_t n)
 {
     uint32_t i, cinc = LFO_INC[song.g[G_CRATE] & 127] / CTL, cw = BUS_FX.cho_w, cph = BUS_FX.cho_ph;
-    int32_t cdepth = SV_CDEP, cdq, cst, dd = ch_dd;
+    int32_t cdepth = SV_CDEP, cdq, cst;
+    int32_t dda = ch_ddl << CTL_LOG2, dds = ch_dd - ch_ddl, dd;
+    ch_ddl = ch_dd;
     BUS_FN(cho_glide)(cdepth, &cdq, &cst);
     if (BUS_FX.cho_zs) {
         cw += n;
@@ -572,6 +588,7 @@ static __attribute__((noinline)) void BUS_FN(cho_only)(const int32_t *chl, const
             yl = BUS_FN(cho_tap)(cph, cdq, cw, &BUS_FX.cho_lpl, BUS_CHO);
             yr = BUS_FN(cho_tap)(cph + CHO_OFF, cdq, cw, &BUS_FX.cho_lpr, BUS_CHO + CHO_HALF);
             cw++;
+            dda += dds; dd = dda >> CTL_LOG2;
             mix_l[i] += CH_G(yl, dd);
             mix_r[i] += CH_G(yr, dd);
         }
