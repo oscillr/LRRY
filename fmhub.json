@@ -1,0 +1,13 @@
+{
+  "what": "A stereo-field morphing synth. Five sources, two filters and two stereo dirt stages, each with its own pan, in 9 filter routings. True stereo chorus, delay and reverb keep every sound where it sits. A morph glides between two versions of every patch. 12-slot mod matrix. Best with headphones.",
+  "author": "OSCILL/R",
+  "kinds": [
+    "synth"
+  ],
+  "image": "docs/lrry-card.jpg",
+  "play": "https://oscillr.github.io/LRRY/emu/",
+  "editor": "https://oscillr.github.io/LRRY/editor/",
+  "cheat": "https://oscillr.github.io/LRRY/cheatsheet/",
+  "color": "#FF6A1A",
+  "sounds": "own"
+}

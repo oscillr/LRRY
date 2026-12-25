@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+"""The UI palettes (run by tools/build.py generate())."""
+import argparse
+import sys
+from pathlib import Path
+
+def H(s): return tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
+THEMES = [
+    ("VIOLET", "#080108", "#0A0414", "#201040", "#FFFFFF", "#F0E0FF", "#9A3FE0",
+     ("#DC38FF", "#BC30F0", "#FF1F8E", "#E00B78"), 0, (0x0801, 0x1023, 0xb1d7, 0x2867)),
+    ("ORANGE", "#090401", "#150B06", "#2A1A10", "#FFF8F0", "#CDBBA9", "#7A5640",
+     ("#FF6A1A", "#E04A12", "#FF9A1F", "#D9690C"), 0, (0x0820, 0x1040, 0x7aa8, 0x28c2)),
+    ("MINT", "#BDF2D8", "#F3FAF6", "#E2F6EC", "#0E2A24", "#3F5F57", "#8FCDB6",
+     ("#0DA874", "#0A8F5E", "#2B7BC9", "#1A4A79"), 0, (0xc79c, 0xf7de, 0x8e77, 0x8e77)),
+    ("COBALT", "#06080F", "#141B2C", "#1F2A42", "#F2F7FF", "#A9BAD3", "#34445F",
+     ("#2F7BFF", "#1647B8", "#4CC3FF", "#1B78B8"), 0, (0x0842, 0x18c6, 0x3a2c, 0x2149)),
+    ("PALE", "#F7F4EE", "#FFFFFF", "#FBF9F5", "#17171B", "#55515A", "#DDD6CA",
+     ("#5F7AAD", "#5E6BD8", "#CC7BA0", "#E0705C"), 0, (0xf7be, 0xffdf, 0xdeba, 0xdeba)),
+    ("OCEAN", "#101B3A", "#17263D", "#20344E", "#F0F7FF", "#A4BAD0", "#304762",
+     ("#4263EB", "#252F91", "#36D9E8", "#087E9B"), 0, (0x0906, 0x0966, 0x2a6b, 0x19e8)),
+    ("POLICE", "#141619", "#1D2026", "#272B33", "#F5F7FA", "#A7AFBC", "#3B414D",
+     ("#FF2638", "#B80024", "#176BFF", "#1238B8"), 0, (0x10c4, 0x1925, 0x3a2a, 0x3a2a)),
+]
+GLOBAL = {"VIOLET": "#FFB84D", "ORANGE": "#3DD6C6", "MINT": "#5B2FB8", "COBALT": "#FFB84D", "PALE": "#0F7A66", "OCEAN": "#FFA040", "POLICE": "#FFD600",
+          "GREY": (200, 200, 200), "MONO": (255, 255, 255)}
+THEMES_EXTRA = []
+LEGACY = [
+    ("GREY",   (14, 14, 14),    (36, 36, 36),    (204, 204, 204), (232, 232, 232), (255, 255, 255), (150, 150, 150)),
+    ("GREEN",  (6, 18, 10),     (16, 40, 26),    (226, 244, 230), (84, 214, 120),  (255, 214, 92), (190, 236, 64)),
+    ("AMBER",  (18, 14, 8),     (42, 32, 18),    (246, 236, 216), (255, 168, 40),  (96, 214, 230), (255, 104, 64)),
+    ("ICE",    (8, 16, 24),     (20, 36, 52),    (228, 240, 248), (80, 184, 236),  (255, 140, 100), (64, 224, 200)),
+    ("VIOLET", (16, 12, 28),    (36, 28, 60),    (240, 232, 252), (178, 136, 246), (110, 228, 168), (244, 128, 200)),
+    ("ROSE",   (24, 10, 18),    (52, 22, 40),    (252, 232, 242), (244, 114, 182), (255, 214, 110), (176, 132, 248)),
+    ("PAPER",  (244, 239, 228), (226, 218, 202), (34, 30, 24),    (10, 84, 70),    (172, 56, 8), (132, 50, 28)),
+    ("POLICE", (0, 0, 0),       (40, 40, 40),    (255, 255, 255), (255, 232, 0),   (0, 230, 255), (0, 208, 255)),
+    ("NIGHT",  (0, 0, 0),       (0, 24, 10),     (150, 230, 170), (56, 220, 100),  (255, 255, 255), (64, 216, 236)),
+    ("MONO",   (0, 0, 0),       (0, 0, 0),       (255, 255, 255), (255, 255, 255), (255, 255, 255), (255, 255, 255)),
+]
+BW = "MONO"
+BW_GREY = (82, 82, 82)
+OLD = ["GREEN", "AMBER", "CYAN", "RED", "MONO", "VIOLET", "PINK", "ICE", "WARM", "OCEAN", "DUSK", "POLICE",
+       "LIGHT", "PAPER", "SKY", "MINT", "LILAC", "ROSE", "SAND", "L-HICON"]
+OLD_TO_NEW = {}
+PAL_TAG = 64
+REC_DARK, REC_LIGHT = (255, 72, 72), (190, 24, 40)
+QR_LIGHT, QR_DARK, CRASH_BG, CRASH_INK = (255, 255, 255), (0, 0, 0), (160, 0, 0), (255, 255, 255)
+PCT = {"MID": 70, "DIM": 42, "LINE": 18, "SEL": 80, "TINT": 12, "KEY": 78}
+RAISE_PCT = 12
+
+def to565(c, exact=False):
+    r, g, b = c
+    if r == g == b and not exact:
+        return ((r >> 3) << 11) | ((r >> 3) << 6) | (r >> 3)
+    return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+
+def from565(v):
+    return ((v >> 11) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31)
+
+def cdiv(a, b):
+    return a // b if a >= 0 else -((-a) // b)
+
+def mix(a, b, pct, mono=False):
+    if mono:
+        x, y = a >> 11, b >> 11
+        d = (y - x) * pct
+        v = x + cdiv(d + (50 if d >= 0 else -50), 100)
+        return (v << 11) | (v << 6) | v
+    out = 0
+    for sh, mask in ((11, 31), (5, 63), (0, 31)):
+        x, y = (a >> sh) & mask, (b >> sh) & mask
+        d = (y - x) * pct
+        out |= (x + cdiv(d + (50 if d >= 0 else -50), 100)) << sh
+    return out
+
+def luma(c):
+    r, g, b = c >> 11, (c >> 5) & 63, c & 31
+    return (r * 255 // 31 * 54 + g * 255 // 63 * 183 + b * 255 // 31 * 19) >> 8
+
+def lum(c565):
+    def lin(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = from565(c565)
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+def contrast(a, b):
+    la, lb = lum(a), lum(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+ACC_PCT = 30
+VAL_MIN = 3.0
+
+def fit(col, toward, against, lim):
+    for pct in range(0, 101, 2):
+        c = mix(col, toward, pct)
+        if all(contrast(c, g) >= lim for g in against):
+            return c
+    return toward
+
+def shift(c565, delta):
+    r, g, b = from565(c565)
+    return to565(tuple(max(0, min(255, v + d)) for v, d in zip((r, g, b), delta)))
+
+def build_theme(t):
+    name, b1, surf, elev, text, mid, line, cols, hc, glob = t
+    bg, surf, elev, text, mid, line = (to565(H(x)) for x in (b1, surf, elev, text, mid, line))
+    gbg, gsurf, gline, graise = glob
+    dep = []
+    light = lum(bg) > 0.2
+    l = fit(line, text, [bg], 1.3)
+    if l != line: dep.append("borders darkened for dividers")
+    r_ = elev if contrast(elev, surf) >= 1.15 else l
+    if r_ != elev: dep.append("RAISE = borders (elevated surface too close to the panel)")
+    c = [to565(H(x)) for x in cols]
+    a = [c[1], c[0]]
+    rec = fit(to565(REC_LIGHT if light else REC_DARK), 0x0000 if light else 0xFFFF, [bg, gbg], 4.5)
+    g = to565(H(GLOBAL[name]))
+    ga = mix(g, 0x0000 if light else text, ACC_PCT)
+    return dict(name=name, bg=bg, gbg=gbg, surf=surf, gsurf=gsurf, text=text, mid=mid, line=l, gline=gline, raise_=r_, graise=graise,
+                c=c, a=a, g=g, ga=ga, rec=rec, hc=hc, fixed=False, dep=dep)
+
+def build_legacy(p):
+    name, bg, surf, text, theme, accent, theme2 = p
+    mono = name == "GREY"
+    bgv, sf, tx, th, ac, t2 = (to565(x, name == BW) for x in (bg, surf, text, theme, accent, theme2))
+    g = to565(GLOBAL[name], name == BW)
+    ln, rs = mix(bgv, tx, PCT["LINE"], mono), mix(sf, tx, RAISE_PCT, mono)
+    d = dict(name=name, bg=bgv, gbg=bgv, surf=sf, gsurf=sf, text=tx, mid=mix(bgv, tx, PCT["MID"], mono),
+             line=ln, gline=ln, raise_=rs, graise=rs, c=[th, th, t2, t2],
+             a=[ac] * 2, g=g, ga=ac, rec=ac if mono or name == BW else to565(REC_LIGHT if luma(bgv) > 128 else REC_DARK), hc=0, fixed=True, dep=[], mono=mono)
+    if name == BW:
+        grey = to565(BW_GREY)
+        d.update(mid=tx, line=grey, gline=grey, raise_=grey, graise=grey)
+    return d
+
+def tokens(d, bg, e):
+    mono = d.get("mono", False)
+    th, ac = d["c"][e], d["a"][e]
+    t = dict(bg=bg, surf=d["surf"], text=d["text"], mid=d["mid"], line=d["line"], raise_=d["raise_"], theme=th, accent=ac,
+             dim=mix(bg, d["text"], PCT["DIM"], mono), sel=mix(bg, th, PCT["SEL"], mono), key=mix(bg, d["text"], PCT["KEY"], mono),
+             ink=bg)
+    if not d["fixed"] and contrast(d["text"], th) > contrast(bg, th):
+        t["ink"] = d["text"]
+    t["rec"] = d["rec"]
+    if d["name"] == BW:
+        t.update(sel=th, key=d["text"], dim=d["line"])
+    return t
+
+CHECKS = [("text", "bg", 9.0, "body text"), ("text", "surf", 9.0, "body text on a surface"),
+          ("mid", "bg", 5.0, "labels"), ("mid", "surf", 4.0, "labels on a surface"),
+          ("dim", "bg", 2.2, "inactive (not read)"), ("line", "bg", 1.25, "1 px dividers"),
+          ("theme", "bg", VAL_MIN, "values, curves"), ("theme", "surf", VAL_MIN, "values on a surface"),
+          ("accent", "bg", 4.5, "hot value, cursor, playhead"), ("accent", "surf", 4.5, "hot on a surface"),
+          ("ink", "sel", VAL_MIN, "text on a selection"), ("ink", "theme", VAL_MIN, "text on a THEME fill"),
+          ("sel", "bg", 1.8, "gauge fill vs track"), ("rec", "bg", 3.0, "REC (graphic)"),
+          ("text", "raise_", 7.0, "text on a RAISE chip or button"), ("ink", "rec", 4.5, "text on the REC chip"),
+          ("ink", "key", 4.5, "a keycap's label"), ("key", "bg", 3.0, "a keycap on the background"),
+          ("key", "surf", 2.5, "a keycap on a surface"), ("ink", "dim", 1.8, "an unavailable keycap's label"),
+          ("ink", "accent", 4.5, "text on the ARM badge")]
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("out", nargs="?")
+    ap.add_argument("--report", action="store_true")
+    a = ap.parse_args()
+    fails = []
+    rows = [build_theme(t) for t in THEMES] + [build_legacy(p) for p in LEGACY if p[0] in ("GREY", BW)] + [build_theme(t) for t in THEMES_EXTRA]
+    assert len(rows) <= 63
+    for d in rows:
+        name = d["name"]
+        if name == "GREY":
+            for k, v in d.items():
+                if k in ("c", "a"):
+                    vs = v
+                elif isinstance(v, int) and not isinstance(v, bool):
+                    vs = [v]
+                else:
+                    continue
+                for x in vs:
+                    if not (x >> 11 == x & 31 and ((x >> 5) & 63) == (x >> 11) << 1):
+                        fails.append(f"{name} is not grayscale: {k} = {x:#06x}")
+        if name == BW:
+            for k in ("bg", "gbg", "surf", "gsurf", "text", "mid", "line", "gline", "raise_", "graise"):
+                for v in (d[k] if isinstance(d[k], list) else [d[k]]):
+                    if v not in (0x0000, 0xFFFF) and not (v == to565(BW_GREY) and k in ("line", "gline", "raise_", "graise")):
+                        fails.append(f"{name} is not black and white: {k} = {v:#06x}")
+        worst = {}
+        seen = set()
+        for bgn, bg in (("bg", d["bg"]), ("global", d["gbg"])):
+            for e in range(2):
+                t = tokens(d, bg, e)
+                for f, b, lim, why in CHECKS:
+                    c = contrast(t[f], t[b])
+                    key = (f, b)
+                    worst[key] = min(worst.get(key, 99), c)
+                    if c < lim and not d["fixed"]:
+                        d["dep"].append(f"info {bgn} {'AB'[e]}: {f}/{b} {c:.2f} < {lim} ({why})") if (f, b, bgn, e) not in seen else None
+                        seen.add((f, b, bgn, e))
+                    elif c < lim:
+                        fails.append(f"{name} {bgn} {'AB'[e]}: {f}/{b} {c:.2f} < {lim} ({why})")
+        d["worst"] = worst
+        for bgn, bg in (("bg", d["bg"]), ("global", d["gbg"])):
+            for sfn, sf in (("bg", bg), ("surf", d["surf"]), ("gsurf", d["gsurf"])):
+                if contrast(d["g"], sf) < VAL_MIN:
+                    fails.append(f"{name} {bgn} {sfn}: global/{sfn} {contrast(d['g'], sf):.2f} < {VAL_MIN} (global values)")
+                if contrast(d["ga"], sf) < 4.5:
+                    fails.append(f"{name} {bgn} {sfn}: global accent/{sfn} {contrast(d['ga'], sf):.2f} < 4.5 (global hot value)")
+            ink = bg if contrast(bg, d["g"]) >= contrast(d["text"], d["g"]) else d["text"]
+            if contrast(ink, d["g"]) < VAL_MIN:
+                fails.append(f"{name} {bgn}: ink/global {contrast(ink, d['g']):.2f} < {VAL_MIN} (text on a global fill)")
+    if a.report:
+        print(f"{'palette':8s} " + " ".join(f"{f}/{b}".ljust(12) for f, b, _, _ in CHECKS))
+        for d in rows:
+            print(f"{d['name']:8s} " + " ".join(f"{d['worst'][(f, b)]:5.1f}".ljust(12) for f, b, _, _ in CHECKS))
+        print("minimum  " + " ".join(f"{lim:<12.2f}" for _, _, lim, _ in CHECKS))
+        for d in rows:
+            for m in d["dep"]:
+                print(f"departure {d['name']}: {m}")
+    if a.out:
+        names = [d["name"] for d in rows]
+        out = ["/* generated by tools/gen_ui_palettes.py: the UI palettes (themes with A/B colours, backgrounds and surfaces) */",
+               "#pragma once", "#include <stdint.h>", "",
+               "/* ui_pal_t {name, bg, gbg, surf, gsurf, text, mid, line, gline, raise, graise, rec, c[4], a[2], g, ga, hc} (src/gfx.c; 0.2.24: g / ga the GLOBAL colour and its accent) */",
+               "static const ui_pal_t UI_PALETTES[] = {"]
+        f2 = lambda v: "{" + ", ".join(f"0x{x:04x}" for x in v) + "}"
+        for d in rows:
+            out.append(f'    {{"{d["name"]}", 0x{d["bg"]:04x}, 0x{d["gbg"]:04x}, 0x{d["surf"]:04x}, 0x{d["gsurf"]:04x}, 0x{d["text"]:04x}, 0x{d["mid"]:04x}, '
+                       f'0x{d["line"]:04x}, 0x{d["gline"]:04x}, 0x{d["raise_"]:04x}, 0x{d["graise"]:04x}, 0x{d["rec"]:04x}, {f2(d["c"])}, {f2(d["a"])}, 0x{d["g"]:04x}, 0x{d["ga"]:04x}, {d["hc"]}}},')
+        out += ["};", f"#define UI_NPALETTES {len(rows)}u", f"#define UI_DEFAULT_INDEX {names.index('ORANGE')}u          /* ORANGE: the theme a fresh or erased unit starts in; the other themes stay */",
+                f"#define UI_GREY_INDEX {names.index('GREY')}u          /* GREY (hidden-test palette, last but one) */",
+                f"#define UI_BW_INDEX {names.index(BW)}u          /* MONO: black and white (src/gfx.c palette_set) */",
+                f"#define UI_BW_GREY 0x{to565(BW_GREY):04x}u          /* MONO's one grey: DIM LINE RAISE LANE */",
+                f"#define UI_PAL_TAG {PAL_TAG}u          /* stored id = UI_PAL_TAG + index; an untagged id is the first theme */",
+                f"#define UI_ACC_PCT {ACC_PCT}"]
+        out += [f"#define UI_{k}_PCT {v}" for k, v in PCT.items()] + [f"#define UI_RAISE_PCT {RAISE_PCT}   /* SURF -> TEXT */"]
+        out += [f"#define UI_REC_DARK 0x{to565(REC_DARK):04x}u", f"#define UI_REC_LIGHT 0x{to565(REC_LIGHT):04x}u",
+                f"#define UI_QR_LIGHT 0x{to565(QR_LIGHT):04x}u", f"#define UI_QR_DARK 0x{to565(QR_DARK):04x}u",
+                f"#define UI_CRASH_BG 0x{to565(CRASH_BG):04x}u", f"#define UI_CRASH_INK 0x{to565(CRASH_INK):04x}u", "",
+                ""]
+        Path(a.out).write_text("\n".join(out))
+    for f in fails:
+        print("FAIL", f)
+    if fails:
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()

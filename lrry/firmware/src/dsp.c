@@ -1,0 +1,143 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+#define VOICE_FS 24000
+
+static inline int32_t mulq15(int32_t a, int32_t b) { return (a * b) >> 15; }
+static inline int32_t mulq15r(int32_t a, int32_t b) { return (a * b + 16384) >> 15; }
+static inline int32_t mulq16(int32_t a, uint32_t k)
+{
+    return (int32_t)(((a >> 16) * (int32_t)k) + (int32_t)(((uint32_t)(a & 0xFFFF) * k) >> 16));
+}
+static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+static uint64_t isqrt64(uint64_t v)
+{
+    uint64_t r = 0, b = (uint64_t)1 << 62;
+    while (b > v)
+        b >>= 2;
+    while (b) {
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else {
+            r >>= 1;
+        }
+        b >>= 2;
+    }
+    return r;
+}
+
+static inline int32_t sine_i(uint32_t ph)
+{
+    uint32_t i = ph >> 22;
+    int32_t a = SINE[i], b = SINE[(i + 1u) & 1023u];
+    return a + (((b - a) * (int32_t)((ph >> 7) & 0x7FFFu)) >> 15);
+}
+static inline int32_t osc_sine(uint32_t ph) { return sine_i(ph); }
+
+static inline int32_t blep(uint32_t ph, uint32_t inc)
+{
+    uint32_t d = inc >> 15;
+    int32_t x;
+    if (!d)
+        return 0;
+    if (ph < inc) {
+        x = (int32_t)(ph / d);
+        return x + x - ((x * x) >> 15) - 32768;
+    }
+    if (ph > 0xFFFFFFFFu - inc) {
+        x = -(int32_t)((0xFFFFFFFFu - ph) / d);
+        return ((x * x) >> 15) + x + x + 32768;
+    }
+    return 0;
+}
+
+static inline int32_t osc_saw(uint32_t ph, uint32_t inc)
+{
+    return ((int32_t)(ph >> 16) - 32768) - blep(ph, inc);
+}
+
+static inline int32_t osc_pulse(uint32_t ph, uint32_t inc, uint32_t pw)
+{
+    return (osc_saw(ph, inc) - osc_saw(ph + pw, inc)) >> 1;
+}
+
+static inline int32_t osc_tri(uint32_t ph)
+{
+    int32_t s = (int32_t)(ph >> 15);
+    return s < 65536 ? s - 32768 : 98303 - s;
+}
+
+static inline int32_t softclip(int32_t x)
+{
+    uint32_t a = x < 0 ? 0u - (uint32_t)x : (uint32_t)x, i = a >> 8;
+    int32_t y;
+    if (i >= 256u)
+        y = TANH_Q15[256];
+    else
+        y = TANH_Q15[i] + (((TANH_Q15[i + 1] - TANH_Q15[i]) * (int32_t)(a & 255u)) >> 8);
+    return x < 0 ? -y : y;
+}
+
+static inline uint32_t noise32(int32_t *st)
+{
+    uint32_t s = (uint32_t)*st;
+    s ^= s << 13;
+    s ^= s >> 17;
+    s ^= s << 5;
+    *st = (int32_t)s;
+    return s;
+}
+
+#define LFO_SHARED_RNG 1u
+static uint32_t part_rand(track_t *t, uint32_t *st)
+{
+    uint32_t s = *st ? *st : 0x9E3779B9u;
+    if (0u < LFO_SHARED_RNG)
+        return rng();
+    s ^= s << 13;
+    s ^= s >> 17;
+    s ^= s << 5;
+    *st = s;
+    return s;
+}
+
+typedef struct { int32_t a1, a2, a3; } tsvf_t;
+static inline void tsvf_coef_k(tsvf_t *c, int32_t cut, int32_t k)
+{
+    int32_t i, g, den;
+    cut = clamp(cut, 0, 127 << 8);
+    i = cut >> 8;
+    g = SVF_G[i];
+    if (i < 127)
+        g += ((SVF_G[i + 1] - g) * (cut & 255)) >> 8;
+    den = 4096 + ((g * (g + k)) >> 12);
+    c->a1 = (int32_t)((4096u << 13) / (uint32_t)den);
+    c->a2 = (c->a1 * g) >> 12;
+    c->a3 = (c->a2 * g) >> 12;
+}
+
+#define CTL_LOG2 5
+#if (1 << CTL_LOG2) != CTL
+#error "CTL_LOG2 does not match CTL"
+#endif
+static inline int32_t amp_at(const vmod_t *m, uint32_t i)
+{
+    int32_t x = (m->amp1 - m->amp0) * (int32_t)i;
+    return m->amp0 + ((x + ((x >> 31) & (CTL - 1))) >> CTL_LOG2);
+}
+
+static inline int32_t soft_knee(int32_t y, int32_t k)
+{
+    int32_t a = y < 0 ? -y : y;
+    if (a <= k)
+        return y;
+    a = k + (softclip((a - k) * 2) >> 1);
+    return y < 0 ? -a : a;
+}
+
+static inline uint32_t cents_inc(int32_t pitch16, int32_t ct, int32_t fine)
+{
+    int32_t d16 = ct * 16 / 100, rem = ct * 16 - d16 * 100;
+    uint32_t inc = pitch_inc(clamp(pitch16 + d16, 0, 2047));
+    return inc + (uint32_t)((int32_t)(inc >> 12) * (rem * 2367 / 16000 + fine));
+}

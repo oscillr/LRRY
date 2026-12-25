@@ -1,0 +1,102 @@
+# Building L/RRY
+
+The build makes three files in `build/`:
+
+| File | What |
+| --- | --- |
+| `lrry.bin` | the firmware app |
+| `loader/ota.bin` | the update loader |
+| `lrry.fwsc` | the installable package (app + loader) |
+
+## Prerequisites (macOS)
+
+- Python 3 with Pillow and fontTools: `pip3 install Pillow fonttools` (the UI font and icons are
+  rasterised at build time)
+- Docker Desktop. The JieLi toolchain is Linux x86-64 only; the build runs each tool in a
+  `linux/amd64` `debian:bookworm-slim` container (Rosetta on Apple silicon). Keep the source
+  tree in a folder Docker can share, e.g. under `/Users`.
+- The JieLi Linux toolchain (clang 4.0.1 for pi32v2, from JieLi's package server):
+
+  ```
+  tools/get_toolchain.sh            # installs to ~/.jieli/toolchain
+  ```
+
+- The JieLi AC79 SDK (Apache-2.0). The package uses three of its files
+  (`cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`); they are not part of this tree.
+
+  ```
+  git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+      https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
+  ```
+
+- Emscripten (optional, `emcc`: the browser emulator, `web/emu/`).
+
+On Linux x86-64 the toolchain runs natively and Docker is not needed.
+
+## Build
+
+```
+./build.sh
+```
+
+`JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
+(`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
+
+The version comes from the `VERSION` file at the L/RRY root (`0.MINOR.BUILD`, shown as "L/RRY 0.3.3 beta").
+Every build writes `build/lrry-<VERSION>-beta.fwsc` (identity `FM-1_9177`), `build/lrry-latest.fwsc` and
+`build/lrry-version.json`. `./build.sh --release` also makes `build/release-<VERSION>-beta/`, which holds what a
+release ships: the package, the app (`lrry-<VERSION>-beta-app.bin`), `SHA256SUMS`, `LICENSE`, `LICENSING.md` and
+`LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
+
+Build options (environment, `0` or `1`; defaults in `firmware/src/lrry.c`, `core.h` and `icons.c`):
+
+| Flag | Default | |
+| --- | --- | --- |
+| `LRRY_FLASH` | 1 | settings, presets and projects in flash |
+| `LRRY_OTA` | 1 | update entry (needs `LRRY_FLASH`) |
+| `LRRY_CDC` | 1 in `LRRY_BENCH` / `LRRY_TEST_MODE` builds, else 0 | USB serial console (developer builds only since memory trim 1: the product has no console, no CDC function in the USB descriptors, no MENU > USB SERIAL row) |
+| `LRRY_CDC_DEFAULT` | 1 | `0`: the console is built in but left out of USB from boot (as MENU > USB SERIAL OFF) |
+| `LRRY_UAC` | 1 | USB audio input (the master output, stereo, 44.1 or 48 kHz) |
+| `LRRY_UAC_48K` | 1 | `0`: the USB audio input at 44.1 kHz only, as up to 1.0.5.2 (`firmware/src/usb.c`) |
+| `LRRY_UART` | 1 | TRS MIDI IN |
+| `LRRY_ICONS` | 1 | parameter icons on the knob cards |
+
+`LRRY_USB_LAYOUT` (`0` to `3`, default `0`) picks other USB descriptor layouts for testing; see
+`firmware/src/usb.c`.
+
+
+## Browser emulator
+
+```
+./build.sh
+web/emu/build.sh
+python3 -m http.server -d build/emu 8790     # open http://localhost:8790/
+```
+
+`web/emu/lrry_web.c` builds the firmware's sources against a simulated FM-1, and
+Emscripten compiles it to WebAssembly (`build/emu/lrry.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`). The page
+keeps the flash's storage sectors (projects, user presets, settings) in the browser. Not emulated: USB (audio,
+MIDI out, the editor, updates) and TRS MIDI.
+
+## Install
+
+Use the web installer (`web/install/`) in Chrome or Edge. It installs the released package.
+
+From the command line (needs `pip3 install mido python-rtmidi`):
+
+```
+python3 tools/fm1_install.py build/lrry.fwsc
+python3 tools/fm1_install.py --info          # identity of the connected FM-1
+```
+
+Or, to install your own build from the web installer, make a local copy of the site and open it from `localhost`
+(Web MIDI needs a secure context):
+
+```
+python3 web/make_site.py build/lrry.fwsc dev /tmp/lrry-site
+cd /tmp/lrry-site && python3 -m http.server 8000
+# open http://localhost:8000/webapp/installer/
+```
+
+Installing firmware is at your own risk. If an install fails and the FM-1 no longer
+starts, recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).

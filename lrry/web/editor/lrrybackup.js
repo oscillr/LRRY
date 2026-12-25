@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc, readBackup } from "../fm1backup.js";
+import { recordProblem, WORST, FIX as REC_FIX } from "./patchrecord.js";
+import { PS, parsePatObject } from "./patslot.js";
+
+export const FORMAT = "lrry-backup";
+export const VERSION = 5;
+export const CAPS_PATTERNS = 4;
+export const CAPS_PATCH16 = 16;
+export const CAPS_PATCH_RECORDS = 32;
+export const PATCH_ID = 40;
+export const PATCH_KEY0 = 1000;
+export const PATCH_SLOTS = 128, PATCH_PAGE = 32, PATCH_PAGES = PATCH_SLOTS / PATCH_PAGE, PATCH_MAX = WORST;
+export const patchKey = (slot) => PATCH_KEY0 + slot;
+export const isPatchKey = (key) => Number.isInteger(key) && key >= PATCH_KEY0 && key < PATCH_KEY0 + PATCH_SLOTS;
+export const patchSlot = (key) => key - PATCH_KEY0;
+
+export const GROUPS = [
+  { key: "patches", label: "Patches", ids: [], dynamic: true, caps: CAPS_PATCH_RECORDS },
+  { key: "patterns", label: "Pattern slots", ids: [21, 22, 23], caps: CAPS_PATTERNS },
+  { key: "settings", label: "Settings", ids: [1], caps: 0 },
+  { key: "music", label: "Current music", ids: [0], caps: 0 },
+];
+export const LRRY_IDS = [0, 1, 21, 22, 23];
+export const RESTORE_ORDER = [21, 22, 23, 1, 0];
+const KNOWN_IDS = LRRY_IDS;
+const MAX_OBJ = 3840;
+const MUSIC_PARTS = 1, MUSIC_REV = 8;
+const P_COUNT = 127;
+const CATEGORIES = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "PERC", "FX", "OTHER", "ARP"];
+
+const u16 = (b, o) => b[o] | b[o + 1] << 8;
+const u32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+const printable = (b, from, n) => { for (let i = 0; i < n; i++) if (b[from + i] && (b[from + i] < 32 || b[from + i] > 126)) return false; return true; };
+const text = (b, from, n) => { let s = ""; for (let i = 0; i < n && b[from + i]; i++) s += String.fromCharCode(b[from + i]); return s; };
+export const groupOf = (id) => isPatchKey(id) ? GROUPS[0] : GROUPS.find((g) => g.ids.includes(id)) || null;
+const idsOf = (g, objects) => (g.dynamic ? [...objects.keys()].filter(isPatchKey).sort((a, b) => a - b) : g.ids);
+
+export function checkObject(id, b) {
+  const n = b.length;
+  if (n > MAX_OBJ) return "too large";
+  if (id === 0) {
+    if (n !== MAX_OBJ || u32(b, 0) !== 0x46554E42) return "not the current music of a L/RRY unit";
+    if (b[63] !== MUSIC_PARTS || b[66] !== P_COUNT || b[67] !== MUSIC_REV) return "the music of an older L/RRY version; make a new backup with this version";
+    return null;
+  }
+  if (id === 1) return n >= 64 && (u32(b, 0) === 0x4C525931 || u32(b, 0) === 0x50455234) ?    null : "not a settings record";
+  if (isPatchKey(id)) {
+    if (n < REC_FIX || n > PATCH_MAX) return "not a patch record (its size)";
+    if (b[2] || b[3]) return "not a patch record as it is backed up (the slot and revision bytes are not 0)";
+    const why = recordProblem(b);
+    return why ? `damaged patch record (${why})` : null;
+  }
+  if (groupOf(id)?.key === "patterns") {
+    if (!n) return null;
+    return parsePatObject(id - 21, b).error ?? null;
+  }
+  return "not an object of a L/RRY backup";
+}
+
+export function decodePatches(objects) {
+  const out = [];
+  for (const [key, b] of objects) if (isPatchKey(key) && b && b.length >= REC_FIX) out.push({ slot: patchSlot(key), name: text(b, 7, 12), category: CATEGORIES[b[6]] || "-" });
+  return out.sort((a, c) => a.slot - c.slot);
+}
+export function objectLabel(id, bytes = null) {
+  if (isPatchKey(id)) return `patch #${String(patchSlot(id) + 1).padStart(2, "0")}${bytes && bytes.length >= REC_FIX && bytes[7] ? " " + text(bytes, 7, 12) : ""}`;
+  if (id === 0) return "the current music";
+  if (id === 1) return "the settings";
+  if (id >= 21 && id <= 23) { const a = 11 * (id - 21) + 1, b = Math.min(32, a + 10); return `pattern slots P${String(a).padStart(2, "0")} to P${String(b).padStart(2, "0")}`; }
+  return `object ${id}`;
+}
+export function decodePatterns(objects) {
+  const out = [];
+  objects.forEach((b, o) => {
+    const r = b && parsePatObject(o, b);
+    if (r?.recs) r.recs.forEach((rec, i) => out.push({ label: "P" + String(o * PS.PER + i + 1).padStart(2, "0"), name: text(rec, 8, PS.NAME), length: rec[2] }));
+  });
+  return out;
+}
+export function describe(objects) {
+  const get = (ids) => ids.map((id) => objects.get(id) || null);
+  return {
+    patches: decodePatches(objects),
+    patterns: decodePatterns(get(GROUPS[1].ids)),
+    has: Object.fromEntries(GROUPS.map((g) => [g.key, idsOf(g, objects).some((id) => objects.has(id) && objects.get(id).length > 0)])),
+    notes: [],
+  };
+}
+
+const TAG_LEN = { 0x55: 3, 0x4d: 4, 0x42: 3, 0x46: 4, 0x53: 3, 0x50: 3, 0x4e: 3, 0x52: 3, 0x4c: 3, 0x41: 4, 0x54: 3, 0x56: 3, 0x43: 3, 0x57: 3, 0x58: 4, 0x59: 3, 0x5a: 3, 0x5b: 3, 0x4b: 3, 0x4f: 3, 0x5c: 3, 0x5d: 3 };
+export function parseInfo(a) {
+  let pos = a.indexOf(0);
+  if (pos < 1) throw new Error("The unit sent an unreadable INFO");
+  const version = String.fromCharCode(...a.slice(0, pos)); pos++;
+  const nNames = a[pos]; pos += 5;
+  for (let i = 0; i < nNames; i++) {
+    const end = a.indexOf(0, pos);
+    if (end < 0) throw new Error("The unit sent an unreadable INFO");
+    pos = end + 1;
+  }
+  pos += 2;
+  let caps = null, patchCap = null, startArea;
+  while (pos < a.length && TAG_LEN[a[pos]]) {
+    if (a[pos] === 0x42 && a[pos + 1] === 1) caps = a[pos + 2];
+    if (a[pos] === 0x58 && a[pos + 1] === 1) patchCap = a[pos + 2] | a[pos + 3] << 7;
+    if (a[pos] === 0x5d && a[pos + 1] === 1) startArea = a[pos + 2];
+    pos += TAG_LEN[a[pos]];
+  }
+  return { version, caps, patchCap, startArea };
+}
+
+const base64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+const B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+export function objectsToFile(objects, info, opt = {}) {
+  const wire = (o) => (isPatchKey(o.id) ? { id: PATCH_ID, slot: patchSlot(o.id) } : { id: o.id });
+  const ordered = [...objects.filter((o) => !isPatchKey(o.id)), ...objects.filter((o) => isPatchKey(o.id)).sort((a, b) => a.id - b.id)];
+  const problems = ordered.filter((o) => o.raw).map((o) => ({ ...wire(o), problem: o.problem || "not checked" }));
+  return {
+    format: FORMAT, version: VERSION, firmware: info.version, created: new Date().toISOString(),
+    patchRecords: opt.patchRecords ?? objects.some((o) => isPatchKey(o.id)),
+    ...(opt.notes?.length ? { notes: opt.notes } : {}),
+    ...(problems.length ? { problems } : {}),
+    objects: ordered.map((o) => ({ ...wire(o), size: o.bytes.length, crc: o.bytes.length ? bkCrc(o.bytes) : 0, data: base64(o.bytes), ...(o.raw ? { raw: true, problem: o.problem || "not checked" } : {}) })),
+  };
+}
+export function readArchive(file) {
+  if (typeof file === "string") { try { file = JSON.parse(file); } catch { throw new Error("This is not a backup file (it is not valid JSON)."); } }
+  if (!file || typeof file !== "object" || !Array.isArray(file.objects)) throw new Error("This is not a L/RRY backup file.");
+  if (file.format !== FORMAT) throw new Error("This is not a L/RRY backup file.");
+  let source, items;
+  const version = file.version;
+  if (version === 1) {
+    if (!/L\/?RRY/i.test(String(file.firmware || ""))) throw new Error("This is an FM-1 backup of another firmware, not a L/RRY one: its objects mean other things. It was not read.");
+    items = readBackup(file).objects;
+    source = "lrry-backup v1";
+  } else if (version === VERSION) {
+    source = FORMAT; items = file.objects;
+  } else throw new Error(version > VERSION ? `This backup is version ${version}; this editor reads up to version ${VERSION}. Use a newer editor.` : "This backup has an unknown version.");
+  const objects = new Map();
+  for (const o of items) {
+    if (!o || !Number.isInteger(o.id)) throw new Error("A backup object has no id.");
+    const patch = o.id === PATCH_ID;
+    if (patch && version === 1) throw new Error(`This backup is version 1, which has no patch records (id ${PATCH_ID}): it is damaged.`);
+    if (patch && !(Number.isInteger(o.slot) && o.slot >= 0 && o.slot < PATCH_SLOTS)) throw new Error("A patch object has no valid slot.");
+    const key = patch ? patchKey(o.slot) : o.id, name = patch ? `Patch ${objectLabel(key).slice(6)}` : `Object ${o.id}`;
+    if (!patch && !KNOWN_IDS.includes(o.id)) throw new Error(`Unknown object id ${o.id} in this backup.`);
+    if (objects.has(key)) throw new Error(patch ? `${name} is in the file twice.` : `Object ${o.id} is in the file twice.`);
+    let bytes = o.bytes;
+    if (!bytes) {
+      if (!Number.isInteger(o.size) || o.size < 0 || o.size > MAX_OBJ || !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff ||
+          typeof o.data !== "string" || o.data.length !== 4 * Math.ceil(o.size / 3) || !B64.test(o.data)) throw new Error(`${name} is damaged.`);
+      bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+      if (bytes.length !== o.size || (o.size ? bkCrc(bytes) : 0) !== o.crc) throw new Error(`${name} failed its checksum: the file is damaged.`);
+    }
+    if (o.raw === true) {
+      if (patch && bytes.length > PATCH_MAX) throw new Error(`${name} is damaged.`);
+      objects.set(key, { id: key, size: bytes.length, crc: bytes.length ? bkCrc(bytes) : 0, bytes, raw: true, problem: String(o.problem || "not checked") });
+      continue;
+    }
+    const why = checkObject(key, bytes);
+    if (why) throw new Error(`${name}: ${why}.`);
+    objects.set(key, { id: key, size: bytes.length, crc: bytes.length ? bkCrc(bytes) : 0, bytes });
+  }
+  for (const g of GROUPS) {
+    if (g.dynamic) continue;
+    const n = g.ids.filter((id) => objects.has(id)).length;
+    if (n && n !== g.ids.length) throw new Error(`The ${g.label.toLowerCase()} in this file are incomplete.`);
+  }
+  if (!objects.has(0) || !objects.has(1) || (!objects.get(0).size && !objects.get(0).raw) || (!objects.get(1).size && !objects.get(1).raw)) throw new Error("This backup has no current music or no settings: it is not complete.");
+  const problems = [...objects.values()].filter((o) => o.raw).map((o) => ({ id: o.id, problem: o.problem }));
+  const hasPatches = version >= 5 && (file.patchRecords === true || [...objects.keys()].some(isPatchKey));
+  const notes = Array.isArray(file.notes) ? file.notes.map(String) : [];
+  return { version, source, firmware: String(file.firmware || ""), created: String(file.created || ""),
+           objects, problems, notes, hasPatches };
+}
+
+const NOTES = { 1: "The unit refused the request", 2: "The unit found the data invalid", 3: "The unit is playing. Stop playback on the unit and try again",
+                4: "The unit could not write its flash memory", 5: "The backup session on the unit expired. Start again" };
+const rcCheck = (rc) => { if (rc) throw Object.assign(new Error(NOTES[rc] || `The unit answered error ${rc}`), { rc }); };
+export const CHUNK = 256;
+export function parseList(a) {
+  if (a[0] !== 1) throw new Error("Unexpected answer from the unit");
+  rcCheck(a[1]);
+  const n = a[2];
+  if (a.length !== 3 + n * 11) throw new Error("The unit sent an incomplete list");
+  const m = new Map();
+  for (let i = 0; i < n; i++) {
+    const p = 3 + i * 11, id = a[p];
+    if (!KNOWN_IDS.includes(id)) throw new Error(`The unit lists an object (${id}) this editor does not know. Use a newer editor.`);
+    const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
+    if (size > MAX_OBJ || (!size && crc)) throw new Error("The unit lists an object that is too large");
+    if (LRRY_IDS.includes(id)) m.set(id, { size, crc });
+  }
+  return m;
+}
+export function parsePage(a, page) {
+  if (a[0] !== 1) throw new Error("Unexpected answer from the unit");
+  rcCheck(a[1]);
+  const n = a[2];
+  if (n > PATCH_PAGE || a.length !== 3 + n * 11) throw new Error("The unit sent an incomplete list of patches");
+  const m = new Map(); let last = -1;
+  for (let i = 0; i < n; i++) {
+    const p = 3 + i * 11, slot = a[p], size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
+    if (slot < PATCH_PAGE * (page - 1) || slot >= PATCH_PAGE * page || slot <= last) throw new Error(`The unit lists a patch (slot ${slot}) that does not belong on page ${page}.`);
+    if (size < REC_FIX || size > PATCH_MAX) throw new Error("The unit lists a patch record of a size this editor does not know. Use a newer editor.");
+    m.set(patchKey(slot), { size, crc }); last = slot;
+  }
+  return m;
+}
+export async function listUnit(request, caps = null) {
+  const list = parseList(await request([BACKUP_CMD.LIST, []], { timeout: 4000, retries: 0 }));
+  if ((caps ?? 0) & CAPS_PATCH_RECORDS)
+    for (let page = 1; page <= PATCH_PAGES; page++)
+      for (const [k, v] of parsePage(await request([BACKUP_CMD.LIST, [page]], { timeout: 4000, retries: 0 }), page)) list.set(k, v);
+  return list;
+}
+
+export async function captureBackup(request, info, onProgress = () => {}) {
+  const list = await listUnit(request, info.caps), ids = [...LRRY_IDS.filter((id) => list.has(id)), ...[...list.keys()].filter(isPatchKey).sort((a, b) => a - b)];
+  if (!list.has(0) || !list.has(1)) throw new Error("The unit does not list its music and settings: is it running L/RRY?");
+  const total = ids.reduce((n, id) => n + list.get(id).size, 0); let done = 0; const got = [];
+  const readOne = async (id, size) => {
+    const bytes = new Uint8Array(size), patch = isPatchKey(id), wire = patch ? PATCH_ID : id;
+    for (let off = 0; off < size; off += CHUNK) {
+      const n = Math.min(CHUNK, size - off);
+      const a = await request([BACKUP_CMD.GET, [wire, ...bkU32(off), n & 127, n >>> 7, ...(patch ? [patchSlot(id)] : [])]], { timeout: 1500, retries: 1 });
+      if (a[1] === 3) throw Object.assign(new Error(NOTES[3]), { rc: 3, fatal: true });
+      rcCheck(a[1]);
+      if (a[0] !== wire || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== n) throw new Error("Unexpected answer from the unit");
+      bytes.set(bkUnpack(a.slice(9), n), off);
+      done += n; onProgress(Math.min(done, total), total);
+    }
+    return bytes;
+  };
+  for (const id of ids) {
+    const { size, crc } = list.get(id);
+    let bytes = null, problem = null;
+    try {
+      bytes = await readOne(id, size);
+      if ((size ? bkCrc(bytes) : 0) !== crc) problem = "it changed on the unit while it was read (checksum)";
+      else { const why = checkObject(id, bytes); if (why) problem = `this editor does not recognise it (${why})`; }
+    } catch (e) {
+      if (e.fatal) throw e;
+      problem = `it could not be read (${e.message})`; bytes = bytes || new Uint8Array(0);
+    }
+    got.push(problem ? { id, bytes: bytes || new Uint8Array(0), raw: true, problem } : { id, bytes });
+  }
+  if (got.every((o) => o.raw)) throw new Error(`Nothing could be read from the unit: ${got[0]?.problem ?? "no answer"}.`);
+  const records = ((info.caps ?? 0) & CAPS_PATCH_RECORDS) !== 0;
+  const file = objectsToFile(got, info, { patchRecords: records, notes: records ? [] : ["This unit's firmware cannot back up patches one at a time (it needs L/RRY with INFO caps bit 5): this file has no patches."] });
+  readArchive(file);
+  return file;
+}
+export const rawLines = (problems, objects = null) => (problems || []).map((p) => `Object ${p.id} (${objectLabel(p.id, objects?.get(p.id)?.bytes)}) could not be checked: ${p.problem}. It is saved as raw data; a restore skips it unless you ask for it.`);
+
+export function planRestore(archive, list, caps, sel, opt = {}) {
+  const steps = [], excluded = [], skipped = [];
+  for (const g of GROUPS) {
+    if (!sel.has(g.key)) continue;
+    let reason = null;
+    if (g.key === "patches") {
+      if (!archive.hasPatches) reason = "not in this file";
+      else if (!((caps ?? 0) & g.caps)) reason = "this unit's firmware cannot restore patches one at a time (update it first)";
+    } else if (g.caps && ((caps ?? 0) & g.caps) !== g.caps) reason = "this unit's firmware cannot restore them (update it first)";
+    else if (!g.ids.every((id) => archive.objects.has(id))) reason = "not in this file";
+    else if ((g.key === "settings" || g.key === "music") && list.get(g.ids[0])?.size !== archive.objects.get(g.ids[0]).size) reason = "the file was made by another L/RRY version (its size differs from the unit's)";
+    if (reason) { excluded.push({ key: g.key, label: g.label, reason }); continue; }
+    if (g.dynamic) {
+      const inFile = idsOf(g, archive.objects);
+      for (const key of inFile) {
+        const o = archive.objects.get(key), label = `${g.label}: ${objectLabel(key, o.bytes)}`;
+        if (o.raw && (!opt.includeRaw || !o.size)) { excluded.push({ key: g.key, id: key, label, reason: `it could not be checked when the backup was made (${o.problem}); the unit keeps what it holds there` }); continue; }
+        const now = list.get(key);
+        if (now && now.size === o.size && now.crc === o.crc) { skipped.push(key); continue; }
+        steps.push({ id: PATCH_ID, slot: patchSlot(key), key, size: o.size, crc: o.crc, bytes: o.bytes, group: g.key });
+      }
+      for (const key of [...list.keys()].filter(isPatchKey))
+        if (!archive.objects.has(key)) steps.push({ id: PATCH_ID, slot: patchSlot(key), key, size: 0, crc: 0, bytes: new Uint8Array(0), group: g.key });
+      continue;
+    }
+    for (const id of g.ids) {
+      const o = archive.objects.get(id);
+      if (o.raw && !opt.includeRaw) { excluded.push({ key: g.key, id, label: `${g.label}: object ${id} (${objectLabel(id)})`, reason: `it could not be checked when the backup was made (${o.problem}); the unit keeps what it holds there` }); continue; }
+      steps.push({ id, size: o.size, crc: o.crc, bytes: o.bytes, group: g.key });
+    }
+  }
+  const rank = (s) => (s.key !== undefined ? s.slot : 200 + RESTORE_ORDER.indexOf(s.id));
+  steps.sort((a, b) => rank(a) - rank(b));
+  return { steps, excluded, skipped, caps };
+}
+export async function runRestore(request, plan, onProgress = () => {}) {
+  const written = [], total = plan.steps.reduce((n, s) => n + s.size, 0); let done = 0;
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); rcCheck(a[2]); };
+  for (const s of plan.steps) {
+    const at = s.key ?? s.id;
+    try {
+      await put([0, s.id, ...bkU32(s.size), ...bkU32(s.crc), ...(s.key !== undefined ? [s.slot] : [])]);
+    } catch (e) { return { written, failed: { id: at, message: e.message, rc: e.rc } }; }
+    try {
+      for (let off = 0; off < s.size; off += CHUNK) {
+        const piece = s.bytes.subarray(off, off + CHUNK);
+        await put([1, s.id, ...bkU32(off), ...bkPack(piece)]);
+        done += piece.length; onProgress(done, total);
+      }
+      await put([2, s.id]);
+    } catch (e) {
+      await put([3, s.id]).catch(() => {});
+      return { written, failed: { id: at, message: e.message, rc: e.rc } };
+    }
+    written.push(at);
+  }
+  return { written, failed: null };
+}
+export async function verifyRestore(request, plan) {
+  const list = await listUnit(request, plan.caps), same = [], differ = [], notCompared = [];
+  for (const s of plan.steps) {
+    if (s.id === 0 || s.id === 1) { notCompared.push(s.id); continue; }
+    const at = s.key ?? s.id, now = list.get(at);
+    ((s.key !== undefined && !s.size ? !now : now && now.size === s.size && now.crc === s.crc) ? same : differ).push(at);
+  }
+  return { same, differ, notCompared };
+}
+export const fileName = (prefix, d = new Date()) => `${prefix}-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}.json`;
