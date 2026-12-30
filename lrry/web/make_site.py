@@ -39,6 +39,30 @@ def check_package(pkg):
                          "(a package patched from an official one carries vendor files)")
     return raw, product
 
+def share(out, site, deck):
+    """Every page gets the tags a shared link shows (its own title and description, the deck as picture), and the site a map."""
+    from html import escape
+    from PIL import Image
+    im = Image.open(deck).convert("RGB")
+    w, h = im.size
+    cut = round(w * 630 / 1200)
+    im.crop((0, (h - cut) // 2, w, (h - cut) // 2 + cut)).resize((1200, 630), Image.LANCZOS).save(out / "preview.jpg", quality=88)
+    urls = []
+    for p in sorted(out.rglob("*.html")):
+        t = p.read_text(encoding="utf-8")
+        title = re.search(r"<title>(.*?)</title>", t)
+        desc = re.search(r'<meta name="description" content="(.*?)">', t)
+        if not title or not desc:
+            continue
+        url = site + p.relative_to(out).as_posix().removesuffix("index.html")
+        urls.append(url)
+        tags = "".join(f'\n<meta property="{k}" content="{v}">' for k, v in (
+            ("og:type", "website"), ("og:url", url), ("og:title", title[1]), ("og:description", desc[1]), ("og:image", site + "preview.jpg"),
+            ("og:image:width", "1200"), ("og:image:height", "630"), ("og:image:alt", "L/RRY by OSCILL/R")))
+        p.write_text(t.replace(title[0], title[0] + tags + '\n<meta name="twitter:card" content="summary_large_image">', 1), encoding="utf-8")
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"<url><loc>{escape(u)}</loc></url>\n" for u in urls) + "</urlset>\n", encoding="utf-8")
+
 def main():
     ap = argparse.ArgumentParser(description="Make the L/RRY site folder")
     ap.add_argument("out", nargs="?", default=str(ROOT / "site"))
@@ -104,6 +128,11 @@ def main():
 
     if (emu / "index.html").is_file():
         shutil.copytree(emu, out / "emu", ignore=shutil.ignore_patterns("native.f32", "native_check*", ".DS_Store"))
+        # the emulator's page comes from here, so a change to it needs no new release; its version stays the one it was built with
+        built = re.search(r'<small class="version">(.*?)</small>', (out / "emu" / "index.html").read_text(encoding="utf-8"))
+        page = (HERE / "emu" / "index.html").read_text(encoding="utf-8")
+        if built:
+            (out / "emu" / "index.html").write_text(page.replace("@VERSION@@PREVIEW@", built[1]).replace("@VERSION@", built[1].removesuffix(" (preview)")), encoding="utf-8")
         enote = f"from {emu}"
     else:
         (out / "emu").mkdir()
@@ -116,6 +145,7 @@ def main():
             '<p><a href="../">Back</a> · <a href="https://github.com/oscillr/LRRY/releases">Releases</a> · '
             '<a href="https://github.com/oscillr/LRRY#try-it">Build it yourself</a></p></body>\n', encoding="utf-8")
         enote = "no emulator: placeholder page"
+    share(out, "https://oscillr.github.io/LRRY/", ROOT / "docs" / "lrry-deck.png")
     print(f"site: {out}\n  installer: {note}\n  emu: {enote}")
 
 if __name__ == "__main__":

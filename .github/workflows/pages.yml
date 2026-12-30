@@ -49,6 +49,7 @@ jobs:
           pkg=$(ls dl/lrry-[0-9]*.fwsc 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$pkg" ]; then args="$args --pkg $pkg"; fi
           if [ -f dl/emu/index.html ]; then args="$args --emu dl/emu"; fi
+          pip install pillow
           python3 lrry/web/make_site.py $args site
 
       - uses: actions/configure-pages@v5

@@ -7,14 +7,14 @@
 
 **You can pan every part of the sound.** L/RRY is firmware for the M-VAVE FM-1. Each note plays through a whole stereo chain, and every stage of it has its own place left and right. **Best with headphones.** This is **L/RRY 1.0**.
 
-**[Website](https://oscillr.github.io/LRRY/)** · **[Play it in your browser](https://oscillr.github.io/LRRY/emu/)** · **[Install](https://oscillr.github.io/LRRY/install/)** · **[Manual](https://oscillr.github.io/LRRY/manual/)** · **[Editor](https://oscillr.github.io/LRRY/editor/)** · **[Patreon](https://www.patreon.com/oscillr)**
+**[Website](https://oscillr.github.io/LRRY/)** · **[Play it in your browser](https://oscillr.github.io/LRRY/emu/)** · **[Install](https://thefirmwarehub.com/?q=L%2FRRY#fw-lrry)** · **[Manual](https://oscillr.github.io/LRRY/manual/)** · **[Editor](https://oscillr.github.io/LRRY/editor/)** · **[Patreon](https://www.patreon.com/oscillr)**
 
 > **A personal note.** L/RRY started before the FM-1 got popular, as my own synth on a Teensy. I designed it for myself, not modeled on any other synth I know, and then ported it to the FM-1. Now I'm happy to share it with the community.
 
 ## Start in three steps
 
 1. **Try it.** Put your headphones on and play L/RRY [in your browser](https://oscillr.github.io/LRRY/emu/), no FM-1 needed.
-2. **Install it.** Open the [installer](https://oscillr.github.io/LRRY/install/) in Chrome or Edge on a computer, with a USB data cable. Save a backup, press Install and wait for Done. The same page takes you back to the official firmware.
+2. **Install it.** Open the [Firmware Hub](https://thefirmwarehub.com/?q=L%2FRRY#fw-lrry) in Chrome or Edge on a computer, with a USB data cable. Press Install L/RRY and wait until it is done. The same page takes you back to the official firmware. For updates and backups: [our own installer](https://oscillr.github.io/LRRY/install/).
 3. **Play it.** Turn PRESETS to hear the patches. Press HOME for MORPH, roll a new B and turn ALGORITHM to glide.
 
 > **Install at your own risk.** Back up first. If something goes wrong: [here is how to recover](https://oscillr.github.io/LRRY/manual/#recovery). L/RRY is not affiliated with M-VAVE.
