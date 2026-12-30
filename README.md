@@ -5,7 +5,7 @@
 
 <p align="left"><a href="https://oscillr.github.io/LRRY/"><img src="docs/lrry-deck.png" alt="L/RRY" width="720"></a></p>
 
-**Every sound moves around you.** L/RRY is firmware for the M-VAVE FM-1. Each note plays through a whole stereo chain, and every stage of it has its own place left and right. **Best with headphones.** This is **L/RRY 1.0**.
+**You can pan every part of the sound.** L/RRY is firmware for the M-VAVE FM-1. Each note plays through a whole stereo chain, and every stage of it has its own place left and right. **Best with headphones.** This is **L/RRY 1.0**.
 
 **[Website](https://oscillr.github.io/LRRY/)** · **[Play it in your browser](https://oscillr.github.io/LRRY/emu/)** · **[Install](https://oscillr.github.io/LRRY/install/)** · **[Manual](https://oscillr.github.io/LRRY/manual/)** · **[Editor](https://oscillr.github.io/LRRY/editor/)** · **[Patreon](https://www.patreon.com/oscillr)**
 
@@ -26,7 +26,7 @@
 - **Two stereo dirt stages:** SOFT, HARD, FOLD, FUZZ or CRUSH.
 - **9 filter routings:** two filters and two dirt stages, wired the way you choose.
 - **MORPH:** each patch has two versions, A and B. One knob glides between them, and ROLL makes a new B.
-- **Modulation:** two envelopes, two LFOs, a CYCLE envelope that can loop, and 12 matrix slots. Modulate the pans and the sound moves around you.
+- **Modulation:** two envelopes, two LFOs, a CYCLE envelope that can loop, and 12 matrix slots. Modulate the pans while you play.
 - **True stereo effects:** CHORUS, DELAY and REVERB keep and build on the stereo soundscape.
 - **MACRO page and FILTER SWEEP:** four knobs, and you choose what each one does, plus a third performance filter on the whole sound.
 - **BASS GUARD and SUB BUS:** keep your basses protected.

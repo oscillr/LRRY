@@ -4,7 +4,7 @@
 **Best with headphones:** L/RRY lives in stereo.
 
 ## What it is
-- **My own design.** L/RRY started as my own synth on a Teensy, before the FM-1 got popular. I built it around one idea: every part of the sound has its own place, left or right, and can move. Next stop: Akai MPC and Force, coming soon.
+- **My own design.** L/RRY started as my own synth on a Teensy, before the FM-1 got popular. I built it around one idea: you can pan every part of the sound, left or right. Next stop: Akai MPC and Force, coming soon.
 - **Stereo from start to end.** Pan every source, both filters and both dirt stages, and make the pans move while you play.
 - **MORPH.** Each patch has two versions, A and B. One knob glides between them, and ROLL makes a new B.
 - **Five sound sources.** Two oscillators, a sub, noise and ring modulation.
