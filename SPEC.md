@@ -21,7 +21,7 @@ The SUB OSC has a third bus, **C**: the clean bus, after both filters and both d
 | **OSC 2** | MODEL | model control 1 | model control 2 | model control 3 |
 | **TUNING** | OSC 1 COARSE | OSC 1 FINE | OSC 2 COARSE | OSC 2 FINE |
 | **SUB + NOISE** | SUB WAVE (SINE, TRI, SQUARE, PULSE) | SUB OCTAVE (-2, -1, 0) | NOISE TYPE (WHITE, PINK, BROWN) | |
-| **MULTI FILTER 1/2** | CUTOFF | RES | MODE (LP, BP, HP, NOTCH) | SLOPE (12 or 24 dB) |
+| **MULTI FILTER 1/2** | CUTOFF | RES | MODE (LP, BP, HP and every blend between) | SLOPE (12 or 24 dB) |
 | **MULTI FILTER 2/2** | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | PAN |
 | **TWIN FILTER** | TYPE (OFF, LP, BP, HP, NOTCH, LADDER, COMB) | LINK | CUTOFF (with LINK: offset from the MULTI FILTER; on COMB: tune) | RES |
 | **TWIN CUTOFF MOD** *(hidden with TWIN OFF)* | KEY TRACK | FILTER ENV DEPTH | LFO 1 DEPTH | LFO 2 DEPTH |
