@@ -5,7 +5,7 @@
 
 <p align="left"><a href="https://oscillr.github.io/LRRY/"><img src="docs/lrry-deck.png" alt="L/RRY" width="720"></a></p>
 
-**You can pan every part of the sound.** L/RRY is firmware for the M-VAVE FM-1. Each note plays through a whole stereo chain, and every stage of it has its own place left and right. **Best with headphones.** This is **L/RRY 1.0**.
+**Five sound sources, two filters, two dirt stages, and MORPH to glide between two versions of every patch.** And you can pan every part of the sound. L/RRY is firmware for the M-VAVE FM-1. **Best with headphones.** This is **L/RRY 1.0**.
 
 **[Website](https://oscillr.github.io/LRRY/)** · **[Play it in your browser](https://oscillr.github.io/LRRY/emu/)** · **[Install](https://thefirmwarehub.com/?q=L%2FRRY#fw-lrry)** · **[Manual](https://oscillr.github.io/LRRY/manual/)** · **[Editor](https://oscillr.github.io/LRRY/editor/)** · **[Patreon](https://www.patreon.com/oscillr)**
 
