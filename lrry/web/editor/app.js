@@ -13,7 +13,7 @@ import { dropZone, guardPage, hasFiles, hasSlot, slotOf, filesOf } from "./dropz
 import { PatternStore } from "./roll.js";
 import { createRollView } from "./rollview.js";
 import { createLocksView } from "./lockview.js";
-import { sysexGranted, watchUnit, findUnit, HINT } from "./autoconnect.js";
+import { sysexGranted, watchUnit, findUnit, notLrry, HINT } from "./autoconnect.js";
 import { longDesc, tipOf, whyText, TAB, CATEGORY_NAMES, MATRIX_GROUPS, GROUP_WORD, VALUE_NAMES, matrixDstFull } from "./labels.js";
 import { voiceWhy, modulesWhy, strumWhy } from "./layout.js";
 import { UndoStack } from "./undo.js";
@@ -1116,7 +1116,8 @@ async function connect() {
         midi.onstatechange = (e) => { if (e.port.state === "disconnected" && app.ports?.includes(e.port) && app.unit) lost("The FM-1 was disconnected."); };
         watchUnit(midi, { wanted: () => auto && !app.unit && !connecting, go: connect });
       }
-      const { input, output } = await findUnit(midi) || {};
+      const { input, output, unit } = await findUnit(midi), why = !input && notLrry(unit);
+      if (why) { setStatus(why, "warn"); return; }
       if (!input || !output) { setStatus("No FM-1 found. Connect it by USB, close other programs that use it (the installer, another editor) and press Connect again.", "warn"); return; }
       link = new Link(input, output);
       app.ports = [input, output];

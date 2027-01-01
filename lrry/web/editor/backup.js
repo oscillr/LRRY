@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { BackupConnection } from "../fm1backup.js";
 import { detectUnit } from "../installer_state.js";
-import { sysexGranted, watchUnit, findUnit, HINT } from "./autoconnect.js";
+import { sysexGranted, watchUnit, findUnit, notLrry, HINT } from "./autoconnect.js";
 import { GROUPS, CAPS_PATTERNS, CAPS_PATCH_RECORDS, isPatchKey, objectLabel, parseInfo, readArchive, captureBackup, listUnit, planRestore, runRestore, verifyRestore, describe, fileName, rawLines } from "./lrrybackup.js";
 
 const $ = (id) => document.getElementById(id);
@@ -55,7 +55,8 @@ async function connect() {
         midi.onstatechange = (e) => { if (link && e.port.state === "disconnected" && ports.includes(e.port)) { if (!busy) drop("The FM-1 was disconnected."); else say("unit", "The FM-1 was disconnected.", "warn"); } };
         watchUnit(midi, { wanted: () => auto && !link && !busy, go: connect });
       }
-      const { input, output } = await findUnit(midi) || {};
+      const { input, output, unit } = await findUnit(midi), why = !input && notLrry(unit);
+      if (why) { say("unit", why, "warn"); return; }
       if (!input || !output) { say("unit", "No FM-1 found. Connect it by USB, close other programs that use it (an editor, the installer) and press Connect again.", "warn"); return; }
       link = new BackupConnection(input, output);
       request = (r, o) => link.request(r, o);

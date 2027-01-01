@@ -33,21 +33,27 @@ export const SMART = {
   hint:    "Connect the FM-1 to check.",
   keepOwn: "You chose to keep the data: anything an older firmware left on the unit stays.",
   eraseOwn: "You chose to erase: your patches and settings will be erased after the install.",
-  detected: { lrry: (v, p = "L/RRY") => `Detected: ${p} ${v} running`, other: "Detected: not L/RRY (or no answer)", none: "Not checked yet. Connect the FM-1 and press \"Check the unit\"." },
+  detected: { lrry: (v, p = "L/RRY") => `Detected: ${p} ${v} running`,
+    other: "FM-1 found. It runs another firmware and is ready for L/RRY.",
+    update: "FM-1 found in update mode. Press Install to finish the update.",
+    missing: "No FM-1 found. Check the cable, close other programs that use MIDI, and check again.",
+    none: "Not checked yet. Connect the FM-1 and press \"Check the unit\"." },
   checking: "Checking the unit ...",
 };
-export function detectUnit(info) {
+export function detectUnit(info, model = null) {
   const m = typeof info === "string" ? /^(L\/RRY) (\d+\.\d+(?:\.\d+)?(?:-(?:test|bench)(?:\d+|-\d{4}-\d{2}-\d{2}(?:-[a-z])?))?)(?!\S)/.exec(info.trim()) : null;
-  return m ? { kind: "lrry", version: m[2], product: m[1] } : { kind: "other" };
+  if (m) return { kind: "lrry", version: m[2], product: m[1] };
+  if (!info && !model) return { kind: "missing" };
+  return { kind: /^ota-/i.test(model || "") ? "update" : "other" };
 }
 export function eraseDecision({ detected = null, touched = false, current = false } = {}) {
   const isLrry = !!detected && detected.kind === "lrry";
   const checked = touched ? !!current : !isLrry;
-  const line = !detected ? SMART.detected.none : isLrry ? SMART.detected.lrry(detected.version, detected.product) : SMART.detected.other;
+  const line = !detected ? SMART.detected.none : isLrry ? SMART.detected.lrry(detected.version, detected.product) : SMART.detected[detected.kind];
   let help = isLrry ? SMART.lrry : SMART.clean;
   if (touched && checked && isLrry) help = SMART.eraseOwn;
   else if (touched && !checked && !isLrry) help = SMART.keepOwn;
-  else if (!detected && !touched) help += " " + SMART.hint;
+  else if ((!detected || detected.kind === "missing") && !touched) help += " " + SMART.hint;
   return { checked, line, help };
 }
 
